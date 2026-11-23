@@ -34,6 +34,13 @@ Still to check by hand (owner): a clicked download starts without a prompt; the 
 
 ## Fixed
 
+### Buttons that open a new tab after a short wait do nothing (fixed 2026-11-23, branch `popup-links`)
+- **Repro:** UWorld (signed in), top-right STEP 1 QBank menu ▸ "Go to My Account" or "My Classes". Isolated: a local page whose button waits ~1.5 s (a slow server call or a timer) and then calls `window.open(url, '_blank')`.
+- **Expected:** the new tab opens, or at least Birch says it blocked a pop-up and offers to open it (Safari's Block and Notify).
+- **Actual:** nothing at all: no tab, no message, no request to the target.
+- **Cause / fix:** WebKit counts a `window.open` as clicked only for about a second after the click. Past that, with `javaScriptCanOpenWindowsAutomatically` off, WebKit dropped the window without asking Birch. Birch now receives every request and decides with WebKit's own `_isUserInitiated` (runtime-checked private API; it was true for every case that worked before and false exactly for the failing ones). Clicked windows open as before; the others are still blocked, but a "Birch blocked a pop-up from <site>" notice on the page offers **Open** (the same request in a tab beside the source, sharing the source's configuration and logins; private stays private) and **Always Allow** (adds the site to Settings ▸ Privacy ▸ Pop-ups allowed on, matched against the frame that asked, so a third-party frame on an allowed site stays blocked). If WebKit ever lacks `_isUserInitiated`, the old silent behaviour stays. Sandboxed frames without `allow-popups` remain blocked by WebKit, as in every browser.
+- **Verified:** `SORREL_POPUPTEST` with a local fixture (32 checks): ten kinds of clicked new-tab links/buttons/forms/frames still open, the two delayed cases now show the notice, Open and Always Allow open the right page with the same store, the remembered site then opens directly, a delayed third-party frame stays blocked, and a private window's pop-up opens in a private window on its throwaway store. Peek (othersite, expand) and 22 multi-window checks pass; release build has the same two source warnings. **Not verified:** UWorld itself (behind the owner's sign-in), so it's unconfirmed that UWorld uses this pattern; the notice's look and real clicks on it.
+
 ### Direct executable launches inherit the editor's app identity (fixed 2026-11-19, branch `screen-time-identity`)
 - **Repro:** launch a browser executable directly from a VS Code terminal. The isolated SorrelTest reproduction has VS Code as its responsible process; a Launch Services launch is responsible for itself.
 - **Expected:** the daily browser starts with its own macOS app identity.

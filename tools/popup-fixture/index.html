@@ -1,0 +1,39 @@
+<!doctype html><meta charset=utf-8><title>popup cases</title>
+<style>body{margin:0;font:13px system-ui} .c{display:block;width:300px;height:34px;margin:4px;box-sizing:border-box} iframe{border:1px solid #888}</style>
+<script>
+const T = id => 'http://localhost:' + location.port + '/target.html?case=' + id;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function run(id) {
+  switch (id) {
+    case 'open-sync': window.open(T(id), '_blank'); break;
+    case 'open-noopener': window.open(T(id), '_blank', 'noopener,noreferrer'); break;
+    case 'open-microtask': await Promise.resolve(); window.open(T(id), '_blank'); break;
+    case 'open-timeout-300': await sleep(300); window.open(T(id), '_blank'); break;
+    case 'open-fetch': await fetch('/api.json?case=' + id); window.open(T(id), '_blank'); break;
+    case 'open-fetch-slow': await fetch('/api.json?case=' + id); await sleep(1500); window.open(T(id), '_blank'); break;
+    case 'open-after-1500': await sleep(1500); window.open(T(id), '_blank'); break;
+    case 'blank-then-assign': { const w = window.open('', '_blank'); await fetch('/api.json?case=' + id); if (w) w.location.href = T(id); break; }
+  }
+}
+</script>
+<a id="a-blank" class=c href="" target="_blank">a target=_blank</a>
+<button id="open-sync" class=c onclick="run(this.id)">window.open sync</button>
+<button id="open-noopener" class=c onclick="run(this.id)">window.open noopener</button>
+<button id="open-microtask" class=c onclick="run(this.id)">after microtask</button>
+<button id="open-timeout-300" class=c onclick="run(this.id)">after 300 ms</button>
+<button id="open-fetch" class=c onclick="run(this.id)">after fetch</button>
+<button id="open-fetch-slow" class=c onclick="run(this.id)">after fetch + 1.5 s</button>
+<button id="open-after-1500" class=c onclick="run(this.id)">after 1.5 s</button>
+<button id="blank-then-assign" class=c onclick="run(this.id)">open blank then assign</button>
+<form id="form-post-f" method="post" target="_blank" style="margin:0"><button id="form-post" class=c>form post blank</button></form>
+<iframe id="iframe-xorigin" class=c></iframe>
+<iframe id="iframe-xorigin-a" class=c></iframe>
+<iframe id="iframe-xorigin-delayed" class=c></iframe>
+<iframe id="iframe-sandboxed" class=c sandbox="allow-scripts"></iframe>
+<iframe id="iframe-sandboxed-popups" class=c sandbox="allow-scripts allow-popups"></iframe>
+<script>
+document.getElementById('a-blank').href = T('a-blank');
+document.getElementById("form-post-f").action = T('form-post');
+const fr = (id, mode) => document.getElementById(id).src = 'http://localhost:' + location.port + '/frame.html?mode=' + mode + '&case=' + id;
+fr('iframe-xorigin', 'open'); fr('iframe-xorigin-a', 'link'); fr('iframe-xorigin-delayed', 'delayed'); fr('iframe-sandboxed', 'open'); fr('iframe-sandboxed-popups', 'open');
+</script>
