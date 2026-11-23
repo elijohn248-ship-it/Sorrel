@@ -1,5 +1,7 @@
 # Progress
 
+- **Delayed pop-ups (2026-11-23, branch `popup-links`, worktree `~/sorrel-popup-links`, not merged):** buttons that open a new tab after a short wait (UWorld’s “Go to My Account” / “My Classes”, most likely) used to do nothing; now Birch shows “Birch blocked a pop-up from <site>” with Open / Always Allow (BUGS.md ▸ Fixed). `tools/popup-test.sh`: 32 checks pass after merging main; Peek and 22 window checks pass; same two source warnings. Waiting on the owner: try UWorld with a build from this branch (does the notice appear, does Open / Always Allow reach the account and classes pages), and judge the notice’s look. If UWorld still shows nothing, it uses a different mechanism and this needs another look.
+
 - **Screen Time report resolved (2026-11-23):** owner confirms it was Screen Time's website restrictions, not Birch's app identity. Nothing left to do; BUGS.md ▸ Open is empty. Keeping or dropping the webpage-controller binding (private WebKit getter) is the owner's choice.
 
 - **Chromium edition agent plan (2026-11-23, branch `dual-engine-plan`):** owner asked for a Chromium build downloadable for Windows, then Linux. `docs/chromium-agents.md` splits it into 11 agent sessions in 5 waves (prototypes CEF vs Qt WebEngine + shared spec; app shell; four feature branches; Windows release + security audit; Linux), with shared rules and paste-ready prompts. Nothing built yet. Merged into main 2026-11-23. Next: owner answers the "Before wave 1" questions, then starts wave 1.
