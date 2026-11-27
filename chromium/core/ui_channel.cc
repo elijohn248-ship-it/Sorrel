@@ -150,6 +150,9 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
         !a.contains("value") || !a["value"].is_number() || !std::isfinite(a["value"].get<double>()))
       return Refuse("bad sidebar number");
     static const std::set<std::string> actions = {"space.select", "space.create", "space.edit",
+#if defined(__linux__)
+      "window.minimize", "window.maximize", "window.close",
+#endif
       "space.move", "folder.create", "folder.toggle", "item.move", "sidebar.mode", "sidebar.settings", "sidebar.hold", "archive.now", "tabs.sleepNow"};
     if (!actions.count(a["action"].get<std::string>())) return Refuse("unknown sidebar action");
     Message m; m.kind = Kind::kSidebarAction; m.name = name;
@@ -251,6 +254,9 @@ std::string SidebarStateJson(const SidebarState& s) {
                 {"loading", s.loading}}}};
   Json spaces = Json::array();
   for (const Space& sp : s.spaces) spaces.push_back({{"id",sp.id},{"name",sp.name},{"icon",sp.icon}});
+#if defined(__linux__)
+  out["windowControls"] = true;
+#endif
   out["spaces"] = spaces; out["currentSpace"] = s.current_space; out["sidebarMode"] = s.sidebar_mode;
   out["settings"] = {{"sidebarHoverEdgeWidth",s.reveal_width},{"sidebarOvershootReach",s.overshoot},
     {"sidebarHideDelay",s.hide_delay},{"sidebarAnimationDuration",s.slide_speed},{"nativeHover",s.native_hover}};

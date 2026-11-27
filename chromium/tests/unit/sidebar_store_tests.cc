@@ -86,6 +86,16 @@ void SidebarEditing() {
         store.CloseTab(tab) == Store::CloseResult::kKeptPinned &&
         store.FindItem(tab)->url == "https://start.example/");
 
+  Check("closing a favorite leaves the reopen stack empty", !store.ReopenClosedTab());
+  store.CloseTab(other);
+  Check("a different store cannot reopen this session's tab",
+        !Store(store.state()).ReopenClosedTab());
+  const auto restored_tab = store.ReopenClosedTab();
+  Check("reopen restores the closed tab in its original space",
+        restored_tab && store.SpaceOf(*restored_tab)->id == lab &&
+        store.FindItem(*restored_tab)->url == "https://other.example/" &&
+        store.FindItem(*restored_tab)->title == "Other" && !store.ReopenClosedTab());
+
   WindowSession window = store.RestoreWindows().front();
   window.SetSelected(home, tab);
   store.SnapshotWindows({window}, window);

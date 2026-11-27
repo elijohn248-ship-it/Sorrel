@@ -145,7 +145,7 @@ std::vector<Accel> AccelsFor(const std::string& stroke) {
 const std::set<std::string>& Supported() {
   static const std::set<std::string> ids = [] {
     std::set<std::string> s = {"window.new", "window.close", "private.new", "tab.new",
-                               "tab.editURL", "tab.close", "tab.reload", "nav.back",
+                               "tab.editURL", "tab.close", "tab.reopen", "tab.reload", "tab.hardReload", "nav.back",
                                "nav.forward", "tab.cycleNext", "tab.cyclePrevious",
                                "tab.next", "tab.previous", "space.next", "space.previous",
                                "sidebar.toggle", "archive.now", "tabs.sleepNow", "config.reload"};
@@ -233,8 +233,12 @@ CefRect MainWindow::BarBounds() const {
   if (!window_ || !bar_) return CefRect();
   const CefRect win = window_->GetBounds();
   const int w_all = win.width, h_all = win.height;
+#if defined(__linux__)
+  const int reserved = sidebar_spacer_->GetBounds().width;
+#else
   const int width = std::clamp(static_cast<int>(ctx_.store->state().sidebar_width), 180, 480);
   const int reserved = sidebar_mode_ == "pinned" ? width : 0;
+#endif
   const int page_w = std::max(200, w_all - reserved);
   const int rows = static_cast<int>(bar_->row_count());
   switch (bar_->mode()) {

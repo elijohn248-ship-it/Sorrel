@@ -16,6 +16,11 @@
 <div id="sidebar-surface">
 <canvas id="grain" aria-hidden="true"></canvas>
 <header class="top">
+  <div id="window-controls" role="group" aria-label="Window controls" hidden>
+    <button class="icon" data-command="window.close" aria-label="Close window" title="Close window">×</button>
+    <button class="icon" data-command="window.minimize" aria-label="Minimize window" title="Minimize">−</button>
+    <button class="icon" data-command="window.maximize" aria-label="Maximize or restore window" title="Maximize or restore">□</button>
+  </div>
   <nav class="nav" aria-label="Navigation">
     <button id="back" class="icon motion-glide" title="Back" aria-label="Back" disabled>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>

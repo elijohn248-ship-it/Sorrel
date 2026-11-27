@@ -691,6 +691,7 @@
       spaceDirection = Math.sign(position(next.currentSpace) - position(state.currentSpace));
     }
     applyColours(next.space || {}, next.theme);
+    $("window-controls").hidden = !next.windowControls;
     applyMode(next);
     $("space-title").textContent = String((next.space && next.space.title) || "");
     $("space-title").disabled = Boolean(next.space?.private) || !next.currentSpace;
@@ -720,6 +721,9 @@
 
   // ---- buttons ---------------------------------------------------------------------------
 
+  for (const button of $("window-controls").querySelectorAll("button")) {
+    button.addEventListener("click", () => action(button.dataset.command));
+  }
   $("back").addEventListener("click", () => Birch.send("nav.back", {}));
   $("forward").addEventListener("click", () => Birch.send("nav.forward", {}));
   $("reload").addEventListener("click", () => Birch.send("nav.reload", {}));

@@ -461,13 +461,33 @@ Store::CloseResult Store::CloseTab(const std::string& item_id) {
   // The supplied id may refer to an item erased by RemoveFrom.
   const std::string id = item_id;
   for (Space& sp : state_.spaces) {
-    if (RemoveFrom(sp.today, id)) {
+    Item removed;
+    if (RemoveFrom(sp.today, id, &removed)) {
+      RememberClosed(removed, sp.id);
       PruneSavedSelections();
       dirty_ = true;
       return CloseResult::kRemoved;
     }
   }
   return CloseResult::kNotFound;
+}
+
+void Store::RememberClosed(const Item& item, const std::string& space_id) {
+  if (item.IsTab() && item.url && !item.url->empty()) {
+    closed_tabs_.push_back({space_id, *item.url, item.DisplayTitle()});
+    if (closed_tabs_.size() > 50) closed_tabs_.pop_front();
+  }
+  for (const auto& child : item.children) RememberClosed(child, space_id);
+}
+
+std::optional<std::string> Store::ReopenClosedTab() {
+  while (!closed_tabs_.empty()) {
+    ClosedTab tab = std::move(closed_tabs_.back());
+    closed_tabs_.pop_back();
+    auto id = AddTab(tab.space_id, tab.url, tab.title);
+    if (!id.empty()) return id;
+  }
+  return std::nullopt;
 }
 
 std::optional<std::string> Store::NeighbourAfterClose(

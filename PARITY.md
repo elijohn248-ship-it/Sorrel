@@ -29,3 +29,5 @@ Managed maximize and fullscreen coverage is specific to Linux Chromium CI. Openb
 Command bar, bangs and shortcuts (`cx-commandbar`, 2026-11-27) is new Chromium work, not a change to the Mac or iOS. Its Windows/Linux shortcut table is platform-specific (Ctrl for Cmd, Alt for the Mac's Control strokes); the resolver, bangs, keybindings grammar and recency behave exactly as the Mac fixtures say (nothing owed).
 
 The Zorin sidebar fix (`codex/zorin-sidebar-layout`, 2026-11-27) distinguishes Wayland from XWayland for CEF cursor polling. New Tab follows the existing Mac order, and heading visibility applies to the Chromium HTML sidebar on both platforms. The Linux test updater dialog is specific to that channel. No parity debt is created.
+
+Linux frameless caption controls are specific to the Linux Chromium window. Hard reload and reopen closed tab bring the existing Mac commands to the shared Chromium edition. Linux verified locally. Windows runtime verification remains pending.

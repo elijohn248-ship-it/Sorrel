@@ -1,5 +1,7 @@
 # Bugs
 
+- **Linux Chromium sidebar offset and title bar (2026-11-27).** The previous build hosted the sidebar in a separate overlay alongside a decorated native window. Linux now lays it out inside the frameless client. Regression checks compare the sidebar and client origins after resize, maximize and fullscreen and exercise sidebar auto-hide and caption buttons.
+
 ## Security audit, 2026-11-15 (branch `security-audit`)
 
 All fixed on the branch and verified with SorrelTest.app (`tools/update-test.sh`, `SORREL_SECTEST2`, `SORREL_SECTEST`, an extension fixture, window snapshots).

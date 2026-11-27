@@ -61,6 +61,15 @@ body[data-mode="hidden"] #sidebar-surface { visibility: hidden; }
   gap: 8px;
 }
 
+#window-controls:not([hidden]) {
+  display: flex;
+  justify-content: flex-start;
+  height: 28px;
+  gap: 2px;
+}
+#window-controls button { font-size: 17px; }
+#window-controls [data-command="window.close"]:hover { background: #ad3838; color: white; }
+
 .nav {
   display: flex;
   gap: 2px;

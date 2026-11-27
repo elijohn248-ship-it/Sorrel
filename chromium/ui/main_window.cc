@@ -130,8 +130,12 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window_->AddChildView(sidebar_spacer_);
   window_->AddChildView(frame_);
   layout->SetFlexForView(frame_, 1);
+#if defined(__linux__)
+  sidebar_spacer_->AddChildView(sidebar_->view());
+#else
   sidebar_overlay_ = window_->AddOverlayView(sidebar_->view(), CEF_DOCKING_MODE_CUSTOM, true);
   sidebar_overlay_->SetVisible(true);
+#endif
   bar_ = std::make_unique<CommandBarHost>(this, ctx_.is_private);
   bar_overlay_ = window_->AddOverlayView(bar_->view(), CEF_DOCKING_MODE_CUSTOM, true);
   bar_overlay_->SetVisible(false);
@@ -231,14 +235,16 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     StepTab(id == "tab.next");
   } else if (id == "config.reload") {
     ReloadConfig();
+  } else if (id == "tab.reopen") {
+    if (auto reopened = ctx_.store->ReopenClosedTab()) SelectTab(*reopened);
   } else if (id == "tab.close") {
     if (std::optional<std::string> sel = selected_id()) {
       CloseTab(*sel);
     }
   } else if (id == "tab.editURL") {
     OpenCommandBar(true);
-  } else if (id == "tab.reload") {
-    Reload();
+  } else if (id == "tab.reload" || id == "tab.hardReload") {
+    Reload(id == "tab.hardReload");
   } else if (id == "nav.back") {
     GoBack();
   } else if (id == "nav.forward") {
@@ -263,6 +269,9 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
       sidebar_overlay_->Destroy();
       sidebar_overlay_ = nullptr;
     }
+#if defined(__linux__)
+    sidebar_spacer_->RemoveChildView(sidebar_->view());
+#endif
     sidebar_->page()->CloseDetached();
     if (bar_overlay_) {
       bar_overlay_->Destroy();
@@ -589,10 +598,10 @@ void MainWindow::GoForward() {
   }
 }
 
-void MainWindow::Reload() {
+void MainWindow::Reload(bool ignore_cache) {
   if (std::optional<std::string> sel = selected_id()) {
     if (engine::Page* p = PageFor(*sel)) {
-      p->Reload();
+      p->Reload(ignore_cache);
     } else {
       ShowPage(*sel);
     }

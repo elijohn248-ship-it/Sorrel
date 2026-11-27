@@ -287,6 +287,22 @@ BIRCH_TEST_SCENARIO(commandbar) {
     M()->CloseCommandBar(false);
     Check("a stroke nobody uses is left to the page", !M()->HandleStroke("ctrl+alt+q"));
   });
+  LoadStep("open a cacheable page", M, Site("a") + "/reload-check",
+           [](const std::string& url) { return EndsWith(url, "/reload-check"); });
+  Do("wait for the initial cacheable response", [] {}, [] {
+    return SelectedPage(M())->title() == "initial load";
+  });
+  Do("hard reload through its default shortcut", [] {
+    Check("Ctrl+Shift+R handles hard reload", M()->HandleStroke("ctrl+shift+r"));
+  }, [] { return SelectedPage(M())->title() == "cache bypassed"; });
+  Then("close and reopen the fixture tab using shortcuts", [] {
+    Check("Ctrl+W closes the fixture tab", M()->HandleStroke("ctrl+w"));
+    Check("Ctrl+Shift+T reopens a tab", M()->HandleStroke("ctrl+shift+t"));
+  });
+  Do("reopened tab loads the saved address", [] {}, [] {
+    const auto* page = SelectedPage(M());
+    return page && EndsWith(page->committed_url(), "/reload-check");
+  });
   Then("hold for the owner", [] { platform::Log("commandbar: hold"); });
 }
 

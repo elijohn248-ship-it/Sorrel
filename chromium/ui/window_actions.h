@@ -22,7 +22,7 @@ class WindowActions {
   virtual void StartNewTab() = 0;
   virtual void GoBack() = 0;
   virtual void GoForward() = 0;
-  virtual void Reload() = 0;
+  virtual void Reload(bool ignore_cache = false) = 0;
   // Enter in the address field; |in_new_tab| after StartNewTab().
   virtual void SubmitAddress(const std::string& text, bool in_new_tab) = 0;
   // Escape in the address field.

@@ -517,8 +517,11 @@ void Page::Forward() {
     client_->browser_->GoForward();
   }
 }
-void Page::Reload() {
-  if (client_->browser_) {
+void Page::Reload(bool ignore_cache) {
+  if (!client_->browser_) return;
+  if (ignore_cache) {
+    client_->browser_->ReloadIgnoreCache();
+  } else {
     client_->browser_->Reload();
   }
 }

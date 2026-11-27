@@ -152,7 +152,7 @@ class MainWindow : public CefWindowDelegate,
   void StartNewTab() override;
   void GoBack() override;
   void GoForward() override;
-  void Reload() override;
+  void Reload(bool ignore_cache = false) override;
   void SubmitAddress(const std::string& text, bool in_new_tab) override;
   void CancelAddress() override;
   std::string AddressForEditing() const override;
@@ -173,6 +173,9 @@ class MainWindow : public CefWindowDelegate,
   void OnWindowCreated(CefRefPtr<CefWindow> window) override;
   void OnWindowDestroyed(CefRefPtr<CefWindow> window) override;
   bool CanClose(CefRefPtr<CefWindow> window) override;
+#if defined(__linux__)
+  bool IsFrameless(CefRefPtr<CefWindow>) override { return true; }
+#endif
   CefRect GetInitialBounds(CefRefPtr<CefWindow> window) override;
   cef_show_state_t GetInitialShowState(CefRefPtr<CefWindow> window) override;
   cef_runtime_style_t GetWindowRuntimeStyle() override;

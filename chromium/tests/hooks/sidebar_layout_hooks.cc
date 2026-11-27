@@ -228,6 +228,24 @@ void CheckMode(const std::string& label, const std::string& mode) {
   Then("verify " + label, [label, mode] {
     Expect(kArea, label, mode, Value(label));
   });
+#if defined(__linux__)
+  const auto key = label + " controls";
+  SidebarEvalStep(key, Main, key, R"JS(
+    (() => {
+      const buttons = [...document.querySelectorAll('#window-controls button')];
+      return buttons.filter(button => {
+        const r = button.getBoundingClientRect();
+        return getComputedStyle(button).visibility === 'visible' &&
+          r.width > 0 && r.left >= 0 && r.right <= innerWidth;
+      }).sort((a, b) => a.offsetLeft - b.offsetLeft)
+        .map(button => button.dataset.command).join(',');
+    })()
+  )JS");
+  Then("verify " + key, [key, mode] {
+    Expect(kArea, key, mode == "hidden" ? "" : "window.close,window.minimize,window.maximize",
+           Value(key));
+  });
+#endif
 }
 
 void CheckLayout(const std::string& label, bool require_overflow) {
@@ -257,6 +275,12 @@ void CheckLayout(const std::string& label, bool require_overflow) {
     })
   )JS");
   Then("verify " + label, [label, require_overflow] {
+#if defined(__linux__)
+    const auto sidebar = Main()->sidebar_page()->view()->GetBoundsInScreen();
+    const auto client = ClientBounds();
+    Expect(kArea, label + " sidebar aligns with the client origin", "yes",
+           YesNo(sidebar.x == client.x && sidebar.y == client.y));
+#endif
     const auto result = Value(label);
     const auto separator = result.find('|');
     const auto width = std::clamp(
@@ -333,7 +357,7 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
   auto windowed_bounds = std::make_shared<CefRect>();
   auto work_area = std::make_shared<CefRect>();
   auto has_x11_frame = std::make_shared<bool>(false);
-  Do("maximize the native window and wait for the client to grow",
+  Then("record geometry before clicking maximize",
      [windowed_bounds, work_area, has_x11_frame] {
        *has_x11_frame = X11FrameBounds().width > 0;
        *windowed_bounds = ClientBounds();
@@ -343,8 +367,10 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
            *work_area = X11WorkAreaInPixels(display);
          }
        }
-       window->Maximize();
-     },
+     });
+  SidebarClickStep("click the sidebar maximize button", Main, "maximize",
+                   "[data-command='window.maximize']");
+  Do("wait for the client to grow", [] {},
      [windowed_bounds, work_area, has_x11_frame] {
        const auto bounds = ClientBounds();
        return Main()->cef_window()->IsMaximized() &&
@@ -377,8 +403,9 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
   });
   Sleep(3500);
 
-  Do("restore the native window from maximized",
-     [] { Main()->cef_window()->Restore(); },
+  SidebarClickStep("click the sidebar restore button", Main, "restore",
+                   "[data-command='window.maximize']");
+  Do("wait for restored geometry", [] {},
      [windowed_bounds] {
        const auto bounds = ClientBounds();
        return !Main()->cef_window()->IsMaximized() &&
