@@ -27,3 +27,5 @@ Linux sidebar polish (`codex/linux-sidebar-polish`, 2026-11-26) corrects Chromiu
 Managed maximize and fullscreen coverage is specific to Linux Chromium CI. Openbox supplies X11 window management for the sidebar test, which checks the native window geometry and windowed size restoration.
 
 Command bar, bangs and shortcuts (`cx-commandbar`, 2026-11-27) is new Chromium work, not a change to the Mac or iOS. Its Windows/Linux shortcut table is platform-specific (Ctrl for Cmd, Alt for the Mac's Control strokes); the resolver, bangs, keybindings grammar and recency behave exactly as the Mac fixtures say (nothing owed).
+
+The Zorin sidebar fix (`codex/zorin-sidebar-layout`, 2026-11-27) distinguishes Wayland from XWayland for CEF cursor polling. New Tab follows the existing Mac order, and heading visibility applies to the Chromium HTML sidebar on both platforms. The Linux test updater dialog is specific to that channel. No parity debt is created.

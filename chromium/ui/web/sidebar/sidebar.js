@@ -184,6 +184,12 @@
       li.textContent = row.title;
       return li;
     }
+    if (row.kind === "new-tab") {
+      li.className = "new-tab-row";
+      li.append($("new-tab-template").content.cloneNode(true));
+      li.firstElementChild.addEventListener("click", () => Birch.send("tab.new", {}));
+      return li;
+    }
     const control = document.createElement("button");
     control.type = "button";
     control.className = "row-main";
@@ -227,9 +233,10 @@
   }
 
   function displayRows(rows) {
-    const favorite = { kind: "section", id: "favorites", title: "Favorites" };
-    const pinned = { kind: "section", id: "pinned", title: "Pinned" };
+    const favorite = { kind: "section", id: "favorites", title: "Favorites", empty: true };
+    const pinned = { kind: "section", id: "pinned", title: "Pinned", empty: true };
     const today = { kind: "section", id: "today", title: "Today" };
+    const newTab = { kind: "new-tab", id: "new-tab", section: "today" };
     const result = [favorite];
     let section = "favorites";
     for (const row of rows) {
@@ -238,14 +245,16 @@
         section = "pinned";
       }
       if (row.kind === "separator") {
-        result.push(today);
+        result.push(today, newTab);
         section = "today";
         continue;
       }
+      if (section === "favorites") favorite.empty = false;
+      if (section === "pinned") pinned.empty = false;
       result.push({ ...row, section: row.section || section });
     }
     if (section === "favorites") result.push(pinned);
-    if (section !== "today") result.push(today);
+    if (section !== "today") result.push(today, newTab);
     return result;
   }
 
@@ -267,6 +276,7 @@
       li.dataset.destination = row.parent || row.section || row.id;
       li.dataset.index = String(row.index ?? 0);
       li.dataset.section = row.section || "";
+      li.classList.toggle("empty-section", Boolean(row.empty));
       const title = li.querySelector(".title");
       if (title) {
         const text = String(row.title || "");
@@ -376,7 +386,7 @@
   }, { passive: false });
 
   const appendPosition = 1000000; // Native moves clamp a final index to the destination length.
-  const bottom = $("new-tab").parentElement;
+  const bottom = sidebar.querySelector("footer");
 
   function clearDropIndicator() {
     if (!dropIndicator) return;
@@ -387,8 +397,10 @@
   function endDrag() {
     drag?.element.classList.remove("drag-source");
     drag = null;
+    tabsEl.classList.remove("dragging-item");
     updateHoverHold();
     clearDropIndicator();
+    if (!pointerInside) scheduleHide();
   }
 
   sidebar.addEventListener("dragstart", (event) => {
@@ -397,6 +409,7 @@
     const { item, space } = element.dataset;
     if (!item && !space) return;
     drag = { element, item, space };
+    tabsEl.classList.toggle("dragging-item", Boolean(item));
     updateHoverHold();
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("application/x-birch-sidebar", "move");
@@ -439,7 +452,7 @@
         fields.index = appendPosition;
       } else {
         fields.target = data.destination;
-        if (data.kind !== "section") {
+        if (data.kind !== "section" && data.kind !== "new-tab") {
           const after = fraction > 0.5;
           const boundary = Number(data.index) + Number(after);
           fields.index = boundary - Number(source.destination === fields.target && Number(source.index) < boundary);
@@ -484,7 +497,7 @@
   const spaceEditor = $("space-editor");
   const folderEditor = $("folder-editor");
   const settingsEditor = $("settings-editor");
-  const editors = [spaceEditor, folderEditor, settingsEditor];
+  const editors = [...document.querySelectorAll("dialog")];
   const hoverSettings = [
     [$("hover-width"), "sidebarHoverEdgeWidth", 14, "px"],
     [$("hover-overshoot"), "sidebarOvershootReach", 90, "px"],
@@ -558,6 +571,9 @@
     action("sidebar.mode", { text: mode });
   }
 
+  const sidebarViewport = document.documentElement;
+  let pointerInside = sidebarViewport.matches(":hover");
+
   function cancelHide() { clearTimeout(hideTimer); }
 
   function scheduleHide() {
@@ -566,7 +582,7 @@
     if (state?.sidebarMode !== "peeking" || editors.some((editor) => editor.open) || drag) return;
     const delay = clamp(state.settings?.sidebarHideDelay ?? 0.12, 0, 3) * 1000;
     hideTimer = setTimeout(() => {
-      if (!sidebar.matches(":hover") && !editors.some((editor) => editor.open) && !drag) requestMode("hidden");
+      if (!pointerInside && !editors.some((editor) => editor.open) && !drag) requestMode("hidden");
     }, delay);
   }
 
@@ -628,8 +644,14 @@
   });
   $("sidebar-mode").addEventListener("click", () => requestMode(state?.sidebarMode === "peeking" ? "pinned" : "hidden"));
   $("hover-strip").addEventListener("pointerenter", () => requestMode("peeking"));
-  sidebar.addEventListener("pointerenter", cancelHide);
-  sidebar.addEventListener("pointerleave", scheduleHide);
+  sidebarViewport.addEventListener("pointerenter", () => {
+    pointerInside = true;
+    cancelHide();
+  });
+  sidebarViewport.addEventListener("pointerleave", () => {
+    pointerInside = false;
+    scheduleHide();
+  });
   document.addEventListener("pointerdown", (event) => { if (!menu.contains(event.target)) menu.open = false; });
   menu.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
@@ -650,7 +672,7 @@
       }
     });
   }
-  for (const editor of editors) editor.addEventListener("close", () => { if (!sidebar.matches(":hover")) scheduleHide(); });
+  for (const editor of editors) editor.addEventListener("close", () => { if (!pointerInside) scheduleHide(); });
 
   function updateHoverHold() {
     action("sidebar.hold", { value: Number(Boolean(drag) || editors.some((editor) => editor.open)) });
@@ -663,6 +685,7 @@
   Birch.on("state", (next) => {
     if (!next || typeof next !== "object") return;
     const currentSpaceChanged = state && state.currentSpace !== next.currentSpace;
+    const startedPeeking = next.sidebarMode === "peeking" && state?.sidebarMode !== "peeking";
     if (currentSpaceChanged && !spaceDirection) {
       const position = (id) => next.spaces?.findIndex((space) => space.id === id) ?? 0;
       spaceDirection = Math.sign(position(next.currentSpace) - position(state.currentSpace));
@@ -691,6 +714,7 @@
     }
     if (currentSpaceChanged) spaceDirection = 0;
     state = next;
+    if (startedPeeking && !pointerInside) scheduleHide();
     showAddress();
   });
 
@@ -699,7 +723,6 @@
   $("back").addEventListener("click", () => Birch.send("nav.back", {}));
   $("forward").addEventListener("click", () => Birch.send("nav.forward", {}));
   $("reload").addEventListener("click", () => Birch.send("nav.reload", {}));
-  $("new-tab").addEventListener("click", () => Birch.send("tab.new", {}));
 
   Birch.send("ui.ready", {});
 })();

@@ -1,17 +1,21 @@
 // Native Chromium sidebar layout and pointer tests with a scratch profile.
 #include "tests/hooks/hooks.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <string>
 
+#include "include/views/cef_browser_view.h"
 #include "include/views/cef_display.h"
 
 #include "platform/platform.h"
 #include "ui/main_window.h"
+#include "ui/sidebar/pointer.h"
 
 #if defined(_WIN32)
 #include <windows.h>
 #elif defined(__linux__)
+#include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #endif
 
@@ -50,8 +54,35 @@ CefRect X11FrameBounds() {
   if (!display) {
     return {};
   }
-  // Walk up to Openbox's outer frame so decorations count toward the work area.
   Window window = Main()->cef_window()->GetWindowHandle();
+  // On native Wayland CEF's handle is a Wayland widget ID, even when
+  // XWayland also exposes DISPLAY. Only query X11 for a managed X11 window.
+  Atom type = None;
+  int format = 0;
+  unsigned long count = 0, remaining = 0;
+  unsigned char* data = nullptr;
+  const Window root_window = DefaultRootWindow(display);
+  const Atom clients = XInternAtom(display, "_NET_CLIENT_LIST", True);
+  bool managed = false;
+  if (clients != None &&
+      XGetWindowProperty(display, root_window, clients, 0, 4096, False,
+                         XA_WINDOW, &type, &format, &count, &remaining,
+                         &data) == Success &&
+      type == XA_WINDOW && format == 32 && data) {
+    const auto* windows = reinterpret_cast<const Window*>(data);
+    for (unsigned long i = 0; i < count; ++i) {
+      if (windows[i] == window) {
+        managed = true;
+        break;
+      }
+    }
+  }
+  if (data) XFree(data);
+  if (!managed) {
+    XCloseDisplay(display);
+    return {};
+  }
+  // Walk up to the outer frame so decorations count toward the work area.
   Window root = None;
   Window parent = None;
   while (window != None) {
@@ -74,6 +105,16 @@ CefRect X11FrameBounds() {
   return found ? CefRect(frame.x, frame.y, frame.width, frame.height) : CefRect();
 }
 
+bool MatchesDisplaySize(const CefRect& bounds) {
+  std::vector<CefRefPtr<CefDisplay>> displays;
+  CefDisplay::GetAllDisplays(displays);
+  for (const auto& display : displays) {
+    const auto screen = display->GetBounds();
+    if (bounds.width == screen.width && bounds.height == screen.height) return true;
+  }
+  return false;
+}
+
 bool CoversWorkArea(const CefRect& frame, const CefRect& work_area) {
   return work_area.width > 0 && work_area.height > 0 &&
          frame.x <= work_area.x && frame.y <= work_area.y &&
@@ -82,7 +123,22 @@ bool CoversWorkArea(const CefRect& frame, const CefRect& work_area) {
 }
 #endif
 
-bool MovePointer(int client_x, int client_y) {
+bool MovePointer(int client_x, int client_y, bool leave = false) {
+#if defined(__linux__)
+  if (X11FrameBounds().width == 0) {
+    // Wayland denies a global mouse warp. Deliver mouse events to the actual
+    // sidebar BrowserView so Chromium still runs DOM hit testing and hover.
+    auto browser = Main()->sidebar_page()->view()->AsBrowserView()->GetBrowser();
+    if (!browser) return false;
+    CefMouseEvent event;
+    event.x = client_x;
+    event.y = client_y;
+    browser->GetHost()->SendMouseMoveEvent(event, leave);
+    return true;
+  }
+#else
+  (void)leave;
+#endif
   const auto bounds = ClientBounds();
   const auto point = CefDisplay::ConvertScreenPointToPixels(
       CefPoint(bounds.x + client_x, bounds.y + client_y));
@@ -104,8 +160,8 @@ bool MovePointer(int client_x, int client_y) {
 
 void MoveToPage() {
   const auto bounds = ClientBounds();
-  Expect(kArea, "move the real cursor onto the page", "yes",
-         YesNo(MovePointer(bounds.width * 3 / 4, bounds.height / 2)));
+  Expect(kArea, "move the pointer outside the sidebar", "yes",
+         YesNo(MovePointer(bounds.width * 3 / 4, bounds.height / 2, true)));
 }
 
 void CheckMode(const std::string& label, const std::string& mode) {
@@ -147,7 +203,7 @@ void CheckLayout(const std::string& label, bool require_overflow) {
         const fits = footer.top >= 0 && footer.bottom <= innerHeight + 1 &&
           tabs.getBoundingClientRect().bottom <= footer.top + 1 &&
           button.contains(hit);
-        resolve([innerHeight, Math.round(footer.bottom),
+        resolve([innerWidth + "x" + innerHeight, Math.round(footer.bottom),
           fits ? 'fits' : 'clipped', tabs.scrollHeight > tabs.clientHeight
             ? 'scrolls' : 'no overflow'].join('|'));
       }
@@ -157,7 +213,10 @@ void CheckLayout(const std::string& label, bool require_overflow) {
   Then("verify " + label, [label, require_overflow] {
     const auto result = Value(label);
     const auto separator = result.find('|');
-    Expect(kArea, label + " viewport height", std::to_string(ClientBounds().height),
+    const auto width = std::clamp(
+        static_cast<int>(Main()->store().state().sidebar_width), 180, 480);
+    Expect(kArea, label + " viewport size",
+           std::to_string(width) + "x" + std::to_string(ClientBounds().height),
            result.substr(0, separator));
     Expect(kArea, label + " footer controls within viewport", "yes",
            YesNo(result.find("|fits|") != std::string::npos));
@@ -186,6 +245,30 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
      [before_resize] { return ClientBounds().height < *before_resize; }, 5000);
   Sleep(300);  // Let the renderer apply the native viewport resize.
   CheckLayout("short window", true);
+  SidebarEvalStep("read the sidebar tab layout", Main, "row-layout", R"JS(
+    (() => {
+      const tabs = document.querySelector('#tabs');
+      const newTab = document.querySelector('#new-tab');
+      const firstTab = tabs.querySelector('li.tab');
+      const emptySections = [...tabs.querySelectorAll('.section')].filter(
+        row => ['favorites', 'pinned'].includes(row.dataset.destination));
+      if (!firstTab || !newTab) return 'missing rows';
+      const newTabFirst = tabs.contains(newTab) &&
+        newTab.getBoundingClientRect().bottom <= firstTab.getBoundingClientRect().top;
+      const hiddenAtRest = emptySections.length === 2 && emptySections.every(
+        row => getComputedStyle(row).display === 'none');
+      const dataTransfer = new DataTransfer();
+      firstTab.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer }));
+      const visibleDuringDrag = emptySections.every(
+        row => getComputedStyle(row).display !== 'none');
+      firstTab.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer }));
+      return [!!newTabFirst, hiddenAtRest, visibleDuringDrag].join('|');
+    })()
+  )JS");
+  Then("verify New Tab and empty sections", [] {
+    Expect(kArea, "New Tab above open tabs, empty sections visible only during a drag",
+           "true|true|true", Value("row-layout"));
+  });
   Then("mark the short-window screenshot", [] {
     platform::Log("sidebarlayout: short screenshot");
   });
@@ -203,8 +286,10 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
 #if defined(__linux__)
   auto windowed_bounds = std::make_shared<CefRect>();
   auto work_area = std::make_shared<CefRect>();
-  Do("maximize the native window and wait for its frame to cover the work area",
-     [windowed_bounds, work_area] {
+  auto has_x11_frame = std::make_shared<bool>(false);
+  Do("maximize the native window and wait for the client to grow",
+     [windowed_bounds, work_area, has_x11_frame] {
+       *has_x11_frame = X11FrameBounds().width > 0;
        *windowed_bounds = ClientBounds();
        auto window = Main()->cef_window();
        if (auto display = window->GetDisplay()) {
@@ -212,21 +297,26 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
        }
        window->Maximize();
      },
-     [windowed_bounds, work_area] {
+     [windowed_bounds, work_area, has_x11_frame] {
        const auto bounds = ClientBounds();
        return Main()->cef_window()->IsMaximized() &&
-              CoversWorkArea(X11FrameBounds(), *work_area) &&
+              (!*has_x11_frame || CoversWorkArea(X11FrameBounds(), *work_area)) &&
               bounds.width > windowed_bounds->width &&
               bounds.height > windowed_bounds->height;
      },
      5000);
-  Then("verify native maximized geometry", [windowed_bounds, work_area] {
-    const auto frame = X11FrameBounds();
+  Then("verify native maximized geometry", [windowed_bounds, work_area, has_x11_frame] {
     const auto bounds = ClientBounds();
-    platform::Log("sidebarlayout: maximized frame " + BoundsText(frame) +
-                  ", work area " + BoundsText(*work_area));
-    Expect(kArea, "maximized frame covers the display work area", "yes",
-           YesNo(CoversWorkArea(frame, *work_area)));
+    platform::Log("sidebarlayout: maximized client " + BoundsText(bounds));
+    Expect(kArea, "global cursor only used for a managed X11 window",
+           YesNo(*has_x11_frame), YesNo(ui::SidebarCursor().has_value()));
+    if (*has_x11_frame) {
+      const auto frame = X11FrameBounds();
+      platform::Log("sidebarlayout: maximized frame " + BoundsText(frame) +
+                    ", work area " + BoundsText(*work_area));
+      Expect(kArea, "maximized frame covers the display work area", "yes",
+             YesNo(CoversWorkArea(frame, *work_area)));
+    }
     Expect(kArea, "maximized client grew from windowed size", "yes",
            YesNo(bounds.width > windowed_bounds->width &&
                  bounds.height > windowed_bounds->height));
@@ -265,18 +355,24 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
        }
        window->SetFullscreen(true);
      },
-     [display_bounds] {
+     [display_bounds, has_x11_frame] {
        const auto bounds = ClientBounds();
-       return Main()->cef_window()->IsFullscreen() &&
-              bounds.x == display_bounds->x && bounds.y == display_bounds->y &&
+       if (!Main()->cef_window()->IsFullscreen()) return false;
+       if (!*has_x11_frame) return MatchesDisplaySize(bounds);
+       return bounds.x == display_bounds->x && bounds.y == display_bounds->y &&
               bounds.width == display_bounds->width &&
               bounds.height == display_bounds->height;
      },
      5000);
-  Then("verify native fullscreen geometry", [windowed_bounds, display_bounds] {
+  Then("verify native fullscreen geometry", [windowed_bounds, display_bounds, has_x11_frame] {
     const auto bounds = ClientBounds();
-    Expect(kArea, "fullscreen client fills its display", BoundsText(*display_bounds),
-           BoundsText(bounds));
+    if (*has_x11_frame) {
+      Expect(kArea, "fullscreen client fills its display",
+             BoundsText(*display_bounds), BoundsText(bounds));
+    } else {
+      Expect(kArea, "fullscreen client matches a connected display", "yes",
+             YesNo(MatchesDisplaySize(bounds)));
+    }
     Expect(kArea, "fullscreen client grew from windowed size", "yes",
            YesNo(bounds.width > windowed_bounds->width &&
                  bounds.height > windowed_bounds->height));
@@ -318,13 +414,13 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
   SidebarClickStep("hide the pinned sidebar", Main, "hide", "#sidebar-mode");
   CheckMode("sidebar hides after toggle", "hidden");
   Then("move the cursor onto the window edge", [] {
-    Expect(kArea, "move the real cursor to the reveal strip", "yes",
+    Expect(kArea, "move the pointer to the reveal strip", "yes",
            YesNo(MovePointer(3, ClientBounds().height / 2)));
   });
   CheckMode("pointer reveals the sidebar", "peeking");
 
   Then("move the cursor inside the overlay", [] {
-    Expect(kArea, "move the real cursor inside the overlay", "yes",
+    Expect(kArea, "move the pointer inside the overlay", "yes",
            YesNo(MovePointer(100, ClientBounds().height / 2)));
   });
   Sleep(450);
