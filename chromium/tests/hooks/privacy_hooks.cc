@@ -1,0 +1,217 @@
+// Prompt 7 (cx-privacy-extensions) scenarios: the navigation policy.
+// BIRCH_TEST=privacy checks HTTPS-first and Birch's "not secure" warning
+// (S4, S5), tracking-parameter removal, refused main-frame data: (S12) and
+// dialogs from hidden pages (S14). The upgradable test name
+// nohttps.birch-fixture.example.com is mapped to the local fixture servers
+// (engine/cef/app.cc, test runs only); its https side has the fixture's
+// untrusted certificate, so every https attempt there fails, as on a site
+// without https. tests/harness/run_tests.py ▸ test_privacy also checks
+// from the server's log that no http request reached that host before
+// Continue.
+#include "core/model.h"
+#include "engine/engine.h"
+#include "platform/platform.h"
+#include "tests/hooks/hooks.h"
+#include "ui/main_window.h"
+
+namespace birch::tests {
+
+namespace {
+
+const char kNoHttpsHost[] = "nohttps.birch-fixture.example.com";
+
+ui::MainWindow* M() {
+  return Main();
+}
+
+std::string Committed() {
+  engine::Page* p = SelectedPage(M());
+  return p ? p->committed_url() : std::string();
+}
+
+std::string NoHttps(const std::string& path) {
+  return std::string("http://") + kNoHttpsHost + path;
+}
+
+std::string TabAddress() {
+  std::optional<std::string> sel = M()->selected_id();
+  const core::Item* item = sel ? M()->store().FindItem(*sel) : nullptr;
+  return item && item->url ? *item->url : std::string();
+}
+
+bool IsWarning(const std::string& u) {
+  return StartsWith(u, "birch://insecure/");
+}
+
+// Loads |url| (as if typed) and waits |ms|; for loads that must not commit.
+void LoadAndWait(const std::string& name, std::function<std::string()> url,
+                 int ms) {
+  Then(name, [url] {
+    if (engine::Page* p = SelectedPage(M())) {
+      p->Load(url());
+    }
+  });
+  Sleep(ms);
+}
+
+std::string g_continue_href;
+std::string g_first_tab, g_hidden_tab;
+int g_warnings_before = 0;
+
+}  // namespace
+
+BIRCH_TEST_SCENARIO(privacy) {
+  const std::string a = Site("a") + "/page1.html";
+
+  // Local names and explicit ports are never upgraded.
+  LoadStep("plain http fixture", M, a,
+           [a](const std::string& u) { return u == a; });
+  Then("not upgraded", [a] {
+    Expect("https-first", ".test host on its own port stays http", a,
+           Committed());
+    Expect("https-first", "no upgrade for it", "0",
+           std::to_string(engine::Stats().https_upgrades));
+  });
+
+  // An upgradable http address is tried over https first; that fails, so
+  // Birch's warning shows under the http address.
+  LoadStep("upgradable http address", M, NoHttps("/page2.html"), IsWarning);
+  EvalStep("warning page", M, "warn",
+           "document.body.dataset.birchInsecure+'|'+"
+           "!!document.getElementById('back')+'|'+"
+           "document.getElementById('continue').textContent");
+  EvalStep("continue address", M, "cont",
+           "document.getElementById('continue').href");
+  Then("warning", [] {
+    const engine::EngineStats& s = engine::Stats();
+    Expect("https-first", "tried https first", "yes",
+           YesNo(s.https_upgrades >= 1));
+    Expect("https-first", "warning shown", "yes",
+           YesNo(s.insecure_warnings >= 1));
+    Expect("https-first", "warning names the host",
+           std::string(kNoHttpsHost) + "|true|Continue to " + kNoHttpsHost,
+           Value("warn"));
+    Expect("https-first", "tab keeps the http address",
+           NoHttps("/page2.html"), TabAddress());
+    Expect("https-first", "address box shows the http host", "yes",
+           YesNo(M()->address_text().find(kNoHttpsHost) != std::string::npos));
+    Expect("https-first", "address box marks it not secure", "yes",
+           YesNo(M()->not_secure_shown()));
+    g_continue_href = Value("cont");
+    Expect("https-first", "continue is Birch's own address", "yes",
+           YesNo(StartsWith(g_continue_href, "birch://insecure/continue?n=")));
+  });
+
+  // A stale Continue (the warning is no longer showing) does nothing, even
+  // typed straight into the page.
+  LoadStep("leave the warning", M, a,
+           [a](const std::string& u) { return u == a; });
+  LoadAndWait("stale continue", [] { return g_continue_href; }, 2000);
+  Then("stale continue refused", [a] {
+    Expect("https-first", "stale continue refused", "yes",
+           YesNo(engine::Stats().insecure_actions_refused >= 1));
+    Expect("https-first", "still on the fixture", a, Committed());
+    Expect("https-first", "nothing allowed", "0",
+           std::to_string(engine::Stats().insecure_continues));
+  });
+  // A web page can't reach it either (birch:// is display-isolated).
+  EvalStep("page navigates to continue", M, "forge",
+           "(location.href='birch://insecure/continue?n=0',"
+           "'sent')", true);
+  Sleep(2000);
+  Then("page cannot continue", [a] {
+    Expect("https-first", "web page stays put", a, Committed());
+    Expect("https-first", "still nothing allowed", "0",
+           std::to_string(engine::Stats().insecure_continues));
+  });
+
+  // Go Back returns to the page before the attempt.
+  LoadStep("warning again", M, NoHttps("/page2.html"), IsWarning);
+  EvalStep("press go back", M, "back",
+           "(document.getElementById('back').click(),'clicked')", true);
+  Do("back on the fixture", [] {},
+     [a] {
+       engine::Page* p = SelectedPage(M());
+       return Settled(p) && p->committed_url() == a;
+     },
+     20000);
+  Then("go back", [a] {
+    Expect("https-first", "go back reaches the page before", a, Committed());
+  });
+
+  // Continue works once from the real warning, for that host until quit.
+  LoadStep("warning for continue", M, NoHttps("/page2.html"), IsWarning);
+  Then("count warnings", [] {
+    g_warnings_before = engine::Stats().insecure_warnings;
+  });
+  EvalStep("press continue", M, "go",
+           "(document.getElementById('continue').click(),'clicked')", true);
+  Do("http page loads", [] {},
+     [] {
+       engine::Page* p = SelectedPage(M());
+       return Settled(p) && p->committed_url() == NoHttps("/page2.html");
+     },
+     20000);
+  EvalStep("http page content", M, "title", "document.title");
+  Then("continue", [] {
+    Expect("https-first", "continue allowed once", "1",
+           std::to_string(engine::Stats().insecure_continues));
+    Expect("https-first", "the http page itself", "Birch fixture page 2",
+           Value("title"));
+  });
+  LoadStep("same host again", M, NoHttps("/page1.html"),
+           [](const std::string& u) { return u == NoHttps("/page1.html"); });
+  Then("allowed until quit", [] {
+    Expect("https-first", "no second warning for that host", "yes",
+           YesNo(engine::Stats().insecure_warnings == g_warnings_before));
+  });
+
+  // Tracking parameters are removed before the page loads.
+  LoadStep("tracking parameters", M, a + "?utm_source=x&id=5&fbclid=1",
+           [a](const std::string& u) { return StartsWith(u, a); });
+  Then("cleaned", [a] {
+    Expect("clean-urls", "tracking parameters removed", a + "?id=5",
+           Committed());
+  });
+
+  // Main-frame data: never loads, typed or from the page.
+  LoadAndWait("typed data address",
+              [] { return std::string("data:text/html,<title>data</title>"); },
+              2000);
+  EvalStep("page navigates to data", M, "data",
+           "(location.href='data:text/html,<title>data</title>','sent')",
+           true);
+  Sleep(2000);
+  Then("data refused", [a] {
+    Expect("data", "page stays put", a + "?id=5", Committed());
+    Expect("data", "Birch refused it", "yes",
+           YesNo(engine::Stats().data_navigations_blocked >= 1));
+  });
+
+  // Dialogs from a page that isn't on screen return at once.
+  Then("open a second tab", [] {
+    g_first_tab = M()->selected_id().value_or("");
+    g_hidden_tab = M()->NewTab(Site("b") + "/page1.html", true);
+  });
+  Do("second tab loads", [] {},
+     [] {
+       engine::Page* p = M()->PageFor(g_hidden_tab);
+       return Settled(p);
+     },
+     20000);
+  Then("back to the first tab", [] { M()->SelectTab(g_first_tab); });
+  Sleep(500);
+  EvalPageStep("dialogs in the hidden tab",
+               [] { return M()->PageFor(g_hidden_tab); }, "dialogs",
+               "(function(){var t=Date.now();alert('a');var c=confirm('b');"
+               "var p=prompt('c','d');return String(c)+'|'+String(p)+'|'+"
+               "(Date.now()-t<3000)})()");
+  Then("hidden dialogs", [] {
+    Expect("dialog", "hidden tab's dialogs answered Cancel", "false|null|true",
+           Value("dialogs"));
+    Expect("dialog", "Birch cancelled them", "yes",
+           YesNo(engine::Stats().hidden_dialogs_cancelled >= 3));
+  });
+}
+
+}  // namespace birch::tests

@@ -23,6 +23,7 @@
 #include "core/json.h"
 #include "core/model.h"
 #include "core/settings.h"
+#include "core/https_first.h"
 #include "core/site.h"
 #include "core/state_file.h"
 #include "core/theme.h"
@@ -508,6 +509,29 @@ void SiteFixture(const std::string& fx, const Json& doc, Counts* c) {
   }
 }
 
+// https-first.json: Engine.canUpgrade and the upgraded address.
+void HttpsFirstFixture(const std::string& fx, const Json& doc, Counts* c) {
+  for (const Json& cs : Cases(doc)) {
+    std::string url = cs["input"]["url"].get<std::string>();
+    Json got = Json::object();
+    got["can_upgrade"] = CanUpgradeHost(url);
+    got["upgraded_url"] = FromOpt(HttpsUpgrade(url));
+    Report(fx, cs["name"].get<std::string>(), cs["expected"], got,
+           cs.value("informative", false), c);
+  }
+}
+
+// url-cleaner.json: tracking parameters removed (null = load unchanged).
+void UrlCleanerFixture(const std::string& fx, const Json& doc, Counts* c) {
+  for (const Json& cs : Cases(doc)) {
+    Json got = Json::object();
+    got["cleaned"] =
+        FromOpt(CleanTrackingParameters(cs["input"]["url"].get<std::string>()));
+    Report(fx, cs["name"].get<std::string>(), cs["expected"], got,
+           cs.value("informative", false), c);
+  }
+}
+
 using Handler = std::function<void(const std::string&, const Json&, Counts*)>;
 
 int Run(const std::string& dir) {
@@ -521,6 +545,8 @@ int Run(const std::string& dir) {
       {"theme", ThemeFixture},
       {"theme-math", ThemeMathFixture},
       {"tab-lifecycle", LifecycleFixture},
+      {"https-first", HttpsFirstFixture},
+      {"url-cleaner", UrlCleanerFixture},
   };
   // Not implemented in wave 2; the agent named owns the code and the handler.
   const std::map<std::string, std::string> later = {
@@ -528,8 +554,6 @@ int Run(const std::string& dir) {
       {"bangs", "agent 6 (cx-commandbar)"},
       {"keybindings", "agent 6 (cx-commandbar)"},
       {"tab-recency", "agent 6 (cx-commandbar)"},
-      {"https-first", "agent 7 (cx-privacy-extensions)"},
-      {"url-cleaner", "agent 7 (cx-privacy-extensions)"},
       {"peek", "agent 8 (cx-peek-split-library)"},
       {"split-view", "agent 8 (cx-peek-split-library)"},
       {"history-behaviour", "agent 8 (cx-peek-split-library)"},

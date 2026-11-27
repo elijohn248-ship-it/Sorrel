@@ -288,6 +288,31 @@ void EvalStep(const std::string& name, std::function<ui::MainWindow*()> w,
       [key] { return g_results.count(key) > 0; }, timeout_ms);
 }
 
+void EvalPageStep(const std::string& name, std::function<engine::Page*()> page,
+                  const std::string& key, const std::string& expression,
+                  bool gesture, int timeout_ms) {
+  Do(
+      name,
+      [page, key, expression, gesture] {
+        g_results.erase(key);
+        CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+        params->SetString("expression", expression);
+        params->SetBool("returnByValue", true);
+        params->SetBool("awaitPromise", true);
+        params->SetBool("userGesture", gesture);
+        engine::Page* p = page();
+        bool sent = p && p->DevToolsForTest(
+                             "Runtime.evaluate", params,
+                             [key](bool ok, const std::string& json) {
+                               g_results[key] = ok ? ValueOf(json) : "devtools-error";
+                             });
+        if (!sent) {
+          g_results[key] = "not-sent";
+        }
+      },
+      [key] { return g_results.count(key) > 0; }, timeout_ms);
+}
+
 void SidebarEvalStep(const std::string& name, std::function<ui::MainWindow*()> w,
                      const std::string& key, const std::string& expression,
                      int timeout_ms) {

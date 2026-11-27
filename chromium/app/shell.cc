@@ -46,6 +46,10 @@ void Shell::Load(const std::string& profile_dir) {
   platform::Log("profile: settings decoded=" +
                 std::string(s.decoded ? "yes" : "no") +
                 " rewritten=" + (s.file_rewritten ? "yes" : "no"));
+  engine::NavigationPolicy policy;
+  policy.https_first = settings_.httpsFirst;
+  policy.strip_tracking_parameters = settings_.stripTrackingParameters;
+  engine::SetNavigationPolicy(policy);
   core::LaunchState launch = core::LoadStateOnLaunch(profile_dir_);
   platform::Log("profile: state used_file=" +
                 std::string(launch.used_file ? "yes" : "no") +

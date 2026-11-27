@@ -339,8 +339,8 @@ void MainWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
 
 std::optional<std::string> MainWindow::UrlOf(const std::string& item_id) const {
   auto live = pages_.find(item_id);
-  if (live != pages_.end() && !live->second.page->committed_url().empty()) {
-    return live->second.page->committed_url();
+  if (live != pages_.end() && !live->second.page->display_url().empty()) {
+    return live->second.page->display_url();
   }
   const core::Item* item = ctx_.store->FindItem(item_id);
   return item ? item->url : std::nullopt;

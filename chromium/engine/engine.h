@@ -118,6 +118,9 @@ class Page {
   bool SafeToSleep() const;
   bool HasBrowser() const;
   const std::string& committed_url() const;
+  // What the address box shows: committed_url(), except while Birch's "not
+  // secure" warning is up, when it is the http address the warning is for.
+  const std::string& display_url() const;
   const std::string& title() const;
 
   // Close this page alone: its view leaves the window, then OnPageClosed.
@@ -175,13 +178,44 @@ struct EngineStats {
   int permissions_granted = 0;  // must stay 0
   int certificate_errors = 0;
   int popups_blocked = 0;
+  // Navigation policy (page.cc): HTTPS-first, URL cleaning, data:, dialogs.
+  int https_upgrades = 0;
+  int insecure_warnings = 0;
+  int insecure_continues = 0;
+  int insecure_actions_refused = 0;
+  int tracking_urls_cleaned = 0;
+  int data_navigations_blocked = 0;
+  int hidden_dialogs_cancelled = 0;
 };
 const EngineStats& Stats();
+
+// ---- navigation policy -------------------------------------------------------------------
+// Applied by every web page's client to main-frame navigations, in this
+// order (spec/address-and-search.md):
+//  1. main-frame data: addresses are refused (S12);
+//  2. HTTPS-first: an http:// GET to an upgradable host not allowed this
+//     session is cancelled and tried as https://; if that fails or redirects
+//     straight back to http:// on the same host, Birch's own "not secure"
+//     page shows under the http address. Its Continue allows that host over
+//     http until Birch quits; it works only from that warning, while it is
+//     the page showing (S4, S5);
+//  3. tracking parameters are removed from link/typed/redirect GETs.
+// JavaScript dialogs from pages that aren't on screen are cancelled at once
+// (S14). Set from settings.json at launch (httpsFirst,
+// stripTrackingParameters); UI thread.
+struct NavigationPolicy {
+  bool https_first = true;
+  bool strip_tracking_parameters = true;
+};
+void SetNavigationPolicy(const NavigationPolicy& policy);
 
 // The address of Birch's own error page for a failed load ("cert", "net",
 // "crash"); no part of the failed page goes into it.
 std::string ErrorPageUrl(const std::string& reason, int code);
 bool IsErrorPageUrl(const std::string& url);
+// HTTPS-first's warning for |host| ([a-z0-9.-] only); |nonce| ties its
+// Continue and Go Back links to the one warning a page is showing.
+std::string InsecurePageUrl(const std::string& host, const std::string& nonce);
 
 }  // namespace birch::engine
 

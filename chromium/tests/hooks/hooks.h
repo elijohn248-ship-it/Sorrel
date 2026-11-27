@@ -70,6 +70,10 @@ void LoadStep(const std::string& name, std::function<ui::MainWindow*()> w,
 void EvalStep(const std::string& name, std::function<ui::MainWindow*()> w,
               const std::string& key, const std::string& expression,
               bool gesture = false, int timeout_ms = 15000);
+// The same in a page chosen by |page| (e.g. a tab that isn't selected).
+void EvalPageStep(const std::string& name, std::function<engine::Page*()> page,
+                  const std::string& key, const std::string& expression,
+                  bool gesture = false, int timeout_ms = 15000);
 // A plain value from an EvalStep ("missing", "exception", … on failure).
 std::string Value(const std::string& key);
 // A raw DevTools call on |w|'s selected page; the JSON lands in Raw(key).

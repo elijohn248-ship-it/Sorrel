@@ -1,10 +1,14 @@
 // One web page (an Alloy-style CEF browser in a BrowserView) and every
 // per-page CEF callback: committed address, title, loading, errors, crashes,
-// pop-ups, downloads and permissions. Permissions are always refused;
-// certificate errors are never overridden; pop-ups without a user gesture are
-// blocked; another app is never launched (CEF's default for external
-// protocols is to refuse).
+// pop-ups, downloads, permissions and the navigation policy (engine.h ▸
+// navigation policy: data: refused, HTTPS-first with Birch's own warning,
+// tracking parameters removed, hidden pages' dialogs cancelled). Permissions
+// are always refused; certificate errors are never overridden; pop-ups
+// without a user gesture are blocked; another app is never launched (CEF's
+// default for external protocols is to refuse).
 #include <map>
+#include <set>
+#include <vector>
 
 #include "include/cef_client.h"
 #include "include/cef_devtools_message_observer.h"
@@ -16,7 +20,7 @@
 #include "include/views/cef_panel.h"
 
 #include "core/codec.h"
-#include <map>
+#include "core/https_first.h"
 #include "engine/cef/internal.h"
 #include "engine/engine.h"
 #include "engine/privacy/privacy.h"
@@ -28,6 +32,14 @@ namespace {
 
 int g_live_browsers = 0;
 EngineStats g_stats;
+NavigationPolicy g_policy;
+
+// Hosts the person chose "Continue" for on Birch's warning: allowed over
+// http until Birch quits. Memory only, never saved.
+std::set<std::string>& AllowedHttpHosts() {
+  static std::set<std::string> hosts;
+  return hosts;
+}
 std::function<void()>& BrowserClosedListener() {
   static std::function<void()> listener;
   return listener;
@@ -70,6 +82,64 @@ std::string PermissionNames(uint32_t bits) {
   return out;
 }
 
+// Lowercased scheme and host of |url| as Chromium parses it ("" if none).
+std::string SchemeOf(const std::string& url) {
+  CefURLParts parts;
+  if (url.empty() || !CefParseURL(url, parts)) {
+    return std::string();
+  }
+  std::string s = CefString(&parts.scheme).ToString();
+  for (char& c : s) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+  return s;
+}
+std::string HostOf(const std::string& url) {
+  CefURLParts parts;
+  if (url.empty() || !CefParseURL(url, parts)) {
+    return std::string();
+  }
+  std::string h = CefString(&parts.host).ToString();
+  for (char& c : h) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+  return h;
+}
+std::string PathOf(const std::string& url) {
+  CefURLParts parts;
+  if (url.empty() || !CefParseURL(url, parts)) {
+    return std::string();
+  }
+  return CefString(&parts.path).ToString();
+}
+std::string QueryParam(const std::string& url, const std::string& key) {
+  CefURLParts parts;
+  if (url.empty() || !CefParseURL(url, parts)) {
+    return std::string();
+  }
+  std::string query = CefString(&parts.query).ToString();
+  for (size_t pos = 0; pos <= query.size();) {
+    size_t end = query.find('&', pos);
+    if (end == std::string::npos) end = query.size();
+    std::string pair = query.substr(pos, end - pos);
+    if (pair.rfind(key + "=", 0) == 0) return pair.substr(key.size() + 1);
+    pos = end + 1;
+  }
+  return std::string();
+}
+
+// The addresses of a page's back/forward list and which one is current.
+class EntryList : public CefNavigationEntryVisitor {
+ public:
+  bool Visit(CefRefPtr<CefNavigationEntry> entry, bool current, int index,
+             int) override {
+    if (current) current_ = index;
+    urls_.push_back(entry->GetURL().ToString());
+    return true;
+  }
+  int current_ = -1;
+  std::vector<std::string> urls_;
+
+ private:
+  IMPLEMENT_REFCOUNTING(EntryList);
+};
+
 bool OpensNewTab(cef_window_open_disposition_t d) {
   return d == CEF_WOD_NEW_FOREGROUND_TAB || d == CEF_WOD_NEW_BACKGROUND_TAB ||
          d == CEF_WOD_NEW_POPUP || d == CEF_WOD_NEW_WINDOW;
@@ -88,6 +158,13 @@ class PrivateContextHandler : public CefRequestContextHandler {
 };
 
 }  // namespace
+
+void SetNavigationPolicy(const NavigationPolicy& policy) {
+  g_policy = policy;
+  platform::Log(std::string("nav: policy https-first=") +
+                (policy.https_first ? "on" : "off") + " clean-urls=" +
+                (policy.strip_tracking_parameters ? "on" : "off"));
+}
 
 void PostUI(std::function<void()> fn, int64_t delay_ms) {
   CefRefPtr<CefTask> task = new FnTask(std::move(fn));
@@ -163,6 +240,7 @@ class Page::Client : public CefClient,
                      public CefRequestHandler,
                      public CefDownloadHandler,
                      public CefPermissionHandler,
+                     public CefJSDialogHandler,
                      public CefDevToolsMessageObserver,
                      public CefBrowserViewDelegate {
  public:
@@ -180,6 +258,7 @@ class Page::Client : public CefClient,
   CefRefPtr<CefPermissionHandler> GetPermissionHandler() override {
     return this;
   }
+  CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
 
   // Web content never reaches the app: the UI channel's messages are
   // accepted only from UI browsers (engine/cef/ui_page.cc), never here.
@@ -197,6 +276,20 @@ class Page::Client : public CefClient,
       return;
     }
     committed_url_ = url.ToString();
+    display_url_ = committed_url_;
+    if (IsShowingWarning()) {
+      display_url_ = warning_http_url_;
+      // Birch's "not secure" page shows under the http address (spec S5):
+      // that is the tab's address, and what a relaunch tries again.
+      warning_committed_ = true;
+      if (observer_) {
+        observer_->OnPageAddress(warning_http_url_, false);
+      }
+      return;
+    }
+    if (warning_committed_) {
+      ClearWarning();  // the warning is no longer the page showing
+    }
     if (observer_) {
       observer_->OnPageAddress(committed_url_, IsErrorPageUrl(committed_url_));
     }
@@ -228,12 +321,40 @@ class Page::Client : public CefClient,
       return;
     }
     int code = error_code;
+    std::string failed = failed_url.ToString();
     platform::Log("load: main-frame error " + std::to_string(code) +
-                  " origin=" + Origin(failed_url.ToString()));
+                  " origin=" + Origin(failed));
+    if (!skip_failed_.empty() && failed == skip_failed_) {
+      // Going back from the warning passed the failed https attempt: keep
+      // going back to the page before it.
+      skip_failed_.clear();
+      if (browser_ && browser_->CanGoBack()) {
+        CefRefPtr<Client> self(this);
+        PostUI([self] {
+          if (self->browser_) self->browser_->GoBack();
+        });
+        return;
+      }
+    }
+    if (attempt_ && SchemeOf(failed) == "https" &&
+        HostOf(failed) == attempt_host_) {
+      ShowInsecureWarning(frame, failed);
+      return;
+    }
     // Certificate errors are -200 … -299. Birch's own page; the failed
     // address is not put into it.
     bool cert = code <= -200 && code > -300;
     frame->LoadURL(ErrorPageUrl(cert ? "cert" : "net", code));
+  }
+
+  void OnLoadEnd(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
+                 int http_status_code) override {
+    // An answer over https: the attempt worked; nothing more to watch.
+    if (frame->IsMain() && attempt_ && http_status_code > 0 &&
+        SchemeOf(committed_url_) == "https" &&
+        HostOf(committed_url_) == attempt_host_) {
+      attempt_ = false;
+    }
   }
 
   // CefLifeSpanHandler
@@ -296,7 +417,85 @@ class Page::Client : public CefClient,
     });
   }
 
-  // CefRequestHandler
+  // CefRequestHandler: the navigation policy (engine.h). Returning true
+  // cancels the navigation; a replacement is loaded on the next UI turn.
+  bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
+                      CefRefPtr<CefRequest> request, bool,
+                      bool is_redirect) override {
+    if (!frame->IsMain()) {
+      return false;
+    }
+    const std::string url = request->GetURL().ToString();
+    const std::string scheme = SchemeOf(url);
+    const int transition = request->GetTransitionType();
+    const bool back_forward = (transition & TT_FORWARD_BACK_FLAG) != 0;
+    const int source = transition & TT_SOURCE_MASK;
+    const bool get = request->GetMethod().ToString() == "GET";
+
+    // 0. Birch's warning page's own two actions. Web pages can't navigate to
+    //    birch:// at all (display-isolated); these are honoured only while
+    //    that exact warning is the page showing.
+    if (scheme == "birch" && HostOf(url) == "insecure" &&
+        PathOf(url) != "/" && !PathOf(url).empty()) {
+      InsecureAction(PathOf(url), QueryParam(url, "n"));
+      return true;
+    }
+    // 1. Main-frame data: is never loaded (S12).
+    if (scheme == "data") {
+      g_stats.data_navigations_blocked++;
+      platform::Log("nav: blocked main-frame data: address");
+      return true;
+    }
+    // Back/forward from the warning onto the failed https attempt: carry on
+    // past it instead of showing the warning (or an error) again.
+    if (back_forward && warning_committed_ && IsShowingWarning() &&
+        !warning_failed_url_.empty() && url == warning_failed_url_) {
+      skip_failed_ = url;
+    }
+    const std::string host = HostOf(url);
+    // 2. HTTPS-first (S5).
+    if (scheme == "http" && get) {
+      if (attempt_ && is_redirect && host == attempt_host_) {
+        // https sent us straight back to http on the same host.
+        platform::Log("https-first: redirected back origin=" + Origin(url));
+        ShowInsecureWarning(frame, std::string());
+        return true;
+      }
+      if (g_policy.https_first && !AllowedHttpHosts().count(host)) {
+        if (std::optional<std::string> up = core::HttpsUpgrade(url)) {
+          std::string target = *up;
+          if (g_policy.strip_tracking_parameters) {
+            if (auto cleaned = core::CleanTrackingParameters(target)) {
+              target = *cleaned;
+              g_stats.tracking_urls_cleaned++;
+            }
+          }
+          attempt_ = true;
+          attempt_host_ = host;
+          attempt_http_url_ = url;
+          g_stats.https_upgrades++;
+          platform::Log("https-first: upgrade origin=" + Origin(url));
+          Replace(target);
+          return true;
+        }
+      }
+    }
+    if (attempt_ && !(scheme == "https" && host == attempt_host_)) {
+      attempt_ = false;  // a different navigation took over
+    }
+    // 3. Tracking parameters, for links, typed addresses and redirects.
+    if (g_policy.strip_tracking_parameters && get && !back_forward &&
+        source != TT_FORM_SUBMIT && source != TT_RELOAD) {
+      if (std::optional<std::string> cleaned =
+              core::CleanTrackingParameters(url)) {
+        g_stats.tracking_urls_cleaned++;
+        platform::Log("nav: removed tracking parameters origin=" + Origin(url));
+        Replace(*cleaned);
+        return true;
+      }
+    }
+    return false;
+  }
   bool OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
                         const CefString& target_url,
                         cef_window_open_disposition_t disposition,
@@ -403,6 +602,22 @@ class Page::Client : public CefClient,
     return true;
   }
 
+  // CefJSDialogHandler: a page that isn't on screen gets Cancel at once
+  // (alert returns, confirm false, prompt null), never a dialog (S14).
+  // On-screen pages use CEF's own dialogs.
+  bool OnJSDialog(CefRefPtr<CefBrowser>, const CefString& origin_url,
+                  JSDialogType, const CefString&, const CefString&,
+                  CefRefPtr<CefJSDialogCallback>,
+                  bool& suppress_message) override {
+    if (!view_ || !view_->IsDrawn()) {
+      g_stats.hidden_dialogs_cancelled++;
+      platform::Log("dialog: cancelled from a hidden page origin=" +
+                    Origin(origin_url.ToString()));
+      suppress_message = true;
+    }
+    return false;
+  }
+
   void OnMediaAccessChange(CefRefPtr<CefBrowser>, bool video, bool audio) override {
     capturing_ = video || audio;
   }
@@ -446,7 +661,7 @@ class Page::Client : public CefClient,
   CefRefPtr<CefBrowserView> view_;
   CefRefPtr<CefBrowser> browser_;
   CefRefPtr<CefRegistration> devtools_;
-  std::string committed_url_, title_;
+  std::string committed_url_, display_url_, title_;
   bool has_media_ = false, capturing_ = false, media_monitor_ = false, audio_monitor_ = false;
   bool loading_ = false, can_back_ = false, can_forward_ = false;
   bool closing_single_ = false, window_closing_ = false, closed_ = false;
@@ -454,6 +669,90 @@ class Page::Client : public CefClient,
   int next_message_id_ = 1000;
 
  private:
+  // HTTPS-first state for this page. An attempt: an http address was
+  // replaced by its https form and is loading. A warning: Birch's page for
+  // |warning_host_| with a fresh |warning_nonce_|; its actions count only
+  // while the committed address is that warning.
+  bool attempt_ = false;
+  std::string attempt_host_, attempt_http_url_;
+  std::string warning_nonce_, warning_host_, warning_http_url_;
+  std::string warning_url_, warning_failed_url_, skip_failed_;
+  bool warning_committed_ = false;
+
+  bool IsShowingWarning() const {
+    return !warning_nonce_.empty() && SchemeOf(committed_url_) == "birch" &&
+           HostOf(committed_url_) == "insecure" &&
+           QueryParam(committed_url_, "n") == warning_nonce_;
+  }
+  void ClearWarning() {
+    warning_nonce_.clear();
+    warning_host_.clear();
+    warning_http_url_.clear();
+    warning_url_.clear();
+    warning_failed_url_.clear();
+    warning_committed_ = false;
+  }
+  // Loads |url| in place of a cancelled navigation.
+  void Replace(const std::string& url) {
+    CefRefPtr<Client> self(this);
+    PostUI([self, url] {
+      if (self->browser_) self->browser_->GetMainFrame()->LoadURL(url);
+    });
+  }
+  // |failed_url|: the https attempt's address when its error page took a
+  // place in the back/forward list ("" after a redirect back).
+  void ShowInsecureWarning(CefRefPtr<CefFrame>, const std::string& failed_url) {
+    std::string nonce;
+    for (char c : core::NewUuid()) {
+      if (c != '-') nonce += static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+    }
+    warning_nonce_ = nonce;
+    warning_host_ = attempt_host_;
+    warning_http_url_ = attempt_http_url_;
+    warning_failed_url_ = failed_url;
+    warning_committed_ = false;
+    warning_url_ = InsecurePageUrl(warning_host_, warning_nonce_);
+    attempt_ = false;
+    g_stats.insecure_warnings++;
+    platform::Log("https-first: warning origin=" + Origin(warning_http_url_));
+    Replace(warning_url_);
+  }
+  void InsecureAction(const std::string& path, const std::string& nonce) {
+    if (!IsShowingWarning() || nonce != warning_nonce_ ||
+        (path != "/continue" && path != "/back")) {
+      g_stats.insecure_actions_refused++;
+      platform::Log("https-first: warning action refused");
+      return;
+    }
+    if (path == "/continue") {
+      AllowedHttpHosts().insert(warning_host_);
+      g_stats.insecure_continues++;
+      platform::Log("https-first: continue allowed origin=" +
+                    Origin(warning_http_url_));
+      std::string url = warning_http_url_;
+      ClearWarning();
+      Replace(url);
+      return;
+    }
+    // Go Back: to the page before the attempt. If the failed attempt is
+    // the only entry behind the warning there is nowhere to go.
+    if (!browser_ || !browser_->CanGoBack()) {
+      return;
+    }
+    CefRefPtr<EntryList> list = new EntryList();
+    browser_->GetHost()->GetNavigationEntries(list, false);
+    int cur = list->current_;
+    if (!warning_failed_url_.empty() && cur == 1 && !list->urls_.empty() &&
+        list->urls_[0] == warning_failed_url_) {
+      platform::Log("https-first: nothing to go back to");
+      return;
+    }
+    CefRefPtr<Client> self(this);
+    PostUI([self] {
+      if (self->browser_) self->browser_->GoBack();
+    });
+  }
+
   void OpenInNewTab(const std::string& url, bool foreground) {
     platform::Log("popup: new tab origin=" + Origin(url) +
                   (foreground ? " foreground" : " background"));
@@ -546,6 +845,9 @@ bool Page::HasBrowser() const {
 }
 const std::string& Page::committed_url() const {
   return client_->committed_url_;
+}
+const std::string& Page::display_url() const {
+  return client_->display_url_;
 }
 const std::string& Page::title() const {
   return client_->title_;

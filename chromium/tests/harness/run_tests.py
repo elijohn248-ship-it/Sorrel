@@ -440,6 +440,26 @@ def test_tls():
            [f"HTTPS fixture requests for the page: {len(secret)}"])
 
 
+def test_privacy():
+    """HTTPS-first, the not-secure warning, URL cleaning, data: and hidden
+    dialogs (privacy_hooks.cc). From the server's side: the http page on the
+    upgradable fixture name is fetched only after Continue (exactly once),
+    and nothing on that name is fetched over http before it."""
+    before = len(server_requests())
+    run = run_app("privacy", {"BIRCH_TEST": "privacy"}, 180)
+    reqs = server_requests()[before:]
+    host = "nohttps.birch-fixture.example.com"
+    plain = [r["path"] for r in reqs if r["host"] == host and r["scheme"] == "http"
+             and r["path"].endswith(".html")]
+    ok = passed(run) and plain == ["/page2.html", "/page1.html"]
+    record("HTTPS-first, warning, clean URLs, data:, hidden dialogs",
+           "PASS" if ok else "FAIL",
+           check_lines(run) + grep(run, "https-first:") + grep(run, "nav:") +
+           grep(run, "dialog:") +
+           [f"http requests to {host} in order: {plain} "
+            "(expected ['/page2.html', '/page1.html'], both after Continue)"])
+
+
 def test_netlog():
     d = tempfile.mkdtemp(prefix="birch-netlog.")
     netlog = os.path.join(d, "netlog.json")
@@ -700,6 +720,8 @@ def main():
             test_perm()
         if want("tls"):
             test_tls()
+        if want("privacy"):
+            test_privacy()
         if want("netlog"):
             test_netlog()
         if want("sandbox"):

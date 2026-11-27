@@ -82,6 +82,21 @@ class BirchApp : public CefApp, public CefBrowserProcessHandler {
       }
     }
     std::string rules = "MAP *.birch.test 127.0.0.1";
+    // HTTPS-first needs an upgradable name on the default ports (.test and
+    // explicit ports are never upgraded): the reserved example.com name
+    // below reaches the local fixture servers, never real DNS.
+    auto digits = [](const std::string& s) {
+      return !s.empty() && s.size() <= 5 &&
+             s.find_first_not_of("0123456789") == std::string::npos;
+    };
+    std::string http_port = platform::Env("BIRCH_HTTP_PORT");
+    std::string https_port = platform::Env("BIRCH_HTTPS_PORT");
+    if (digits(http_port) && digits(https_port)) {
+      rules += ",MAP nohttps.birch-fixture.example.com:80 127.0.0.1:" +
+               http_port +
+               ",MAP nohttps.birch-fixture.example.com:443 127.0.0.1:" +
+               https_port;
+    }
     std::string extra = platform::Env("BIRCH_HOSTMAP");
     for (const std::string& host : core::Split(extra, ',')) {
       if (!host.empty()) {

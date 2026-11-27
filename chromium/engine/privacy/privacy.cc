@@ -146,6 +146,16 @@ void ApplyProfilePrefs(CefRefPtr<CefRequestContext> context,
       Bool(false));
   Set(context, label, "credentials_enable_service", Bool(false));
   Set(context, label, "omnibox.ai_mode_settings", Int(1));
+  // Chromium's own HTTPS-Upgrades and HTTPS-First modes: Birch's HTTPS-first
+  // replaces them (engine.h ▸ navigation policy; the Mac's behaviour).
+  // Chromium's version retries every plain http load over https by itself,
+  // so after the person chose Continue on Birch's warning it upgraded the
+  // load again and blocked it (net error -20; the fixture server never saw
+  // the request). Birch tries https first in the same cases and shows its
+  // own warning instead. HSTS and its preload list stay on.
+  Set(context, label, "https_upgrades.policy.upgrades_enabled", Bool(false));
+  Set(context, label, "https_first_balanced_mode_enabled", Bool(false));
+  Set(context, label, "https_only_mode_enabled", Bool(false));
 }
 
 void ApplyLocalStatePrefs() {

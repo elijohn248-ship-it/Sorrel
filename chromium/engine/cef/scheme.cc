@@ -53,6 +53,49 @@ std::string ErrorPage(const std::string& reason, const std::string& code) {
          "</p><p>Error " + code + "</p></main>";
 }
 
+// HTTPS-first's "not secure" page (spec/address-and-search.md ▸ HTTPS-first).
+// |host| is already limited to [a-z0-9.-] and |nonce| to [a-f0-9-], so both
+// are plain text in the HTML. Its two links are birch:// addresses, which web
+// pages can never navigate to (the scheme is display-isolated); the page's
+// client acts on them only while this exact warning is the page showing
+// (engine/cef/page.cc). No script runs here.
+std::string InsecurePage(const std::string& host, const std::string& nonce) {
+  const std::string shown = host.empty() ? std::string("This site") : host;
+  return std::string("<!doctype html><meta charset=utf-8>"
+                     "<title>Not secure</title>") +
+         kStyle +
+         "<style>.actions{display:flex;gap:.6em;margin-top:1.6em;"
+         "flex-wrap:wrap}.actions a{padding:.5em 1.1em;border-radius:8px;"
+         "text-decoration:none;font-weight:500}"
+         "#back{background:#3b3850;color:#fff}"
+         "#continue{color:inherit;border:1px solid rgba(127,127,140,.45)}"
+         ".lock{font-size:2.2em;line-height:1;color:#d9822b}"
+         "@media (prefers-color-scheme:dark){#back{background:#ecebf2;"
+         "color:#1d1d24}}</style>"
+         "<body data-birch-insecure='" + host + "'><main>"
+         "<div class=lock aria-hidden=true>&#x1F513;</div>"
+         "<h1>" + shown + " doesn't offer a secure connection</h1>"
+         "<p>Birch tried to open this site over HTTPS, but it didn't answer "
+         "securely. If you continue, what you send and see on it can be read "
+         "or changed by others on the network.</p>"
+         "<div class=actions>"
+         "<a id=back href='birch://insecure/back?n=" + nonce + "'>Go Back</a>"
+         "<a id=continue href='birch://insecure/continue?n=" + nonce +
+         "'>Continue to " + shown + "</a></div></main>";
+}
+
+// Only [a-z0-9.-], at most 253 characters (a host name).
+std::string CleanHost(const std::string& in) {
+  std::string out;
+  for (char c : in) {
+    if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' ||
+        c == '.') {
+      out += c;
+    }
+  }
+  return out.substr(0, 253);
+}
+
 // Only [a-z0-9-], at most 32 characters.
 std::string Clean(const std::string& in) {
   std::string out;
@@ -137,6 +180,20 @@ class BirchSchemeFactory : public CefSchemeHandlerFactory {
     if (name == "welcome") {
       return new StringHandler(WelcomePage(), 200);
     }
+    if (name == "insecure") {
+      // Only the page itself; /continue and /back are actions the page's
+      // client takes (or refuses) before any request is made.
+      std::string path = CefString(&parts.path).ToString();
+      if (path != "/" && !path.empty()) {
+        return new StringHandler("<!doctype html><title>Not found</title>",
+                                 404);
+      }
+      std::string query = CefString(&parts.query).ToString();
+      return new StringHandler(
+          InsecurePage(CleanHost(QueryValue(query, "host")),
+                       Clean(QueryValue(query, "n"))),
+          200);
+    }
     if (name == "error") {
       std::string query = CefString(&parts.query).ToString();
       return new StringHandler(
@@ -175,6 +232,10 @@ std::string ErrorPageUrl(const std::string& reason, int code) {
 
 bool IsErrorPageUrl(const std::string& url) {
   return url.rfind("birch://error", 0) == 0;
+}
+
+std::string InsecurePageUrl(const std::string& host, const std::string& nonce) {
+  return "birch://insecure/?host=" + CleanHost(host) + "&n=" + Clean(nonce);
 }
 
 }  // namespace birch::engine
