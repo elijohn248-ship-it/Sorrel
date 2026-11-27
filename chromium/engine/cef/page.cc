@@ -920,7 +920,8 @@ std::string Page::RendererKeyForTest() const {
   return RendererKeyOf(client_->browser_->GetMainFrame());
 }
 
-// The one production DevTools call that is not a fixed media subscription:
+// The one production DevTools call that is not a fixed media subscription
+// (owner-approved 2026-11-27; never widen it to other methods or page input):
 // a fixed method name, Birch-chosen parameters, never page-supplied text.
 // There is no CEF API to clear an origin's site storage (engine/clear_data.h).
 bool Page::ClearOriginStorage(const std::string& origin,
