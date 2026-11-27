@@ -216,10 +216,23 @@ std::shared_ptr<Profile> Profile::NewPrivate() {
                                              new PrivateContextHandler()));
 }
 
+namespace {
+std::map<std::string, std::shared_ptr<Profile>>& SpaceProfiles() {
+  static std::map<std::string, std::shared_ptr<Profile>> profiles;
+  return profiles;
+}
+}  // namespace
+
+std::vector<std::shared_ptr<Profile>> Profile::AllStored() {
+  std::vector<std::shared_ptr<Profile>> all{Normal()};
+  for (const auto& pair : SpaceProfiles()) all.push_back(pair.second);
+  return all;
+}
+
 std::shared_ptr<Profile> Profile::ForSpace(const std::string& profile_id) {
   std::string id;
   if (!core::ParseUuid(profile_id, &id)) return Normal();
-  static std::map<std::string, std::shared_ptr<Profile>> profiles;
+  auto& profiles = SpaceProfiles();
   auto found = profiles.find(id);
   if (found != profiles.end()) return found->second;
   extensions::PrepareBuiltInBlocking();  // uBOL runs in the normal profile
@@ -281,6 +294,7 @@ class Page::Client : public CefClient,
     }
     committed_url_ = url.ToString();
     display_url_ = committed_url_;
+    if (profile_) profile_->NoteOrigin(Origin(committed_url_));
     if (IsShowingWarning()) {
       display_url_ = warning_http_url_;
       // Birch's "not secure" page shows under the http address (spec S5):
@@ -638,7 +652,8 @@ class Page::Client : public CefClient,
     if (name == "Media.playersCreated" || name == "WebAudio.contextCreated")
       has_media_ = true;
   }
-  // The only production calls are fixed native media subscriptions above.
+  // Production calls: the fixed media subscriptions above and
+  // Page::ClearOriginStorage (Birch-chosen origin, clearing data).
   // Arbitrary protocol calls below remain restricted to scratch-profile tests.
   void OnDevToolsMethodResult(CefRefPtr<CefBrowser>, int message_id,
                               bool success, const void* result,
@@ -778,6 +793,8 @@ class Page::Client : public CefClient,
   PageObserver* observer_;
   bool private_;
   bool builtin_blocking_;
+ public:
+  Profile* profile_ = nullptr;  // outlives the page (Page holds it)
   IMPLEMENT_REFCOUNTING(Client);
 };
 
@@ -790,6 +807,8 @@ std::unique_ptr<Page> Page::Create(std::shared_ptr<Profile> profile,
   page->profile_ = profile;
   page->client_ = new Client(observer, profile->is_private(),
                              profile.get() != Profile::Normal().get());
+  page->client_->profile_ = profile.get();
+  profile->live_pages().insert(page.get());
   CefBrowserSettings settings;
   page->client_->view_ = CefBrowserView::CreateBrowserView(
       page->client_, url, settings, nullptr, profile->context(),
@@ -798,6 +817,9 @@ std::unique_ptr<Page> Page::Create(std::shared_ptr<Profile> profile,
 }
 
 Page::~Page() {
+  if (profile_) {
+    profile_->live_pages().erase(this);
+  }
   if (!client_) {
     return;
   }
@@ -896,6 +918,41 @@ std::string Page::RendererKeyForTest() const {
     return std::string();
   }
   return RendererKeyOf(client_->browser_->GetMainFrame());
+}
+
+// The one production DevTools call that is not a fixed media subscription:
+// a fixed method name, Birch-chosen parameters, never page-supplied text.
+// There is no CEF API to clear an origin's site storage (engine/clear_data.h).
+bool Page::ClearOriginStorage(const std::string& origin,
+                              std::function<void(bool ok)> done) {
+  if (!client_->browser_ || !client_->devtools_) {
+    return false;
+  }
+  // http(s)://host[:port] with host characters only.
+  std::string rest;
+  if (origin.rfind("https://", 0) == 0) rest = origin.substr(8);
+  else if (origin.rfind("http://", 0) == 0) rest = origin.substr(7);
+  bool valid = !rest.empty();
+  for (char c : rest) {
+    valid = valid && ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+                      c == '.' || c == '-' || c == ':');
+  }
+  if (!valid) {
+    return false;
+  }
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  params->SetString("origin", origin);
+  params->SetString("storageTypes",
+                    "local_storage,indexeddb,file_systems,websql,"
+                    "service_workers,cache_storage,appcache");
+  int id = client_->next_message_id_++;
+  client_->pending_[id] = [done](bool ok, const std::string&) { done(ok); };
+  if (client_->browser_->GetHost()->ExecuteDevToolsMethod(
+          id, "Storage.clearDataForOrigin", params) == 0) {
+    client_->pending_.erase(id);
+    return false;
+  }
+  return true;
 }
 
 bool Page::DevToolsForTest(const std::string& method,

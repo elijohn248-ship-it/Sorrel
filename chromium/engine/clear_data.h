@@ -1,0 +1,58 @@
+// Clearing what Chromium stores for the person's sites: cookies, site
+// storage and the HTTP cache, in every storage context Birch has created
+// (the normal profile and each separate-login space; private contexts live
+// in memory and go with their last page). Used by app/clear_data.h for
+// Clear Browsing Data and Forget This Site.
+//
+// What CEF 158 offers, and so what is exact and what is not:
+//  - Cookies: CefCookieManager visiting with delete; each cookie carries
+//    its creation time, so time ranges and per-site clearing are exact.
+//  - HTTP cache: CefRequestContext::ClearHttpCache clears the whole cache
+//    only. A time range or a single site therefore clears everything in the
+//    cache (a cache holds nothing the person can't get again).
+//  - Site storage (localStorage, IndexedDB, Cache Storage, service workers,
+//    file systems, WebSQL): no direct CEF API. The only way is the DevTools
+//    call Storage.clearDataForOrigin on a page of that context (engine.h
+//    Page::ClearOriginStorage, the one production use of it besides the
+//    fixed media subscriptions). It clears an origin completely, not by
+//    time, so storage is cleared only for "all time" or for a whole site; a
+//    bounded time range leaves site storage alone and says so
+//    (storage_skipped_for_range). It reaches the origins this run has seen
+//    (origins of pages loaded since Birch started, memory only, not for
+//    private pages) and needs a loaded page in that context; origins in a
+//    context with no loaded page are counted in storage_unreachable.
+#ifndef BIRCH_ENGINE_CLEAR_DATA_H_
+#define BIRCH_ENGINE_CLEAR_DATA_H_
+
+#include <cstdint>
+#include <functional>
+#include <string>
+
+namespace birch::engine {
+
+struct ClearScope {
+  bool cookies = false;
+  bool site_storage = false;
+  bool cache = false;
+  // Unix seconds; only data from then on is cleared (0 = all time).
+  int64_t since_seconds = 0;
+  // core::SiteKey of the one site to clear ("" = every site).
+  std::string site_key;
+};
+
+struct ClearOutcome {
+  int contexts = 0;             // storage contexts visited
+  int cookies_deleted = 0;
+  int storage_origins_cleared = 0;
+  int storage_unreachable = 0;  // origins with no loaded page to clear through
+  bool storage_skipped_for_range = false;
+  bool cache_cleared = false;
+};
+
+// UI thread; |done| runs on the UI thread when everything finished.
+void ClearStoredData(const ClearScope& scope,
+                     std::function<void(const ClearOutcome&)> done);
+
+}  // namespace birch::engine
+
+#endif  // BIRCH_ENGINE_CLEAR_DATA_H_

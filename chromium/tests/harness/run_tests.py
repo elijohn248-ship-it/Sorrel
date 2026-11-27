@@ -475,6 +475,16 @@ def test_blocking():
            [f"ad/tracker requests that reached the server: {len(reached)}"])
 
 
+def test_clear():
+    """Clear Browsing Data / Forget This Site (clear_hooks.cc): cookies,
+    localStorage, cache and archived tabs, with real on-disk storage."""
+    run = run_app("clear", {"BIRCH_TEST": "clear", "BIRCH_PERSIST": "1",
+                            "BIRCH_HOSTMAP": "siteb.example"}, 180)
+    record("Clear Browsing Data and Forget This Site (cookies, storage, cache, archive)",
+           "PASS" if passed(run) else "FAIL",
+           check_lines(run) + grep(run, "clear:"))
+
+
 def test_netlog():
     d = tempfile.mkdtemp(prefix="birch-netlog.")
     netlog = os.path.join(d, "netlog.json")
@@ -739,6 +749,8 @@ def main():
             test_privacy()
         if want("blocking"):
             test_blocking()
+        if want("clear"):
+            test_clear()
         if want("netlog"):
             test_netlog()
         if want("sandbox"):

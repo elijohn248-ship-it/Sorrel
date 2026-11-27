@@ -16,13 +16,17 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <set>
 #include <string>
+#include <vector>
 
 #include "include/cef_app.h"
 #include "include/cef_values.h"
 #include "include/views/cef_view.h"
 
 namespace birch::engine {
+
+class Page;
 
 // ---- startup -----------------------------------------------------------------
 
@@ -61,6 +65,13 @@ class Profile {
 
   bool is_private() const { return private_; }
   CefRefPtr<CefRequestContext> context() const { return context_; }
+  // Every non-private context created so far (engine/clear_data.h).
+  static std::vector<std::shared_ptr<Profile>> AllStored();
+  // Origins this run has loaded in this context, and its live pages; memory
+  // only, never kept for private contexts.
+  void NoteOrigin(const std::string& origin) { if (!private_) origins_.insert(origin); }
+  const std::set<std::string>& visited_origins() const { return origins_; }
+  std::set<Page*>& live_pages() { return pages_; }
 
   Profile(bool is_private, CefRefPtr<CefRequestContext> context)
       : private_(is_private), context_(context) {}
@@ -68,6 +79,8 @@ class Profile {
  private:
   bool private_;
   CefRefPtr<CefRequestContext> context_;
+  std::set<std::string> origins_;
+  std::set<Page*> pages_;
 };
 
 // ---- pages --------------------------------------------------------------------------
@@ -138,6 +151,13 @@ class Page {
   bool DevToolsForTest(const std::string& method,
                        CefRefPtr<CefDictionaryValue> params,
                        DevToolsCallback callback);
+  // Clear Browsing Data / Forget This Site (engine/clear_data.h): sends the
+  // fixed DevTools call Storage.clearDataForOrigin with Birch-chosen
+  // parameters (|origin| from Birch's own record of visited origins, never
+  // page-supplied; fixed storage types, cookies and cache excluded).
+  // False when the origin is malformed or the page has no browser yet.
+  bool ClearOriginStorage(const std::string& origin,
+                          std::function<void(bool ok)> done);
   // Test runs only: Chromium's id for the renderer process hosting the main
   // frame ("" if unknown); UI pages must never share one with a web page.
   std::string RendererKeyForTest() const;
