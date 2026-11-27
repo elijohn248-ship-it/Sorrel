@@ -190,6 +190,17 @@ COPY_SINGLE_FILE(birch "${BIRCH_ICON_DIR}/birch.png" "${CEF_TARGET_OUT_DIR}/birc
 COPY_SINGLE_FILE(birch "${BIRCH_ICON_DIR}/birch.ico" "${CEF_TARGET_OUT_DIR}/birch.ico")
 COPY_SINGLE_FILE(birch "${BIRCH_REPO}/LICENSE" "${CEF_TARGET_OUT_DIR}/licenses/Birch-LICENSE.txt")
 COPY_SINGLE_FILE(birch "${BIRCH_DEPS}/nlohmann/LICENSE.MIT" "${CEF_TARGET_OUT_DIR}/licenses/nlohmann-json-LICENSE.txt")
+# uBlock Origin Lite, unpacked unmodified by tools/fetch_deps.py: loaded
+# from extensions/ubol beside the executable (engine/extensions/bundled.cc).
+if(NOT EXISTS "${BIRCH_DEPS}/ubol/manifest.json")
+  message(FATAL_ERROR "uBlock Origin Lite missing: run tools/fetch_deps.py")
+endif()
+add_custom_command(TARGET birch POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E rm -rf "${CEF_TARGET_OUT_DIR}/extensions/ubol"
+  COMMAND ${CMAKE_COMMAND} -E copy_directory "${BIRCH_DEPS}/ubol"
+          "${CEF_TARGET_OUT_DIR}/extensions/ubol"
+  VERBATIM)
+COPY_SINGLE_FILE(birch "${BIRCH_DEPS}/ubol/LICENSE.txt" "${CEF_TARGET_OUT_DIR}/licenses/uBlock-Origin-Lite-LICENSE.txt")
 foreach(_lic LICENSE.txt CREDITS.html)
   if(EXISTS "${CEF_ROOT}/${_lic}")
     COPY_SINGLE_FILE(birch "${CEF_ROOT}/${_lic}" "${CEF_TARGET_OUT_DIR}/licenses/CEF-${_lic}")

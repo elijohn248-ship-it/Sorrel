@@ -23,6 +23,7 @@
 #include "core/https_first.h"
 #include "engine/cef/internal.h"
 #include "engine/engine.h"
+#include "engine/extensions/bundled.h"
 #include "engine/privacy/privacy.h"
 #include "platform/platform.h"
 
@@ -207,6 +208,7 @@ std::shared_ptr<Profile> Profile::Normal() {
 }
 
 std::shared_ptr<Profile> Profile::NewPrivate() {
+  extensions::PrepareBuiltInBlocking();  // uBOL doesn't run off the record
   // An empty cache_path makes Chromium's off-the-record storage.
   CefRequestContextSettings settings;
   return std::make_shared<Profile>(
@@ -220,6 +222,7 @@ std::shared_ptr<Profile> Profile::ForSpace(const std::string& profile_id) {
   static std::map<std::string, std::shared_ptr<Profile>> profiles;
   auto found = profiles.find(id);
   if (found != profiles.end()) return found->second;
+  extensions::PrepareBuiltInBlocking();  // uBOL runs in the normal profile
   CefRequestContextSettings settings;
   if (!platform::IsTestRun() || platform::EnvOn("BIRCH_PERSIST")) {
     CefString(&settings.cache_path) = core::JoinPath(
@@ -244,8 +247,9 @@ class Page::Client : public CefClient,
                      public CefDevToolsMessageObserver,
                      public CefBrowserViewDelegate {
  public:
-  Client(PageObserver* observer, bool is_private)
-      : observer_(observer), private_(is_private) {}
+  Client(PageObserver* observer, bool is_private, bool builtin_blocking)
+      : observer_(observer), private_(is_private),
+        builtin_blocking_(builtin_blocking) {}
 
   // Page is going away: no more observer calls.
   void Detach() { observer_ = nullptr; }
@@ -495,6 +499,13 @@ class Page::Client : public CefClient,
       }
     }
     return false;
+  }
+  // Private and separate-login pages: Birch's built-in block list (uBOL
+  // runs only in the normal profile).
+  CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(
+      CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest>, bool,
+      bool, const CefString&, bool&) override {
+    return builtin_blocking_ ? extensions::BuiltInBlockingHandler() : nullptr;
   }
   bool OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
                         const CefString& target_url,
@@ -766,6 +777,7 @@ class Page::Client : public CefClient,
 
   PageObserver* observer_;
   bool private_;
+  bool builtin_blocking_;
   IMPLEMENT_REFCOUNTING(Client);
 };
 
@@ -776,7 +788,8 @@ std::unique_ptr<Page> Page::Create(std::shared_ptr<Profile> profile,
                                    PageObserver* observer) {
   std::unique_ptr<Page> page(new Page());
   page->profile_ = profile;
-  page->client_ = new Client(observer, profile->is_private());
+  page->client_ = new Client(observer, profile->is_private(),
+                             profile.get() != Profile::Normal().get());
   CefBrowserSettings settings;
   page->client_->view_ = CefBrowserView::CreateBrowserView(
       page->client_, url, settings, nullptr, profile->context(),

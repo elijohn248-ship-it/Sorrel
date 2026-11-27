@@ -52,3 +52,10 @@ Local signing uses Apple's shipped CryptoKit; the private key never enters CI.
 Primary behavior references: [OpenSSL Ed25519](https://docs.openssl.org/3.1/man1/openssl-pkeyutl/),
 [Linux immutable memfd seals](https://man7.org/linux/man-pages/man2/memfd_create.2.html),
 [pkexec authorization](https://www.freedesktop.org/software/polkit/docs/master/pkexec.1.html).
+
+## Privacy and blocking (`chromium/`, branch `cx-privacy-extensions`, wave 3 prompt 7)
+
+| Component | Version | Source | Checksum | License | How it's used |
+|---|---|---|---|---|---|
+| uBlock Origin Lite, official Chromium build | `2026.1122.1948` (the release the wave-1 prototype tested; downloaded with the owner's approval 2026-11-27) | `https://github.com/uBlockOrigin/uBOL-home/releases/download/2026.1122.1948/uBOLite_2026.1122.1948.chromium.zip` | size 9,192,442; SHA-256 `7cd72ae78fe6fa007193de633d2dec085a0da50f53283e821918a77978d105fb` (matches GitHub's asset digest) | GPL-3.0 (its `LICENSE.txt`, shipped as `licenses/uBlock-Origin-Lite-LICENSE.txt`) | Unpacked unmodified by `tools/fetch_deps.py` (refuses unsafe archive paths), copied to `extensions/ubol` beside the executable, loaded at start. Birch also reads its default rule files, unchanged, for the built-in list that covers private windows and separate-login spaces (`core/block_list`). Updates only with a new pin here |
+

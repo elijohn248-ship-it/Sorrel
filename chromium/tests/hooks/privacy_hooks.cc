@@ -8,8 +8,12 @@
 // without https. tests/harness/run_tests.py ▸ test_privacy also checks
 // from the server's log that no http request reached that host before
 // Continue.
+#include <memory>
+
+#include "app/shell.h"
 #include "core/model.h"
 #include "engine/engine.h"
+#include "engine/extensions/bundled.h"
 #include "platform/platform.h"
 #include "tests/hooks/hooks.h"
 #include "ui/main_window.h"
@@ -211,6 +215,57 @@ BIRCH_TEST_SCENARIO(privacy) {
            Value("dialogs"));
     Expect("dialog", "Birch cancelled them", "yes",
            YesNo(engine::Stats().hidden_dialogs_cancelled >= 3));
+  });
+}
+
+// Built-in blocking (S7): the bundled uBlock Origin Lite blocks ad and
+// tracker hosts from its default lists. Needs BIRCH_PERSIST=1 (Chromium
+// installs no extension in an in-memory profile) and BIRCH_HOSTMAP mapping
+// ad.doubleclick.net and www.google-analytics.com to the fixture server;
+// run_tests.py ▸ test_blocking checks from the server's log that neither
+// was ever requested.
+namespace {
+std::string FetchExpr(const std::string& host, const std::string& path) {
+  return "fetch('http://" + host + ":" + HttpPort() + path +
+         "',{cache:'no-store',mode:'no-cors'}).then(function(r){return 'loaded'},"
+         "function(){return 'blocked'})";
+}
+}  // namespace
+
+BIRCH_TEST_SCENARIO(blocking) {
+  auto priv = std::make_shared<CefRefPtr<ui::MainWindow>>();
+  auto P = [priv]() -> ui::MainWindow* { return priv->get(); };
+  Sleep(4000);  // the extension enables its rulesets at start
+  LoadStep("fixture page", M, Site("a") + "/page1.html",
+           [](const std::string& u) { return EndsWith(u, "/page1.html"); });
+  EvalStep("ad request", M, "ad",
+           FetchExpr("ad.doubleclick.net", "/pagead/js/adsbygoogle.js"));
+  EvalStep("tracker request", M, "tracker",
+           FetchExpr("www.google-analytics.com", "/collect"));
+  EvalStep("ordinary request", M, "plain",
+           FetchExpr("a.birch.test", "/page2.html"));
+  Then("normal window", [] {
+    Expect("blocking", "ad host blocked", "blocked", Value("ad"));
+    Expect("blocking", "tracker host blocked", "blocked", Value("tracker"));
+    Expect("blocking", "ordinary request loads", "loaded", Value("plain"));
+  });
+  Do("private window",
+     [priv] { *priv = CefRefPtr<ui::MainWindow>(app::Shell::Get().OpenPrivate()); },
+     [priv] { return priv->get() && priv->get()->cef_window(); }, 10000);
+  Do("private page", [priv] { (*priv)->NewTab(Site("b") + "/page1.html", true); },
+     [P] { return Settled(SelectedPage(P())); });
+  EvalStep("private ad request", P, "pad",
+           FetchExpr("ad.doubleclick.net", "/pagead/js/adsbygoogle.js"));
+  EvalStep("private ordinary request", P, "pplain",
+           FetchExpr("b.birch.test", "/page2.html"));
+  Then("private window", [] {
+    Expect("blocking", "private ad host blocked", "blocked", Value("pad"));
+    Expect("blocking", "private ordinary request loads", "loaded",
+           Value("pplain"));
+    Expect("blocking", "Birch's built-in list did it", "yes",
+           YesNo(engine::extensions::BuiltInBlockedCount() >= 1));
+    Expect("blocking", "built-in list has thousands of domains", "yes",
+           YesNo(engine::extensions::BuiltInListSize() > 10000));
   });
 }
 

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Downloads and verifies the Chromium edition's pinned dependencies
-(chromium/deps.json): CEF's minimal binary distribution and nlohmann/json.
+(chromium/deps.json): CEF's minimal binary distribution, nlohmann/json and
+uBlock Origin Lite (official Chromium build, unpacked unmodified).
 A file whose size or checksum differs from the pin is deleted and the script
 fails. Nothing here is committed to git (chromium/deps/ is ignored).
 
   python3 -I fetch_deps.py --dest <dir> [--platform windows64|linux64] [--json-only]
 
 Writes <dir>/cef (the unpacked CEF distribution) and
-<dir>/nlohmann/include/nlohmann/json.hpp (+ LICENSE.MIT).
+<dir>/nlohmann/include/nlohmann/json.hpp (+ LICENSE.MIT) and <dir>/ubol
+(the unpacked extension; <dir>/ubol/birch-pin.txt holds its checksum).
 """
 import argparse
 import hashlib
@@ -18,6 +20,7 @@ import sys
 import tarfile
 import urllib.parse
 import urllib.request
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEPS = os.path.join(HERE, "..", "deps.json")
@@ -96,6 +99,41 @@ def fetch_cef(deps, dest, platform):
     print(f"fetch: cef {deps['cef']['version']} unpacked")
 
 
+def fetch_ubol(deps, dest):
+    pin = deps["ubol"]["file"]
+    root = os.path.join(dest, "ubol")
+    marker = os.path.join(root, "birch-pin.txt")
+    if os.path.isfile(marker) and open(marker).read().strip() == pin["sha256"]:
+        print("fetch: ubol already unpacked (cache)")
+        return
+    dl = os.path.join(dest, "downloads")
+    os.makedirs(dl, exist_ok=True)
+    arch = os.path.join(dl, pin["name"])
+    if not os.path.exists(arch):
+        download(pin["url"], arch)
+    verify(arch, pin["size"], sha256=pin["sha256"])
+    tmp = os.path.join(dest, "ubol.unpack")
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(tmp)
+    with zipfile.ZipFile(arch) as z:
+        for info in z.infolist():
+            name = info.filename
+            parts = name.replace("\\", "/").split("/")
+            if name.startswith(("/", "\\")) or ".." in parts or ":" in name:
+                shutil.rmtree(tmp, ignore_errors=True)
+                sys.exit(f"fetch: ubol archive has an unsafe path: {name!r}")
+        z.extractall(tmp)
+    if not os.path.isfile(os.path.join(tmp, "manifest.json")):
+        shutil.rmtree(tmp, ignore_errors=True)
+        sys.exit("fetch: ubol archive has no manifest.json at its top")
+    shutil.rmtree(root, ignore_errors=True)
+    os.replace(tmp, root)
+    os.remove(arch)
+    with open(marker, "w") as f:
+        f.write(pin["sha256"] + "\n")
+    print(f"fetch: ubol {deps['ubol']['version']} unpacked")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--dest", required=True)
@@ -109,6 +147,7 @@ def main():
         if not a.platform:
             sys.exit("fetch: --platform is required for CEF")
         fetch_cef(deps, a.dest, a.platform)
+        fetch_ubol(deps, a.dest)
 
 
 if __name__ == "__main__":

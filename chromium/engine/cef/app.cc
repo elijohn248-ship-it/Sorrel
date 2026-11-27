@@ -6,6 +6,7 @@
 #include "core/codec.h"
 #include "engine/cef/internal.h"
 #include "engine/engine.h"
+#include "engine/extensions/bundled.h"
 #include "engine/privacy/privacy.h"
 #include "platform/platform.h"
 
@@ -37,6 +38,7 @@ class BirchApp : public CefApp, public CefBrowserProcessHandler {
     if (platform::IsTestRun()) {
       AddTestSwitches(command_line);
     }
+    extensions::AddBundledExtensions(command_line);
   }
 
   void OnRegisterCustomSchemes(

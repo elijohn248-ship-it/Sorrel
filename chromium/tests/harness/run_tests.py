@@ -460,6 +460,21 @@ def test_privacy():
             "(expected ['/page2.html', '/page1.html'], both after Continue)"])
 
 
+def test_blocking():
+    """Bundled uBlock Origin Lite (privacy_hooks.cc ▸ blocking): the ad and
+    tracker hosts are never requested; ordinary requests are."""
+    before = len(server_requests())
+    hosts = ("ad.doubleclick.net", "www.google-analytics.com")
+    run = run_app("blocking", {"BIRCH_TEST": "blocking", "BIRCH_PERSIST": "1",
+                               "BIRCH_HOSTMAP": ",".join(hosts)}, 120)
+    reached = [r for r in server_requests()[before:] if r["host"] in hosts]
+    ok = passed(run) and not reached
+    record("built-in blocking (uBlock Origin Lite), normal and private",
+           "PASS" if ok else "FAIL",
+           check_lines(run) + grep(run, "blocking:") +
+           [f"ad/tracker requests that reached the server: {len(reached)}"])
+
+
 def test_netlog():
     d = tempfile.mkdtemp(prefix="birch-netlog.")
     netlog = os.path.join(d, "netlog.json")
@@ -722,6 +737,8 @@ def main():
             test_tls()
         if want("privacy"):
             test_privacy()
+        if want("blocking"):
+            test_blocking()
         if want("netlog"):
             test_netlog()
         if want("sandbox"):
