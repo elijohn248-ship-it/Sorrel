@@ -550,49 +550,48 @@ void Store::Touch(const std::string& item_id, int64_t now_seconds) {
 std::vector<ArchivedTab> Store::ArchiveStale(
     int64_t now_seconds, double older_than_hours,
     const std::set<std::string>& protected_ids,
-    std::vector<std::string>* removed_tab_ids) {
+    std::vector<std::string>* removed_tab_ids,
+    const std::function<bool(const std::vector<ArchivedTab>&)>& persist) {
   std::vector<ArchivedTab> archived;
   if (removed_tab_ids) {
     removed_tab_ids->clear();
   }
-  bool removed = false;
-  for (Space& space : state_.spaces) {
-    const auto can_archive = [&](const Item& tab) {
-      return tab.IsTab() && !protected_ids.contains(tab.id) &&
-             IsPastIdleLimit(tab.last_active, now_seconds, older_than_hours * 3600);
-    };
+  std::set<std::string> removals;
+  const auto can_archive = [&](const Item& tab) {
+    return tab.IsTab() && !protected_ids.contains(tab.id) &&
+           IsPastIdleLimit(tab.last_active, now_seconds, older_than_hours * 3600);
+  };
+  for (const Space& space : state_.spaces) {
     const auto archive_tab = [&](const Item& tab) {
       if (tab.url && IsWebAddress(*tab.url)) {
         archived.push_back({*tab.url, tab.DisplayTitle(), space.id, now_seconds});
       }
-      if (removed_tab_ids) {
-        removed_tab_ids->push_back(tab.id);
-      }
+      if (removed_tab_ids) removed_tab_ids->push_back(tab.id);
     };
-    std::erase_if(space.today, [&](const Item& entry) {
+    for (const Item& entry : space.today) {
       if (entry.IsSplit()) {
         if (entry.children.empty() || protected_ids.contains(entry.id) ||
-            !std::all_of(entry.children.begin(), entry.children.end(), can_archive)) {
-          return false;
-        }
-        for (const Item& pane : entry.children) {
-          archive_tab(pane);
-        }
+            !std::all_of(entry.children.begin(), entry.children.end(), can_archive)) continue;
+        for (const Item& pane : entry.children) archive_tab(pane);
       } else {
-        if (!can_archive(entry)) {
-          return false;
-        }
+        if (!can_archive(entry)) continue;
         archive_tab(entry);
       }
-      removed = true;
-      return true;
-    });
+      removals.insert(entry.id);
+    }
   }
-  if (removed) {
+  std::reverse(archived.begin(), archived.end());
+  if (!archived.empty() && persist && !persist(archived)) {
+    if (removed_tab_ids) removed_tab_ids->clear();
+    return {};
+  }
+  if (!removals.empty()) {
+    for (Space& space : state_.spaces) {
+      std::erase_if(space.today, [&](const Item& entry) { return removals.contains(entry.id); });
+    }
     PruneSavedSelections();
     dirty_ = true;
   }
-  std::reverse(archived.begin(), archived.end());
   return archived;
 }
 

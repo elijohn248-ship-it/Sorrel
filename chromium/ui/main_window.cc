@@ -235,6 +235,8 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     StepTab(id == "tab.next");
   } else if (id == "config.reload") {
     ReloadConfig();
+  } else if (id == "library.archive" && !ctx_.is_private) {
+    ShowArchive("");
   } else if (id == "tab.reopen") {
     if (auto reopened = ctx_.store->ReopenClosedTab()) SelectTab(*reopened);
   } else if (id == "tab.close") {

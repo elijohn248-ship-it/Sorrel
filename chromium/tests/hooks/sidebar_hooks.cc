@@ -190,6 +190,52 @@ BIRCH_TEST_SCENARIO(sidebar) {
               archive.front().space_id == ids->lab && archive.front().url == page1);
   });
 
+  Then("open the archive from another space", [ids] {
+    Main()->SelectSpace(ids->home);
+    Main()->RunCommand("library.archive");
+  });
+  SidebarEvalStep("read the archived tab", Main, "archived-title",
+                  "document.querySelector('#archive[open] li button')?.title");
+  Then("verify the archive row and simulate another window archiving a tab", [page1, ids] {
+    Expect("sidebar", "archived row links to the saved address", page1, Value("archived-title"));
+    const auto file = core::JoinPath(app::Shell::Get().profile_dir(), "archive.json");
+    std::vector<core::ArchivedTab> entries;
+    std::string text, error;
+    if (core::ReadFileUtf8Path(file, &text) && core::DecodeArchive(text, &entries, &error)) {
+      entries.insert(entries.begin(), {page1, "Another tab", ids->lab, core::NowSeconds()});
+      core::WriteFileAtomic(file, core::EncodeArchive(entries));
+    }
+  });
+  SidebarClickStep("try removing the stale archive row", Main, "stale-row",
+                   "#archive-rows li button:last-child");
+  SidebarEvalStep("read refreshed archive", Main, "entry-count",
+                  "document.querySelectorAll('#archive-rows li').length");
+  Then("verify stale click removed neither entry", [] {
+    Expect("sidebar", "refreshed archive row count", "2", Value("entry-count"));
+  });
+  SidebarClickStep("remove the first entry", Main, "remove-row", "#archive-rows li button:last-child");
+  SidebarClickStep("restore the remaining entry", Main, "restore-row", "#archive-rows li button:first-child");
+  Do("wait for restored tab", [] {}, [page1, ids] {
+    const auto* page = SelectedPage(Main());
+    return Main()->session().current_space_id == ids->lab && page && page->committed_url() == page1;
+  });
+  Then("verify the archive after restoring", [ids] {
+    const auto file = core::JoinPath(app::Shell::Get().profile_dir(), "archive.json");
+    std::vector<core::ArchivedTab> entries;
+    std::string text, error;
+    Check("restored entry removed from disk", core::ReadFileUtf8Path(file, &text) &&
+          core::DecodeArchive(text, &entries, &error) && entries.empty());
+    Main()->SelectTab(ids->pinned);
+  });
+
+  SidebarClickStep("open the empty archive from sidebar actions", Main, "archive-from-menu", "#show-archive");
+  SidebarEvalStep("read the empty archive message", Main, "empty-archive",
+                  "document.querySelector('#archive[open] #archive-message')?.textContent");
+  Then("verify the archive is empty", [] {
+    Expect("sidebar", "empty archive message", "No archived tabs", Value("empty-archive"));
+  });
+  SidebarClickStep("dismiss the empty archive", Main, "close-archive", "#close-archive");
+
   const std::string hold = platform::Env("BIRCH_HOLD");
   if (!hold.empty()) {
     Then("show sidebar for screenshot", [] { platform::Log("sidebar: hold"); });

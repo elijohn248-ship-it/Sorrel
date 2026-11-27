@@ -160,6 +160,9 @@ void SplitEditingAndArchive() {
         store.ArchiveStale(now, 24, {protected_tab.id}, &removed).empty() &&
         removed == std::vector<std::string>{bundled.id} && store.FindItem(protected_tab.id) &&
         store.FindItem(first.id) && store.FindItem(second.id));
+  Check("unsaved archive leaves tabs in their original positions",
+        store.ArchiveStale(now, 24, {}, &removed, [](const auto&) { return false; }).empty() &&
+        removed.empty() && store.FindItem(protected_tab.id));
   const auto archive = store.ArchiveStale(now, 24, {}, &removed);
   Check("archive records the original space and time",
         archive.size() == 1 && archive.front().url == protected_tab.url &&

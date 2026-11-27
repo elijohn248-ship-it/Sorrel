@@ -151,6 +151,12 @@ void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
     else if (m.target=="today") dest.section=core::SidebarSection::kToday;
     else { dest.section=core::SidebarSection::kFolder; dest.folder_id=m.target; }
     ctx_.store->MoveItem(m.id,dest,m.index);
+  } else if (m.action == "archive.show") {
+    ShowArchive("");
+    return;
+  } else if (m.action == "archive.restore" || m.action == "archive.remove") {
+    ChangeArchivedTab(m);
+    return;
   } else if (m.action == "archive.now") {
     MaintainTabs(true,false);
   } else if (m.action == "tabs.sleepNow") {

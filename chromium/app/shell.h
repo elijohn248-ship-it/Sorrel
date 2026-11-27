@@ -41,7 +41,7 @@ class Shell : public ui::WindowHost {
   bool quitting() const { return quitting_; }
 
   // Writes state.json now (normal windows only).
-  void SaveNow();
+  bool SaveNow() override;
 
   // ui::WindowHost
   void StoreChanged(ui::MainWindow* window) override;

@@ -674,6 +674,41 @@
   }
   for (const editor of editors) editor.addEventListener("close", () => { if (!pointerInside) scheduleHide(); });
 
+  const archive = $("archive");
+  $("show-archive").addEventListener("click", () => {
+    menu.open = false;
+    action("archive.show");
+  });
+  $("close-archive").addEventListener("click", () => archive.close());
+  Birch.on("archive.restored", () => archive.close());
+  Birch.on("archive.list", ({ rows, generation, message }) => {
+    const list = $("archive-rows");
+    list.replaceChildren();
+    $("archive-message").textContent = message || (rows.length ? "" : "No archived tabs");
+    for (const [index, tab] of rows.entries()) {
+      const row = document.createElement("li");
+      const restore = document.createElement("button");
+      const title = tab.title || tab.url;
+      restore.textContent = title;
+      restore.title = tab.url;
+      restore.disabled = !tab.canRestore;
+      restore.setAttribute("aria-label", "Restore " + title);
+      const details = document.createElement("small");
+      const date = new Date(tab.date * 1000).toLocaleDateString();
+      details.textContent = tab.space + " · " + date;
+      restore.append(details);
+      const remove = document.createElement("button");
+      remove.textContent = "×";
+      remove.title = "Remove " + title + " from archive";
+      remove.setAttribute("aria-label", remove.title);
+      restore.onclick = () => action("archive.restore", { id: generation, index });
+      remove.onclick = () => action("archive.remove", { id: generation, index });
+      row.append(restore, remove);
+      list.append(row);
+    }
+    if (!archive.open) archive.showModal();
+  });
+
   function updateHoverHold() {
     action("sidebar.hold", { value: Number(Boolean(drag) || editors.some((editor) => editor.open)) });
   }
@@ -697,6 +732,7 @@
     $("space-title").disabled = Boolean(next.space?.private) || !next.currentSpace;
     $("new-space").disabled = Boolean(next.space?.private);
     $("new-folder").disabled = Boolean(next.space?.private);
+    $("show-archive").hidden = Boolean(next.space?.private);
     $("archive-now").disabled = Boolean(next.space?.private);
     $("sidebar-settings").disabled = Boolean(next.space?.private);
     renderSpaces(next.spaces || [], next.currentSpace, Boolean(next.space?.private));

@@ -10,6 +10,7 @@
 #define BIRCH_CORE_STORE_H_
 
 #include <deque>
+#include <functional>
 #include <optional>
 #include <set>
 #include <string>
@@ -135,7 +136,8 @@ class Store {
   std::vector<ArchivedTab> ArchiveStale(
       int64_t now_seconds, double older_than_hours,
       const std::set<std::string>& protected_ids,
-      std::vector<std::string>* removed_tab_ids = nullptr);
+      std::vector<std::string>* removed_tab_ids = nullptr,
+      const std::function<bool(const std::vector<ArchivedTab>&)>& persist = {});
 
  private:
   Space* MutableSpace(const std::string& space_id);

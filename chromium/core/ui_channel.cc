@@ -153,7 +153,7 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
 #if defined(__linux__)
       "window.minimize", "window.maximize", "window.close",
 #endif
-      "space.move", "folder.create", "folder.toggle", "item.move", "sidebar.mode", "sidebar.settings", "sidebar.hold", "archive.now", "tabs.sleepNow"};
+      "space.move", "folder.create", "folder.toggle", "item.move", "sidebar.mode", "sidebar.settings", "sidebar.hold", "archive.now", "archive.show", "archive.restore", "archive.remove", "tabs.sleepNow"};
     if (!actions.count(a["action"].get<std::string>())) return Refuse("unknown sidebar action");
     Message m; m.kind = Kind::kSidebarAction; m.name = name;
     m.action = a["action"]; m.id = a["id"]; m.target = a["target"];

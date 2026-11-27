@@ -156,15 +156,16 @@ void Shell::SnapshotOpenWindows(ui::MainWindow* closing) {
   store_->SnapshotWindows(open, *focused);
 }
 
-void Shell::SaveNow() {
+bool Shell::SaveNow() {
   if (!store_) {
-    return;
+    return false;
   }
   SnapshotOpenWindows(nullptr);
   bool ok = core::SaveState(profile_dir_, store_->state());
-  store_->ClearDirty();
+  if (ok) store_->ClearDirty();
   platform::Log(std::string("profile: saved state.json ok=") +
                 (ok ? "yes" : "no"));
+  return ok;
 }
 
 void Shell::WindowClosing(ui::MainWindow* window) {

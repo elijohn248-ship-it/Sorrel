@@ -47,6 +47,7 @@
     <summary class="icon motion-glide" aria-label="Sidebar Actions" title="Sidebar Actions">⋯</summary>
     <div class="menu">
       <button id="new-folder" type="button">New Folder</button>
+      <button id="show-archive" type="button" hidden>Show Archived Tabs</button>
       <button id="archive-now" type="button">Archive Inactive Tabs</button>
       <button id="sleep-now" type="button">Free Up Memory</button>
       <button id="sidebar-settings" type="button">Sidebar Settings</button>
@@ -72,6 +73,12 @@
   </div>
 </footer>
 </div>
+<dialog id="archive" aria-labelledby="archive-title">
+  <h1 id="archive-title">Archived Tabs</h1>
+  <p id="archive-message" role="status"></p>
+  <ul id="archive-rows"></ul>
+  <div class="dialog-actions"><button id="close-archive" autofocus>Done</button></div>
+</dialog>
 <dialog id="test-update" aria-labelledby="update-title">
   <h1 id="update-title">Linux Test Updates</h1>
   <div aria-live="polite">

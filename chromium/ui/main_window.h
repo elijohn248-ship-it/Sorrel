@@ -43,6 +43,7 @@ class WindowHost {
  public:
   virtual ~WindowHost() = default;
   // The window's store changed (debounced save for normal windows).
+  virtual bool SaveNow() = 0;
   virtual void StoreChanged(MainWindow* window) = 0;
   virtual void OpenPrivateWindow() = 0;
   virtual void SetAutomaticUpdateChecks(bool enabled) = 0;
@@ -241,6 +242,9 @@ class MainWindow : public CefWindowDelegate,
   CefRefPtr<CefPanel> content_;  // the page card
   std::unique_ptr<RoundedCard> rounded_card_;
   std::string surround_;
+  void ShowArchive(const std::string& message);
+  void ChangeArchivedTab(const core::ui_channel::Message& request);
+  std::string archive_snapshot_, archive_generation_;
   std::string sidebar_mode_ = "pinned";
   bool sidebar_watch_ = false, sidebar_hold_ = false;
   int64_t sidebar_outside_since_ = 0;

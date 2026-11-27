@@ -1,5 +1,7 @@
 # Bugs
 
+- **Chromium archiving could discard tabs on a failed save.** Maintenance used to remove eligible tabs before writing their archive entries. It now commits those entries before removing the tabs, and preserves an existing archive that could not be decoded.
+
 - **Linux Chromium sidebar offset and title bar (2026-11-27).** The previous build hosted the sidebar in a separate overlay alongside a decorated native window. Linux now lays it out inside the frameless client. Regression checks compare the sidebar and client origins after resize, maximize and fullscreen and exercise sidebar auto-hide and caption buttons.
 
 ## Security audit, 2026-11-15 (branch `security-audit`)

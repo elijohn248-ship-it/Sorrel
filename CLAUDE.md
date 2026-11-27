@@ -407,6 +407,10 @@ On the Chromium sidebar, New Tab appears after pinned items and before the open 
 
 The Linux Chromium window uses a frameless CEF window with the sidebar in the main horizontal layout. Close, Minimize and Maximize/Restore sit at the upper left. The empty space to their right is the drag region. Ctrl+S toggles auto-hide, and edge hover reveals the controls. The Linux sidebar browser view must detach from its panel during shutdown.
 
+### Chromium Library Archive
+
+Show Archived Tabs opens a sidebar dialog in normal windows from Sidebar Actions or the command bar. The newest 300 entries show in file order. Restoring a row opens its HTTP(S) address in its original space and saves the tab before removing its archived copy. Entries from a removed space can be individually removed. Each list carries a window-local generation. If the file changed, the dialog refreshes and requires a new selection. Private windows cannot request the normal archive. The sidebar, sidebarrestore and channel hooks cover this workflow.
+
 ### Command bar, bangs and shortcuts (prompt 6, `cx-commandbar`)
 
 **Pure parts in `core/` (all engine-free, checked on Windows and Linux CI and on a Mac with clang):** `typed_url` (typed text -> address, search; replaces the wave-2 stand-in), `bangs` (bundled `Resources/bangs.json`, copied beside the executable at build time, plus the person's `bangs.json`, created `[\n]` if missing), `keybindings` + `commands` (stroke grammar, merge rules, Settings-style edits, chords, 87+2 command ids), `tab_recency` (Control+Tab), `suggest` (the bar's rows). They pass the spec fixtures `resolver` 74, `bangs` 41 (including the whole-table SHA-256 of all 13,641 triggers), `keybindings` 39, `tab-recency` 12.
