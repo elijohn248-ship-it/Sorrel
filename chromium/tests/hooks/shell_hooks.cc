@@ -3,6 +3,7 @@
 // permissions, certificates, sandbox and the NetLog runs. Driven by
 // tests/harness/run_tests.py against the local fixture server.
 #include <algorithm>
+#include <chrono>
 
 #include "include/cef_task.h"
 #include "include/views/cef_window.h"
@@ -263,23 +264,24 @@ BIRCH_TEST_SCENARIO(shell) {
   // A synthetic Ctrl+T through the window (CEF's test key press). Whether a
   // CI desktop delivers it is logged, not required: real keyboard routing is
   // an owner check. The commands themselves are checked next.
-  auto key_reached = std::make_shared<bool>(false);
-  Do("synthetic Ctrl+T", [] {
+  using Clock = std::chrono::steady_clock;
+  auto key_deadline = std::make_shared<Clock::time_point>();
+  Do("synthetic Ctrl+T", [key_deadline] {
+       *key_deadline = Clock::now() + std::chrono::seconds(4);
        if (CefRefPtr<CefWindow> w = M()->cef_window()) {
          w->Activate();
          w->SendKeyPress('T', EVENTFLAG_CONTROL_DOWN);
        }
      },
-     [key_reached] { return *key_reached = M()->new_tab_mode(); }, 4000);
-  Then("synthetic key result", [key_reached] {
-    platform::Log(std::string("keyboard: synthetic Ctrl+T reached the "
-                              "accelerator: ") + YesNo(*key_reached));
+     [key_deadline] { return M()->new_tab_mode() || Clock::now() >= *key_deadline; },
+     5000);
+  Then("synthetic key result", [] {
+    platform::Log("keyboard: synthetic Ctrl+T reached the accelerator: " +
+                  YesNo(M()->new_tab_mode()));
+    M()->CloseCommandBar(false);
   });
-  Do("command tab.new (Ctrl+T)", [] {
-       if (!M()->new_tab_mode()) {
-         M()->RunCommand("tab.new");
-       }
-     },
+  SidebarClickStep("click New Tab in the sidebar", M, "new-tab-click", "#new-tab");
+  Do("New Tab opens the command bar", [] {},
      [] { return M()->new_tab_mode(); }, 5000);
   Then("new-tab mode", [] {
     Expect("shell", "tab.new opens the command bar in new-tab mode", "yes",
