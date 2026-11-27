@@ -2,6 +2,7 @@
 #include "tests/hooks/hooks.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <string>
 
@@ -39,18 +40,64 @@ std::string BoundsText(const CefRect& bounds) {
          SizeText(bounds);
 }
 
-CefRect DisplayWorkAreaInPixels(CefRefPtr<CefDisplay> display) {
-  const auto area = display->GetWorkArea();
-  CefPoint origin(area.x, area.y);
-  CefPoint end(area.x + area.width, area.y + area.height);
+Display* OpenLocalX11Display() {
+  const char* name = std::getenv("DISPLAY");
+  return name && name[0] == ':' ? XOpenDisplay(name) : nullptr;
+}
+
+CefRect ToDisplayPixels(CefRefPtr<CefDisplay> display, const CefRect& bounds) {
+  CefPoint origin(bounds.x, bounds.y);
+  CefPoint end(bounds.x + bounds.width, bounds.y + bounds.height);
   display->ConvertPointToPixels(origin);
   display->ConvertPointToPixels(end);
   return CefRect(origin.x, origin.y, end.x - origin.x, end.y - origin.y);
 }
 
+template <size_t N>
+bool ReadRootCardinals(Display* display, const char* name, long offset,
+                       std::array<unsigned long, N>& values) {
+  const Atom property = XInternAtom(display, name, True);
+  if (property == None) return false;
+  Atom type = None;
+  int format = 0;
+  unsigned long count = 0, remaining = 0;
+  unsigned char* data = nullptr;
+  const bool read = XGetWindowProperty(display, DefaultRootWindow(display),
+      property, offset, N, False, XA_CARDINAL, &type, &format, &count,
+      &remaining, &data) == Success &&
+      type == XA_CARDINAL && format == 32 && count == N && data;
+  if (read) {
+    std::copy_n(reinterpret_cast<const unsigned long*>(data), N, values.begin());
+  }
+  if (data) XFree(data);
+  return read;
+}
+
+CefRect X11WorkAreaInPixels(CefRefPtr<CefDisplay> monitor) {
+  const auto fallback = ToDisplayPixels(monitor, monitor->GetWorkArea());
+  Display* display = OpenLocalX11Display();
+  if (!display) return fallback;
+  std::array<unsigned long, 1> desktop{};
+  std::array<unsigned long, 4> work_area{};
+  const bool read = ReadRootCardinals(display, "_NET_CURRENT_DESKTOP", 0, desktop) &&
+      ReadRootCardinals(display, "_NET_WORKAREA", 4L * desktop[0], work_area);
+  XCloseDisplay(display);
+  if (!read) return fallback;
+  // CEF can report the entire monitor under Mutter. Intersect the window
+  // manager's workspace with this monitor so the desktop panel is excluded.
+  const auto screen = ToDisplayPixels(monitor, monitor->GetBounds());
+  const int x = static_cast<int>(work_area[0]);
+  const int y = static_cast<int>(work_area[1]);
+  const int left = std::max(x, screen.x);
+  const int top = std::max(y, screen.y);
+  const int right = std::min(x + static_cast<int>(work_area[2]), screen.x + screen.width);
+  const int bottom = std::min(y + static_cast<int>(work_area[3]), screen.y + screen.height);
+  return right > left && bottom > top ? CefRect(left, top, right - left, bottom - top)
+                                      : fallback;
+}
+
 CefRect X11FrameBounds() {
-  const char* name = std::getenv("DISPLAY");
-  Display* display = name && name[0] == ':' ? XOpenDisplay(name) : nullptr;
+  Display* display = OpenLocalX11Display();
   if (!display) {
     return {};
   }
@@ -145,8 +192,7 @@ bool MovePointer(int client_x, int client_y, bool leave = false) {
 #if defined(_WIN32)
   return SetCursorPos(point.x, point.y) != FALSE;
 #elif defined(__linux__)
-  const char* name = std::getenv("DISPLAY");
-  Display* display = name && name[0] == ':' ? XOpenDisplay(name) : nullptr;
+  Display* display = OpenLocalX11Display();
   if (!display) {
     return false;
   }
@@ -292,8 +338,10 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
        *has_x11_frame = X11FrameBounds().width > 0;
        *windowed_bounds = ClientBounds();
        auto window = Main()->cef_window();
-       if (auto display = window->GetDisplay()) {
-         *work_area = DisplayWorkAreaInPixels(display);
+       if (*has_x11_frame) {
+         if (auto display = window->GetDisplay()) {
+           *work_area = X11WorkAreaInPixels(display);
+         }
        }
        window->Maximize();
      },
