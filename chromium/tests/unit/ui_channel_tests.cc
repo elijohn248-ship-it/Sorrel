@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <string>
 
+#include "core/asks.h"
 #include "core/json.h"
 #include "core/ui_channel.h"
 
@@ -55,7 +56,9 @@ int main() {
         Verdict("address.submit", "{\"text\":\"example.com\"}"));
   Check("address.cancel", "accepted", Verdict("address.cancel", "{}"));
   Check("address.blur", "accepted", Verdict("address.blur", "{}"));
-  Check("names listed", "14", std::to_string(uc::Names().size()));
+  Check("ask.answer", "accepted",
+        Verdict("ask.answer", "{\"id\":" + id + ",\"allow\":true,\"silence\":false,\"text\":\"\"}"));
+  Check("names listed", "15", std::to_string(uc::Names().size()));
   {
     uc::ParseResult r =
         Parse("tab.select", "{\"id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}");
@@ -114,6 +117,71 @@ int main() {
     Check("sidebar extra key","refused",Verdict("sidebar.action",a.dump()));
     a.erase("injected");a["text"]="a\n";
     Check("sidebar control text","refused",Verdict("sidebar.action",a.dump()));
+  }
+
+
+  // The question card's answer: an id Birch made, two booleans, short text.
+  {
+    const std::string ok = "{\"id\":" + id + ",\"allow\":false,\"silence\":true,\"text\":\"typed\"}";
+    uc::ParseResult r = Parse("ask.answer", ok);
+    Check("ask.answer fields", "false|true|typed|0F8FAD5B-D9CB-469F-A165-70867728950E",
+          r.message ? std::string(r.message->enabled ? "true" : "false") + "|" +
+                          (r.message->silence ? "true" : "false") + "|" +
+                          r.message->text + "|" + r.message->id
+                    : "refused");
+    Check("ask.answer without id", "refused",
+          Verdict("ask.answer", "{\"allow\":true,\"silence\":false,\"text\":\"\"}"));
+    Check("ask.answer id not a UUID", "refused",
+          Verdict("ask.answer", "{\"id\":\"https://evil.example/\",\"allow\":true,\"silence\":false,\"text\":\"\"}"));
+    Check("ask.answer allow as text", "refused",
+          Verdict("ask.answer", "{\"id\":" + id + ",\"allow\":\"yes\",\"silence\":false,\"text\":\"\"}"));
+    Check("ask.answer silence as number", "refused",
+          Verdict("ask.answer", "{\"id\":" + id + ",\"allow\":true,\"silence\":1,\"text\":\"\"}"));
+    Check("ask.answer with a path", "refused",
+          Verdict("ask.answer", "{\"id\":" + id + ",\"allow\":true,\"silence\":false,\"text\":\"\",\"path\":\"/etc/passwd\"}"));
+    Check("ask.answer missing text", "refused",
+          Verdict("ask.answer", "{\"id\":" + id + ",\"allow\":true,\"silence\":false}"));
+    Check("ask.answer text with a newline", "refused",
+          Verdict("ask.answer", "{\"id\":" + id + ",\"allow\":true,\"silence\":false,\"text\":\"a\\nb\"}"));
+    Check("ask.answer text too long", "refused",
+          Verdict("ask.answer", "{\"id\":" + id + ",\"allow\":true,\"silence\":false,\"text\":\"" + std::string(5000, 'a') + "\"}"));
+  }
+  // core/asks: which schemes skip the question when clicked, scheme shape,
+  // what the card is sent.
+  {
+    namespace ak = birch::core::asks;
+    Check("mailto is quiet when clicked", "yes", ak::QuietWhenClicked("mailto") ? "yes" : "no");
+    Check("tel, sms, facetime too", "yes",
+          ak::QuietWhenClicked("tel") && ak::QuietWhenClicked("sms") &&
+                  ak::QuietWhenClicked("facetime") ? "yes" : "no");
+    Check("zoommtg is never quiet", "no", ak::QuietWhenClicked("zoommtg") ? "yes" : "no");
+    Check("javascript is never quiet", "no", ak::QuietWhenClicked("javascript") ? "yes" : "no");
+    Check("scheme zoommtg is valid", "yes", ak::ValidScheme("zoommtg") ? "yes" : "no");
+    Check("scheme with a slash", "no", ak::ValidScheme("a/b") ? "yes" : "no");
+    Check("scheme starting with a digit", "no", ak::ValidScheme("1a") ? "yes" : "no");
+    Check("empty scheme", "no", ak::ValidScheme("") ? "yes" : "no");
+    Check("upper-case scheme", "no", ak::ValidScheme("Zoom") ? "yes" : "no");
+    Check("over-long scheme", "no", ak::ValidScheme(std::string(40, 'a')) ? "yes" : "no");
+    Check("shorten drops control characters", "ab\ncd", ak::Shorten(std::string("a\x01" "b\ncd\x7f"), 50));
+    Check("shorten keeps characters whole", "a\xC3\xA9", ak::Shorten("a\xC3\xA9\xC3\xA9", 3));
+    ak::Grants g;
+    g.AllowApp("a.example", "zoommtg");
+    Check("grant is per site and scheme", "yes|no|no",
+          std::string(g.HasApp("a.example", "zoommtg") ? "yes" : "no") + "|" +
+              (g.HasApp("b.example", "zoommtg") ? "yes" : "no") + "|" +
+              (g.HasApp("a.example", "vscode") ? "yes" : "no"));
+    g.AllowDownload("a.example");
+    Check("download grant is per site", "yes|no",
+          std::string(g.HasDownload("a.example") ? "yes" : "no") + "|" +
+              (g.HasDownload("b.example") ? "yes" : "no"));
+    ak::Request rq;
+    rq.id = "x";
+    rq.kind = ak::Kind::kDialog;
+    rq.message = "</script><img src=x onerror=alert(1)>";
+    Json j;
+    bool parsed = birch::core::ParseJson(ak::RequestJson(rq), &j);
+    Check("card JSON keeps hostile text as text", "yes",
+          parsed && j["message"] == rq.message && j["kind"] == "dialog" ? "yes" : "no");
   }
 
   // App -> UI: page-controlled text stays a JSON string value.

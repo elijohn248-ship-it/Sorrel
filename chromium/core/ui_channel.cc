@@ -41,6 +41,7 @@ const std::vector<Schema>& Schemas() {
       {"address.submit", Kind::kAddressSubmit, {{"text", Type::kText}}},
       {"address.cancel", Kind::kAddressCancel, {}},
       {"address.blur", Kind::kAddressBlur, {}},
+      {"ask.answer", Kind::kAskAnswer, {{"id", Type::kUuid}, {"allow", Type::kBool}, {"silence", Type::kBool}, {"text", Type::kText}}},
   };
   return schemas;
 }
@@ -170,7 +171,8 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
     auto it = args.find(f.key);
     if(f.type==Type::kBool) {
       if(it==args.end() || !it->is_boolean()) return Refuse("missing or non-boolean setting");
-      m.enabled=it->get<bool>();continue;
+      if(std::string(f.key)=="silence") m.silence=it->get<bool>(); else m.enabled=it->get<bool>();
+      continue;
     }
     if (it == args.end() || !it->is_string()) {
       return Refuse(std::string("missing or non-string '") + f.key + "'");

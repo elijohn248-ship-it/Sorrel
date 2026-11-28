@@ -8,7 +8,8 @@ namespace uc = core::ui_channel;
 
 SidebarHost::SidebarHost(WindowActions* actions, int width, bool is_private)
     : actions_(actions),
-      page_(engine::UiPage::Create("sidebar", this, width, is_private)) {
+      page_(engine::UiPage::Create("sidebar", this, width, is_private)),
+      asks_(page_.get()) {
   state_.is_private = is_private;
 }
 
@@ -77,6 +78,7 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kUiReady:
       page_->Send("update.state",update_status_);
       page_->Send("state", uc::SidebarStateJson(state_));
+      asks_.Resend();
       if (focus_pending_ || new_tab_mode_) {
         SendFocus();
       }
@@ -121,6 +123,9 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
       break;
     case uc::Kind::kAddressBlur:
       new_tab_mode_ = false;
+      break;
+    case uc::Kind::kAskAnswer:
+      actions_->AskAnswer(m);
       break;
   }
 }

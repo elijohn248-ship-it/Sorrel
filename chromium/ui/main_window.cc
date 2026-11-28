@@ -90,6 +90,12 @@ class MainWindow::TabObserver : public engine::PageObserver {
   void OnPageWantsNewTab(const std::string& url, bool foreground) override {
     window_->NewTab(url, foreground);
   }
+  bool OnPageAsk(const core::asks::Request& request) override {
+    return window_->PageAsk(id_, request);
+  }
+  void OnPageAskEnded(const std::string& ask_id) override {
+    window_->PageAskEnded(id_, ask_id);
+  }
 
  private:
   MainWindow* window_;
@@ -381,6 +387,11 @@ void MainWindow::ShowPage(const std::string& item_id) {
   if (!content_) {
     return;
   }
+  if (!ask_id_.empty() && ask_tab_ != item_id) {
+    // A question is for the page on screen: switching tabs refuses it.
+    if (engine::Page* asking = PageFor(ask_tab_)) asking->ExpireAsks();
+    ClearAsk();
+  }
   if (!pages_.count(item_id)) {
     const core::Item* item = ctx_.store->FindItem(item_id);
     std::string url = item && item->url ? core::bundled_page::Current(*item->url)
@@ -410,6 +421,9 @@ void MainWindow::ShowPage(const std::string& item_id) {
 void MainWindow::CloseTab(const std::string& item_id) {
   if (destroyed_) {
     return;
+  }
+  if (ask_tab_ == item_id) {
+    ClearAsk();
   }
   std::string space = ctx_.store->CurrentSpace(ctx_.session).id;
   bool was_selected = selected_id() == item_id;
@@ -483,6 +497,9 @@ void MainWindow::PageLoading(const std::string& id) {
 }
 
 void MainWindow::PageClosed(TabObserver* observer) {
+  if (!ask_tab_.empty() && observer->id() == ask_tab_) {
+    ClearAsk();
+  }
   CefRefPtr<MainWindow> self(this);
   PostUi([self, observer] {
     auto& c = self->closing_;
@@ -658,6 +675,7 @@ namespace birch::ui {
 void MainWindow::SleepPage(const std::string& id) {
   auto it=pages_.find(id);
   if(it==pages_.end()) return;
+  if(ask_tab_==id) ClearAsk();
   if(auto view=it->second.page->view()) view->SetVisible(false);
   it->second.page->Close();
   closing_.push_back(std::move(it->second));pages_.erase(it);

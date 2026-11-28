@@ -485,6 +485,22 @@ def test_clear():
            check_lines(run) + grep(run, "clear:"))
 
 
+def test_asks():
+    """Asking before another app opens, before a download nobody clicked for,
+    and "Don't let this page show more dialogs" (asks_hooks.cc). Nothing is
+    ever launched: the hook records "would open". The Downloads folder is
+    inspected from outside."""
+    scratch, home = new_home()
+    downloads = os.path.join(scratch, "Downloads")
+    run = run_app("asks", {"BIRCH_TEST": "asks", "BIRCH_DOWNLOADS": downloads},
+                  300, home=home, scratch=scratch)
+    files = sorted(os.listdir(downloads)) if os.path.isdir(downloads) else []
+    record("asking: other apps, downloads nobody clicked for, repeated dialogs",
+           "PASS" if passed(run) else "FAIL",
+           check_lines(run) + grep(run, "asks:", 80) +
+           [f"files in the scratch Downloads folder at exit: {files}"])
+
+
 def test_netlog():
     d = tempfile.mkdtemp(prefix="birch-netlog.")
     netlog = os.path.join(d, "netlog.json")
@@ -751,6 +767,8 @@ def main():
             test_blocking()
         if want("clear"):
             test_clear()
+        if want("asks"):
+            test_asks()
         if want("netlog"):
             test_netlog()
         if want("sandbox"):

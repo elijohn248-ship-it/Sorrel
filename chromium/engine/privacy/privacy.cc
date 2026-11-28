@@ -156,6 +156,16 @@ void ApplyProfilePrefs(CefRefPtr<CefRequestContext> context,
   Set(context, label, "https_upgrades.policy.upgrades_enabled", Bool(false));
   Set(context, label, "https_first_balanced_mode_enabled", Bool(false));
   Set(context, label, "https_only_mode_enabled", Bool(false));
+  // Downloads a page starts without a click: Birch asks once per site
+  // (core/asks.h, engine/cef/page.cc DownloadStarting; S13). Chromium's own
+  // limiter stands in front of that question: after one automatic download
+  // per page it raises a "multiple downloads" permission that Birch's
+  // permission handler refuses, so a person's "Allow" for the same site
+  // could never take effect. Setting the content setting to Allow only
+  // lets the download reach Birch's own question; nothing is saved without
+  // the person's yes (or their own click or typed address).
+  Set(context, label, "profile.default_content_setting_values.automatic_downloads",
+      Int(1));
 }
 
 void ApplyLocalStatePrefs() {

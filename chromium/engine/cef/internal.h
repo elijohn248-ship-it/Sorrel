@@ -54,6 +54,11 @@ bool HandleBeforeDownload(CefRefPtr<CefBrowser> browser, bool is_private,
                           CefRefPtr<CefDownloadItem> item,
                           const CefString& suggested_name,
                           CefRefPtr<CefBeforeDownloadCallback> callback);
+// Saves a download Birch has decided to allow (also after the person said
+// yes to a question about it): free, safe file name in the Downloads folder.
+void ContinueDownload(bool is_private, uint32_t id,
+                      const std::string& suggested_name,
+                      CefRefPtr<CefBeforeDownloadCallback> callback);
 void HandleDownloadUpdated(bool is_private, CefRefPtr<CefDownloadItem> item);
 
 }  // namespace birch::engine

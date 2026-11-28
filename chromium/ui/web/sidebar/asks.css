@@ -1,0 +1,41 @@
+/* The question card (asks.js): sits under the tabs like the update card,
+   on the same pill surface, so it reads as part of the sidebar. */
+.ask-card {
+  margin: 6px 2px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--pill-focus);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.04), 0 4px 14px rgba(0, 0, 0, 0.12);
+  font-size: 12px;
+  flex: 0 0 auto;
+}
+.ask-card[hidden] { display: none; }
+.ask-title { display: block; font-size: 13px; overflow-wrap: anywhere; }
+.ask-body { margin: 5px 0; line-height: 1.4; overflow-wrap: anywhere; }
+.ask-message {
+  max-height: 140px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.ask-input {
+  width: 100%;
+  margin: 2px 0 6px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: var(--pill);
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--row-hover);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.ask-input[hidden], .ask-silence[hidden], .ask-note[hidden], .ask-deny[hidden] { display: none; }
+.ask-silence { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0 6px; line-height: 1.35; }
+.ask-silence input { margin: 2px 0 0; flex: 0 0 auto; }
+.ask-note { display: block; margin-bottom: 4px; color: var(--text-soft); overflow-wrap: anywhere; }
+.ask-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
+.ask-actions button { padding: 5px 11px; border-radius: 6px; }
+.ask-actions button:hover { background: var(--row-hover); }
+.ask-actions .ask-allow { background: var(--row-selected); }

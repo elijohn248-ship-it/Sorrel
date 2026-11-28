@@ -196,7 +196,7 @@ void MainWindow::WatchSidebar() {
       } else if(self->sidebar_mode_=="peeking") {
         int64_t now=std::chrono::duration_cast<std::chrono::milliseconds>(
           std::chrono::steady_clock::now().time_since_epoch()).count();
-        if(inside || self->sidebar_hold_) self->sidebar_outside_since_=0;
+        if(inside || self->sidebar_hold_ || self->ask_open_) self->sidebar_outside_since_=0;
         else if(self->sidebar_outside_since_==0) self->sidebar_outside_since_=now;
         else if(now-self->sidebar_outside_since_>=settings.sidebarHideDelay*1000) {
           message.text="hidden";self->sidebar_outside_since_=0;self->SidebarAction(message);

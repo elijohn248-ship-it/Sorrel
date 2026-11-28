@@ -68,15 +68,22 @@ bool HandleBeforeDownload(CefRefPtr<CefBrowser>, bool is_private,
                           CefRefPtr<CefDownloadItem> item,
                           const CefString& suggested_name,
                           CefRefPtr<CefBeforeDownloadCallback> callback) {
+  ContinueDownload(is_private, item->GetId(), suggested_name.ToString(),
+                   callback);
+  return true;
+}
+
+void ContinueDownload(bool is_private, uint32_t id,
+                      const std::string& suggested_name,
+                      CefRefPtr<CefBeforeDownloadCallback> callback) {
   std::string dir = platform::DownloadsDir();
   core::MakeDirectories(dir);
   std::string path =
-      platform::UniqueFilePath(dir, SafeFileName(suggested_name.ToString()));
-  platform::Log("download: start id=" + std::to_string(item->GetId()) +
+      platform::UniqueFilePath(dir, SafeFileName(suggested_name));
+  platform::Log("download: start id=" + std::to_string(id) +
                 (is_private ? " private" : " normal") +
                 " file=" + path.substr(dir.size()));
   callback->Continue(path, /*show_dialog=*/false);
-  return true;
 }
 
 void HandleDownloadUpdated(bool is_private, CefRefPtr<CefDownloadItem> item) {

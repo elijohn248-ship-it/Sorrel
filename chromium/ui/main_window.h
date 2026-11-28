@@ -122,6 +122,7 @@ class MainWindow : public CefWindowDelegate, public WindowActions {
   void InstallUpdate() override {if(!ctx_.is_private) ctx_.host->InstallUpdate();}
   void SidebarClosed() override;
   void SidebarAction(const core::ui_channel::Message& message) override;
+  void AskAnswer(const core::ui_channel::Message& message) override;
   void SelectSpace(const std::string& id);
   void SynchronizeSidebar();
   void SleepTabs(core::SleepTrigger trigger);
@@ -162,6 +163,10 @@ class MainWindow : public CefWindowDelegate, public WindowActions {
   void PageTitle(const std::string& id, const std::string& title);
   void PageLoading(const std::string& id);
   void PageClosed(TabObserver* observer);
+  // Questions from pages (core/asks.h): one card in the sidebar at a time.
+  bool PageAsk(const std::string& tab_id, const core::asks::Request& request);
+  void PageAskEnded(const std::string& tab_id, const std::string& ask_id);
+  void ClearAsk();
 
   void ShowPage(const std::string& item_id);
   void Refresh();
@@ -187,6 +192,8 @@ class MainWindow : public CefWindowDelegate, public WindowActions {
   std::string surround_;
   std::string sidebar_mode_ = "pinned";
   bool sidebar_watch_ = false, sidebar_hold_ = false;
+  std::string ask_tab_, ask_id_;  // the tab asking, the question showing
+  bool ask_open_ = false;         // keeps a hidden sidebar out while it shows
   int64_t sidebar_outside_since_ = 0;
   std::map<std::string, Live> pages_;
   std::vector<Live> closing_;

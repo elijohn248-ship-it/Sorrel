@@ -6,7 +6,9 @@
 // are always refused; certificate errors are never overridden; pop-ups
 // without a user gesture are blocked; another app is never launched (CEF's
 // default for external protocols is to refuse).
+#include <chrono>
 #include <map>
+#include <mutex>
 #include <set>
 #include <vector>
 
@@ -19,6 +21,7 @@
 #include "include/views/cef_browser_view_delegate.h"
 #include "include/views/cef_panel.h"
 
+#include "core/asks.h"
 #include "core/codec.h"
 #include "core/https_first.h"
 #include "engine/cef/internal.h"
@@ -34,6 +37,27 @@ namespace {
 int g_live_browsers = 0;
 EngineStats g_stats;
 NavigationPolicy g_policy;
+
+// What the person said yes to (other apps, page-started downloads) until
+// Birch quits; memory only, UI thread. Private pages never read or write it.
+core::asks::Grants g_grants;
+
+int64_t NowMs() {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(
+             std::chrono::steady_clock::now().time_since_epoch())
+      .count();
+}
+
+// Another app is launched only from CEF's OnProtocolExecution (IO thread), and
+// only for a navigation the person approved: the UI thread arms this for one
+// exact address in one browser, then re-issues that navigation. Consumed on
+// first use and cleared again a few seconds later.
+struct OpenPermit {
+  int browser_id = 0;
+  std::string url;
+};
+std::mutex g_permit_mutex;
+OpenPermit g_permit;
 
 // Hosts the person chose "Continue" for on Birch's warning: allowed over
 // http until Birch quits. Memory only, never saved.
@@ -421,6 +445,7 @@ class Page::Client : public CefClient,
     return true;
   }
   void OnBeforeClose(CefRefPtr<CefBrowser>) override {
+    DropAsk("page closed");
     browser_ = nullptr;
     devtools_ = nullptr;
     view_ = nullptr;
@@ -438,7 +463,7 @@ class Page::Client : public CefClient,
   // CefRequestHandler: the navigation policy (engine.h). Returning true
   // cancels the navigation; a replacement is loaded on the next UI turn.
   bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
-                      CefRefPtr<CefRequest> request, bool,
+                      CefRefPtr<CefRequest> request, bool user_gesture,
                       bool is_redirect) override {
     if (!frame->IsMain()) {
       return false;
@@ -449,6 +474,7 @@ class Page::Client : public CefClient,
     const bool back_forward = (transition & TT_FORWARD_BACK_FLAG) != 0;
     const int source = transition & TT_SOURCE_MASK;
     const bool get = request->GetMethod().ToString() == "GET";
+    NoteNavigation(url, user_gesture, source, is_redirect);
 
     // 0. Birch's warning page's own two actions. Web pages can't navigate to
     //    birch:// at all (display-isolated); these are honoured only while
@@ -518,9 +544,7 @@ class Page::Client : public CefClient,
   // runs only in the normal profile).
   CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(
       CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest>, bool,
-      bool, const CefString&, bool&) override {
-    return builtin_blocking_ ? extensions::BuiltInBlockingHandler() : nullptr;
-  }
+      bool, const CefString&, bool&) override;
   bool OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
                         const CefString& target_url,
                         cef_window_open_disposition_t disposition,
@@ -569,8 +593,7 @@ class Page::Client : public CefClient,
                         CefRefPtr<CefDownloadItem> item,
                         const CefString& suggested_name,
                         CefRefPtr<CefBeforeDownloadCallback> callback) override {
-    return HandleBeforeDownload(browser, private_, item, suggested_name,
-                                callback);
+    return DownloadStarting(browser, item, suggested_name, callback);
   }
   void OnDownloadUpdated(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item,
                          CefRefPtr<CefDownloadItemCallback>) override {
@@ -628,19 +651,53 @@ class Page::Client : public CefClient,
   }
 
   // CefJSDialogHandler: a page that isn't on screen gets Cancel at once
-  // (alert returns, confirm false, prompt null), never a dialog (S14).
-  // On-screen pages use CEF's own dialogs.
+  // (alert returns, confirm false, prompt null), never a dialog (S14). On
+  // screen, alert/confirm/prompt are Birch's own card in the sidebar (CEF's
+  // dialogs can't carry "Don't let this page show more dialogs", which the
+  // card offers from a page's second dialog on, until it navigates, as on
+  // the Mac). A silenced page's dialogs return Cancel at once too.
   bool OnJSDialog(CefRefPtr<CefBrowser>, const CefString& origin_url,
-                  JSDialogType, const CefString&, const CefString&,
-                  CefRefPtr<CefJSDialogCallback>,
+                  JSDialogType type, const CefString& message,
+                  const CefString& default_prompt_text,
+                  CefRefPtr<CefJSDialogCallback> callback,
                   bool& suppress_message) override {
     if (!view_ || !view_->IsDrawn()) {
       g_stats.hidden_dialogs_cancelled++;
       platform::Log("dialog: cancelled from a hidden page origin=" +
                     Origin(origin_url.ToString()));
       suppress_message = true;
+      return false;
     }
-    return false;
+    if (silenced_) {
+      g_stats.dialogs_silenced++;
+      platform::Log("dialog: cancelled, page silenced origin=" +
+                    Origin(origin_url.ToString()));
+      suppress_message = true;
+      return false;
+    }
+    dialog_count_++;
+    g_stats.dialogs_shown++;
+    PendingAsk ask;
+    ask.request.kind = core::asks::Kind::kDialog;
+    ask.request.dialog = type == JSDIALOGTYPE_ALERT     ? "alert"
+                         : type == JSDIALOGTYPE_CONFIRM ? "confirm"
+                                                        : "prompt";
+    ask.request.message = core::asks::Shorten(message.ToString(), 600);
+    ask.request.default_text =
+        core::asks::Shorten(default_prompt_text.ToString(), 200);
+    ask.request.can_silence = dialog_count_ >= 2;
+    ask.dialog_cb = callback;
+    if (!RaiseAsk(std::move(ask))) {
+      callback->Continue(false, CefString());  // nowhere to show it: Cancel
+    }
+    return true;
+  }
+  // Navigation cancels dialogs; the card goes with them.
+  void OnResetDialogState(CefRefPtr<CefBrowser>) override {
+    if (ask_ && ask_->request.kind == core::asks::Kind::kDialog) {
+      ask_->dialog_cb = nullptr;  // CEF has already dropped it
+      DropAsk("dialog reset");
+    }
   }
 
   void OnMediaAccessChange(CefRefPtr<CefBrowser>, bool video, bool audio) override {
@@ -681,6 +738,272 @@ class Page::Client : public CefClient,
                         CefRefPtr<CefBrowser>) override {
     // Birch's shortcuts (Ctrl+T, Ctrl+W, Ctrl+L, …) win over the page's.
     view->SetPreferAccelerators(true);
+  }
+
+  // ---- questions for the person (core/asks.h) ----------------------------------------
+  // At most one at a time per page. The engine keeps what the answer will
+  // act on (CEF's callbacks, the address to open, the download's name); the
+  // card only ever shows the site, the scheme or the file name.
+  struct PendingAsk {
+    core::asks::Request request;
+    std::string url;  // kOpenApp: the address to open if allowed (internal)
+    uint32_t download_id = 0;
+    std::string download_name;
+    CefRefPtr<CefBeforeDownloadCallback> download_cb;
+    CefRefPtr<CefJSDialogCallback> dialog_cb;
+  };
+
+  // The real host of the page showing (http/https only), "" otherwise.
+  std::string AskSite() const {
+    std::string scheme = SchemeOf(committed_url_);
+    return scheme == "http" || scheme == "https" ? HostOf(committed_url_)
+                                                  : std::string();
+  }
+  bool Hidden() const { return !view_ || !view_->IsDrawn(); }
+
+  bool RaiseAsk(PendingAsk ask) {
+    if (ask_ || !observer_) {
+      platform::Log("asks: refused, another question is open");
+      return false;
+    }
+    ask.request.id = core::NewUuid();
+    ask.request.site = AskSite();
+    ask.request.remembers = !private_;
+    ask_ = std::move(ask);
+    g_stats.asks_raised++;
+    platform::Log("asks: raised kind=" + KindName(ask_->request.kind) +
+                  " site=" + ask_->request.site +
+                  (ask_->request.scheme.empty()
+                       ? std::string()
+                       : " scheme=" + ask_->request.scheme) +
+                  (private_ ? " private" : " normal"));
+    if (!observer_->OnPageAsk(ask_->request)) {
+      ask_.reset();
+      platform::Log("asks: refused, nowhere to show it");
+      return false;
+    }
+    return true;
+  }
+  // The question goes away unanswered: what it held is refused.
+  void DropAsk(const char* why) {
+    if (!ask_) {
+      return;
+    }
+    PendingAsk a = std::move(*ask_);
+    ask_.reset();
+    g_stats.asks_expired++;
+    if (a.request.kind == core::asks::Kind::kDownload) {
+      g_stats.downloads_blocked++;
+    }
+    platform::Log(std::string("asks: expired (") + why +
+                  ") kind=" + KindName(a.request.kind));
+    if (a.dialog_cb) {
+      a.dialog_cb->Continue(false, CefString());
+    }
+    // a download's callback is dropped unexecuted: CEF cancels the download.
+    if (observer_) {
+      observer_->OnPageAskEnded(a.request.id);
+    }
+  }
+  bool Answer(const std::string& id, bool allow, bool silence,
+              const std::string& text) {
+    if (!ask_ || ask_->request.id != id) {
+      g_stats.asks_bad_id++;
+      platform::Log("asks: answer for a question this page isn't showing refused");
+      return false;
+    }
+    PendingAsk a = std::move(*ask_);
+    ask_.reset();
+    g_stats.asks_answered++;
+    const std::string site = a.request.site;
+    platform::Log("asks: answered kind=" + KindName(a.request.kind) +
+                  " allow=" + (allow ? "yes" : "no") + " site=" + site);
+    switch (a.request.kind) {
+      case core::asks::Kind::kOpenApp:
+        if (!allow) {
+          g_stats.apps_refused++;
+          break;
+        }
+        if (!private_) g_grants.AllowApp(site, a.request.scheme);
+        OpenApproved(a.url);
+        break;
+      case core::asks::Kind::kDownload:
+        if (!allow) {
+          g_stats.downloads_blocked++;
+          break;  // the unexecuted callback cancels it
+        }
+        if (!private_) g_grants.AllowDownload(site);
+        ContinueDownload(private_, a.download_id, a.download_name,
+                         a.download_cb);
+        break;
+      case core::asks::Kind::kDialog:
+        if (silence && a.request.can_silence) {
+          silenced_ = true;
+          platform::Log("dialog: page silenced until it navigates");
+        }
+        if (a.dialog_cb) {
+          a.dialog_cb->Continue(allow, allow ? CefString(text) : CefString());
+        }
+        break;
+    }
+    return true;
+  }
+
+  // A navigation the person made (a link click, a typed or loaded address,
+  // Birch's own Load): downloads it starts and quiet schemes rely on it.
+  void NoteNavigation(const std::string& url, bool gesture, int source,
+                      bool redirect) {
+    if (!replay_url_.empty() && url == replay_url_) {
+      replay_url_.clear();  // Birch re-issuing an approved navigation
+      return;
+    }
+    // A page that navigates may show dialogs again. An attempt to open
+    // another app isn't a navigation: it must not undo "silenced".
+    const std::string scheme = SchemeOf(url);
+    if (scheme == "http" || scheme == "https" || scheme == "birch") {
+      dialog_count_ = 0;
+      silenced_ = false;
+    }
+    if (redirect && !nav_urls_.empty()) {
+      nav_urls_.push_back(url);  // same navigation, same person
+    } else {
+      nav_urls_.assign(1, url);
+      nav_person_ = gesture || source == TT_EXPLICIT;
+      nav_ms_ = NowMs();
+    }
+    if (scheme != "http" && scheme != "https") {
+      platform::Log("asks: navigation to " + scheme +
+                    ": gesture=" + (gesture ? "yes" : "no") +
+                    " source=" + std::to_string(source));
+    }
+    if (ask_) {
+      DropAsk("navigation");
+    }
+  }
+  void NotePersonNavigation(const std::string& url) {
+    nav_urls_.assign(1, url);
+    nav_person_ = true;
+    nav_ms_ = NowMs();
+  }
+  bool NavigationWasPersons(const std::vector<std::string>& urls) const {
+    if (!nav_person_ || NowMs() - nav_ms_ > 15000) {
+      return false;
+    }
+    for (const std::string& u : urls) {
+      for (const std::string& n : nav_urls_) {
+        if (!u.empty() && u == n) return true;
+      }
+    }
+    return false;
+  }
+
+  // CEF has no "was this download clicked" flag. The signal Birch has: the
+  // download is the very navigation the person made (a link click with a
+  // user gesture, or an address they typed or opened) within 15 s. A click
+  // on <a download> or a blob: link starts no navigation, so it counts as
+  // page-started and asks once per site (the safe side).
+  bool DownloadStarting(CefRefPtr<CefBrowser> browser,
+                        CefRefPtr<CefDownloadItem> item,
+                        const CefString& suggested_name,
+                        CefRefPtr<CefBeforeDownloadCallback> callback) {
+    const std::string site = AskSite();
+    const std::vector<std::string> urls = {item->GetURL().ToString(),
+                                           item->GetOriginalUrl().ToString()};
+    if (NavigationWasPersons(urls)) {
+      g_stats.downloads_allowed_unasked++;
+      return HandleBeforeDownload(browser, private_, item, suggested_name,
+                                  callback);
+    }
+    if (!site.empty() && !private_ && g_grants.HasDownload(site)) {
+      g_stats.downloads_allowed_unasked++;
+      platform::Log("asks: download allowed, site was allowed earlier");
+      return HandleBeforeDownload(browser, private_, item, suggested_name,
+                                  callback);
+    }
+    if (Hidden() || site.empty()) {
+      // A tab that isn't on screen never gets to ask.
+      g_stats.downloads_blocked++;
+      platform::Log(std::string("asks: download blocked (") +
+                    (Hidden() ? "hidden page" : "no site") + ")");
+      return true;  // callback dropped unexecuted: CEF cancels the download
+    }
+    PendingAsk ask;
+    ask.request.kind = core::asks::Kind::kDownload;
+    ask.request.file_name =
+        core::asks::Shorten(suggested_name.ToString(), 120);
+    ask.download_id = item->GetId();
+    ask.download_name = suggested_name.ToString();
+    ask.download_cb = callback;
+    if (RaiseAsk(std::move(ask))) {
+      g_stats.downloads_asked++;
+    } else {
+      g_stats.downloads_blocked++;
+    }
+    return true;
+  }
+
+  // Another app (S11): CEF reports the unknown-scheme navigation on its IO
+  // thread; the answer is always "no" there. This (UI thread) decides, and
+  // if the person said yes it re-issues the navigation with a one-shot
+  // permit, which CEF's callback then honours. Never in frames, hidden pages
+  // or private windows' memory.
+  void ExternalRequest(const std::string& url, bool main_frame) {
+    const std::string scheme = SchemeOf(url);
+    const std::string site = AskSite();
+    if (!main_frame || !core::asks::ValidScheme(scheme) || site.empty() ||
+        !browser_) {
+      g_stats.apps_refused++;
+      platform::Log("asks: other app refused (frame or no site) scheme=" +
+                    scheme);
+      return;
+    }
+    if (Hidden()) {
+      g_stats.apps_refused++;
+      platform::Log("asks: other app refused (hidden page) site=" + site +
+                    " scheme=" + scheme);
+      return;
+    }
+    const bool clicked =
+        core::asks::QuietWhenClicked(scheme) && NavigationWasPersons({url});
+    nav_urls_.clear();  // one use
+    if (clicked) {
+      platform::Log("asks: clicked " + scheme + " link opens without asking");
+      OpenApproved(url);
+      return;
+    }
+    if (!private_ && g_grants.HasApp(site, scheme)) {
+      platform::Log("asks: other app allowed, site was allowed earlier");
+      OpenApproved(url);
+      return;
+    }
+    PendingAsk ask;
+    ask.request.kind = core::asks::Kind::kOpenApp;
+    ask.request.scheme = scheme;
+    ask.url = url;
+    if (!RaiseAsk(std::move(ask))) {
+      g_stats.apps_refused++;
+    }
+  }
+  void OpenApproved(const std::string& url) {
+    if (!browser_) {
+      return;
+    }
+    const int id = browser_->GetIdentifier();
+    {
+      std::lock_guard<std::mutex> lock(g_permit_mutex);
+      g_permit.browser_id = id;
+      g_permit.url = url;
+    }
+    replay_url_ = url;
+    PostUI(
+        [url, id] {
+          std::lock_guard<std::mutex> lock(g_permit_mutex);
+          if (g_permit.browser_id == id && g_permit.url == url) {
+            g_permit = OpenPermit();
+          }
+        },
+        3000);
+    browser_->GetMainFrame()->LoadURL(url);
   }
 
   // State read by Page.
@@ -790,6 +1113,23 @@ class Page::Client : public CefClient,
     });
   }
 
+  static std::string KindName(core::asks::Kind k) {
+    return k == core::asks::Kind::kOpenApp    ? "app"
+           : k == core::asks::Kind::kDownload ? "download"
+                                              : "dialog";
+  }
+  std::optional<PendingAsk> ask_;
+  // The latest main-frame navigation's addresses (a redirect chain), whether
+  // a person made it, and when; the address Birch is re-issuing after a yes.
+  std::vector<std::string> nav_urls_;
+  bool nav_person_ = false;
+  int64_t nav_ms_ = 0;
+  std::string replay_url_;
+  // JavaScript dialogs this page has shown since it last navigated, and
+  // whether the person silenced it.
+  int dialog_count_ = 0;
+  bool silenced_ = false;
+
   PageObserver* observer_;
   bool private_;
   bool builtin_blocking_;
@@ -797,6 +1137,95 @@ class Page::Client : public CefClient,
   Profile* profile_ = nullptr;  // outlives the page (Page holds it)
   IMPLEMENT_REFCOUNTING(Client);
 };
+
+// ---- requests ------------------------------------------------------------------------------
+
+namespace {
+
+// Per-request handler: Birch's built-in blocking (private and separate-login
+// pages) and the unknown-scheme hook (OnProtocolExecution, IO thread).
+class PageRequestHandler : public CefResourceRequestHandler {
+ public:
+  PageRequestHandler(CefRefPtr<Page::Client> client,
+                     CefRefPtr<CefResourceRequestHandler> inner)
+      : client_(client), inner_(inner) {}
+
+  cef_return_value_t OnBeforeResourceLoad(CefRefPtr<CefBrowser> browser,
+                                          CefRefPtr<CefFrame> frame,
+                                          CefRefPtr<CefRequest> request,
+                                          CefRefPtr<CefCallback> callback) override {
+    return inner_ ? inner_->OnBeforeResourceLoad(browser, frame, request,
+                                                  callback)
+                  : RV_CONTINUE;
+  }
+
+  void OnProtocolExecution(CefRefPtr<CefBrowser> browser,
+                           CefRefPtr<CefFrame> frame,
+                           CefRefPtr<CefRequest> request,
+                           bool& allow_os_execution) override {
+    allow_os_execution = false;  // the default and the answer unless approved
+    const std::string url = request->GetURL().ToString();
+    const bool main_frame = frame && frame->IsMain();
+    const int id = browser ? browser->GetIdentifier() : 0;
+    bool approved = false;
+    {
+      std::lock_guard<std::mutex> lock(g_permit_mutex);
+      if (main_frame && id != 0 && g_permit.browser_id == id &&
+          g_permit.url == url) {
+        g_permit = OpenPermit();  // one use
+        approved = true;
+      }
+    }
+    CefRefPtr<Page::Client> client = client_;
+    if (!approved) {
+      PostUI([client, url, main_frame] {
+        client->ExternalRequest(url, main_frame);
+      });
+      return;
+    }
+    // Approved by the person. Test runs never launch anything: they record
+    // that Birch would have.
+    const bool launch = !platform::IsTestRun();
+    allow_os_execution = launch;
+    const std::string scheme = SchemeOf(url);
+    PostUI([scheme, launch] {
+      g_stats.apps_opened++;
+      platform::Log(std::string("asks: ") +
+                    (launch ? "opening in another app" : "would open in another app (test run, not launched)") +
+                    " scheme=" + scheme);
+    });
+  }
+
+ private:
+  CefRefPtr<Page::Client> client_;
+  CefRefPtr<CefResourceRequestHandler> inner_;
+  IMPLEMENT_REFCOUNTING(PageRequestHandler);
+};
+
+}  // namespace
+
+CefRefPtr<CefResourceRequestHandler> Page::Client::GetResourceRequestHandler(
+    CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request,
+    bool is_navigation, bool, const CefString&, bool&) {
+  CefRefPtr<CefResourceRequestHandler> inner =
+      builtin_blocking_ ? extensions::BuiltInBlockingHandler() : nullptr;
+  if (!is_navigation) {
+    return inner;
+  }
+  // Only a navigation to a scheme Chromium doesn't load itself can reach
+  // OnProtocolExecution, so only those get the wrapper (giving every page
+  // load a handler of its own stalled a restored tab's first load).
+  const std::string scheme = SchemeOf(request->GetURL().ToString());
+  for (const char* known :
+       {"http", "https", "ws", "wss", "ftp", "file", "data", "blob",
+        "filesystem", "about", "javascript", "birch", "birch-ui",
+        "chrome-extension", "chrome", "view-source", "devtools"}) {
+    if (scheme == known) {
+      return inner;
+    }
+  }
+  return new PageRequestHandler(this, inner);
+}
 
 // ---- Page ---------------------------------------------------------------------------------
 
@@ -808,6 +1237,7 @@ std::unique_ptr<Page> Page::Create(std::shared_ptr<Profile> profile,
   page->client_ = new Client(observer, profile->is_private(),
                              profile.get() != Profile::Normal().get());
   page->client_->profile_ = profile.get();
+  page->client_->NotePersonNavigation(url);
   profile->live_pages().insert(page.get());
   CefBrowserSettings settings;
   page->client_->view_ = CefBrowserView::CreateBrowserView(
@@ -824,6 +1254,7 @@ Page::~Page() {
     return;
   }
   client_->Detach();
+  client_->DropAsk("page removed");
   if (client_->browser_ && !client_->closed_) {
     client_->closing_single_ = true;
     client_->browser_->GetHost()->CloseBrowser(true);
@@ -837,6 +1268,7 @@ bool Page::is_private() const {
   return profile_ && profile_->is_private();
 }
 void Page::Load(const std::string& url) {
+  client_->NotePersonNavigation(url);
   if (client_->browser_) {
     client_->browser_->GetMainFrame()->LoadURL(url);
   }
@@ -886,6 +1318,13 @@ const std::string& Page::display_url() const {
 }
 const std::string& Page::title() const {
   return client_->title_;
+}
+bool Page::AnswerAsk(const std::string& id, bool allow, bool silence,
+                     const std::string& text) {
+  return client_->Answer(id, allow, silence, core::asks::Shorten(text, 4096));
+}
+void Page::ExpireAsks() {
+  client_->DropAsk("tab switch");
 }
 bool Page::SafeToSleep() const {
   return client_->media_monitor_ && client_->audio_monitor_ && !client_->has_media_ &&

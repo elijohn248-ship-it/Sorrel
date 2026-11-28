@@ -24,6 +24,8 @@
 #include "include/cef_values.h"
 #include "include/views/cef_view.h"
 
+#include "core/asks.h"
+
 namespace birch::engine {
 
 class Page;
@@ -103,6 +105,15 @@ class PageObserver {
   // or a user-gesture window.open). Pop-ups without a user gesture are
   // blocked and never reach this.
   virtual void OnPageWantsNewTab(const std::string& url, bool foreground) = 0;
+  // The page needs the person's answer (another app, a download nobody
+  // clicked for, a JavaScript dialog; core/asks.h). Return true when the
+  // window now shows the question; false (another question is showing, or
+  // there is no sidebar) refuses it. The window answers through
+  // Page::AnswerAsk with |request.id|.
+  virtual bool OnPageAsk(const core::asks::Request&) { return false; }
+  // The question |id| is gone without an answer: the page navigated, closed
+  // or was switched away from (the engine already refused it).
+  virtual void OnPageAskEnded(const std::string&) {}
 };
 
 class Page {
@@ -143,6 +154,15 @@ class Page {
   bool TryCloseForWindow();
   bool closed() const;
 
+  // The person's answer to a question OnPageAsk showed. Acts only when |id|
+  // is the question this page is waiting on (else refused and counted); the
+  // action itself (which app, which file) was kept by the engine, never
+  // taken from the answer. |silence|: "Don't let this page show more
+  // dialogs"; |text|: a prompt()'s answer.
+  bool AnswerAsk(const std::string& id, bool allow, bool silence,
+                 const std::string& text);
+  // Refuses and forgets the question this page is waiting on (tab switch).
+  void ExpireAsks();
   // Test runs only (BIRCH_HOME set; refused otherwise): one DevTools
   // protocol call (e.g. Runtime.evaluate with a fixed expression, or
   // Page.crash). The JSON result arrives on the UI thread. This is the
@@ -206,6 +226,21 @@ struct EngineStats {
   int tracking_urls_cleaned = 0;
   int data_navigations_blocked = 0;
   int hidden_dialogs_cancelled = 0;
+  // Asking (core/asks.h): questions raised, answered, expired; another app
+  // opened (test runs: "would open", nothing launched); refused without a
+  // question (hidden tab, frame, no site); downloads started/blocked;
+  // dialogs silenced.
+  int asks_raised = 0;
+  int asks_answered = 0;
+  int asks_expired = 0;
+  int asks_bad_id = 0;
+  int apps_opened = 0;
+  int apps_refused = 0;
+  int downloads_asked = 0;
+  int downloads_allowed_unasked = 0;
+  int downloads_blocked = 0;
+  int dialogs_shown = 0;
+  int dialogs_silenced = 0;
 };
 const EngineStats& Stats();
 

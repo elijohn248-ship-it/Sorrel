@@ -15,6 +15,7 @@
 
 #include "core/ui_channel.h"
 #include "engine/ui_page.h"
+#include "ui/sidebar/asks_host.h"
 #include "ui/window_actions.h"
 
 namespace birch::ui {
@@ -26,6 +27,7 @@ class SidebarHost : public engine::UiPageObserver {
 
   CefRefPtr<CefView> view() const { return page_->view(); }
   engine::UiPage* page() const { return page_.get(); }
+  AsksHost& asks() { return asks_; }
 
   // What the sidebar shows; sent now if the page is ready, else on ui.ready.
   void Update(core::ui_channel::SidebarState state);
@@ -53,6 +55,7 @@ class SidebarHost : public engine::UiPageObserver {
 
   WindowActions* actions_;
   std::unique_ptr<engine::UiPage> page_;
+  AsksHost asks_;
   core::ui_channel::SidebarState state_;
   std::string update_status_ = "{\"supported\":false}";
   bool new_tab_mode_ = false;

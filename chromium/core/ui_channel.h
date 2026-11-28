@@ -41,6 +41,7 @@ enum class Kind {
   kAddressSubmit,   // address.submit  {text: string}
   kAddressCancel,   // address.cancel  {}            (Escape: back to the page)
   kAddressBlur,     // address.blur    {}            (focus left the field)
+  kAskAnswer,       // ask.answer      {id: uuid, allow: bool, silence: bool, text}
 };
 
 struct Message {
@@ -52,6 +53,7 @@ struct Message {
   size_t index = 0;
   double value = 0;
   bool enabled = false;
+  bool silence = false;  // ask.answer: "Don't let this page show more dialogs"
 };
 
 struct ParseResult {

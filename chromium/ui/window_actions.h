@@ -16,6 +16,8 @@ class WindowActions {
   virtual void InstallUpdate() {}
   virtual void SidebarClosed() {}
   virtual void SidebarAction(const core::ui_channel::Message&) {}
+  // The person answered the question the sidebar card is showing.
+  virtual void AskAnswer(const core::ui_channel::Message&) {}
   virtual void SelectTab(const std::string& item_id) = 0;
   virtual void CloseTab(const std::string& item_id) = 0;
   // Ctrl+T / "+ New Tab": the address field takes typing for a new tab.
