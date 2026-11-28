@@ -178,6 +178,8 @@ class Page {
   void Reload(bool ignore_cache = false);
   void Stop();
   void Focus();
+  // The page's view has the keyboard (tests; the window decides focus).
+  bool HasFocus() const;
   bool CanGoBack() const;
   bool CanGoForward() const;
   bool IsLoading() const;
@@ -189,6 +191,24 @@ class Page {
   // secure" warning is up, when it is the http address the warning is for.
   const std::string& display_url() const;
   const std::string& title() const;
+
+  // Find on page: Chromium's own search (CefBrowserHost::Find / StopFinding),
+  // case-insensitive and wrapping. |text| is typed text and is only ever
+  // passed to Chromium as the search string (never to script). |next|: step to
+  // the next/previous match of the same text instead of starting a search.
+  // Results arrive on the UI thread through the listener (CefFindHandler).
+  struct FindResult {
+    int identifier = 0;
+    int count = 0;    // matches found so far
+    int active = 0;   // 1-based current match, 0 = none known yet
+    bool final_update = false;
+  };
+  void Find(const std::string& text, bool forward, bool next);
+  // Ends the search; |clear_selection| removes the current match's selection.
+  void StopFind(bool clear_selection);
+  // One listener (nullptr = none). Kept by the page, not by its observer, so
+  // it survives SetObserver.
+  void SetFindListener(std::function<void(const FindResult&)> listener);
 
   // Close this page alone: its view leaves the window, then OnPageClosed.
   void Close();

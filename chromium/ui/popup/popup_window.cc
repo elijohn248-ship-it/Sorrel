@@ -26,6 +26,7 @@ class FnTask : public CefTask {
   IMPLEMENT_REFCOUNTING(FnTask);
 };
 constexpr int kStripHeight = 44;
+constexpr int kFindBase = 10;  // FindBar::kAcceleratorCount ids
 int Clamp(int v, int lo, int hi) { return std::max(lo, std::min(hi, v)); }
 }  // namespace
 
@@ -33,7 +34,10 @@ int Clamp(int v, int lo, int hi) { return std::max(lo, std::min(hi, v)); }
 class PopupWindow::PageWatcher : public engine::PageObserver {
  public:
   explicit PageWatcher(PopupWindow* window) : window_(window) {}
-  void OnPageAddress(const std::string&, bool) override { window_->PushState(); }
+  void OnPageAddress(const std::string& url, bool) override {
+    window_->PushState();
+    if (window_->find_) window_->find_->PageAddress(window_->page(), url);
+  }
   void OnPageTitle(const std::string&) override { window_->PushState(); }
   void OnPageLoading(bool, bool, bool) override { window_->PushState(); }
   void OnPageLoadFinished(const std::string& url, const std::string& title) override {
@@ -110,6 +114,19 @@ void PopupWindow::Lay() {
   if (CefRefPtr<CefView> view = page_->page->view()) {
     view->SetBounds(CefRect(0, kStripHeight, size.width, std::max(1, size.height - kStripHeight)));
   }
+  if (find_) find_->Place();
+}
+
+void PopupWindow::FindLook(std::vector<std::string>* colors, std::string* background) {
+  *colors = colors_;
+  background->clear();
+}
+
+void PopupWindow::FindOpenChanged(bool open) { FindBar::SetEscape(window_, kFindBase, open); }
+
+bool PopupWindow::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
+  if (command_id < kFindBase || command_id >= kFindBase + FindBar::kAcceleratorCount) return false;
+  return find_ && !closing_ && find_->HandleAccelerator(command_id, kFindBase);
 }
 
 void PopupWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect&) {
@@ -137,6 +154,9 @@ void PopupWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   root_->AddChildView(strip_->view());
   root_->AddChildView(page_->page->view());
   window_->AddChildView(root_);
+  find_ = std::make_unique<FindBar>(this, page_->page->is_private());
+  find_->Attach(window_);
+  FindBar::RegisterAccelerators(window_, kFindBase);
   window_->Show();
   Lay();
   page_->page->Focus();
@@ -144,6 +164,7 @@ void PopupWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
 
 void PopupWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
   destroyed_ = true;
+  find_.reset();
   page_.reset();
   strip_.reset();
   root_ = nullptr;
@@ -157,6 +178,10 @@ bool PopupWindow::CanClose(CefRefPtr<CefWindow>) {
   bool ready = true;
   if (page_) ready = page_->page->TryCloseForWindow() && ready;
   if (strip_) ready = strip_->TryCloseForWindow() && ready;
+  if (find_) {
+    find_->BeginWindowClose();
+    ready = find_->closed() && ready;
+  }
   return ready;
 }
 

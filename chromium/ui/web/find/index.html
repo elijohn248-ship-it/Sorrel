@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Birch find on page</title>
+<link rel="stylesheet" href="shared/base.css">
+<link rel="stylesheet" href="shared/motion.css">
+<link rel="stylesheet" href="find.css">
+<script src="shared/motion.js" defer></script>
+<script src="shared/channel.js" defer></script>
+<script src="find.js" defer></script>
+</head>
+<body>
+<!-- Ctrl+F: the floating bar along the bottom of the focused page or pane.
+     Type, Enter / Shift+Enter, Esc or Done. The count comes from Chromium. -->
+<section id="bar" hidden role="search" aria-label="Find on page">
+  <input id="text" type="text" spellcheck="false" autocomplete="off"
+         placeholder="Find on page" aria-label="Find on page">
+  <span id="count" role="status" aria-live="polite"></span>
+  <button id="previous" type="button" title="Previous match (Shift+Enter)" aria-label="Previous match">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 10 4-4 4 4"/></svg></button>
+  <button id="next" type="button" title="Next match (Enter)" aria-label="Next match">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
+  <button id="done" type="button" title="Close (Esc)">Done</button>
+</section>
+</body>
+</html>

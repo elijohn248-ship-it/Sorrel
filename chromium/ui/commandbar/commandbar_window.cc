@@ -150,7 +150,8 @@ const std::set<std::string>& Supported() {
                                "nav.forward", "tab.cycleNext", "tab.cyclePrevious",
                                "tab.next", "tab.previous", "space.next", "space.previous",
                                "sidebar.toggle", "mini.expand", "split.add", "split.separate", "split.removeTab",
-                               "split.focusNext", "split.focusPrevious", "split.rotate", "split.swap", "split.peek", "library.archive", "library.open", "library.downloads", "history.show", "archive.now", "tabs.sleepNow", "config.reload"};
+                               "split.focusNext", "split.focusPrevious", "split.rotate", "split.swap", "split.peek", "library.archive", "library.open", "library.downloads", "history.show", "archive.now", "tabs.sleepNow", "config.reload",
+                               "find.show", "find.next", "find.previous"};
     for (int i = 1; i <= 9; ++i) {
       s.insert("tab.select." + std::to_string(i));
       s.insert("space." + std::to_string(i));
@@ -185,7 +186,7 @@ void MainWindow::RegisterShortcuts() {
       window_->SetAccelerator(id, a.vk, a.shift, a.ctrl, a.alt, true);
     }
   }
-  if (peek_open()) SetPeekEscape(true);  // RemoveAllAccelerators dropped it
+  SyncEscape();  // RemoveAllAccelerators dropped Esc
 }
 
 std::set<std::string> MainWindow::accelerator_strokes() const {

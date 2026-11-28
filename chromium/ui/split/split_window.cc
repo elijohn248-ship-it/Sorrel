@@ -78,6 +78,7 @@ void MainWindow::Toast(const std::string& text) {
 
 void MainWindow::LayoutPanes() {
   if (!area_ || !split_ || destroyed_ || closing_window_) return;
+  FindCheckContext();  // a split coming apart (or forming) closes the find bar
   const std::optional<std::string> sel = selected_id();
   std::vector<std::string> panes;
   if (sel && pages_.count(*sel)) panes = ctx_.store->PanesOf(*sel);
@@ -302,7 +303,7 @@ void MainWindow::PeekSplit() {
   if (url.empty() || engine::IsErrorPageUrl(url)) url = "about:blank";
   std::unique_ptr<engine::Page> page = peek_->ReleasePage();
   peek_source_.clear();
-  SetPeekEscape(false);
+  SyncEscape();
   platform::Log("peek: opened beside the tab in a split");
   const std::string id = AdoptPage(std::move(page), url, /*select=*/false);
   if (id.empty() || !MakeSplitOf(base, id)) {

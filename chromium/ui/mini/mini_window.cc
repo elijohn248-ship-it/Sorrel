@@ -26,6 +26,7 @@ class FnTask : public CefTask {
   IMPLEMENT_REFCOUNTING(FnTask);
 };
 constexpr int kExpandAccelerator = 1;
+constexpr int kFindBase = 10;  // FindBar::kAcceleratorCount ids
 constexpr int kStripHeight = 44;
 }  // namespace
 
@@ -33,7 +34,10 @@ constexpr int kStripHeight = 44;
 class MiniWindow::PageWatcher : public engine::PageObserver {
  public:
   explicit PageWatcher(MiniWindow* window) : window_(window) {}
-  void OnPageAddress(const std::string&, bool) override { window_->PushState(); }
+  void OnPageAddress(const std::string& url, bool) override {
+    window_->PushState();
+    if (window_->find_) window_->find_->PageAddress(window_->page(), url);
+  }
   void OnPageTitle(const std::string&) override { window_->PushState(); }
   void OnPageLoading(bool, bool, bool) override { window_->PushState(); }
   void OnPageLoadFinished(const std::string& url, const std::string& title) override {
@@ -82,6 +86,7 @@ std::string MiniWindow::CurrentUrl() const {
 
 std::unique_ptr<engine::Page> MiniWindow::ReleasePage() {
   if (!page_) return nullptr;
+  if (find_) find_->Close(false);  // while the page can still be told
   std::unique_ptr<engine::Page> page = std::move(page_->page);
   if (root_ && page->view()) root_->RemoveChildView(page->view());
   page->SetObserver(nullptr);
@@ -132,7 +137,15 @@ void MiniWindow::Lay() {
   if (CefRefPtr<CefView> view = page_->page->view()) {
     view->SetBounds(CefRect(0, kStripHeight, size.width, std::max(1, size.height - kStripHeight)));
   }
+  if (find_) find_->Place();
 }
+
+void MiniWindow::FindLook(std::vector<std::string>* colors, std::string* background) {
+  *colors = colors_;
+  background->clear();
+}
+
+void MiniWindow::FindOpenChanged(bool open) { FindBar::SetEscape(window_, kFindBase, open); }
 
 void MiniWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect&) {
   if (root_ && view->IsSame(root_)) Lay();
@@ -160,6 +173,9 @@ void MiniWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   root_->AddChildView(page_->page->view());
   window_->AddChildView(root_);
   window_->SetAccelerator(kExpandAccelerator, 'O', false, true, false, true);
+  find_ = std::make_unique<FindBar>(this, false);
+  find_->Attach(window_);
+  FindBar::RegisterAccelerators(window_, kFindBase);
   window_->Show();
   Lay();
   page_->page->Focus();
@@ -167,6 +183,7 @@ void MiniWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
 
 void MiniWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
   destroyed_ = true;
+  find_.reset();
   page_.reset();
   strip_.reset();
   root_ = nullptr;
@@ -180,6 +197,10 @@ bool MiniWindow::CanClose(CefRefPtr<CefWindow>) {
   bool ready = true;
   if (page_) ready = page_->page->TryCloseForWindow() && ready;
   if (strip_) ready = strip_->TryCloseForWindow() && ready;
+  if (find_) {
+    find_->BeginWindowClose();
+    ready = find_->closed() && ready;
+  }
   return ready;
 }
 
@@ -201,6 +222,9 @@ cef_runtime_style_t MiniWindow::GetWindowRuntimeStyle() {
 }
 
 bool MiniWindow::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
+  if (command_id >= kFindBase && command_id < kFindBase + FindBar::kAcceleratorCount) {
+    return find_ && !closing_ && find_->HandleAccelerator(command_id, kFindBase);
+  }
   if (command_id != kExpandAccelerator) return false;
   Expand();
   return true;

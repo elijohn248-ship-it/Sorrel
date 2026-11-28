@@ -164,6 +164,10 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kPeekSplit:
     case uc::Kind::kMiniExpand:
     case uc::Kind::kSplitDrag:
+    case uc::Kind::kFindQuery:
+    case uc::Kind::kFindNext:
+    case uc::Kind::kFindPrevious:
+    case uc::Kind::kFindClose:
       break;  // not the sidebar's messages
   }
 }

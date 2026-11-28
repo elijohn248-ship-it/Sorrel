@@ -78,6 +78,12 @@ enum class Kind {
   kHistoryOpen,       // history.open {id: uuid}
   // A split view divider's own page: how far the pointer has travelled.
   kSplitDrag,         // split.drag   {phase: start|move|end, delta: number}  (Message::text, ::value)
+  // Find on page (the floating bar's own page). The query is typed text
+  // (Message::text, <= 256 bytes, no control characters); nothing else travels.
+  kFindQuery,         // find.query    {text}  a new or edited query ("" clears)
+  kFindNext,          // find.next     {}      Enter
+  kFindPrevious,      // find.previous {}      Shift+Enter
+  kFindClose,         // find.close    {}      Esc or Done
 };
 
 struct Message {
@@ -173,6 +179,19 @@ struct PeekState {
   std::string background;
 };
 std::string PeekStateJson(const PeekState& state);
+
+// ---- Find on page (app -> UI) ---------------------------------------------------------------
+// {"private":bool,"colors":[…],"background":"#RRGGBB","text":…}: the bar slides
+// up with |text| (the last query of this window, "" at first) in the field.
+std::string FindShowJson(bool is_private, const std::vector<std::string>& colors,
+                         const std::string& background, const std::string& text);
+// {"active":n,"total":n,"label":…}: what Chromium reported, and the words
+// the bar shows ("3 of 12", "No matches", "" for an empty query).
+std::string FindResultJson(int active, int total, const std::string& label);
+// The count line for a query: "" when |query_empty|, "No matches" for no
+// match, "n of N" once Chromium has said which match is current, else
+// "N matches" (or "1 match").
+std::string FindCountText(bool query_empty, int active, int total);
 
 // ---- Library (app -> UI) ----------------------------------------------------------------
 // Only text the page puts in with textContent; row ids are per-snapshot UUIDs.

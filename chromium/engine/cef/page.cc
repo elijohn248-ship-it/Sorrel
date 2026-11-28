@@ -297,6 +297,7 @@ class Page::Client : public CefClient,
                      public CefDownloadHandler,
                      public CefPermissionHandler,
                      public CefJSDialogHandler,
+                     public CefFindHandler,
                      public CefDevToolsMessageObserver,
                      public CefBrowserViewDelegate {
  public:
@@ -305,7 +306,7 @@ class Page::Client : public CefClient,
         builtin_blocking_(builtin_blocking) {}
 
   // Page is going away: no more observer calls.
-  void Detach() { observer_ = nullptr; }
+  void Detach() { observer_ = nullptr; find_listener_ = nullptr; }
   void SetObserver(PageObserver* observer) { observer_ = observer; }
 
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
@@ -317,6 +318,21 @@ class Page::Client : public CefClient,
     return this;
   }
   CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
+  CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
+
+  // CefFindHandler: Chromium's own count and active match (Find on page).
+  void OnFindResult(CefRefPtr<CefBrowser>, int identifier, int count,
+                    const CefRect&, int active, bool final_update) override {
+    if (!find_listener_) return;
+    Page::FindResult result;
+    result.identifier = identifier;
+    result.count = count;
+    result.active = active;
+    result.final_update = final_update;
+    // Copy: the listener may replace itself while it runs.
+    auto listener = find_listener_;
+    listener(result);
+  }
 
   // Web content never reaches the app: the UI channel's messages are
   // accepted only from UI browsers (engine/cef/ui_page.cc), never here.
@@ -1157,6 +1173,7 @@ class Page::Client : public CefClient,
   }
 
   // State read by Page.
+  std::function<void(const Page::FindResult&)> find_listener_;
   CefRefPtr<CefBrowserView> view_;
   CefRefPtr<CefBrowser> browser_;
   CefRefPtr<CefRegistration> devtools_;
@@ -1469,6 +1486,9 @@ void Page::Focus() {
     client_->view_->RequestFocus();
   }
 }
+bool Page::HasFocus() const {
+  return client_->view_ && client_->view_->HasFocus();
+}
 bool Page::CanGoBack() const {
   return client_->can_back_;
 }
@@ -1489,6 +1509,17 @@ const std::string& Page::display_url() const {
 }
 const std::string& Page::title() const {
   return client_->title_;
+}
+void Page::Find(const std::string& text, bool forward, bool next) {
+  if (!client_->browser_ || text.empty()) return;
+  // matchCase = false: case-insensitive; Chromium wraps around by itself.
+  client_->browser_->GetHost()->Find(text, forward, /*matchCase=*/false, next);
+}
+void Page::StopFind(bool clear_selection) {
+  if (client_->browser_) client_->browser_->GetHost()->StopFinding(clear_selection);
+}
+void Page::SetFindListener(std::function<void(const FindResult&)> listener) {
+  client_->find_listener_ = std::move(listener);
 }
 bool Page::AnswerAsk(const std::string& id, bool allow, bool silence,
                      const std::string& text) {

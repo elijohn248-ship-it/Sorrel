@@ -114,6 +114,38 @@ int main() {
                               ",\"target\":\"\",\"text\":\"\",\"extra\":\"\",\"index\":0,\"value\":0}";
     Check(std::string("sidebar.action ") + action + " empty id", "refused", Verdict("sidebar.action", blank));
   }
+  // Find on page: typed query text only, no control characters, short.
+  Check("find.query", "accepted", Verdict("find.query", "{\"text\":\"apple\"}"));
+  Check("find.query empty clears", "accepted", Verdict("find.query", "{\"text\":\"\"}"));
+  Check("find.query with quotes and backticks", "accepted",
+        Verdict("find.query", "{\"text\":\"a\\\"b' `c` ${d} </script>\"}"));
+  Check("find.query with a control character", "refused", Verdict("find.query", "{\"text\":\"a\\u0001b\"}"));
+  Check("find.query with a newline", "refused", Verdict("find.query", "{\"text\":\"a\\nb\"}"));
+  Check("find.query with a NUL", "refused", Verdict("find.query", "{\"text\":\"a\\u0000b\"}"));
+  Check("find.query of 256 bytes", "accepted", Verdict("find.query", "{\"text\":\"" + std::string(256, 'a') + "\"}"));
+  Check("find.query of 257 bytes", "refused", Verdict("find.query", "{\"text\":\"" + std::string(257, 'a') + "\"}"));
+  Check("find.query as a number", "refused", Verdict("find.query", "{\"text\":5}"));
+  Check("find.query without text", "refused", Verdict("find.query", "{}"));
+  Check("find.query with a case flag", "refused", Verdict("find.query", "{\"text\":\"a\",\"matchCase\":true}"));
+  Check("find.query keeps the text", "a b", Parse("find.query", "{\"text\":\"a b\"}").message->text);
+  for (const char* name : {"find.next", "find.previous", "find.close"}) {
+    Check(std::string(name) + " with no arguments", "accepted", Verdict(name, "{}"));
+    Check(std::string(name) + " with a query", "refused", Verdict(name, "{\"text\":\"x\"}"));
+    Check(std::string(name) + " with a script", "refused", Verdict(name, "{\"script\":\"alert(1)\"}"));
+  }
+  Check("find count: empty query", "", uc::FindCountText(true, 0, 0));
+  Check("find count: no match", "No matches", uc::FindCountText(false, 0, 0));
+  Check("find count: n of N", "3 of 12", uc::FindCountText(false, 3, 12));
+  Check("find count: first of one", "1 of 1", uc::FindCountText(false, 1, 1));
+  Check("find count: total only", "12 matches", uc::FindCountText(false, 0, 12));
+  Check("find count: one match, no ordinal", "1 match", uc::FindCountText(false, 0, 1));
+  Check("find result json", "{\"active\":2,\"label\":\"2 of 5\",\"total\":5}", uc::FindResultJson(2, 5, "2 of 5"));
+  {
+    Json shown;
+    const bool ok = birch::core::ParseJson(uc::FindShowJson(true, {"#112233", "bad"}, "#445566", "a\"b"), &shown);
+    Check("find show json", "yes", ok && shown["private"] == true && shown["colors"].size() == 1 &&
+                                         shown["text"] == "a\"b" ? "yes" : "no");
+  }
   Check("history.open with an id", "accepted", Verdict("history.open", "{\"id\":" + id + "}"));
   Check("history.open without an id", "refused", Verdict("history.open", "{}"));
   Check("history.open with an address", "refused", Verdict("history.open", "{\"url\":\"https://x.example/\"}"));
@@ -165,7 +197,7 @@ int main() {
     Check("downloads state JSON", "yes",
           ok && j["running"] == 1 && j["rows"].size() == 1 ? "yes" : "no");
   }
-  Check("names listed", "39", std::to_string(uc::Names().size()));
+  Check("names listed", "43", std::to_string(uc::Names().size()));
   {
     uc::ParseResult r =
         Parse("tab.select", "{\"id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}");

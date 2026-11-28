@@ -30,6 +30,7 @@
 #include "core/bangs.h"
 #include "core/tab_recency.h"
 #include "ui/commandbar/commandbar_host.h"
+#include "ui/find/find_bar.h"
 #include "ui/peek/peek_host.h"
 #include "ui/sidebar/sidebar_host.h"
 #include "ui/split/split_view.h"
@@ -83,7 +84,8 @@ class MainWindow : public CefWindowDelegate,
                    public WindowActions,
                    public CommandBarActions,
                    public PeekActions,
-                   public SplitActions {
+                   public SplitActions,
+                   public FindHost {
  public:
   explicit MainWindow(WindowContext context);
   ~MainWindow() override;
@@ -176,6 +178,9 @@ class MainWindow : public CefWindowDelegate,
   // A short message in the sidebar ("Favorites can’t go in a split view").
   void Toast(const std::string& text);
   const std::string& last_toast() const { return last_toast_; }
+  // Find on page (ui/find/find_window.cc): Ctrl+F, Ctrl+G, F3 ...
+  FindBar* find_bar() const { return find_.get(); }
+  bool find_open() const { return find_ && find_->is_open(); }
   // The live page of a tab (nullptr when not loaded).
   engine::Page* PageFor(const std::string& item_id) const;
   size_t LivePageCount() const { return pages_.size(); }
@@ -241,6 +246,14 @@ class MainWindow : public CefWindowDelegate,
   // SplitActions
   void SplitDragged(size_t divider, const std::string& phase, double delta) override;
   void SplitPieceClosed() override { if (closing_window_ && window_ && !destroyed_) window_->Close(); }
+
+  // FindHost
+  engine::Page* FindPage() override;
+  bool FindHasPage(engine::Page* page) override;
+  void FindLook(std::vector<std::string>* colors, std::string* background) override;
+  void FindOpenChanged(bool open) override;
+  void FindGiveBack() override { CancelAddress(); }
+  void FindPieceClosed() override { if (closing_window_ && window_ && !destroyed_) window_->Close(); }
 
   // CommandBarActions
   core::SuggestInput BarSuggestInput(const std::string& text) override;
@@ -314,6 +327,12 @@ class MainWindow : public CefWindowDelegate,
   double SplitMinFraction() const;
   void PlacePeek();
   void SetPeekEscape(bool on);
+  // Esc is held while a preview or the find bar is open.
+  void SyncEscape();
+  // Find on page: tab/split changes close or retarget the bar.
+  void FindSelectionChanging(const std::string& next);
+  void FindTabLeaving(const std::string& item_id);
+  void FindCheckContext();
   std::shared_ptr<engine::Profile> ProfileForTab(const std::string& item_id) const;
   void Refresh();
   void PushSidebar();
@@ -348,6 +367,8 @@ class MainWindow : public CefWindowDelegate,
   CefRefPtr<CefOverlayController> sidebar_overlay_;
   std::unique_ptr<PeekHost> peek_;
   std::string peek_source_;
+  std::unique_ptr<FindBar> find_;
+  std::string find_split_;  // the split (or "") the bar opened in
   std::unique_ptr<CommandBarHost> bar_;
   CefRefPtr<CefOverlayController> bar_overlay_;
   core::TabRecency recency_;

@@ -103,6 +103,7 @@ const Keybindings::Defaults& Keybindings::MacDefaults() {
 //   split.*             Alt+= Alt+- Alt+] Alt+[, and also the Mac's Control+Shift
 //                       strokes as Ctrl+Shift+= - ] [ (prompt 8: the owner's
 //                       mapping; both work, neither is taken by a web page)
+//   find.*              Ctrl+F / Ctrl+G / Ctrl+Shift+G, and F3 / Shift+F3 as in other PC browsers
 //   folder.new          Ctrl+Shift+F, downloads Ctrl+J, history Ctrl+H
 //   mini.new            none (no mini windows in this edition yet)
 //   config.reload / theme.edit  none: Ctrl+K chords would swallow Ctrl+K in
@@ -121,6 +122,7 @@ const Keybindings::Defaults& Keybindings::PcDefaults() {
         {"alt+left", "nav.back"}, {"alt+right", "nav.forward"},
         {"ctrl+s", "sidebar.toggle"}, {"ctrl+f", "find.show"},
         {"ctrl+g", "find.next"}, {"ctrl+shift+g", "find.previous"},
+        {"f3", "find.next"}, {"shift+f3", "find.previous"},
         {"ctrl+=", "view.zoomIn"}, {"ctrl+-", "view.zoomOut"},
         {"ctrl+0", "view.zoomReset"}, {"alt+pagedown", "space.next"},
         {"alt+pageup", "space.previous"}, {"ctrl+o", "mini.expand"},

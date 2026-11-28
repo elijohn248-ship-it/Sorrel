@@ -163,6 +163,8 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   bar_ = std::make_unique<CommandBarHost>(this, ctx_.is_private);
   bar_overlay_ = window_->AddOverlayView(bar_->view(), CEF_DOCKING_MODE_CUSTOM, true);
   bar_overlay_->SetVisible(false);
+  find_ = std::make_unique<FindBar>(this, ctx_.is_private);
+  find_->Attach(window_);
   LayoutSidebar();
   rounded_card_->Attach(window_);
   split_->Attach(window_, area_, rounded_card_.get());
@@ -255,6 +257,10 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     ShowClearData();
   } else if (id == "archive.now" || id == "tabs.sleepNow") {
     MaintainTabs(id=="archive.now",id=="tabs.sleepNow");
+  } else if (id == "find.show" || id == "find.next" || id == "find.previous") {
+    // Find on page searches the focused page or pane (not a preview).
+    if (!find_ || destroyed_ || closing_window_ || peek_open() || !selected_id()) return false;
+    if (!(id == "find.show" ? find_->Show() : find_->Step(id == "find.next"))) return false;
   } else if (id == "tab.new") {
     StartNewTab();
   } else if (id == "tab.cycleNext" || id == "tab.cyclePrevious") {
@@ -336,6 +342,7 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
       bar_overlay_ = nullptr;
     }
     if (bar_) bar_->page()->CloseDetached();
+    if (find_) find_->BeginWindowClose();
     if (peek_) peek_->DestroyOverlays();
     if (split_) split_->BeginClose();
     ctx_.host->WindowClosing(this);
@@ -357,6 +364,10 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
     bool r = bar_->page()->closed();
     ready = r && ready;
   }
+  if (find_) {
+    bool r = find_->closed();
+    ready = r && ready;
+  }
   if (peek_) {
     bool r = peek_->TryCloseForWindow();
     ready = r && ready;
@@ -373,6 +384,7 @@ void MainWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
   sidebar_overlay_ = nullptr; sidebar_spacer_ = nullptr; bar_overlay_ = nullptr;
   split_.reset();
   rounded_card_.reset();
+  find_.reset();
   peek_.reset();
   pages_.clear();
   closing_.clear();
@@ -423,6 +435,7 @@ void MainWindow::SelectTab(const std::string& requested_id) {
     item_id = *pane;
   }
   if (ctx_.host->FocusExistingTab(this,item_id)) return;
+  FindSelectionChanging(item_id);  // another tab closes the find bar; a pane of its split keeps it
   ClosePeek();  // a preview belongs to the tab it was opened over
   OnTabSelected(selected_id(), item_id);
   sidebar_->EndAddressEditing();
@@ -434,6 +447,7 @@ void MainWindow::SelectTab(const std::string& requested_id) {
   ctx_.host->StoreChanged(this);
   ShowPage(item_id);
   Refresh();
+  if (find_ && find_->is_open()) find_->Retarget();  // the focused pane changed: search it
 }
 
 std::shared_ptr<engine::Profile> MainWindow::ProfileForTab(const std::string& item_id) const {
@@ -502,6 +516,7 @@ void MainWindow::CloseTab(const std::string& item_id) {
       return;
     }
   }
+  FindTabLeaving(item_id);
   if (ask_tab_ == item_id) {
     ClearAsk();
   }
@@ -541,6 +556,7 @@ engine::Page* MainWindow::PageFor(const std::string& item_id) const {
 
 void MainWindow::PageAddress(const std::string& id, const std::string& url,
                              bool is_error_page) {
+  if (find_ && find_->is_open()) find_->PageAddress(PageFor(id), url);
   if (!is_error_page) {
     // Birch's error page never replaces the tab's saved address.
     ctx_.store->UpdatePage(id, url, std::nullopt);
@@ -579,6 +595,7 @@ void MainWindow::PageLoading(const std::string& id) {
 }
 
 void MainWindow::PageClosed(TabObserver* observer) {
+  FindTabLeaving(observer->id());
   if (!ask_tab_.empty() && observer->id() == ask_tab_) {
     ClearAsk();
   }
@@ -762,6 +779,7 @@ namespace birch::ui {
 void MainWindow::SleepPage(const std::string& id) {
   auto it=pages_.find(id);
   if(it==pages_.end()) return;
+  FindTabLeaving(id);
   if(ask_tab_==id) ClearAsk();
   if(auto view=it->second.page->view()) view->SetVisible(false);
   it->second.page->Close();
@@ -818,6 +836,7 @@ namespace birch::ui {
 void MainWindow::RetirePage(const std::string& item_id) {
   auto live = pages_.find(item_id);
   if (live == pages_.end()) return;
+  FindTabLeaving(item_id);
   if (CefRefPtr<CefView> view = live->second.page->view()) view->SetVisible(false);
   live->second.page->Close();
   closing_.push_back(std::move(live->second));

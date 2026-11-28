@@ -754,6 +754,28 @@ def test_popup():
            check_lines(run) + grep(run, "popup:", 30) + [f"exit={run['exit']} clean={run['clean_exit']}"])
 
 
+def test_find():
+    """Find on page (find_hooks.cc, cx-peek-split-library): Ctrl+F opens a
+    bar centred along the bottom of the page, Chromium's own search counts
+    and steps (case-insensitive, wrapping), Enter / F3 / Ctrl+G and the
+    Shift forms step, a query full of quotes and backticks stays data, Esc and
+    Done give the keyboard back, another address or tab or a split coming
+    apart closes it, the bar follows the focused split pane, and private,
+    mini and pop-up windows have their own. From outside, after Birch quit:
+    the typed queries are nowhere in the scratch folder."""
+    scratch, home = new_home()
+    shot = os.path.join(A.out, f"find-{A.platform}.png")
+    run = run_app("find", {"BIRCH_TEST": "find"}, 360, home=home, scratch=scratch,
+                  marker="find: shot split", during=lambda _p: screenshot(shot))
+    hits, files = scan(scratch, ["xqzmarkerfind", "xqzprivatefind"])
+    ev = check_lines(run) + grep(run, "find:", 12)
+    ev.append(f"files holding a typed query after quit: {len(hits)} {hits[:6]} (of {files} scanned)")
+    ev.append(f"exit={run['exit']} clean={run['clean_exit']}")
+    record("find on page (counts, next/previous wrap, case, no match, data not script, Esc, "
+           "navigation, tab, split follow, private/mini/pop-up bars, nothing saved)",
+           "PASS" if passed(run) and not hits and files > 0 else "FAIL", ev)
+
+
 def test_split():
     """Split view (split_hooks.cc, prompt 8 part 3): a first run makes, uses
     and ends splits through the shortcuts, the command bar pick, the
@@ -1126,6 +1148,8 @@ def main():
             test_popup()
         if want("split"):
             test_split()
+        if want("find"):
+            test_find()
         if want("sitecontrols"):
             test_sitecontrols()
         if want("asks"):

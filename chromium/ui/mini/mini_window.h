@@ -22,6 +22,7 @@
 
 #include "engine/engine.h"
 #include "engine/ui_page.h"
+#include "ui/find/find_bar.h"
 
 namespace birch::ui {
 
@@ -38,7 +39,7 @@ class MiniHost {
   virtual void MiniLoaded(const std::string& url, const std::string& title) = 0;
 };
 
-class MiniWindow : public CefWindowDelegate, public engine::UiPageObserver {
+class MiniWindow : public CefWindowDelegate, public engine::UiPageObserver, public FindHost {
  public:
   MiniWindow(MiniHost* host, std::shared_ptr<engine::Profile> profile,
              const std::string& url, std::vector<std::string> colors, int index);
@@ -59,9 +60,20 @@ class MiniWindow : public CefWindowDelegate, public engine::UiPageObserver {
   // Expand (Ctrl+O or the strip's button).
   void Expand();
 
+  // Find on page: this window's own bar (Ctrl+F, Ctrl+G, F3).
+  FindBar* find_bar() const { return find_.get(); }
+
   // engine::UiPageObserver
   void OnUiMessage(const core::ui_channel::Message& message) override;
   void OnUiClosed() override { RetryClose(); }
+
+  // FindHost
+  engine::Page* FindPage() override { return closing_ ? nullptr : page(); }
+  bool FindHasPage(engine::Page* page) override { return page && this->page() == page; }
+  void FindLook(std::vector<std::string>* colors, std::string* background) override;
+  void FindOpenChanged(bool open) override;
+  void FindGiveBack() override { if (page_ && !closing_) page_->page->Focus(); }
+  void FindPieceClosed() override { RetryClose(); }
 
   // CefWindowDelegate (and its CefPanelDelegate base)
   void OnWindowCreated(CefRefPtr<CefWindow> window) override;
@@ -92,6 +104,7 @@ class MiniWindow : public CefWindowDelegate, public engine::UiPageObserver {
   CefRefPtr<CefWindow> window_;
   CefRefPtr<CefPanel> root_;
   std::unique_ptr<engine::UiPage> strip_;
+  std::unique_ptr<FindBar> find_;
   std::unique_ptr<Slot> page_;
   std::string url_;
   bool destroyed_ = false;

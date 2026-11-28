@@ -25,6 +25,7 @@
 
 #include "engine/engine.h"
 #include "engine/ui_page.h"
+#include "ui/find/find_bar.h"
 
 namespace birch::ui {
 
@@ -39,7 +40,7 @@ class PopupHost {
   virtual void PopupLoaded(const std::string& url, const std::string& title) = 0;
 };
 
-class PopupWindow : public CefWindowDelegate, public engine::UiPageObserver {
+class PopupWindow : public CefWindowDelegate, public engine::UiPageObserver, public FindHost {
  public:
   PopupWindow(PopupHost* host, std::unique_ptr<engine::Page> page,
               std::vector<std::string> colors, int width, int height, int index);
@@ -52,9 +53,20 @@ class PopupWindow : public CefWindowDelegate, public engine::UiPageObserver {
   engine::Page* page() const { return page_ ? page_->page.get() : nullptr; }
   engine::UiPage* strip() const { return strip_.get(); }
 
+  // Find on page: this window's own bar (Ctrl+F, Ctrl+G, F3).
+  FindBar* find_bar() const { return find_.get(); }
+
   // engine::UiPageObserver
   void OnUiMessage(const core::ui_channel::Message&) override;
   void OnUiClosed() override { RetryClose(); }
+
+  // FindHost
+  engine::Page* FindPage() override { return closing_ ? nullptr : page(); }
+  bool FindHasPage(engine::Page* page) override { return page && this->page() == page; }
+  void FindLook(std::vector<std::string>* colors, std::string* background) override;
+  void FindOpenChanged(bool open) override;
+  void FindGiveBack() override { if (page_ && !closing_) page_->page->Focus(); }
+  void FindPieceClosed() override { RetryClose(); }
 
   // CefWindowDelegate (and its CefPanelDelegate base)
   void OnWindowCreated(CefRefPtr<CefWindow> window) override;
@@ -63,6 +75,7 @@ class PopupWindow : public CefWindowDelegate, public engine::UiPageObserver {
   CefRect GetInitialBounds(CefRefPtr<CefWindow> window) override;
   cef_show_state_t GetInitialShowState(CefRefPtr<CefWindow> window) override;
   cef_runtime_style_t GetWindowRuntimeStyle() override;
+  bool OnAccelerator(CefRefPtr<CefWindow> window, int command_id) override;
   void OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& bounds) override;
   CefSize GetPreferredSize(CefRefPtr<CefView> view) override;
 
@@ -84,6 +97,7 @@ class PopupWindow : public CefWindowDelegate, public engine::UiPageObserver {
   CefRefPtr<CefWindow> window_;
   CefRefPtr<CefPanel> root_;
   std::unique_ptr<engine::UiPage> strip_;
+  std::unique_ptr<FindBar> find_;
   std::unique_ptr<Slot> page_;
   bool destroyed_ = false;
   bool closing_ = false;

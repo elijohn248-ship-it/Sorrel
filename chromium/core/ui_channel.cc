@@ -69,6 +69,12 @@ const std::vector<Schema>& Schemas() {
       // the pointer's travel in screen pixels since the press. The window
       // knows which divider and which split it is; nothing else travels.
       {"split.drag", Kind::kSplitDrag, {{"phase", Type::kPhase}, {"delta", Type::kNumber}}},
+      // Find on page: the query is typed text (short, no control characters);
+      // the others carry nothing. The window searches its own focused page.
+      {"find.query", Kind::kFindQuery, {{"text", Type::kShortText}}},
+      {"find.next", Kind::kFindNext, {}},
+      {"find.previous", Kind::kFindPrevious, {}},
+      {"find.close", Kind::kFindClose, {}},
   };
   return schemas;
 }
@@ -361,6 +367,25 @@ std::string CommandBarShowJson(const std::string& mode, const std::string& text,
   return Dump({{"mode", mode == "edit" ? "edit" : "new"}, {"text", text},
                {"private", is_private}, {"colors", ValidColors(colors)},
                {"background", background}});
+}
+
+std::string FindShowJson(bool is_private, const std::vector<std::string>& colors,
+                         const std::string& background, const std::string& text) {
+  return Dump({{"private", is_private}, {"colors", ValidColors(colors)},
+               {"background", background}, {"text", text}});
+}
+
+std::string FindResultJson(int active, int total, const std::string& label) {
+  return Dump({{"active", active}, {"total", total}, {"label", label}});
+}
+
+std::string FindCountText(bool query_empty, int active, int total) {
+  if (query_empty) return std::string();
+  if (total <= 0) return "No matches";
+  if (active >= 1 && active <= total) {
+    return std::to_string(active) + " of " + std::to_string(total);
+  }
+  return total == 1 ? std::string("1 match") : std::to_string(total) + " matches";
 }
 
 std::string SplitStateJson(const SplitState& s) {

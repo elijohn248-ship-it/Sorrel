@@ -119,7 +119,7 @@ void MainWindow::ClosePeek() {
   platform::Log("peek: closed");
   peek_->Close();
   peek_source_.clear();
-  SetPeekEscape(false);
+  SyncEscape();
   if (!destroyed_ && !closing_window_) {
     if (std::optional<std::string> sel = selected_id()) {
       if (engine::Page* page = PageFor(*sel)) page->Focus();
@@ -128,9 +128,15 @@ void MainWindow::ClosePeek() {
 }
 
 bool MainWindow::HandleEscape() {
-  if (!peek_open()) return false;
-  ClosePeek();
-  return true;
+  if (peek_open()) {
+    ClosePeek();
+    return true;
+  }
+  if (find_open()) {
+    find_->Close(true);
+    return true;
+  }
+  return false;
 }
 
 void MainWindow::ExpandPeek() {
@@ -141,7 +147,7 @@ void MainWindow::ExpandPeek() {
   if (url.empty() || engine::IsErrorPageUrl(url)) url = "about:blank";
   std::unique_ptr<engine::Page> page = peek_->ReleasePage();
   peek_source_.clear();
-  SetPeekEscape(false);
+  SyncEscape();
   platform::Log("peek: expanded to a tab origin=" + core::UrlHost(url).value_or(std::string()));
   AdoptPage(std::move(page), url);
 }

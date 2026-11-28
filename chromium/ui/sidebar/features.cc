@@ -26,6 +26,7 @@ void MainWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect&) {
   if (area_ && view->IsSame(area_)) LayoutPanes();
   if (window_ && view->IsSame(window_)) { LayoutSidebar(); PlaceBar(); }
   if (peek_open() && window_ && (view->IsSame(window_) || (frame_ && view->IsSame(frame_)))) PlacePeek();
+  if (find_) find_->Place();
 }
 void MainWindow::LayoutSidebar() {
 #if defined(__linux__)
