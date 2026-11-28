@@ -1,0 +1,34 @@
+<!doctype html><meta charset="utf-8"><title>Identity fixture</title>
+<p>BIRCH_TEST=identity: records what this browser tells a site about itself.</p>
+<script>
+// window.__identityDone resolves when every value is recorded in
+// window.__identity. The server answers this page with Accept-CH naming every
+// high-entropy hint, then echoes the headers of the two fetches below.
+window.__identity = {ua: navigator.userAgent, hasData: !!navigator.userAgentData};
+window.__identityDone = (async function () {
+  var r = window.__identity, d = navigator.userAgentData;
+  if (d) {
+    r.brands = d.brands.map(function (b) { return b.brand + '/' + b.version; }).join(',');
+    r.mobile = String(d.mobile);
+    r.platform = d.platform;
+    var h = await d.getHighEntropyValues(['platformVersion', 'architecture', 'bitness', 'model',
+      'uaFullVersion', 'fullVersionList', 'wow64', 'formFactors']);
+    r.high = ['platformVersion=' + h.platformVersion, 'architecture=' + h.architecture,
+      'bitness=' + h.bitness, 'model=' + h.model, 'uaFullVersion=' + h.uaFullVersion,
+      'wow64=' + h.wow64, 'formFactors=' + (h.formFactors || []).join('+'),
+      'fullVersionList=' + (h.fullVersionList || []).map(function (b) {
+        return b.brand + '/' + b.version; }).join(',')].join(';');
+  }
+  var role = new URLSearchParams(location.search).get('role') || 'none';
+  try {  // second request, same origin
+    r.same = JSON.stringify(await (await fetch('/identity-fetch?role=' + role,
+                                               {cache: 'no-store'})).json());
+  } catch (e) { r.same = 'error'; }
+  try {  // third-party origin (localhost, not this host)
+    var other = location.protocol + '//localhost:' + location.port;
+    r.third = JSON.stringify(await (await fetch(other + '/identity-third?role=' + role,
+                                                {cache: 'no-store'})).json());
+  } catch (e) { r.third = 'error'; }
+  return 'done';
+})();
+</script>

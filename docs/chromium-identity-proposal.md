@@ -1,10 +1,10 @@
 # Proposal: Chromium edition identity (for the owner to decide)
 
-Status: proposal only, no code changed. Branch `cx-privacy-extensions`, CEF 158 (Chromium 158). Rule from CLAUDE.md: the Chromium edition shows its own honest Chrome identity and never copies the Mac's Safari identity; client hints are reduced to the minimum that keeps sites working.
+Status: DECIDED by the owner 2026-11-28 (B + D, as recommended) and implemented on branch `cx-privacy-extensions` (`engine/privacy/identity.*`, `BIRCH_TEST=identity`). Branch `cx-privacy-extensions`, CEF 158 (Chromium 158). Rule from CLAUDE.md: the Chromium edition shows its own honest Chrome identity and never copies the Mac's Safari identity; client hints are reduced to the minimum that keeps sites working.
 
 ## What is sent today (CEF defaults; `privacy.cc` sets no identity switch)
 
-- `User-Agent`: Chromium's already-reduced Chrome string, for example `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36`. Chrome itself has frozen the minor version to `.0.0.0` since 101, so this part is already minimal. Inferred from Chromium behaviour; not yet captured from a running Birch.
+- `User-Agent`: Chromium's already-reduced Chrome string, for example `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36`. Chrome itself has frozen the minor version to `.0.0.0` since 101, so this part is already minimal. Confirmed on a running build, see "Measured today" below.
 - Low-entropy hints, sent on every request to secure origins: `Sec-CH-UA` (brand list, normally `"Chromium";v="158", "Not-A.Brand";v="24"`; CEF builds have no Google Chrome brand), `Sec-CH-UA-Mobile` (`?0`), `Sec-CH-UA-Platform` (`"Linux"` or `"Windows"`). `navigator.userAgentData.brands/mobile/platform` expose the same.
 - High-entropy hints, only when a site asks with `Accept-CH` (or a delegated `<meta http-equiv>`) and, in JS, `getHighEntropyValues()`: `Sec-CH-UA-Platform-Version`, `-Arch`, `-Bitness`, `-Model`, `-Full-Version`, `-Full-Version-List`, `-WoW64`, `-Form-Factors`. These are the fingerprinting surface (exact OS version, CPU, exact build).
 
@@ -16,7 +16,7 @@ Confirmed in `/tmp/birch-zorin-deps/cef/Release/libcef.so` (strings) and CEF hea
 - DevTools `Emulation.setUserAgentOverride` with `userAgentMetadata` is compiled in (error strings "Can't specify UserAgentMetadata but no UA string" appear).
 - CEF's public API (include/) has no `UserAgentMetadata` or client-hint setter at all.
 
-Inferred (needs the test below): the exact default strings above; that `--user-agent` leaves the default hint brand list and platform in place (Chromium derives metadata separately from the UA string); that a blank-hints feature (`UACHOverrideBlank`, a test feature) would blank the metadata without a code change. I could not confirm the feature name `UserAgentClientHint` in strings (Chromium stores feature names as plain text, so absence there is a hint it is not a runtime toggle in this build).
+Resolved by the test (see "Measured today"): the exact default strings above; that `--user-agent` leaves the default hint brand list and platform in place (Chromium derives metadata separately from the UA string); that a blank-hints feature (`UACHOverrideBlank`, a test feature) would blank the metadata without a code change. I could not confirm the feature name `UserAgentClientHint` in strings (Chromium stores feature names as plain text, so absence there is a hint it is not a runtime toggle in this build).
 
 ## Options
 
@@ -43,3 +43,17 @@ Open owner decisions: (1) accept DevTools-based override as not a CEF-supported 
 2. The page's response from `server.py` sends `Accept-CH` listing every high-entropy hint, and the server logs the request headers (`User-Agent`, `Sec-CH-UA*`) for the page and for a second same-origin fetch, extending `log_request` with a `headers` field (only for `/identity*` paths).
 3. Hook `BIRCH_TEST=identity`, with expected/got lines: UA equals the constant; brands are exactly Chromium + GREASE; platform-version, arch, bitness, model, wow64 and form-factors are the generic values in both JS and the second request's headers; no hint appears over plain HTTP or on a third-party origin; private windows and separate-login spaces give the same result.
 4. Before changing anything, run the same page against the current build and record the "today" values, so this document's inferred rows become confirmed.
+
+## Measured today (before the change) and after
+
+Recorded 2026-11-28 by `BIRCH_TEST=identity` on Linux (Ubuntu 24.04 base, x86_64, CEF 158.0.3 = Chromium 158.0.8127.18), unmodified build, in a normal window, a private window and a separate-login space (all three identical):
+
+- `User-Agent`: `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36` (already reduced; confirmed).
+- Brands (JS and `Sec-CH-UA`): `"Not.A/Brand";v="24", "Chromium";v="158"` (the GREASE brand first; confirmed no Google Chrome brand). `Sec-CH-UA-Mobile: ?0`, `Sec-CH-UA-Platform: "Linux"`.
+- High-entropy, asked for with Accept-CH (headers and `getHighEntropyValues` agree): platform version `""` (empty on Linux), architecture `"x86"`, bitness `"64"`, model `""`, full version `"158.0.8127.18"`, full version list `"Not.A/Brand";v="24.0.0.0", "Chromium";v="158.0.8127.18"`, WoW64 `?0`, form factors `"Desktop"`. So the leak on Linux was architecture, bitness and the exact build number (Windows would also leak the OS version).
+- Plain http origin: no `Sec-CH-*` at all and `navigator.userAgentData` is undefined. A cross-origin fetch to another origin got the three low-entropy hints only, never the high-entropy ones (a third party has to ask itself).
+- Answers to the earlier open points: `--user-agent` was not needed (the default string already equals the constant); the default brand list is as predicted; no blank-hints feature was tried.
+
+After the change (same test, 31 checks, plus the server-log checks): UA unchanged and now pinned by the constant; brands unchanged in content and order; architecture `""`, bitness `""`, full version `"158.0.0.0"`, full version list `"Not.A/Brand";v="24.0.0.0", "Chromium";v="158.0.0.0"`; the rest unchanged. Third parties and plain http: unchanged (nothing extra). The first request of a new tab on a site with remembered Accept-CH already carries the generic values.
+
+Known limits: the override is applied by a DevTools call right after each tab's browser is created, and the tab's first navigation is held until the call is answered (without the hold, one full-harness run showed a new tab's first document reading the real values from JS); if the call fails the page loads with Chromium's own identity; workers' own requests and Accept-Language were not tested or changed; sites that guess the CPU or exact version from the missing hints get a generic answer (owner decision 2 above, accepted).

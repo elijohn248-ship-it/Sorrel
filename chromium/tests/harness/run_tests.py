@@ -475,6 +475,68 @@ def test_blocking():
            [f"ad/tracker requests that reached the server: {len(reached)}"])
 
 
+def test_identity():
+    """What sites are told about the browser (identity_hooks.cc, owner decision
+    2026-11-28): the in-page values and the echoed headers are checked by the
+    hook; here the fixture server's own log proves what the FIRST request of
+    each navigation carried (before any Accept-CH), and that no request in a
+    normal window, a private window or a separate-login space, or to a
+    third-party origin, carried anything but the generic identity."""
+    before = len(server_requests())
+    run = run_app("identity", {"BIRCH_TEST": "identity"}, 240)
+    reqs = [r for r in server_requests()[before:] if r["path"].startswith("/identity")]
+    deps = json.load(open(os.path.join(os.path.dirname(HERE), "..", "deps.json"), encoding="utf-8"))
+    major = re.search(r"chromium-(\d+)\.", deps["cef"]["version"]).group(1)
+    plat = "Windows" if A.platform == "windows" else "Linux"
+    os_part = "Windows NT 10.0; Win64; x64" if A.platform == "windows" else "X11; Linux x86_64"
+    ua = (f"Mozilla/5.0 ({os_part}) AppleWebKit/537.36 (KHTML, like Gecko) "
+          f"Chrome/{major}.0.0.0 Safari/537.36")
+    low = {"sec-ch-ua": f'"Not.A/Brand";v="24", "Chromium";v="{major}"',
+           "sec-ch-ua-mobile": "?0", "sec-ch-ua-platform": f'"{plat}"'}
+    high = {"sec-ch-ua-platform-version": '""', "sec-ch-ua-arch": '""',
+            "sec-ch-ua-bitness": '""', "sec-ch-ua-model": '""',
+            "sec-ch-ua-full-version": f'"{major}.0.0.0"',
+            "sec-ch-ua-full-version-list":
+                f'"Not.A/Brand";v="24.0.0.0", "Chromium";v="{major}.0.0.0"',
+            "sec-ch-ua-wow64": "?0", "sec-ch-ua-form-factors": '"Desktop"'}
+    firsts = {}
+    for r in reqs:
+        if r["path"] == "/identity.html":
+            firsts.setdefault(r["query"], r)
+    ev = check_lines(run)
+    ok = passed(run)
+    for role in ("normal", "private", "space", "normal-again", "private-again", "space-again"):
+        r = firsts.get(f"role={role}")
+        h = (r or {}).get("headers", {})
+        # A brand-new tab on a site that already sent Accept-CH: its very first
+        # request already carries the high-entropy hints, so they must already
+        # be the generic values (the real ones would be arch x86, bitness 64).
+        want = {"user-agent": ua, **low, **(high if role.endswith("-again") else {})}
+        bad = {k: (v, h.get(k)) for k, v in want.items() if h.get(k) != v}
+        ev.append(f"first request of the {role} navigation: expected={want} got={h} -> "
+                  f"{'PASS' if r and not bad else 'FAIL'}")
+        ok = ok and bool(r) and not bad
+    r = firsts.get("role=plain")
+    h = (r or {}).get("headers", {})
+    plain_ok = bool(r) and h.get("user-agent") == ua and not any(k.startswith("sec-ch-") for k in h)
+    ev.append(f"first request over plain http: expected=User-Agent only got={h} -> "
+              f"{'PASS' if plain_ok else 'FAIL'}")
+    ok = ok and plain_ok
+    strays = []
+    for r in reqs:
+        h = r.get("headers", {})
+        if h.get("user-agent") != ua:
+            strays.append((r["path"], r["query"], "user-agent", h.get("user-agent")))
+        for k, v in h.items():
+            if k.startswith("sec-ch-") and low.get(k, high.get(k)) != v:
+                strays.append((r["path"], r["query"], k, v))
+    ev.append(f"requests logged: {len(reqs)}; headers that are not the generic identity: "
+              f"{strays[:6]} ({len(strays)})")
+    ok = ok and not strays and len(reqs) >= 9
+    record("identity: reduced Chrome user agent, Chromium + GREASE brands, generic client hints",
+           "PASS" if ok else "FAIL", ev + grep(run, "identity:", 80))
+
+
 def test_clear():
     """Clear Browsing Data / Forget This Site (clear_hooks.cc): cookies,
     localStorage, cache and archived tabs, with real on-disk storage."""
@@ -796,6 +858,8 @@ def main():
             test_privacy()
         if want("blocking"):
             test_blocking()
+        if want("identity"):
+            test_identity()
         if want("clear"):
             test_clear()
         if want("sitecontrols"):

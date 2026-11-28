@@ -28,6 +28,7 @@
 #include "engine/cef/internal.h"
 #include "engine/engine.h"
 #include "engine/extensions/bundled.h"
+#include "engine/privacy/identity.h"
 #include "engine/privacy/privacy.h"
 #include "platform/platform.h"
 
@@ -426,6 +427,8 @@ class Page::Client : public CefClient,
     // page-controlled command. Retain media pages conservatively until closed.
     browser->GetHost()->ExecuteDevToolsMethod(1, "Media.enable", nullptr);
     browser->GetHost()->ExecuteDevToolsMethod(2, "WebAudio.enable", nullptr);
+    // The web identity (engine/privacy/identity.h): fixed values, every tab.
+    identity_ready_ = !privacy::ApplyIdentity(browser->GetHost(), 3);
   }
   bool DoClose(CefRefPtr<CefBrowser>) override {
     if (!closing_single_ || window_closing_) {
@@ -470,6 +473,16 @@ class Page::Client : public CefClient,
       return false;
     }
     const std::string url = request->GetURL().ToString();
+    // The identity override (privacy::ApplyIdentity) is sent when the browser
+    // is created, but a DevTools call is asynchronous: hold the first
+    // navigation until it has been answered, so the page's first request and
+    // its first document already carry the fixed identity (found by
+    // BIRCH_TEST=identity: without this, a new tab's script sometimes saw the
+    // real client-hint values). The held address is loaded again at once.
+    if (!identity_ready_) {
+      held_url_ = url;
+      return true;
+    }
     const std::string scheme = SchemeOf(url);
     const int transition = request->GetTransitionType();
     const bool back_forward = (transition & TT_FORWARD_BACK_FLAG) != 0;
@@ -721,14 +734,25 @@ class Page::Client : public CefClient,
     if (name == "Media.playersCreated" || name == "WebAudio.contextCreated")
       has_media_ = true;
   }
-  // Production calls: the fixed media subscriptions above and
-  // Page::ClearOriginStorage (Birch-chosen origin, clearing data).
+  // Production calls: the fixed media subscriptions above, the identity
+  // override (privacy::ApplyIdentity) and Page::ClearOriginStorage
+  // (Birch-chosen origin, clearing data).
   // Arbitrary protocol calls below remain restricted to scratch-profile tests.
   void OnDevToolsMethodResult(CefRefPtr<CefBrowser>, int message_id,
                               bool success, const void* result,
                               size_t result_size) override {
     if (message_id == 1) { media_monitor_ = success; return; }
     if (message_id == 2) { audio_monitor_ = success; return; }
+    if (message_id == 3) {  // privacy::ApplyIdentity
+      if (!success) platform::Log("identity: override FAILED");
+      identity_ready_ = true;
+      if (!held_url_.empty()) {  // the navigation held back in OnBeforeBrowse
+        std::string url = std::move(held_url_);
+        held_url_.clear();
+        Replace(url);
+      }
+      return;
+    }
     auto it = pending_.find(message_id);
     if (it == pending_.end()) {
       return;
@@ -1028,6 +1052,10 @@ class Page::Client : public CefClient,
   bool closing_single_ = false, window_closing_ = false, closed_ = false;
   std::map<int, DevToolsCallback> pending_;
   int next_message_id_ = 1000;
+  // privacy::ApplyIdentity answered (or could not be sent); until then the
+  // first navigation is held in |held_url_|.
+  bool identity_ready_ = false;
+  std::string held_url_;
 
  private:
   // HTTPS-first state for this page. An attempt: an http address was

@@ -26,10 +26,24 @@ LOCK = threading.Lock()
 ARGS = None
 
 
-def log_request(scheme, host, path):
+def log_request(scheme, host, path, extra=None):
+    entry = {"scheme": scheme, "host": host, "path": path}
+    entry.update(extra or {})
     with LOCK:
         with open(ARGS.log, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"scheme": scheme, "host": host, "path": path}) + "\n")
+            f.write(json.dumps(entry) + "\n")
+
+
+# Every high-entropy client hint, listed in Accept-CH by /identity.html.
+ACCEPT_CH = ", ".join(
+    "Sec-CH-UA-" + h for h in ("Platform-Version", "Arch", "Bitness", "Model", "Full-Version",
+                               "Full-Version-List", "WoW64", "Form-Factors"))
+
+
+def identity_headers(handler):
+    """The identity headers one request carried (User-Agent and every Sec-CH-*)."""
+    return {k.lower(): v for k, v in handler.headers.items()
+            if k.lower() == "user-agent" or k.lower().startswith("sec-ch-")}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -62,7 +76,16 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         path, query = url.path, parse_qs(url.query)
         host = (self.headers.get("Host") or "").split(":")[0]
-        log_request(self.scheme, host, path)
+        if path.startswith("/identity"):
+            # BIRCH_TEST=identity: log the request's identity headers too
+            # (only for these paths), and echo them for the fetch endpoints.
+            seen = identity_headers(self)
+            log_request(self.scheme, host, path, {"query": url.query, "headers": seen})
+            if path in ("/identity-fetch", "/identity-third"):
+                return self.send(200, json.dumps(seen).encode(), "application/json", {
+                    "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store"})
+        else:
+            log_request(self.scheme, host, path)
         q = lambda k: "".join(c for c in query.get(k, [""])[0] if c.isalnum())[:40]
 
         if path == "/storage":
@@ -92,8 +115,11 @@ class Handler(BaseHTTPRequestHandler):
         name = os.path.basename(path) or "page1.html"
         file = os.path.join(PAGES, name)
         if path == "/" + name and os.path.isfile(file):
+            extra = {"Cache-Control": "no-store"}
+            if name == "identity.html":
+                extra["Accept-CH"] = ACCEPT_CH
             with open(file, "rb") as f:
-                return self.send(200, f.read(), headers={"Cache-Control": "no-store"})
+                return self.send(200, f.read(), headers=extra)
         return self.send(404, b"not found", "text/plain")
 
     def media(self, name):
