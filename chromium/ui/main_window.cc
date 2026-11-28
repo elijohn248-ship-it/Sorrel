@@ -1,6 +1,7 @@
 #include "ui/main_window.h"
 
 #include <algorithm>
+#include <chrono>
 
 #include "include/cef_image.h"
 #include "include/cef_color_ids.h"
@@ -47,6 +48,11 @@ cef_color_t ColorFromHex(const std::string& hex) {
   return CefColorSetARGB(255, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF);
 }
 
+// Seconds since 1970 with sub-second precision (split view's "used" stamps).
+double NowDouble() {
+  return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
 // The page card's inset from the window edge (Arc's look).
 constexpr int kCardInset = 8;
 
@@ -82,6 +88,7 @@ class MainWindow::TabObserver : public engine::PageObserver {
   void OnPageAskEnded(const std::string& ask_id) override {
     window_->PageAskEnded(id_, ask_id);
   }
+  void OnPageFocused() override { window_->PaneFocused(id_); }
 
  private:
   MainWindow* window_;
@@ -136,6 +143,11 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   CefRefPtr<CefBoxLayout> frame_layout = frame_->SetToBoxLayout(inset);
   rounded_card_ = std::make_unique<RoundedCard>();
   content_ = rounded_card_->view();
+  // Every page view sits in |area_| (no layout manager: LayoutPanes places
+  // them), which fills the card.
+  area_ = CefPanel::CreatePanel(this);
+  content_->AddChildView(area_);
+  split_ = std::make_unique<SplitView>(this, ctx_.is_private);
   frame_->AddChildView(content_);
   frame_layout->SetFlexForView(content_, 1);
   sidebar_spacer_ = CefPanel::CreatePanel(this);
@@ -153,6 +165,7 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   bar_overlay_->SetVisible(false);
   LayoutSidebar();
   rounded_card_->Attach(window_);
+  split_->Attach(window_, area_, rounded_card_.get());
   ApplySurroundColor();
 
   RegisterShortcuts();
@@ -258,6 +271,27 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     ShowLibrary("downloads");
   } else if (id == "tab.reopen") {
     if (auto reopened = ctx_.store->ReopenClosedTab()) SelectTab(*reopened);
+  } else if (id == "split.add") {
+    OpenSplitPick();
+  } else if (id == "split.separate") {
+    const std::string split = selected_split();
+    if (split.empty()) return false;
+    SeparateSplit(split);
+  } else if (id == "split.removeTab") {
+    if (selected_split().empty()) return false;
+    RemoveSelectedFromSplit();
+  } else if (id == "split.focusNext" || id == "split.focusPrevious") {
+    if (selected_split().empty()) return false;
+    StepPane(id == "split.focusNext" ? 1 : -1);
+  } else if (id == "split.rotate") {
+    if (selected_split().empty()) return false;
+    SwitchSplitLayout();
+  } else if (id == "split.swap") {
+    if (selected_split().empty()) return false;
+    SwapPanes();
+  } else if (id == "split.peek") {
+    if (!peek_open()) return false;
+    PeekSplit();
   } else if (id == "mini.expand") {
     if (!peek_open()) return false;
     ExpandPeek();
@@ -303,6 +337,7 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
     }
     if (bar_) bar_->page()->CloseDetached();
     if (peek_) peek_->DestroyOverlays();
+    if (split_) split_->BeginClose();
     ctx_.host->WindowClosing(this);
   }
   bool ready = true;
@@ -326,17 +361,23 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
     bool r = peek_->TryCloseForWindow();
     ready = r && ready;
   }
+  if (split_) {
+    bool r = split_->closed();
+    ready = r && ready;
+  }
   return ready;
 }
 
 void MainWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
   destroyed_ = true;
   sidebar_overlay_ = nullptr; sidebar_spacer_ = nullptr; bar_overlay_ = nullptr;
+  split_.reset();
   rounded_card_.reset();
   peek_.reset();
   pages_.clear();
   closing_.clear();
   window_ = nullptr;
+  area_ = nullptr;
   content_ = nullptr;
   frame_ = nullptr;
   CefRefPtr<MainWindow> self(this);
@@ -369,9 +410,17 @@ std::string MainWindow::NewTab(const std::string& url, bool foreground) {
   return id;
 }
 
-void MainWindow::SelectTab(const std::string& item_id) {
-  if (destroyed_ || !ctx_.store->FindItem(item_id)) {
+void MainWindow::SelectTab(const std::string& requested_id) {
+  const core::Item* requested = destroyed_ ? nullptr : ctx_.store->FindItem(requested_id);
+  if (!requested) {
     return;
+  }
+  // A split (its row in the sidebar) selects the pane used most recently.
+  std::string item_id = requested_id;
+  if (requested->IsSplit()) {
+    std::optional<std::string> pane = ctx_.store->MostRecentPane(requested_id);
+    if (!pane) return;
+    item_id = *pane;
   }
   if (ctx_.host->FocusExistingTab(this,item_id)) return;
   ClosePeek();  // a preview belongs to the tab it was opened over
@@ -381,7 +430,7 @@ void MainWindow::SelectTab(const std::string& item_id) {
     ctx_.session.current_space_id = sp->id;
   }
   ctx_.session.SetSelected(ctx_.store->CurrentSpace(ctx_.session).id, item_id);
-  ctx_.store->Touch(item_id, core::NowSeconds());
+  ctx_.store->NoteSelected(item_id, NowDouble());
   ctx_.host->StoreChanged(this);
   ShowPage(item_id);
   Refresh();
@@ -402,6 +451,20 @@ std::shared_ptr<engine::Profile> MainWindow::CurrentProfile() const {
                           : engine::Profile::Normal();
 }
 
+void MainWindow::EnsurePage(const std::string& item_id) {
+  if (!area_ || pages_.count(item_id)) {
+    return;
+  }
+  const core::Item* item = ctx_.store->FindItem(item_id);
+  std::string url = item && item->url ? core::bundled_page::Current(*item->url)
+                                      : std::string("about:blank");
+  Live live;
+  live.observer = std::make_unique<TabObserver>(this, item_id);
+  live.page = engine::Page::Create(ProfileForTab(item_id), url, live.observer.get());
+  area_->AddChildView(live.page->view());
+  pages_[item_id] = std::move(live);
+}
+
 void MainWindow::ShowPage(const std::string& item_id) {
   if (!content_) {
     return;
@@ -411,25 +474,14 @@ void MainWindow::ShowPage(const std::string& item_id) {
     if (engine::Page* asking = PageFor(ask_tab_)) asking->ExpireAsks();
     ClearAsk();
   }
-  if (!pages_.count(item_id)) {
-    const core::Item* item = ctx_.store->FindItem(item_id);
-    std::string url = item && item->url ? core::bundled_page::Current(*item->url)
-                                        : std::string("about:blank");
-    Live live;
-    live.observer = std::make_unique<TabObserver>(this, item_id);
-    live.page = engine::Page::Create(ProfileForTab(item_id), url, live.observer.get());
-    content_->AddChildView(live.page->view());
-    pages_[item_id] = std::move(live);
-  }
-  for (auto& kv : pages_) {
-    if (CefRefPtr<CefView> v = kv.second.page->view()) {
-      v->SetVisible(kv.first == item_id);
-    }
-  }
+  // Every pane of a split is on screen, so every pane has a page.
+  for (const std::string& pane : ctx_.store->PanesOf(item_id)) EnsurePage(pane);
+  LayoutPanes();
   content_->Layout();
   // The switcher receives modifier key-up. Keep focus there while the
   // selection changes underneath it during a held cycle.
   if (!cycling_select_ || recency_.switcher().size() < 2) {
+    NoteFocusRequest(item_id);
     pages_[item_id].page->Focus();
   }
 }
@@ -437,6 +489,18 @@ void MainWindow::ShowPage(const std::string& item_id) {
 void MainWindow::CloseTab(const std::string& item_id) {
   if (destroyed_) {
     return;
+  }
+  // A split closes pane by pane (an unpinned one) or leaves the sidebar (a
+  // pinned one); a pane closes alone (spec/split-view.md).
+  if (const core::Item* item = ctx_.store->FindItem(item_id)) {
+    if (item->IsSplit()) {
+      CloseSplitItem(item_id);
+      return;
+    }
+    if (ctx_.store->SplitOf(item_id)) {
+      ClosePaneTab(item_id);
+      return;
+    }
   }
   if (ask_tab_ == item_id) {
     ClearAsk();
@@ -729,19 +793,35 @@ void MainWindow::RefreshUpdate() {
 namespace birch::ui {
 // A live page becomes a tab (a preview expanding, a mini window's "Open in Birch").
 std::string MainWindow::AdoptPage(std::unique_ptr<engine::Page> page,
-                                  const std::string& url) {
-  if (destroyed_ || closing_window_ || !content_ || !page) return std::string();
+                                  const std::string& url, bool select) {
+  if (destroyed_ || closing_window_ || !area_ || !page) return std::string();
   const std::string space = ctx_.store->CurrentSpace(ctx_.session).id;
   const std::string id = ctx_.store->AddTab(space, url, page->title());
   Live live;
   live.observer = std::make_unique<TabObserver>(this, id);
   page->SetObserver(live.observer.get());
-  if (CefRefPtr<CefView> view = page->view()) content_->AddChildView(view);
+  if (CefRefPtr<CefView> view = page->view()) {
+    view->SetVisible(false);
+    area_->AddChildView(view);
+  }
   live.page = std::move(page);
   pages_[id] = std::move(live);
   ctx_.host->StoreChanged(this);
-  SelectTab(id);
+  if (select) SelectTab(id);
   return id;
 }
 
 }
+
+namespace birch::ui {
+// A page leaves the window (its tab stays in the sidebar or is gone).
+void MainWindow::RetirePage(const std::string& item_id) {
+  auto live = pages_.find(item_id);
+  if (live == pages_.end()) return;
+  if (CefRefPtr<CefView> view = live->second.page->view()) view->SetVisible(false);
+  live->second.page->Close();
+  closing_.push_back(std::move(live->second));
+  pages_.erase(live);
+}
+
+}  // namespace birch::ui

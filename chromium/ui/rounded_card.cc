@@ -100,10 +100,16 @@ void RoundedCard::SetColor(cef_color_t color) {
   }
 }
 
+void RoundedCard::SetEnabled(bool enabled) {
+  if (enabled_ == enabled) return;
+  enabled_ = enabled;
+  Layout();
+}
+
 void RoundedCard::Layout() {
   CefPoint origin(0, 0);
   CefSize size = panel_->GetSize();
-  bool show = size.width >= 2 * kRadius && size.height >= 2 * kRadius &&
+  bool show = enabled_ && size.width >= 2 * kRadius && size.height >= 2 * kRadius &&
               panel_->ConvertPointToWindow(origin);
   for (size_t i = 0; i < overlays_.size(); ++i) {
     if (!overlays_[i] || !overlays_[i]->IsValid()) continue;

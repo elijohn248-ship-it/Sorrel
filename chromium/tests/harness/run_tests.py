@@ -754,6 +754,51 @@ def test_popup():
            check_lines(run) + grep(run, "popup:", 30) + [f"exit={run['exit']} clean={run['clean_exit']}"])
 
 
+def test_split():
+    """Split view (split_hooks.cc, prompt 8 part 3): a first run makes, uses
+    and ends splits through the shortcuts, the command bar pick, the
+    sidebar's menu actions, a divider page's drag and Peek's split button,
+    ending in a stacked three-pane split with sizes; a second launch in a
+    fresh profile holding only that run's state.json (fresh profile, copied
+    state.json) finds the same split. Screenshots of the two- and three-pane
+    states are taken while the scenario waits (CI shows the window)."""
+    scratch, home = new_home()
+    hostmap = "splita.example,splitb.example"
+    log = os.path.join(scratch, "app.log")
+    shots = [(os.path.join(A.out, f"split-two-{A.platform}.png"), "split: shot two panes"),
+             (os.path.join(A.out, f"split-three-{A.platform}.png"), "split: shot three panes")]
+
+    def take_shots():
+        for path, marker in shots:
+            deadline = time.time() + 150
+            while time.time() < deadline:
+                if os.path.exists(log) and marker in open(log, encoding="utf-8", errors="replace").read():
+                    time.sleep(0.8)
+                    screenshot(path)
+                    break
+                time.sleep(0.3)
+
+    import threading
+    threading.Thread(target=take_shots, daemon=True).start()
+    run = run_app("split", {"BIRCH_TEST": "split", "BIRCH_HOSTMAP": hostmap}, 300,
+                  home=home, scratch=scratch)
+    record("split view: make, focus, dividers, shortcuts, pinned, Peek, save",
+           "PASS" if passed(run) else "FAIL",
+           check_lines(run) + grep(run, "split:", 40) +
+           [f"screenshots: {[os.path.basename(p) for p, _ in shots if os.path.exists(p)]}",
+            f"exit={run['exit']} clean={run['clean_exit']}"])
+    state = os.path.join(run["home"], "state.json")
+    if not os.path.exists(state):
+        record("split view: restore after relaunch", "FAIL", "the split run left no state.json")
+        return
+    scratch2, home2 = new_home()
+    shutil.copy(state, os.path.join(home2, "state.json"))
+    run2 = run_app("splitrestore", {"BIRCH_TEST": "splitrestore"}, 120, home=home2, scratch=scratch2)
+    record("split view: restore (fresh profile, copied state.json)",
+           "PASS" if passed(run2) else "FAIL",
+           check_lines(run2) + [f"exit={run2['exit']} clean={run2['clean_exit']}"])
+
+
 def test_sitecontrols():
     """The sidebar's per-site blocking toggle and the Clear Browsing Data card
     with Forget This Site (sitecontrols_hooks.cc), clicked through the page's
@@ -1079,6 +1124,8 @@ def main():
             test_peek()
         if want("popup"):
             test_popup()
+        if want("split"):
+            test_split()
         if want("sitecontrols"):
             test_sitecontrols()
         if want("asks"):

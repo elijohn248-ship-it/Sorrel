@@ -100,7 +100,9 @@ const Keybindings::Defaults& Keybindings::MacDefaults() {
 //   space.next/previous Alt+PageDown / Alt+PageUp
 //   space.1..9          Alt+1..9     (the Mac's Ctrl+1..9)
 //   tab.select.1..9     Ctrl+1..9    (the Mac's Cmd+1..9)
-//   split.*             Alt+= Alt+- Alt+] Alt+[
+//   split.*             Alt+= Alt+- Alt+] Alt+[, and also the Mac's Control+Shift
+//                       strokes as Ctrl+Shift+= - ] [ (prompt 8: the owner's
+//                       mapping; both work, neither is taken by a web page)
 //   folder.new          Ctrl+Shift+F, downloads Ctrl+J, history Ctrl+H
 //   mini.new            none (no mini windows in this edition yet)
 //   config.reload / theme.edit  none: Ctrl+K chords would swallow Ctrl+K in
@@ -128,7 +130,9 @@ const Keybindings::Defaults& Keybindings::PcDefaults() {
         {"ctrl+h", "history.show"}, {"ctrl+shift+delete", "data.clearRecent"},
         {"ctrl+,", "settings.open"}, {"alt+=", "split.add"},
         {"alt+-", "split.separate"}, {"alt+]", "split.focusNext"},
-        {"alt+[", "split.focusPrevious"}});
+        {"alt+[", "split.focusPrevious"}, {"ctrl+shift+=", "split.add"},
+        {"ctrl+shift+-", "split.separate"}, {"ctrl+shift+]", "split.focusNext"},
+        {"ctrl+shift+[", "split.focusPrevious"}});
     for (int i = 1; i <= 9; ++i) {
       d.emplace_back("alt+" + std::to_string(i), "space." + std::to_string(i));
     }

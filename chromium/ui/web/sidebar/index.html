@@ -16,6 +16,7 @@
 <script src="sitecontrols.js" defer></script>
 <script src="cleardata.js" defer></script>
 <script src="library.js" defer></script>
+<script src="split.js" defer></script>
 <script src="sidebar.js" defer></script>
 </head>
 <body>
@@ -65,6 +66,8 @@
   </details>
 </div>
 <ul class="tabs" id="tabs" aria-label="Tabs"></ul>
+<div id="row-menu" class="menu row-menu" role="menu" hidden></div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
 <template id="new-tab-template">
   <button id="new-tab" type="button" class="new-tab motion-glide">
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>

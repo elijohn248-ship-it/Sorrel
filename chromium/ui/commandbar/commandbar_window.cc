@@ -149,7 +149,8 @@ const std::set<std::string>& Supported() {
                                "tab.editURL", "tab.close", "tab.reopen", "tab.reload", "tab.hardReload", "nav.back",
                                "nav.forward", "tab.cycleNext", "tab.cyclePrevious",
                                "tab.next", "tab.previous", "space.next", "space.previous",
-                               "sidebar.toggle", "mini.expand", "library.archive", "library.open", "library.downloads", "history.show", "archive.now", "tabs.sleepNow", "config.reload"};
+                               "sidebar.toggle", "mini.expand", "split.add", "split.separate", "split.removeTab",
+                               "split.focusNext", "split.focusPrevious", "split.rotate", "split.swap", "split.peek", "library.archive", "library.open", "library.downloads", "history.show", "archive.now", "tabs.sleepNow", "config.reload"};
     for (int i = 1; i <= 9; ++i) {
       s.insert("tab.select." + std::to_string(i));
       s.insert("space." + std::to_string(i));
@@ -281,6 +282,7 @@ void MainWindow::OpenCommandBar(bool edit) {
   sidebar_->EndAddressEditing();
   recency_.End();
   if (edit && !selected_id()) edit = false;
+  bar_split_ = false;  // OpenSplitPick turns it on after this
   bar_history_.clear();
   if (!ctx_.is_private) {
     std::string text;
@@ -299,6 +301,7 @@ void MainWindow::OpenCommandBar(bool edit) {
 
 void MainWindow::CloseCommandBar(bool focus_page) {
   if (!bar_ || bar_->mode() == CommandBarHost::Mode::kHidden) return;
+  bar_split_ = false;
   bar_->Hide();
   PlaceBar();
   if (focus_page && !destroyed_) CancelAddress();
@@ -349,19 +352,45 @@ core::SuggestInput MainWindow::BarSuggestInput(const std::string& text) {
 
 void MainWindow::BarGo(const std::string& url) {
   const bool in_new_tab = bar_->mode() == CommandBarHost::Mode::kNew;
+  const bool pick = bar_split_;
   CloseCommandBar(false);
+  if (pick) {
+    SplitBesideNewTab(url);
+    return;
+  }
   LoadAddress(url, in_new_tab);
 }
 
 void MainWindow::BarSubmit(const std::string& text) {
   const bool in_new_tab = bar_->mode() == CommandBarHost::Mode::kNew;
+  const bool pick = bar_split_;
   CloseCommandBar(false);
+  if (pick) {
+    SplitBesideNewTab(core::Destination(text, ctx_.settings->searchEngineURL, &BangsTable()));
+    return;
+  }
   SubmitAddress(text, in_new_tab);
 }
 
 void MainWindow::BarSelectTab(const std::string& id) {
+  const bool pick = bar_split_;
+  const std::optional<std::string> base = selected_id();
   CloseCommandBar(false);
+  if (pick && base) {
+    // The picked tab opens beside the one the person was on; a refusal says why.
+    if (!MakeSplitOf(*base, id)) SelectTab(*base);
+    return;
+  }
   SelectTab(id);
+}
+
+// Split pick: an address (or search) typed instead of a tab opens as a new
+// tab beside the selected one.
+void MainWindow::SplitBesideNewTab(const std::string& url) {
+  const std::optional<std::string> base = selected_id();
+  if (!base) return;
+  const std::string id = NewTab(url, false);
+  if (!id.empty() && !MakeSplitOf(*base, id)) SelectTab(id);
 }
 
 void MainWindow::BarRunCommand(const std::string& id) {

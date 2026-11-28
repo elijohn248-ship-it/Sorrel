@@ -76,6 +76,8 @@ enum class Kind {
   // A History row in the Library: opens that page in a new tab. Ids only;
   // the window looks the address up in the rows it sent.
   kHistoryOpen,       // history.open {id: uuid}
+  // A split view divider's own page: how far the pointer has travelled.
+  kSplitDrag,         // split.drag   {phase: start|move|end, delta: number}  (Message::text, ::value)
 };
 
 struct Message {
@@ -150,6 +152,15 @@ std::string SwitcherShowJson(const std::vector<SwitcherTab>& tabs,
                              const std::string& modifier, bool is_private,
                              const std::vector<std::string>& colors,
                              const std::string& background);
+
+// ---- a split view's divider (app -> UI) ----------------------------------------------------
+// {"stacked":bool,"private":bool,"background":"#RRGGBB"}: which way the divider
+// runs and the colour of the gap it sits in.
+struct SplitState {
+  bool stacked = false, is_private = false;
+  std::string background;
+};
+std::string SplitStateJson(const SplitState& state);
 
 // ---- Peek and mini window header (app -> UI) --------------------------------------------
 // {"mode":"peek"|"mini"|"popup","host":…,"title":…,"secure":bool,"loading":bool,

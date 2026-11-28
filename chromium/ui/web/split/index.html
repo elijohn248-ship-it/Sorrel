@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Birch split divider</title>
+<link rel="stylesheet" href="shared/base.css">
+<link rel="stylesheet" href="shared/motion.css">
+<link rel="stylesheet" href="split.css">
+<script src="shared/motion.js" defer></script>
+<script src="shared/channel.js" defer></script>
+<script src="split.js" defer></script>
+</head>
+<body>
+<!-- The gap between two panes of a split view. It is the whole page: a strip
+     the app sizes (8 px across, as long as the panes). Dragging it moves the
+     divider; the app learns only how far the pointer has travelled. -->
+<div id="divider" role="separator" aria-orientation="vertical" aria-label="Resize split panes">
+  <span id="grip" class="motion-glide"></span>
+</div>
+</body>
+</html>

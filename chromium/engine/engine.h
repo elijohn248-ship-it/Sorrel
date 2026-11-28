@@ -133,6 +133,10 @@ class PageObserver {
   virtual bool OnPageLinkClicked(const std::string& /*url*/, bool /*shift*/) {
     return false;
   }
+  // The person put the keyboard focus in this page (a click in one pane of
+  // a split view): the window makes it the focused pane. Also reported when
+  // Birch itself focuses the page; the window ignores what it already knows.
+  virtual void OnPageFocused() {}
   // The question |id| is gone without an answer: the page navigated, closed
   // or was switched away from (the engine already refused it).
   virtual void OnPageAskEnded(const std::string&) {}

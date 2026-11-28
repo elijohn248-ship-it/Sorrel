@@ -67,7 +67,7 @@ std::vector<std::string> SidebarHost::RowTitles() const {
 
 bool SidebarHost::IsShownTab(const std::string& id) const {
   for (const core::SidebarRow& r : state_.rows) {
-    if (!r.target_id.empty() && r.target_id == id) {
+    if (!r.target_id.empty() && (r.target_id == id || r.item_id == id)) {
       return true;
     }
   }
@@ -163,6 +163,7 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kPeekExpand:
     case uc::Kind::kPeekSplit:
     case uc::Kind::kMiniExpand:
+    case uc::Kind::kSplitDrag:
       break;  // not the sidebar's messages
   }
 }

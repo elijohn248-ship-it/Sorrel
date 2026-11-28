@@ -130,6 +130,7 @@ void AddRows(const std::vector<Item>& items, SidebarRow::Kind kind, int depth,
     if (it.IsSplit()) {
       row.kind = SidebarRow::Kind::kSplit;
       row.target_id = it.children.empty() ? std::string() : it.children[0].id;
+      for (const Item& pane : it.children) row.panes.push_back(pane.id);
     } else {
       row.kind = kind;
       row.target_id = it.id;
@@ -665,3 +666,510 @@ void Store::SetSidebarCollapsed(bool collapsed) {
   if(state_.sidebar_collapsed!=collapsed) {state_.sidebar_collapsed=collapsed;dirty_=true;}
 }
 }
+
+// ---- split view (spec/split-view.md) -----------------------------------------------------------
+// A port of the Mac's Store split functions (Models.swift): the same rules in
+// the same order, over this store's lists. Selection is the window session's.
+namespace birch::core {
+namespace {
+
+// The list holding |id| (looking into folders, never into splits) and its index.
+bool LocateIn(std::vector<Item>& items, const std::string& id,
+              std::vector<Item>** list, size_t* index) {
+  for (size_t i = 0; i < items.size(); ++i) {
+    if (items[i].id == id) {
+      *list = &items;
+      *index = i;
+      return true;
+    }
+    if (items[i].is_folder && LocateIn(items[i].children, id, list, index)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool LocateTop(AppState& state, const std::string& id, std::vector<Item>** list,
+               size_t* index) {
+  if (LocateIn(state.favorites, id, list, index)) return true;
+  for (Space& sp : state.spaces) {
+    if (LocateIn(sp.pinned, id, list, index) || LocateIn(sp.today, id, list, index)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+double UsedOf(const Item& item) {
+  return std::max(item.used, static_cast<double>(item.last_active));
+}
+
+// The tabs under |items| in sidebar order (folders and splits opened up).
+void CollectLeaves(const std::vector<Item>& items, std::vector<const Item*>* out) {
+  for (const Item& item : items) {
+    if (item.is_folder || item.IsSplit()) {
+      CollectLeaves(item.children, out);
+    } else {
+      out->push_back(&item);
+    }
+  }
+}
+
+void ForgetSelections(WindowSession& session, const std::set<std::string>& ids) {
+  std::erase_if(session.selections, [&](const auto& pair) { return ids.count(pair.second) > 0; });
+}
+
+void CollectIds(const Item& item, std::set<std::string>* ids) {
+  ids->insert(item.id);
+  for (const Item& child : item.children) CollectIds(child, ids);
+}
+
+}  // namespace
+
+bool Store::CanSplit(const std::string& item_id) const {
+  const Item* item = FindItem(item_id);
+  return item && !item->is_folder && !item->IsSplit() && !IsFavorite(item_id) &&
+         SpaceOf(item_id) != nullptr;
+}
+
+const Item* Store::SplitOf(const std::string& item_id) const {
+  for (const Space& sp : state_.spaces) {
+    if (const Item* split = SplitWithPane(sp.pinned, item_id)) return split;
+    if (const Item* split = SplitWithPane(sp.today, item_id)) return split;
+  }
+  return nullptr;
+}
+
+std::vector<std::string> Store::PanesOf(const std::string& item_id) const {
+  const Item* item = FindItem(item_id);
+  const Item* split = item && item->IsSplit() ? item : SplitOf(item_id);
+  std::vector<std::string> out;
+  if (!split) {
+    out.push_back(item_id);
+    return out;
+  }
+  for (const Item& pane : split->children) out.push_back(pane.id);
+  return out;
+}
+
+std::optional<std::string> Store::MostRecentPane(const std::string& split_id) const {
+  const Item* split = FindItem(split_id);
+  if (!split || !split->IsSplit() || split->children.empty()) return std::nullopt;
+  const Item* best = &split->children[0];
+  for (const Item& pane : split->children) {
+    if (UsedOf(pane) > UsedOf(*best)) best = &pane;
+  }
+  return best->id;
+}
+
+std::optional<std::string> Store::MostRecentLoaded(
+    const WindowSession& session, const std::set<std::string>& exclude,
+    const HasPage& has_page) const {
+  std::vector<const Item*> order;
+  CollectLeaves(state_.favorites, &order);
+  const Space& space = CurrentSpace(session);
+  CollectLeaves(space.pinned, &order);
+  CollectLeaves(space.today, &order);
+  const Item* best = nullptr;
+  for (const Item* item : order) {
+    if (exclude.count(item->id) || !has_page || !has_page(item->id)) continue;
+    if (!best || UsedOf(*item) > UsedOf(*best)) best = item;
+  }
+  return best ? std::optional<std::string>(best->id) : std::nullopt;
+}
+
+void Store::NoteSelected(const std::string& item_id, double now) {
+  Item* item = MutableItem(item_id);
+  if (!item) return;
+  // Every pane of a split on screen is active, so none of them counts as idle.
+  if (const Item* split = SplitOf(item_id)) {
+    for (const Item& pane : split->children) {
+      if (pane.id == item_id) continue;
+      if (Item* other = MutableItem(pane.id)) {
+        other->used = now - 0.001;
+        other->last_active = static_cast<int64_t>(now);
+      }
+    }
+  }
+  item = MutableItem(item_id);
+  item->used = now;
+  item->last_active = static_cast<int64_t>(now);
+  dirty_ = true;
+}
+
+std::string Store::SelectItem(WindowSession& session, const std::string& item_id,
+                              double now) {
+  const Item* item = FindItem(item_id);
+  if (!item) return std::string();
+  std::string target = item_id;
+  if (item->IsSplit()) {
+    std::optional<std::string> pane = MostRecentPane(item_id);
+    if (!pane) return std::string();
+    target = *pane;
+  }
+  if (const Space* sp = SpaceOf(target)) {
+    if (sp->id != session.current_space_id) session.current_space_id = sp->id;
+  }
+  NoteSelected(target, now);
+  session.SetSelected(CurrentSpace(session).id, target);
+  return target;
+}
+
+namespace {
+// Takes |id| out of its split. One pane left: the split becomes that tab.
+// |list|/|index| are where the split (or the tab left behind) now sits.
+bool DetachFromSplitIn(AppState& state, const std::string& id, Item* out,
+                       std::vector<Item>** list, size_t* index) {
+  Item* split = nullptr;
+  std::vector<Item>* holder = nullptr;
+  size_t at = 0;
+  for (Space& sp : state.spaces) {
+    for (std::vector<Item>* l : {&sp.pinned, &sp.today}) {
+      if (const Item* found = SplitWithPane(*l, id)) {
+        split = FindInMutable(*l, found->id);
+        break;
+      }
+    }
+    if (split) break;
+  }
+  if (!split || !LocateTop(state, split->id, &holder, &at)) return false;
+  auto it = std::find_if(split->children.begin(), split->children.end(),
+                         [&](const Item& c) { return c.id == id; });
+  if (it == split->children.end()) return false;
+  *out = std::move(*it);
+  split->children.erase(it);
+  split->split->fractions.clear();
+  if (split->children.size() == 1) {
+    Item last = std::move(split->children[0]);
+    (*holder)[at] = std::move(last);
+  }
+  *list = holder;
+  *index = at;
+  return true;
+}
+}  // namespace
+
+std::string Store::MakeSplit(WindowSession& session, const std::string& base,
+                             const std::string& other, bool other_first,
+                             std::optional<bool> stacked,
+                             const std::optional<std::string>& focus, double now,
+                             const std::function<bool(const std::string&)>& elsewhere) {
+  if (base == other || !CanSplit(base) || !CanSplit(other)) return std::string();
+  if (elsewhere && (elsewhere(base) || elsewhere(other))) return std::string();
+  const std::string chosen_focus = focus.value_or(other);
+  std::vector<Item>* list = nullptr;
+  size_t index = 0;
+  auto finish = [&](const std::string& split_id) {
+    const bool pinned = IsPinned(split_id);
+    if (Item* sv = MutableItem(split_id)) {
+      for (Item& pane : sv->children) {
+        if (pinned) {
+          if (!pane.pinned_url) pane.pinned_url = pane.url;
+        } else {
+          pane.pinned_url.reset();
+        }
+      }
+    }
+    dirty_ = true;
+    SelectItem(session, chosen_focus, now);
+    return split_id;
+  };
+  if (const Item* existing = SplitOf(base)) {
+    const std::string split_id = existing->id;
+    const Item* other_split = SplitOf(other);
+    if (other_split && other_split->id == split_id) {
+      if (stacked) MutableItem(split_id)->split->stacked = *stacked;
+      dirty_ = true;
+      SelectItem(session, chosen_focus, now);
+      return split_id;
+    }
+    if (existing->children.size() >= SplitLayout::kMaxPanes) return std::string();
+    Item moved;
+    if (other_split) {
+      if (!DetachFromSplitIn(state_, other, &moved, &list, &index)) return std::string();
+    } else {
+      if (!LocateTop(state_, other, &list, &index)) return std::string();
+      moved = std::move((*list)[index]);
+      list->erase(list->begin() + static_cast<std::ptrdiff_t>(index));
+    }
+    Item* sv = MutableItem(split_id);
+    if (!sv) return std::string();
+    size_t at = sv->children.size() - 1;
+    for (size_t i = 0; i < sv->children.size(); ++i) {
+      if (sv->children[i].id == base) at = i;
+    }
+    sv->children.insert(sv->children.begin() +
+                            static_cast<std::ptrdiff_t>(other_first ? at : at + 1),
+                        std::move(moved));
+    sv->split->fractions.clear();
+    if (stacked) sv->split->stacked = *stacked;
+    return finish(split_id);
+  }
+  // `other` leaves wherever it was first, so `base`'s place is read after that.
+  Item moved;
+  if (SplitOf(other)) {
+    if (!DetachFromSplitIn(state_, other, &moved, &list, &index)) return std::string();
+  } else {
+    if (!LocateTop(state_, other, &list, &index)) return std::string();
+    moved = std::move((*list)[index]);
+    list->erase(list->begin() + static_cast<std::ptrdiff_t>(index));
+  }
+  if (!LocateTop(state_, base, &list, &index)) return std::string();
+  Item base_item = std::move((*list)[index]);
+  Item sv;
+  sv.id = NewUuid();
+  sv.split = SplitLayout{stacked.value_or(false), {}};
+  sv.last_active = NowSeconds();
+  if (other_first) {
+    sv.children.push_back(std::move(moved));
+    sv.children.push_back(std::move(base_item));
+  } else {
+    sv.children.push_back(std::move(base_item));
+    sv.children.push_back(std::move(moved));
+  }
+  const std::string split_id = sv.id;
+  (*list)[index] = std::move(sv);
+  return finish(split_id);
+}
+
+bool Store::RemoveFromSplit(WindowSession& session, const std::string& item_id,
+                            double now) {
+  const Item* split = SplitOf(item_id);
+  if (!split) return false;
+  const bool was_selected =
+      session.SelectedIn(CurrentSpace(session).id) == std::optional<std::string>(item_id);
+  const Item* sibling = nullptr;
+  for (const Item& pane : split->children) {
+    if (pane.id != item_id && (!sibling || UsedOf(pane) > UsedOf(*sibling))) sibling = &pane;
+  }
+  const std::string sibling_id = sibling ? sibling->id : std::string();
+  Item moved;
+  std::vector<Item>* list = nullptr;
+  size_t index = 0;
+  if (!DetachFromSplitIn(state_, item_id, &moved, &list, &index)) return false;
+  const bool today = list != nullptr && [&] {
+    for (Space& sp : state_.spaces) {
+      if (list == &sp.today) return true;
+    }
+    return false;
+  }();
+  if (today) {
+    moved.pinned_url.reset();
+  } else if (!moved.pinned_url) {
+    moved.pinned_url = moved.url;
+  }
+  list->insert(list->begin() + static_cast<std::ptrdiff_t>(std::min(index + 1, list->size())),
+               std::move(moved));
+  dirty_ = true;
+  // Focus stays with the tabs that are still side by side.
+  if (was_selected && !sibling_id.empty()) SelectItem(session, sibling_id, now);
+  return true;
+}
+
+bool Store::Unsplit(const std::string& split_id) {
+  std::vector<Item>* list = nullptr;
+  size_t index = 0;
+  if (!LocateTop(state_, split_id, &list, &index) || !(*list)[index].IsSplit()) return false;
+  std::vector<Item> kids = std::move((*list)[index].children);
+  list->erase(list->begin() + static_cast<std::ptrdiff_t>(index));
+  list->insert(list->begin() + static_cast<std::ptrdiff_t>(index),
+               std::make_move_iterator(kids.begin()), std::make_move_iterator(kids.end()));
+  dirty_ = true;
+  return true;
+}
+
+bool Store::SetSplitStacked(const std::string& split_id, bool stacked) {
+  Item* split = MutableItem(split_id);
+  if (!split || !split->IsSplit()) return false;
+  split->split->stacked = stacked;
+  dirty_ = true;
+  return true;
+}
+
+bool Store::SetSplitFractions(const std::string& split_id,
+                              const std::vector<double>& fractions) {
+  Item* split = MutableItem(split_id);
+  if (!split || !split->IsSplit() || fractions.size() != split->children.size()) return false;
+  split->split->fractions = fractions;
+  dirty_ = true;
+  return true;
+}
+
+bool Store::RotatePanes(const std::string& split_id) {
+  Item* split = MutableItem(split_id);
+  if (!split || !split->IsSplit() || split->children.size() < 2) return false;
+  std::rotate(split->children.begin(), split->children.begin() + 1, split->children.end());
+  std::vector<double>& f = split->split->fractions;
+  if (f.size() == split->children.size()) std::rotate(f.begin(), f.begin() + 1, f.end());
+  dirty_ = true;
+  return true;
+}
+
+std::optional<std::string> Store::PaneAt(const WindowSession& session, int offset) const {
+  std::optional<std::string> sel = session.SelectedIn(CurrentSpace(session).id);
+  if (!sel) return std::nullopt;
+  const Item* split = SplitOf(*sel);
+  if (!split) return std::nullopt;
+  const int n = static_cast<int>(split->children.size());
+  int at = 0;
+  for (int i = 0; i < n; ++i) {
+    if (split->children[static_cast<size_t>(i)].id == *sel) at = i;
+  }
+  return split->children[static_cast<size_t>(((at + offset) % n + n) % n)].id;
+}
+
+std::optional<std::string> Store::FocusPane(WindowSession& session, int offset, double now) {
+  std::optional<std::string> target = PaneAt(session, offset);
+  if (!target) return std::nullopt;
+  return SelectItem(session, *target, now);
+}
+
+Store::SplitOutcome Store::ClosePane(WindowSession& session, const std::string& item_id,
+                                     const HasPage& has_page) {
+  SplitOutcome out;
+  const Item* split = SplitOf(item_id);
+  if (!split) return out;
+  const std::string split_id = split->id;
+  const std::string space_id = SpaceOf(item_id)->id;
+  const bool was_selected =
+      session.SelectedIn(CurrentSpace(session).id) == std::optional<std::string>(item_id);
+  out.done = true;
+  if (!IsPinned(split_id)) {
+    const Item* sibling = nullptr;
+    for (const Item& pane : split->children) {
+      if (pane.id != item_id && (!sibling || UsedOf(pane) > UsedOf(*sibling))) sibling = &pane;
+    }
+    const std::string sibling_id = sibling ? sibling->id : std::string();
+    Item removed;
+    std::vector<Item>* list = nullptr;
+    size_t index = 0;
+    if (!DetachFromSplitIn(state_, item_id, &removed, &list, &index)) {
+      out.done = false;
+      return out;
+    }
+    RememberClosed(removed, space_id);
+    ForgetSelections(session, {item_id});
+    PruneSavedSelections();
+    dirty_ = true;
+    out.removed = true;
+    if (was_selected && !sibling_id.empty()) out.select = sibling_id;
+    return out;
+  }
+  // A pinned split keeps its tabs: the pane sleeps and returns to its address.
+  if (Item* pane = MutableItem(item_id)) {
+    dirty_ = ResetPinnedAddress(*pane) || dirty_;
+  }
+  if (was_selected) {
+    // In a pinned split view, focus moves to a pane that is still open.
+    for (const Item& pane : FindItem(split_id)->children) {
+      if (pane.id != item_id && has_page && has_page(pane.id)) {
+        out.select = pane.id;
+        break;
+      }
+    }
+    if (!out.select) out.select = MostRecentLoaded(session, {item_id}, has_page);
+  }
+  return out;
+}
+
+Store::SplitOutcome Store::CloseAndUnpin(WindowSession& session, const std::string& item_id,
+                                         const HasPage& has_page) {
+  SplitOutcome out;
+  const Item* item = FindItem(item_id);
+  if (!item || item->is_folder || !IsPinned(item_id)) return out;
+  const std::string space_id = SpaceOf(item_id)->id;
+  const std::optional<std::string> selected = session.SelectedIn(CurrentSpace(session).id);
+  std::set<std::string> gone;
+  std::vector<Item>* list = nullptr;
+  size_t index = 0;
+  if (item->IsSplit()) {
+    CollectIds(*item, &gone);
+    if (!LocateTop(state_, item_id, &list, &index)) return out;
+    Item split = std::move((*list)[index]);
+    list->erase(list->begin() + static_cast<std::ptrdiff_t>(index));
+    RememberClosed(split, space_id);
+    out.done = out.removed = true;
+    ForgetSelections(session, gone);
+    PruneSavedSelections();
+    dirty_ = true;
+    if (selected && gone.count(*selected)) {
+      out.select = MostRecentLoaded(session, gone, has_page);
+    }
+    return out;
+  }
+  const Item* split = SplitOf(item_id);
+  std::string sibling_id;
+  if (split) {
+    const Item* sibling = nullptr;
+    for (const Item& pane : split->children) {
+      if (pane.id != item_id && has_page && has_page(pane.id) &&
+          (!sibling || UsedOf(pane) > UsedOf(*sibling))) {
+        sibling = &pane;
+      }
+    }
+    if (sibling) sibling_id = sibling->id;
+  }
+  Item removed;
+  if (split) {
+    if (!DetachFromSplitIn(state_, item_id, &removed, &list, &index)) return out;
+  } else {
+    if (!LocateTop(state_, item_id, &list, &index)) return out;
+    removed = std::move((*list)[index]);
+    list->erase(list->begin() + static_cast<std::ptrdiff_t>(index));
+  }
+  RememberClosed(removed, space_id);
+  out.done = out.removed = true;
+  ForgetSelections(session, {item_id});
+  PruneSavedSelections();
+  dirty_ = true;
+  if (selected == std::optional<std::string>(item_id)) {
+    out.select = !sibling_id.empty() ? std::optional<std::string>(sibling_id)
+                                     : MostRecentLoaded(session, {item_id}, has_page);
+  }
+  return out;
+}
+
+bool Store::ToggleFavorite(WindowSession& session, const std::string& item_id, double now) {
+  const Item* item = FindItem(item_id);
+  if (!item || item->is_folder || item->IsSplit()) return false;
+  // Favorites are single tabs, so a tab leaves its split view first.
+  if (SplitOf(item_id)) RemoveFromSplit(session, item_id, now);
+  SidebarDestination dest;
+  if (IsFavorite(item_id)) {
+    dest.section = SidebarSection::kPinned;
+    dest.space_id = CurrentSpace(session).id;
+  } else {
+    dest.section = SidebarSection::kFavorites;
+  }
+  return MoveItem(item_id, dest);
+}
+
+bool Store::TogglePin(const std::string& item_id) {
+  const Item* split = SplitOf(item_id);
+  const std::string unit = split ? split->id : item_id;  // a pane pins its whole split
+  const Item* item = FindItem(unit);
+  const Space* space = SpaceOf(unit);
+  if (!item || item->is_folder || IsFavorite(unit) || !space) return false;
+  SidebarDestination dest;
+  dest.space_id = space->id;
+  if (IsPinned(unit)) {
+    dest.section = SidebarSection::kToday;
+    return MoveItem(unit, dest, 0);
+  }
+  dest.section = SidebarSection::kPinned;
+  return MoveItem(unit, dest);
+}
+
+bool Store::Ungroup(const std::string& folder_id) {
+  std::vector<Item>* list = nullptr;
+  size_t index = 0;
+  if (!LocateTop(state_, folder_id, &list, &index) || !(*list)[index].is_folder) return false;
+  std::vector<Item> kids = std::move((*list)[index].children);
+  list->erase(list->begin() + static_cast<std::ptrdiff_t>(index));
+  list->insert(list->begin() + static_cast<std::ptrdiff_t>(index),
+               std::make_move_iterator(kids.begin()), std::make_move_iterator(kids.end()));
+  dirty_ = true;
+  return true;
+}
+
+}  // namespace birch::core

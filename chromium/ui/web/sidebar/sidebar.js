@@ -208,8 +208,11 @@
       li.className = "tab";
       if (row.kind === "favorite") li.classList.add("favorite");
       li.dataset.target = row.target;
+      // A split's row stands for all its panes: it selects the pane used
+      // most recently (the app resolves it from the split's own id).
+      const rowId = () => (li.dataset.kind === "split" ? li.dataset.item : li.dataset.target);
       li.addEventListener("click", () => {
-        Birch.send("tab.select", { id: li.dataset.target });
+        Birch.send("tab.select", { id: rowId() });
       });
       if (row.kind === "today" || row.kind === "split") {
         const close = document.createElement("button");
@@ -219,7 +222,7 @@
         close.setAttribute("aria-label", "Close Tab");
         close.addEventListener("click", (e) => {
           e.stopPropagation();
-          Birch.send("tab.close", { id: li.dataset.target });
+          Birch.send("tab.close", { id: rowId() });
         });
         li.append(close);
       }
@@ -288,11 +291,15 @@
       if (row.kind === "folder") {
         li.querySelector("button").setAttribute("aria-expanded", String(Boolean(row.expanded)));
       }
+      // A split row is selected while any of its panes is.
+      const onRow = Boolean(row.target) &&
+        (row.target === selected || (Array.isArray(row.panes) && row.panes.includes(selected)));
       if (row.target) {
-        li.querySelector("button").setAttribute("aria-current", row.target === selected ? "page" : "false");
+        li.querySelector("button").setAttribute("aria-current", onRow ? "page" : "false");
       }
       li.style.setProperty("--depth", String(Math.max(0, Math.min(8, row.depth | 0))));
-      li.classList.toggle("selected", Boolean(row.target) && row.target === selected);
+      li.classList.toggle("selected", onRow);
+      li.classList.toggle("split", row.kind === "split");
       while (before && before.classList && before.classList.contains("leaving")) {
         before = before.nextSibling;
       }

@@ -32,6 +32,7 @@
 #include "ui/commandbar/commandbar_host.h"
 #include "ui/peek/peek_host.h"
 #include "ui/sidebar/sidebar_host.h"
+#include "ui/split/split_view.h"
 #include "ui/rounded_card.h"
 #include "ui/window_actions.h"
 
@@ -61,6 +62,8 @@ class WindowHost {
   virtual bool FocusExistingTab(MainWindow* source, const std::string& id) = 0;
   virtual void EvictTab(const std::string& id) = 0;
   virtual bool HasLiveTab(const std::string& id) const = 0;
+  // |id| is on screen in another normal window (a split refuses such tabs).
+  virtual bool TabShownElsewhere(MainWindow* window, const std::string& id) const = 0;
   // The window starts closing (its session is still readable).
   virtual void WindowClosing(MainWindow* window) = 0;
   // The window is gone; the host releases it.
@@ -79,7 +82,8 @@ struct WindowContext {
 class MainWindow : public CefWindowDelegate,
                    public WindowActions,
                    public CommandBarActions,
-                   public PeekActions {
+                   public PeekActions,
+                   public SplitActions {
  public:
   explicit MainWindow(WindowContext context);
   ~MainWindow() override;
@@ -120,7 +124,8 @@ class MainWindow : public CefWindowDelegate,
   // A live page (a preview expanding, a mini window's "Open in Birch")
   // becomes a new selected tab at the top of the current space; the page
   // keeps running. Returns the tab's id ("" when the window is closing).
-  std::string AdoptPage(std::unique_ptr<engine::Page> page, const std::string& url);
+  std::string AdoptPage(std::unique_ptr<engine::Page> page, const std::string& url,
+                        bool select = true);
   // The storage context of the current space (what a mini window opened
   // from another app uses).
   std::shared_ptr<engine::Profile> CurrentProfile() const;
@@ -150,6 +155,27 @@ class MainWindow : public CefWindowDelegate,
   void PeekClickOutsideForTest() { if (peek_) peek_->PressOutsideForTest(); }
   // Esc with a preview open closes it; false when none was open.
   bool HandleEscape();
+  // Split view (ui/split/split_window.cc, spec/split-view.md). The selected
+  // tab is the focused pane; every pane of its split is on screen.
+  // A split row (or a pane) selects its most recently used pane.
+  bool split_shown() const { return split_ && split_->shown(); }
+  SplitView* split_view() const { return split_.get(); }
+  // The split holding the selected tab ("" = none).
+  std::string selected_split() const;
+  // Makes |other| a pane beside |base| (see core::Store::MakeSplit); false
+  // (with a toast saying why) when refused.
+  bool MakeSplitOf(const std::string& base, const std::string& other,
+                   bool other_first = false, std::optional<bool> stacked = std::nullopt);
+  // Ctrl+Shift+=: the command bar picks a tab (or an address) to open beside
+  // the selected tab.
+  void OpenSplitPick();
+  void SplitBesideNewTab(const std::string& url);
+  bool split_pick() const { return bar_split_; }
+  // The person put the keyboard in |tab_id| (a click in a pane).
+  void PaneFocused(const std::string& tab_id);
+  // A short message in the sidebar ("Favorites can’t go in a split view").
+  void Toast(const std::string& text);
+  const std::string& last_toast() const { return last_toast_; }
   // The live page of a tab (nullptr when not loaded).
   engine::Page* PageFor(const std::string& item_id) const;
   size_t LivePageCount() const { return pages_.size(); }
@@ -209,7 +235,12 @@ class MainWindow : public CefWindowDelegate,
   void PeekExpand() override { ExpandPeek(); }
   void PeekNewTab(const std::string& url, bool foreground) override;
   void PeekPieceClosed() override { if (closing_window_ && window_ && !destroyed_) window_->Close(); }
+  void PeekSplit() override;
   void PeekLoaded(const std::string& url, const std::string& title) override { PageLoadFinished(url, title); }
+
+  // SplitActions
+  void SplitDragged(size_t divider, const std::string& phase, double delta) override;
+  void SplitPieceClosed() override { if (closing_window_ && window_ && !destroyed_) window_->Close(); }
 
   // CommandBarActions
   core::SuggestInput BarSuggestInput(const std::string& text) override;
@@ -266,6 +297,21 @@ class MainWindow : public CefWindowDelegate,
   void ShowClearData();
 
   void ShowPage(const std::string& item_id);
+  // Split view (ui/split/split_window.cc).
+  void EnsurePage(const std::string& item_id);
+  void LayoutPanes();
+  void NoteFocusRequest(const std::string& item_id);
+  void RetirePage(const std::string& item_id);
+  void ClosePaneTab(const std::string& item_id);
+  void CloseSplitItem(const std::string& split_id);
+  void CloseAndUnpinItem(const std::string& item_id);
+  void SeparateSplit(const std::string& split_id);
+  void StepPane(int offset);
+  void SwitchSplitLayout();
+  void SwapPanes();
+  void RemoveSelectedFromSplit();
+  void AfterSplitChange(const std::optional<std::string>& select);
+  double SplitMinFraction() const;
   void PlacePeek();
   void SetPeekEscape(bool on);
   std::shared_ptr<engine::Profile> ProfileForTab(const std::string& item_id) const;
@@ -312,6 +358,15 @@ class MainWindow : public CefWindowDelegate,
   std::vector<core::HistoryEntry> bar_history_;
   CefRefPtr<CefPanel> frame_;    // the coloured surround of the page card
   CefRefPtr<CefPanel> content_;  // the page card
+  CefRefPtr<CefPanel> area_;     // inside it: every page view, placed by LayoutPanes
+  std::unique_ptr<SplitView> split_;
+  std::vector<double> drag_base_;
+  std::string last_toast_;
+  bool bar_split_ = false, prepare_pending_ = false;
+  // The pane the app last asked to take the keyboard, and when: a pane that
+  // takes it by itself right after (a page finishing creation) is not a click.
+  std::string focus_target_;
+  int64_t focus_asked_ms_ = 0;
   std::unique_ptr<RoundedCard> rounded_card_;
   std::string surround_;
   void ShowArchive(const std::string& message);

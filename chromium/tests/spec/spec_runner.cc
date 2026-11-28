@@ -31,6 +31,7 @@
 #include "tests/spec/commandbar_spec.h"
 #include "tests/spec/history_spec.h"
 #include "tests/spec/peek_spec.h"
+#include "tests/spec/split_spec.h"
 #include "core/store.h"
 #include <set>
 
@@ -561,11 +562,10 @@ int Run(const std::string& dir) {
       {"tab-recency", [](const std::string& fx, const Json& d, Counts* c) { Cases2(fx, spec::RunTabRecency(d), c); }},
       {"history-behaviour", [](const std::string& fx, const Json& d, Counts* c) { Cases2(fx, spec::RunHistoryBehaviour(d), c); }},
       {"peek", [](const std::string& fx, const Json& d, Counts* c) { Cases2(fx, spec::RunPeek(d), c); }},
+      {"split-view", [](const std::string& fx, const Json& d, Counts* c) { Cases2(fx, spec::RunSplitView(d), c); }},
   };
   // Not implemented in wave 2; the agent named owns the code and the handler.
-  const std::map<std::string, std::string> later = {
-      {"split-view", "agent 8 (cx-peek-split-library)"},
-  };
+  const std::map<std::string, std::string> later = {};
   std::vector<std::string> files;
   std::error_code ec;
   for (const auto& e : std::filesystem::directory_iterator(dir, ec)) {

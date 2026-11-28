@@ -92,6 +92,28 @@ int main() {
     Check(std::string(name) + " with a path", "refused", Verdict(name, "{\"path\":\"/etc/passwd\"}"));
     Check(std::string(name) + " with a script", "refused", Verdict(name, "{\"script\":\"alert(1)\"}"));
   }
+  // Split view: a divider's drag (a phase and a number), and the sidebar's menu actions (an id).
+  Check("split.drag start", "accepted", Verdict("split.drag", "{\"phase\":\"start\",\"delta\":0}"));
+  Check("split.drag move", "accepted", Verdict("split.drag", "{\"phase\":\"move\",\"delta\":-37.5}"));
+  Check("split.drag end", "accepted", Verdict("split.drag", "{\"phase\":\"end\",\"delta\":12}"));
+  Check("split.drag unknown phase", "refused", Verdict("split.drag", "{\"phase\":\"jump\",\"delta\":1}"));
+  Check("split.drag delta as text", "refused", Verdict("split.drag", "{\"phase\":\"move\",\"delta\":\"1\"}"));
+  Check("split.drag delta too large", "refused", Verdict("split.drag", "{\"phase\":\"move\",\"delta\":1e9}"));
+  Check("split.drag without a delta", "refused", Verdict("split.drag", "{\"phase\":\"move\"}"));
+  Check("split.drag with an id", "refused", Verdict("split.drag", "{\"phase\":\"move\",\"delta\":1,\"id\":" + id + "}"));
+  Check("split.drag with a path", "refused", Verdict("split.drag", "{\"phase\":\"move\",\"delta\":1,\"path\":\"/etc/passwd\"}"));
+  Check("split.drag with a phase that is script", "refused", Verdict("split.drag", "{\"phase\":\"alert(1)\",\"delta\":1}"));
+  for (const char* action : {"split.open", "split.separate"}) {
+    const std::string full = std::string("{\"action\":\"") + action + "\",\"id\":" + id +
+                             ",\"target\":\"\",\"text\":\"\",\"extra\":\"\",\"index\":0,\"value\":0}";
+    Check(std::string("sidebar.action ") + action, "accepted", Verdict("sidebar.action", full));
+    const std::string bad = std::string("{\"action\":\"") + action + "\",\"id\":\"https://x.example/\"" +
+                            ",\"target\":\"\",\"text\":\"\",\"extra\":\"\",\"index\":0,\"value\":0}";
+    Check(std::string("sidebar.action ") + action + " needs an id", "refused", Verdict("sidebar.action", bad));
+    const std::string blank = std::string("{\"action\":\"") + action + "\",\"id\":\"\"" +
+                              ",\"target\":\"\",\"text\":\"\",\"extra\":\"\",\"index\":0,\"value\":0}";
+    Check(std::string("sidebar.action ") + action + " empty id", "refused", Verdict("sidebar.action", blank));
+  }
   Check("history.open with an id", "accepted", Verdict("history.open", "{\"id\":" + id + "}"));
   Check("history.open without an id", "refused", Verdict("history.open", "{}"));
   Check("history.open with an address", "refused", Verdict("history.open", "{\"url\":\"https://x.example/\"}"));
@@ -143,7 +165,7 @@ int main() {
     Check("downloads state JSON", "yes",
           ok && j["running"] == 1 && j["rows"].size() == 1 ? "yes" : "no");
   }
-  Check("names listed", "38", std::to_string(uc::Names().size()));
+  Check("names listed", "39", std::to_string(uc::Names().size()));
   {
     uc::ParseResult r =
         Parse("tab.select", "{\"id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}");
@@ -347,6 +369,25 @@ int main() {
     ps.mode = "popup";
     ok = birch::core::ParseJson(uc::PeekStateJson(ps), &parsed);
     Check("a sign-in pop-up's strip has its own mode", "popup", ok ? parsed["mode"].get<std::string>() : "x");
+  }
+  {
+    uc::SplitState ss;
+    ss.stacked = true;
+    ss.background = "#112233";
+    Json parsed;
+    bool ok = birch::core::ParseJson(uc::SplitStateJson(ss), &parsed);
+    Check("split state is JSON", "yes", ok ? "yes" : "no");
+    Check("split state fields", "true|false|#112233", ok ? std::string(parsed["stacked"].get<bool>() ? "true" : "false") + "|" +
+          (parsed["private"].get<bool>() ? "true" : "false") + "|" + parsed["background"].get<std::string>() : "x");
+    // A split row carries its panes' ids only.
+    birch::core::SidebarRow row;
+    row.kind = birch::core::SidebarRow::Kind::kSplit;
+    row.item_id = std::string("00000000-0000-4000-8000-000000000001");
+    row.panes = {std::string("00000000-0000-4000-8000-000000000001"), std::string("00000000-0000-4000-8000-000000000001")};
+    uc::SidebarState state;
+    state.rows = {row};
+    ok = birch::core::ParseJson(uc::SidebarStateJson(state), &parsed);
+    Check("split row lists its panes", "2", ok ? std::to_string(parsed["rows"][0]["panes"].size()) : "x");
   }
   Check("extension id of a known path", "cofgkkdgpfdilddleipdhopfbofennlf",
         birch::core::ExtensionIdForPathBytes("/tmp/x"));

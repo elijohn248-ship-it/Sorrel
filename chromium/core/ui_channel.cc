@@ -12,7 +12,7 @@ namespace birch::core::ui_channel {
 
 namespace {
 
-enum class Type { kUuid, kText, kBool, kShortText, kSection };
+enum class Type { kUuid, kText, kBool, kShortText, kSection, kNumber, kPhase };
 
 struct Field {
   const char* key;
@@ -65,6 +65,10 @@ const std::vector<Schema>& Schemas() {
       {"peek.split", Kind::kPeekSplit, {}},
       {"mini.expand", Kind::kMiniExpand, {}},
       {"history.open", Kind::kHistoryOpen, {{"id", Type::kUuid}}},
+      // A divider between split panes (its own small page, one per divider):
+      // the pointer's travel in screen pixels since the press. The window
+      // knows which divider and which split it is; nothing else travels.
+      {"split.drag", Kind::kSplitDrag, {{"phase", Type::kPhase}, {"delta", Type::kNumber}}},
   };
   return schemas;
 }
@@ -170,8 +174,16 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
 #if defined(__linux__)
       "window.minimize", "window.maximize", "window.close",
 #endif
-      "space.move", "folder.create", "folder.toggle", "item.move", "sidebar.mode", "sidebar.settings", "sidebar.hold", "archive.now", "archive.show", "archive.restore", "archive.remove", "tabs.sleepNow"};
+      "space.move", "folder.create", "folder.toggle", "item.move", "sidebar.mode", "sidebar.settings", "sidebar.hold", "archive.now", "archive.show", "archive.restore", "archive.remove", "tabs.sleepNow",
+      "split.open", "split.separate"};
     if (!actions.count(a["action"].get<std::string>())) return Refuse("unknown sidebar action");
+    // Split view's menu items act on one tab or split, named by its id.
+    if (a["action"].get<std::string>().rfind("split.", 0) == 0) {
+      std::string upper;
+      const std::string id = a["id"].get<std::string>();
+      if (id.size() != 36 || !ParseUuid(id, &upper)) return Refuse("split action needs an id");
+      a["id"] = upper;
+    }
     Message m; m.kind = Kind::kSidebarAction; m.name = name;
     m.action = a["action"]; m.id = a["id"]; m.target = a["target"];
     m.text = a["text"]; m.extra = a["extra"]; m.index = a["index"].get<size_t>(); m.value = a["value"];
@@ -195,6 +207,14 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
   m.name = schema->name;
   for (const Field& f : schema->fields) {
     auto it = args.find(f.key);
+    if (f.type == Type::kNumber) {
+      if (it == args.end() || !it->is_number() || !std::isfinite(it->get<double>()) ||
+          std::fabs(it->get<double>()) > 100000) {
+        return Refuse("missing or bad number");
+      }
+      m.value = it->get<double>();
+      continue;
+    }
     if(f.type==Type::kBool) {
       if(it==args.end() || !it->is_boolean()) return Refuse("missing or non-boolean setting");
       const std::string key=f.key; const bool on=it->get<bool>();
@@ -207,7 +227,13 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
     }
     const std::string& v = it->get_ref<const std::string&>();
     switch (f.type) {
-      case Type::kBool: break;
+      case Type::kBool: case Type::kNumber: break;
+      case Type::kPhase:
+        if (v != "start" && v != "move" && v != "end") {
+          return Refuse(std::string("'") + f.key + "' is not a drag phase");
+        }
+        m.text = v;
+        break;
       case Type::kUuid: {
         std::string upper;
         if (v.size() != 36 || !ParseUuid(v, &upper)) {
@@ -258,7 +284,7 @@ std::string SidebarStateJson(const SidebarState& s) {
                     {"target", r.target_id},
                     {"title", r.title},
                     {"depth", r.depth}, {"parent",r.parent_id}, {"index",r.index},
-                    {"expanded",r.expanded}, {"section",r.section}});
+                    {"expanded",r.expanded}, {"section",r.section}, {"panes", r.panes}});
   }
   Json colors = Json::array();
   for (const std::string& c : s.colors) {
@@ -335,6 +361,10 @@ std::string CommandBarShowJson(const std::string& mode, const std::string& text,
   return Dump({{"mode", mode == "edit" ? "edit" : "new"}, {"text", text},
                {"private", is_private}, {"colors", ValidColors(colors)},
                {"background", background}});
+}
+
+std::string SplitStateJson(const SplitState& s) {
+  return Dump({{"stacked", s.stacked}, {"private", s.is_private}, {"background", s.background}});
 }
 
 std::string PeekStateJson(const PeekState& s) {

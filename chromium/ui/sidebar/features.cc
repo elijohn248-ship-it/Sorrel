@@ -23,6 +23,7 @@ CefSize MainWindow::GetPreferredSize(CefRefPtr<CefView> view) {
   return CefWindowDelegate::GetPreferredSize(view);
 }
 void MainWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect&) {
+  if (area_ && view->IsSame(area_)) LayoutPanes();
   if (window_ && view->IsSame(window_)) { LayoutSidebar(); PlaceBar(); }
   if (peek_open() && window_ && (view->IsSame(window_) || (frame_ && view->IsSame(frame_)))) PlacePeek();
 }
@@ -153,6 +154,15 @@ void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
     else if (m.target=="today") dest.section=core::SidebarSection::kToday;
     else { dest.section=core::SidebarSection::kFolder; dest.folder_id=m.target; }
     ctx_.store->MoveItem(m.id,dest,m.index);
+  } else if (m.action == "split.open") {
+    // Right-click a tab > Open in Split View: it joins the selected tab.
+    const std::optional<std::string> base = selected_id();
+    if (base && m.id != *base) MakeSplitOf(*base, m.id);
+    else Toast("Those tabs can\xE2\x80\x99t be split");
+    return;
+  } else if (m.action == "split.separate") {
+    SeparateSplit(m.id);
+    return;
   } else if (m.action == "archive.show") {
     ShowArchive("");
     return;

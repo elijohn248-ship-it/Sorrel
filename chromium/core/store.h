@@ -46,6 +46,7 @@ struct SidebarRow {
   size_t index = 0;       // position within the section or folder
   bool expanded = false;
   std::string section;   // favorites, pinned or today
+  std::vector<std::string> panes;  // kSplit: the panes' tab ids, in order
 };
 
 enum class SidebarSection { kFavorites, kPinned, kToday, kFolder };
@@ -138,6 +139,76 @@ class Store {
       const std::set<std::string>& protected_ids,
       std::vector<std::string>* removed_tab_ids = nullptr,
       const std::function<bool(const std::vector<ArchivedTab>&)>& persist = {});
+
+  // ---- split view (spec/split-view.md; the Mac's Store split functions) -------------
+  // Selection lives in the window's |session| (the Mac's Store.selections);
+  // |now| is seconds since 1970 as a double. A split is one sidebar item whose
+  // children are its 2-4 panes; the selected tab is the focused pane.
+  using HasPage = std::function<bool(const std::string&)>;
+  // What a close or a leaving split asks the caller to do: |select| (when
+  // set) is the tab to select next (the caller selects it with SelectItem or
+  // its own window logic); |removed| is false when a pinned tab only slept.
+  struct SplitOutcome {
+    bool done = false;
+    bool removed = false;
+    std::optional<std::string> select;
+  };
+  bool CanSplit(const std::string& item_id) const;
+  // The split holding |item_id| as a pane (nullptr: not a pane, or unknown).
+  const Item* SplitOf(const std::string& item_id) const;
+  // The panes of the split |item_id| is in (or is), else just {item_id}.
+  std::vector<std::string> PanesOf(const std::string& item_id) const;
+  // The pane of split |split_id| used most recently (ties: the first).
+  std::optional<std::string> MostRecentPane(const std::string& split_id) const;
+  // The tab of the current space (favorites, pinned, today; panes included)
+  // with a page used most recently, not in |exclude| (ties: the first).
+  std::optional<std::string> MostRecentLoaded(
+      const WindowSession& session, const std::set<std::string>& exclude,
+      const HasPage& has_page) const;
+  // Selects |item_id| (a split selects its most recently used pane): the
+  // session's selection and current space, and "used" stamps (every pane of a
+  // split on screen counts as active). Returns the tab selected ("" if none).
+  std::string SelectItem(WindowSession& session, const std::string& item_id,
+                         double now);
+  // Makes |other| a pane next to |base| (right after it, before it with
+  // |other_first|). Returns the split's id, "" when refused: same tab, a
+  // folder/split/favorite, not in a space, shown in another window
+  // (|elsewhere|), the split already has 4 panes. |focus| (default |other|)
+  // is selected.
+  std::string MakeSplit(WindowSession& session, const std::string& base,
+                        const std::string& other, bool other_first,
+                        std::optional<bool> stacked,
+                        const std::optional<std::string>& focus, double now,
+                        const std::function<bool(const std::string&)>& elsewhere = {});
+  bool RemoveFromSplit(WindowSession& session, const std::string& item_id, double now);
+  bool Unsplit(const std::string& split_id);
+  bool SetSplitStacked(const std::string& split_id, bool stacked);
+  // Ignored unless there is one fraction per pane.
+  bool SetSplitFractions(const std::string& split_id, const std::vector<double>& fractions);
+  bool RotatePanes(const std::string& split_id);
+  // The pane |offset| places from the selected one (wrapping), without
+  // selecting it.
+  std::optional<std::string> PaneAt(const WindowSession& session, int offset) const;
+  // The same, selected.
+  std::optional<std::string> FocusPane(WindowSession& session, int offset, double now);
+  // Closing a pane: of an unpinned split the tab closes (reopenable) and the
+  // split dissolves at one pane; of a pinned split the tab stays, its address
+  // returns to its pinned address (the caller tears its page down).
+  SplitOutcome ClosePane(WindowSession& session, const std::string& item_id,
+                         const HasPage& has_page);
+  // x on a pinned tab or split: it leaves the sidebar (Reopen Closed Tab
+  // brings its tabs back unpinned, one by one).
+  SplitOutcome CloseAndUnpin(WindowSession& session, const std::string& item_id,
+                             const HasPage& has_page);
+  // Favoriting takes a pane out of its split first; a favorite goes back to
+  // the current space's pinned list.
+  bool ToggleFavorite(WindowSession& session, const std::string& item_id, double now);
+  // Pinning a pane pins its whole split.
+  bool TogglePin(const std::string& item_id);
+  // A folder goes; what was inside takes its place.
+  bool Ungroup(const std::string& folder_id);
+  // A tab was selected: its stamps (and a split's other panes') move to |now|.
+  void NoteSelected(const std::string& item_id, double now);
 
  private:
   Space* MutableSpace(const std::string& space_id);

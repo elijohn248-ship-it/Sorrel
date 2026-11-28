@@ -312,6 +312,15 @@ bool Shell::FocusExistingTab(ui::MainWindow* source,const std::string& id) {
   }
   return false;
 }
+bool Shell::TabShownElsewhere(ui::MainWindow* window, const std::string& id) const {
+  for (const auto& other : windows_) {
+    if (other.get() != window && !other->is_private() && !other->destroyed() &&
+        other->VisibleTabs().count(id)) {
+      return true;
+    }
+  }
+  return false;
+}
 bool Shell::HasLiveTab(const std::string& id) const {
   for (const auto& window: windows_) if (window->PageFor(id)) return true;
   return false;

@@ -6,7 +6,7 @@
 //  * a real mouse click (DevTools Input.dispatchMouseEvent: a user gesture
 //    with the link transition) on a link to another site opens a preview over
 //    the tab: that page, the tab's own page unchanged, no tab added, the same
-//    storage context, the strip drawn (host, "Open as tab", no split button);
+//    storage context, the strip drawn (host, "Open as tab", the split button);
 //  * Esc, the strip's x and a press outside each close it; a link to the same
 //    site (another subdomain) and any link from a search engine's page stay in
 //    the tab; shift-click previews even the same site;
@@ -185,8 +185,8 @@ BIRCH_TEST_SCENARIO(peek) {
              "(document.getElementById('split').hidden?'hidden':'shown')+'|'+"
              "(document.getElementById('mini-expand').hidden?'hidden':'shown'))})()})");
   Then("check the strip", [] {
-    Expect("peek", "the strip: real host, Open as tab, no split button yet, no mini button",
-           "peekb.example|shown|hidden|hidden", Value("strip"));
+    Expect("peek", "the strip: real host, Open as tab, the split button, no mini button",
+           "peekb.example|shown|shown|hidden", Value("strip"));
   });
   // The card stays up a moment so the harness can take a screenshot of it.
   Then("the card is up", [] { platform::Log("peek: card up"); });

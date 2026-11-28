@@ -106,6 +106,7 @@ void MainWindow::OpenPeek(const std::string& url) {
   if (!ctx_.is_private) look.colors = ctx_.store->CurrentSpace(ctx_.session).theme.colors;
   look.background = ThemeSurround();
   peek_source_ = *sel;
+  peek_->SetSplitAvailable(ctx_.store->CanSplit(*sel));
   PlacePeek();
   platform::Log("peek: open origin=" + core::UrlHost(url).value_or(std::string()));
   peek_->Open(window_, ProfileForTab(*sel), url, look);

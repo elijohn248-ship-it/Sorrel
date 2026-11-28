@@ -19,6 +19,9 @@ class RoundedCard {
   void Attach(CefRefPtr<CefWindow> window);
   void SetColor(cef_color_t color);
   void Layout();
+  // Off: the four corner masks are hidden (a split view draws one card per
+  // pane instead of the whole area as one).
+  void SetEnabled(bool enabled);
 
  private:
   class Delegate;
@@ -26,6 +29,7 @@ class RoundedCard {
   CefRefPtr<CefPanel> panel_;
   std::array<CefRefPtr<CefLabelButton>, 4> masks_;
   std::array<CefRefPtr<CefOverlayController>, 4> overlays_;
+  bool enabled_ = true;
 };
 
 }  // namespace birch::ui

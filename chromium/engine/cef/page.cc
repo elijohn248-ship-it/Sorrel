@@ -880,6 +880,10 @@ class Page::Client : public CefClient,
   ChromeToolbarType GetChromeToolbarType(CefRefPtr<CefBrowserView>) override {
     return CEF_CTT_NONE;
   }
+  // The page's view took the keyboard focus (a click in one pane of a split).
+  void OnFocus(CefRefPtr<CefView>) override {
+    if (observer_) observer_->OnPageFocused();
+  }
   void OnBrowserCreated(CefRefPtr<CefBrowserView> view,
                         CefRefPtr<CefBrowser>) override {
     // Birch's shortcuts (Ctrl+T, Ctrl+W, Ctrl+L, …) win over the page's.

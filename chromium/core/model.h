@@ -50,6 +50,10 @@ struct Item {
   bool expanded = true;
   int64_t last_active = 0;                // seconds since 1970, UTC
   std::optional<SplitLayout> split;
+  // Session only (never saved): when this tab was last selected, finer than
+  // last_active's whole seconds. Split view uses it to pick "the most
+  // recently used pane" (spec/split-view.md); 0 = not since launch.
+  double used = 0;
 
   bool IsSplit() const { return split.has_value(); }
   bool IsTab() const { return !is_folder && !split.has_value(); }

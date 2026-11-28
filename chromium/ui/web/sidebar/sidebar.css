@@ -460,3 +460,26 @@ dialog h1 { font-size: 14px; margin: 0 0 9px; }
 #archive-rows small { display: block; color: var(--text-soft); }
 #archive-rows button:hover:not(:disabled) { background: var(--row-hover); }
 #archive-message:empty { display: none; }
+
+/* Split view: the tab rows' context menu and the refusal toast. */
+.row-menu {
+  position: fixed;
+  inset-block-start: auto;
+  right: auto;
+  z-index: 20;
+}
+.row-menu[hidden], #toast[hidden] { display: none; }
+.row-menu button:disabled { opacity: 0.45; }
+#toast {
+  position: fixed;
+  inset-inline: 10px;
+  inset-block-end: 56px;
+  z-index: 20;
+  padding: 8px 12px;
+  text-align: center;
+  background: color-mix(in srgb, var(--surround) 80%, var(--text) 20%);
+  border: 1px solid var(--row-selected);
+  border-radius: var(--radius-row);
+  box-shadow: 0 4px 12px #0002;
+}
+li.tab.split .title::before { content: "\25EB\00a0"; opacity: 0.6; }

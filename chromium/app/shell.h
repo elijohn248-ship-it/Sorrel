@@ -84,6 +84,7 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   bool FocusExistingTab(ui::MainWindow* source,const std::string& id) override;
   void EvictTab(const std::string& id) override;
   bool HasLiveTab(const std::string& id) const override;
+  bool TabShownElsewhere(ui::MainWindow* window, const std::string& id) const override;
   void WindowClosing(ui::MainWindow* window) override;
   void WindowDestroyed(ui::MainWindow* window) override;
 
