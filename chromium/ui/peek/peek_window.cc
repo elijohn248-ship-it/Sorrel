@@ -60,7 +60,9 @@ bool MainWindow::PeekLinkClicked(const std::string& tab_id, const std::string& u
   in.link = url;
   in.navigation = core::peek::Navigation::kLinkClick;
   in.modifier = shift ? core::peek::Modifier::kShift : core::peek::Modifier::kNone;
-  in.page_is_a_tab = true;
+  // Private windows, mini windows and Peek pages are not sidebar tabs of a
+  // normal window: their links just navigate (spec/peek.md rule 4).
+  in.page_is_a_tab = !ctx_.is_private;
   if (!page->display_url().empty() && !engine::IsErrorPageUrl(page->display_url())) {
     in.page_url = page->display_url();
   }

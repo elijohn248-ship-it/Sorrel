@@ -416,9 +416,15 @@ class Page::Client : public CefClient,
                      CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&,
                      bool*) override {
     std::string url = target_url.ToString();
-    if (user_gesture && disposition == CEF_WOD_NEW_WINDOW && !url.empty() &&
-        observer_ && observer_->OnPageLinkClicked(url, true)) {
-      return true;  // Shift-click: a preview
+    // A clicked target=_blank link (CEF 158 reports it here as a foreground
+    // tab with no way to tell it from a featureless window.open made inside a
+    // click handler) and Shift-click get the Peek decision. window.open with
+    // window features (sign-in pop-ups: NEW_POPUP) and every popup without a
+    // user gesture never preview.
+    if (user_gesture && !url.empty() &&
+        (disposition == CEF_WOD_NEW_WINDOW || disposition == CEF_WOD_NEW_FOREGROUND_TAB) &&
+        observer_ && observer_->OnPageLinkClicked(url, disposition == CEF_WOD_NEW_WINDOW)) {
+      return true;
     }
     if (user_gesture && OpensNewTab(disposition) && !url.empty()) {
       OpenInNewTab(url, disposition != CEF_WOD_NEW_BACKGROUND_TAB);
@@ -595,9 +601,16 @@ class Page::Client : public CefClient,
     if (!OpensNewTab(disposition)) {
       return false;  // normal navigation in this tab
     }
-    if (user_gesture && disposition == CEF_WOD_NEW_WINDOW && observer_ &&
-        observer_->OnPageLinkClicked(target_url.ToString(), true)) {
-      return true;  // Shift-click: a preview
+    // Shift-click (new window) and a plain target=_blank link click (a new
+    // foreground tab; Chromium opens such links without an opener, so they
+    // arrive here, while window.open goes through OnBeforePopup and never
+    // previews) get the same Peek decision as any link.
+    if (user_gesture && (disposition == CEF_WOD_NEW_WINDOW ||
+                         disposition == CEF_WOD_NEW_FOREGROUND_TAB) &&
+        observer_ &&
+        observer_->OnPageLinkClicked(target_url.ToString(),
+                                     disposition == CEF_WOD_NEW_WINDOW)) {
+      return true;
     }
     if (user_gesture) {
       OpenInNewTab(target_url.ToString(),

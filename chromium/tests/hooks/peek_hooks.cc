@@ -14,9 +14,10 @@
 //    with a gesture (a sign-in pop-up) it still opens a tab;
 //  * expanding (strip button, Ctrl+O as a command and as a stroke) makes a tab
 //    holding the very same live page;
-//  * in a private window the preview is the window's private page (cookie and
-//    storage markers the harness then looks for on disk), expanding stays in
-//    that window, and Ctrl-click opens another private window, never a tab of
+//  * target=_blank links to another site preview, to the same site open a tab;
+//  * a private window never previews (the link just navigates, its page
+//    stays private: cookie and storage markers the harness looks for on
+//    disk), and Ctrl-click opens another private window, never a tab of
 //    the normal store; in a normal window Ctrl-click is a background tab;
 //  * a click on a History row opens that page in a new tab;
 //  * the link the harness launched Birch with is a mini window (small, no
@@ -98,11 +99,11 @@ void ClickStep(const std::string& name, std::function<engine::Page*()> page,
 
 // Puts a link to |url| on the page (a big fixed box) and clicks it for real.
 void LinkClickStep(const std::string& name, std::function<engine::Page*()> page,
-                   const std::string& url, int modifiers = 0) {
+                   const std::string& url, int modifiers = 0, bool blank = false) {
   EvalPageStep(name + " (add link)", page, "addlink",
                "(function(){var o=document.getElementById('plink');if(o)o.remove();"
                "var a=document.createElement('a');a.id='plink';a.href=" + core::ui_channel::JsonQuote(url) +
-                   ";a.textContent='link';a.style.cssText='position:fixed;left:20px;top:20px;"
+                   ";" + std::string(blank ? "a.target='_blank';" : "") + "a.textContent='link';a.style.cssText='position:fixed;left:20px;top:20px;"
                    "width:260px;height:44px;display:block;background:#ccc;z-index:99999';"
                    "document.body.appendChild(a);return 'ok'})()");
   ClickStep(name, page, "#plink", modifiers);
@@ -248,6 +249,28 @@ BIRCH_TEST_SCENARIO(peek) {
     Expect("peek", "a link from a search engine's page opens in the tab", "no", YesNo(M()->peek_open()));
   });
 
+  // ---- target=_blank links go through the same decision ---------------------------------
+  LoadStep("site A for target=_blank", M, a + "/page1.html", [](const std::string& u) { return EndsWith(u, "/page1.html"); });
+  Then("note tabs for target=_blank", [st] { st->base_tabs = Tabs(M()); });
+  LinkClickStep("click a target=_blank link to site B", TabPageM, b + "/page2.html", 0, true);
+  Do("target=_blank previews", [] {}, [] { return PeekLoaded(M()); }, 30000);
+  Then("check target=_blank other site", [st, b] {
+    Expect("peek", "a target=_blank link to another site opens a preview", "yes", YesNo(M()->peek_open()));
+    Expect("peek", "...of that page", b + "/page2.html", Committed(M()->peek_page()));
+    Expect("peek", "...and adds no tab", std::to_string(st->base_tabs), std::to_string(Tabs(M())));
+    M()->HandleEscape();
+  });
+  LinkClickStep("click a target=_blank link to the same site", TabPageM, wa + "/page2.html", 0, true);
+  Do("same-site target=_blank opens a tab", [] {}, [st] { return Tabs(M()) == st->base_tabs + 1; }, 20000);
+  Then("check target=_blank same site", [st] {
+    Expect("peek", "a target=_blank link to the same site opens a tab", std::to_string(st->base_tabs + 1), std::to_string(Tabs(M())));
+    Expect("peek", "...without a preview", "no", YesNo(M()->peek_open()));
+    const std::string extra = M()->selected_id().value_or("");
+    if (extra != st->first_tab) M()->CloseTab(extra);
+  });
+  Do("back on the first tab after target=_blank", [st] { M()->SelectTab(st->first_tab); },
+     [st] { return M()->selected_id() == st->first_tab && Tabs(M()) == st->base_tabs; }, 10000);
+
   // ---- script-opened windows never preview ----------------------------------------------
   LoadStep("back to site A", M, a + "/page1.html", [](const std::string& u) { return EndsWith(u, "/page1.html"); });
   Then("note pop-up count", [st] {
@@ -264,9 +287,9 @@ BIRCH_TEST_SCENARIO(peek) {
     Expect("peek", "...and never previews", "no", YesNo(M()->peek_open()));
     Expect("peek", "...and adds no tab", std::to_string(st->base_tabs), std::to_string(Tabs(M())));
   });
-  EvalStep("window.open from a click (a sign-in pop-up)", M, "signin",
+  EvalStep("window.open with features from a click (a sign-in pop-up)", M, "signin",
            "(function(){var w=window.open(" + core::ui_channel::JsonQuote(b + "/page2.html") +
-               ");return w?'opened':'blocked'})()", /*gesture=*/true);
+               ",'signin','width=500,height=600');return w?'opened':'blocked'})()", /*gesture=*/true);
   Do("the sign-in window opens as a tab", [] {}, [st] { return Tabs(M()) == st->base_tabs + 1; }, 15000);
   Then("sign-in pop-up still works", [st] {
     Expect("peek", "window.open from a click still opens a tab", std::to_string(st->base_tabs + 1), std::to_string(Tabs(M())));
@@ -343,7 +366,7 @@ BIRCH_TEST_SCENARIO(peek) {
     Expect("peek", "...and no private window", std::to_string(st->private_windows), std::to_string(PrivateWindows()));
   });
 
-  // ---- a private window's preview is private ---------------------------------------------
+  // ---- a private window never previews; its pages stay private ---------------------------------------------
   const std::string pa = H("pvt-peeka.example"), pb = H("pvt-peekb.example");
   Do("open a private window", [priv] { *priv = CefRefPtr<ui::MainWindow>(app::Shell::Get().OpenPrivate()); },
      [priv] { return priv->get() && priv->get()->cef_window(); }, 10000);
@@ -352,21 +375,16 @@ BIRCH_TEST_SCENARIO(peek) {
   Then("note private tabs", [st, P] { st->base_tabs = Tabs(P()); st->first_tab = P()->selected_id().value_or(""); });
   LinkClickStep("click a link to another site in the private window", TabPageOf(P),
                 pb + "/storage?role=peekprivate&nonce=" + nonce);
-  Do("the private preview loads", [] {}, [P] { return PeekLoaded(P()); }, 30000);
-  EvalPageStep("private preview sets storage", [P] { return P()->peek_page(); }, "pcookie",
-               "(function(){return document.cookie.indexOf('birchpeekprivate_" + nonce + "')>=0?'yes':'no'})()");
-  Then("check the private preview", [st, P] {
-    Expect("peek", "a private window previews links too", "yes", YesNo(P()->peek_open()));
-    Expect("peek", "the preview page is private", "yes", YesNo(P()->peek_page() && P()->peek_page()->is_private()));
-    Expect("peek", "...and set its cookie (in memory)", "yes", Value("pcookie"));
+  Do("the link navigates the private tab", [] {},
+     [P, pb] { return Settled(SelectedPage(P())) && StartsWith(Committed(SelectedPage(P())), pb + "/storage"); }, 30000);
+  EvalStep("private page sets storage", P, "pcookie",
+           "(function(){return document.cookie.indexOf('birchpeekprivate_" + nonce + "')>=0?'yes':'no'})()");
+  Then("check the private window's link", [st, P] {
+    Expect("peek", "a link to another site in a private window never previews", "no", YesNo(P()->peek_open()));
+    Expect("peek", "...the same tab navigates", "yes", YesNo(StartsWith(Committed(SelectedPage(P())), H("pvt-peekb.example") + "/storage")));
     Expect("peek", "...and no tab was added", std::to_string(st->base_tabs), std::to_string(Tabs(P())));
-  });
-  Then("note before private expand", [st, P] { st->live = P()->peek_page(); });
-  Do("expand the private preview", [P] { P()->RunCommand("mini.expand"); },
-     [st, P] { return !P()->peek_open() && Tabs(P()) == st->base_tabs + 1; }, 15000);
-  Then("private expanded", [st, P] {
-    Expect("peek", "expanding in a private window stays in that window and keeps the page", "yes",
-           YesNo(SelectedPage(P()) == st->live && st->live && st->live->is_private()));
+    Expect("peek", "...the page is private and set its cookie (in memory)", "yes|yes",
+           YesNo(SelectedPage(P()) && SelectedPage(P())->is_private()) + "|" + Value("pcookie"));
     Expect("peek", "the window's store is not the normal one", "yes", YesNo(&P()->store() != &M()->store()));
   });
   // Ctrl-click in the private window: another private window, never a normal tab.
