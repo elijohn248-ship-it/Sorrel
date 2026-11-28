@@ -1,4 +1,5 @@
 #include "app/shell.h"
+#include "app/site_controls.h"
 
 #include <algorithm>
 
@@ -43,6 +44,7 @@ void Shell::Load(const std::string& profile_dir) {
   core::MakeDirectories(profile_dir_);
   core::SettingsLoad s = core::LoadSettings(profile_dir_);
   settings_ = s.loaded;
+  site_controls::Init(&settings_, profile_dir_);
   platform::Log("profile: settings decoded=" +
                 std::string(s.decoded ? "yes" : "no") +
                 " rewritten=" + (s.file_rewritten ? "yes" : "no"));

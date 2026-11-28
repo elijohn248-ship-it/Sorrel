@@ -1,11 +1,14 @@
 #include "engine/extensions/bundled.h"
 
 #include <atomic>
+#include <optional>
 
 #include "include/cef_parser.h"
 
 #include "core/block_list.h"
 #include "core/codec.h"
+#include "core/site.h"
+#include "engine/extensions/site_blocking.h"
 #include "platform/platform.h"
 
 namespace birch::engine::extensions {
@@ -18,7 +21,8 @@ std::atomic<int> g_blocked{0};
 
 class BuiltInHandler : public CefResourceRequestHandler {
  public:
-  cef_return_value_t OnBeforeResourceLoad(CefRefPtr<CefBrowser>,
+  explicit BuiltInHandler(bool is_private) : private_(is_private) {}
+  cef_return_value_t OnBeforeResourceLoad(CefRefPtr<CefBrowser> browser,
                                           CefRefPtr<CefFrame>,
                                           CefRefPtr<CefRequest> request,
                                           CefRefPtr<CefCallback>) override {
@@ -35,6 +39,16 @@ class BuiltInHandler : public CefResourceRequestHandler {
       return RV_CONTINUE;
     }
     if (core::BlockListHas(g_list, CefString(&parts.host).ToString())) {
+      // Blocking switched off for the tab's own site (per-site toggle).
+      CefRefPtr<CefFrame> top = browser ? browser->GetMainFrame() : nullptr;
+      if (top) {
+        std::optional<std::string> host =
+            core::UrlHost(top->GetURL().ToString());
+        if (host && BlockingOffForHost(private_, *host)) {
+          NoteBuiltInExempted();
+          return RV_CONTINUE;
+        }
+      }
       g_blocked++;
       return RV_CANCEL;
     }
@@ -42,6 +56,7 @@ class BuiltInHandler : public CefResourceRequestHandler {
   }
 
  private:
+  bool private_;
   IMPLEMENT_REFCOUNTING(BuiltInHandler);
 };
 
@@ -77,9 +92,10 @@ void PrepareBuiltInBlocking() {
                 " domains=" + std::to_string(g_list.domains.size()));
 }
 
-CefRefPtr<CefResourceRequestHandler> BuiltInBlockingHandler() {
-  static CefRefPtr<CefResourceRequestHandler> handler = new BuiltInHandler();
-  return handler;
+CefRefPtr<CefResourceRequestHandler> BuiltInBlockingHandler(bool is_private) {
+  static CefRefPtr<CefResourceRequestHandler> normal = new BuiltInHandler(false);
+  static CefRefPtr<CefResourceRequestHandler> priv = new BuiltInHandler(true);
+  return is_private ? priv : normal;
 }
 
 size_t BuiltInListSize() {

@@ -42,6 +42,9 @@ const std::vector<Schema>& Schemas() {
       {"address.cancel", Kind::kAddressCancel, {}},
       {"address.blur", Kind::kAddressBlur, {}},
       {"ask.answer", Kind::kAskAnswer, {{"id", Type::kUuid}, {"allow", Type::kBool}, {"silence", Type::kBool}, {"text", Type::kText}}},
+      {"siteblock.set", Kind::kSiteBlockSet, {{"id", Type::kUuid}, {"enabled", Type::kBool}}},
+      {"clear.run", Kind::kClearRun, {{"range", Type::kText}, {"history", Type::kBool}, {"siteData", Type::kBool}, {"cache", Type::kBool}}},
+      {"clear.forget", Kind::kClearForget, {{"id", Type::kUuid}}},
   };
   return schemas;
 }
@@ -171,7 +174,9 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
     auto it = args.find(f.key);
     if(f.type==Type::kBool) {
       if(it==args.end() || !it->is_boolean()) return Refuse("missing or non-boolean setting");
-      if(std::string(f.key)=="silence") m.silence=it->get<bool>(); else m.enabled=it->get<bool>();
+      const std::string key=f.key; const bool on=it->get<bool>();
+      if(key=="silence") m.silence=on; else if(key=="history") m.history=on;
+      else if(key=="siteData") m.site_data=on; else if(key=="cache") m.cache=on; else m.enabled=on;
       continue;
     }
     if (it == args.end() || !it->is_string()) {

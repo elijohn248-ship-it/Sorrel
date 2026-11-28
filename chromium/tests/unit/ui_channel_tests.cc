@@ -58,7 +58,7 @@ int main() {
   Check("address.blur", "accepted", Verdict("address.blur", "{}"));
   Check("ask.answer", "accepted",
         Verdict("ask.answer", "{\"id\":" + id + ",\"allow\":true,\"silence\":false,\"text\":\"\"}"));
-  Check("names listed", "15", std::to_string(uc::Names().size()));
+  Check("names listed", "18", std::to_string(uc::Names().size()));
   {
     uc::ParseResult r =
         Parse("tab.select", "{\"id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}");
@@ -145,6 +145,40 @@ int main() {
           Verdict("ask.answer", "{\"id\":" + id + ",\"allow\":true,\"silence\":false,\"text\":\"a\\nb\"}"));
     Check("ask.answer text too long", "refused",
           Verdict("ask.answer", "{\"id\":" + id + ",\"allow\":true,\"silence\":false,\"text\":\"" + std::string(5000, 'a') + "\"}"));
+  }
+  // Site controls: per-site blocking toggle, Clear Browsing Data, Forget This Site.
+  {
+    uc::ParseResult r = Parse("siteblock.set", "{\"id\":" + id + ",\"enabled\":false}");
+    Check("siteblock.set fields", "false|0F8FAD5B-D9CB-469F-A165-70867728950E",
+          r.message ? std::string(r.message->enabled ? "true" : "false") + "|" + r.message->id
+                    : "refused");
+    Check("siteblock.set without id", "refused", Verdict("siteblock.set", "{\"enabled\":true}"));
+    Check("siteblock.set with a host instead of an id", "refused",
+          Verdict("siteblock.set", "{\"id\":\"example.com\",\"enabled\":true}"));
+    Check("siteblock.set enabled as text", "refused",
+          Verdict("siteblock.set", "{\"id\":" + id + ",\"enabled\":\"no\"}"));
+    Check("siteblock.set with a site", "refused",
+          Verdict("siteblock.set", "{\"id\":" + id + ",\"enabled\":true,\"site\":\"example.com\"}"));
+    const std::string run = "{\"range\":\"day\",\"history\":true,\"siteData\":false,\"cache\":true}";
+    uc::ParseResult c = Parse("clear.run", run);
+    Check("clear.run fields", "day|true|false|true",
+          c.message ? c.message->text + "|" + (c.message->history ? "true" : "false") + "|" +
+                          (c.message->site_data ? "true" : "false") + "|" +
+                          (c.message->cache ? "true" : "false")
+                    : "refused");
+    Check("clear.run without range", "refused",
+          Verdict("clear.run", "{\"history\":true,\"siteData\":false,\"cache\":true}"));
+    Check("clear.run box as number", "refused",
+          Verdict("clear.run", "{\"range\":\"all\",\"history\":1,\"siteData\":false,\"cache\":true}"));
+    Check("clear.run with a path", "refused",
+          Verdict("clear.run", "{\"range\":\"all\",\"history\":true,\"siteData\":false,\"cache\":true,\"path\":\"/tmp\"}"));
+    Check("clear.run range with a newline", "refused",
+          Verdict("clear.run", "{\"range\":\"a\\nb\",\"history\":true,\"siteData\":false,\"cache\":true}"));
+    Check("clear.forget", "accepted", Verdict("clear.forget", "{\"id\":" + id + "}"));
+    Check("clear.forget with a URL", "refused",
+          Verdict("clear.forget", "{\"id\":\"https://example.com/\"}"));
+    Check("clear.forget with extra address", "refused",
+          Verdict("clear.forget", "{\"id\":" + id + ",\"address\":\"https://example.com/\"}"));
   }
   // core/asks: which schemes skip the question when clicked, scheme shape,
   // what the card is sent.

@@ -1208,7 +1208,7 @@ CefRefPtr<CefResourceRequestHandler> Page::Client::GetResourceRequestHandler(
     CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request,
     bool is_navigation, bool, const CefString&, bool&) {
   CefRefPtr<CefResourceRequestHandler> inner =
-      builtin_blocking_ ? extensions::BuiltInBlockingHandler() : nullptr;
+      builtin_blocking_ ? extensions::BuiltInBlockingHandler(private_) : nullptr;
   if (!is_navigation) {
     return inner;
   }

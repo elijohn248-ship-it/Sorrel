@@ -1,0 +1,56 @@
+/* The site controls (sitecontrols.js, cleardata.js): a quiet line under the
+   address box, and a card under the tabs on the same surface as the question
+   card. */
+.site-controls { margin: 4px 2px 0; font-size: 11px; }
+.site-controls[hidden] { display: none; }
+.site-block {
+  display: block;
+  width: 100%;
+  padding: 4px 8px;
+  border-radius: 7px;
+  text-align: left;
+  color: var(--text-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.site-block:hover { background: var(--row-hover); color: var(--text); }
+.site-block[data-off="true"] { color: var(--not-secure); }
+.site-note { display: block; padding: 2px 8px 0; color: var(--text-soft); line-height: 1.35; overflow-wrap: anywhere; }
+.site-note[hidden] { display: none; }
+
+.clear-card {
+  margin: 6px 2px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--pill-focus);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.04), 0 4px 14px rgba(0, 0, 0, 0.12);
+  font-size: 12px;
+  flex: 0 0 auto;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.clear-card[hidden], .clear-result[hidden], .clear-forget-row[hidden], #clear-data[hidden] { display: none; }
+.clear-title { display: block; font-size: 13px; margin-bottom: 6px; }
+.clear-range {
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: var(--pill);
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--row-hover);
+}
+.clear-box { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0; line-height: 1.35; }
+.clear-box input { margin: 2px 0 0; flex: 0 0 auto; }
+.clear-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; }
+.clear-actions button, .clear-forget { padding: 5px 11px; border-radius: 6px; }
+.clear-actions button:hover:not(:disabled), .clear-forget:hover:not(:disabled) { background: var(--row-hover); }
+.clear-actions button:disabled { opacity: 0.5; }
+.clear-actions .clear-run { background: var(--row-selected); }
+.clear-result { margin: 8px 0 0; line-height: 1.4; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.clear-forget-row { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--row-hover); }
+.clear-forget { display: block; width: 100%; text-align: left; }
+.clear-forget.armed { color: var(--not-secure); }
+.clear-note { display: block; margin-top: 4px; color: var(--text-soft); line-height: 1.35; }

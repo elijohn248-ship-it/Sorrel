@@ -27,7 +27,8 @@ void AddBundledExtensions(CefRefPtr<CefCommandLine> command_line);
 // subresource requests whose host is on the list; top-level pages load, as
 // with uBOL. Nothing is fetched or saved.
 void PrepareBuiltInBlocking();
-CefRefPtr<CefResourceRequestHandler> BuiltInBlockingHandler();
+// |is_private|: which per-site "blocking off" list applies (site_blocking.h).
+CefRefPtr<CefResourceRequestHandler> BuiltInBlockingHandler(bool is_private = false);
 // For tests and logs: domains on the list, requests cancelled so far.
 size_t BuiltInListSize();
 int BuiltInBlockedCount();

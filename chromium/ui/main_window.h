@@ -123,6 +123,7 @@ class MainWindow : public CefWindowDelegate, public WindowActions {
   void SidebarClosed() override;
   void SidebarAction(const core::ui_channel::Message& message) override;
   void AskAnswer(const core::ui_channel::Message& message) override;
+  void SiteControl(const core::ui_channel::Message& message) override;
   void SelectSpace(const std::string& id);
   void SynchronizeSidebar();
   void SleepTabs(core::SleepTrigger trigger);
@@ -167,6 +168,10 @@ class MainWindow : public CefWindowDelegate, public WindowActions {
   bool PageAsk(const std::string& tab_id, const core::asks::Request& request);
   void PageAskEnded(const std::string& tab_id, const std::string& ask_id);
   void ClearAsk();
+  // Site controls (ui/sidebar/sitecontrols_window.cc): blocking toggle for the
+  // selected tab's site, Clear Browsing Data, Forget This Site.
+  void PushSiteControls();
+  void ShowClearData();
 
   void ShowPage(const std::string& item_id);
   void Refresh();

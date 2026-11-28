@@ -33,12 +33,12 @@ enum Command {
   kNavForward,      // nav.forward    Alt+Right
   kPrivateNew,      // private.new    Ctrl+Shift+N
   kWindowClose,
-  kWindowNew, kSpaceNext, kSpacePrevious, kSidebarToggle,
+  kWindowNew, kSpaceNext, kSpacePrevious, kSidebarToggle, kClearData,
   kSpaceFirst = 100,     // window.close   Ctrl+Shift+W
 };
 
 // Windows virtual-key codes (CEF uses them on every OS).
-constexpr int kVkLeft = 0x25, kVkRight = 0x27, kVkF5 = 0x74;
+constexpr int kVkLeft = 0x25, kVkRight = 0x27, kVkF5 = 0x74, kVkDelete = 0x2E;
 
 class FnTask : public CefTask {
  public:
@@ -176,6 +176,7 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window_->SetAccelerator(kSpaceNext,kVkRight,false,true,true,true);
   window_->SetAccelerator(kSpacePrevious,kVkLeft,false,true,true,true);
   window_->SetAccelerator(kSidebarToggle,'S',false,true,false,true);
+  window_->SetAccelerator(kClearData,kVkDelete,true,true,false,true);
   for(int i=0;i<9;++i) window_->SetAccelerator(kSpaceFirst+i,'1'+i,false,true,true,true);
   if (std::optional<std::string> sel = selected_id()) {
     SelectTab(*sel);
@@ -235,6 +236,7 @@ bool MainWindow::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
     case kSpaceNext: return RunCommand("space.next");
     case kSpacePrevious: return RunCommand("space.previous");
     case kSidebarToggle: return RunCommand("sidebar.toggle");
+    case kClearData: return RunCommand("data.clear");
     case kTabNew:
       return RunCommand("tab.new");
     case kTabClose:
@@ -273,6 +275,8 @@ bool MainWindow::RunCommand(const std::string& id) {
   } else if (id == "sidebar.toggle") {
     core::ui_channel::Message message;message.action="sidebar.mode";
     message.text=sidebar_mode_=="pinned"?"hidden":"pinned";SidebarAction(message);
+  } else if (id == "data.clear") {
+    ShowClearData();
   } else if (id == "archive.now" || id == "tabs.sleepNow") {
     MaintainTabs(id=="archive.now",id=="tabs.sleepNow");
   } else if (id == "tab.new") {
@@ -558,6 +562,7 @@ void MainWindow::PushSidebar() {
   st.can_reload = url.has_value();
   st.loading = page && page->IsLoading();
   sidebar_->Update(std::move(st));
+  PushSiteControls();
   ApplySurroundColor();
 }
 

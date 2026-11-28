@@ -42,6 +42,9 @@ enum class Kind {
   kAddressCancel,   // address.cancel  {}            (Escape: back to the page)
   kAddressBlur,     // address.blur    {}            (focus left the field)
   kAskAnswer,       // ask.answer      {id: uuid, allow: bool, silence: bool, text}
+  kSiteBlockSet,    // siteblock.set   {id: uuid, enabled: bool}  (tab shown; enabled = blocking on)
+  kClearRun,        // clear.run       {range: text, history, siteData, cache: bool}
+  kClearForget,     // clear.forget    {id: uuid}                 (tab shown: Forget This Site)
 };
 
 struct Message {
@@ -54,6 +57,7 @@ struct Message {
   double value = 0;
   bool enabled = false;
   bool silence = false;  // ask.answer: "Don't let this page show more dialogs"
+  bool history = false, site_data = false, cache = false;  // clear.run (range in |text|)
 };
 
 struct ParseResult {

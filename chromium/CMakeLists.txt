@@ -104,7 +104,7 @@ file(GLOB_RECURSE BIRCH_APP_SRCS CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/engine/*.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/ui/*.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/tests/hooks/*.cc")
-list(APPEND BIRCH_APP_SRCS app/shell.cc app/clear_data.cc platform/platform.cc)
+list(APPEND BIRCH_APP_SRCS app/shell.cc app/clear_data.cc app/site_controls.cc platform/platform.cc)
 
 # Birch's own UI pages (ui/web/) compiled into the app: the UI host serves
 # them from memory, never from disk, the network or the profile.

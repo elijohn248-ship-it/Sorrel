@@ -485,6 +485,36 @@ def test_clear():
            check_lines(run) + grep(run, "clear:"))
 
 
+def test_sitecontrols():
+    """The sidebar's per-site blocking toggle and the Clear Browsing Data card
+    with Forget This Site (sitecontrols_hooks.cc), clicked through the page's
+    own buttons. Two launches: a private window, the normal window (uBlock
+    Origin Lite stays on) and the card; then a separate-login space, where the
+    saved setting reaches Birch's built-in list. From the server's side: the ad
+    host was reached only while blocking was off for the page's own site (
+    in the private window twice, once in the space); never from another site, after turning it back on, or
+    from the normal window."""
+    before = len(server_requests())
+    hosts = ("ad.doubleclick.net", "www.google-analytics.com")
+    mapped = ",".join(hosts) + ",siteb.example"
+    run = run_app("sitecontrols", {"BIRCH_TEST": "sitecontrols", "BIRCH_PERSIST": "1",
+                                   "BIRCH_HOSTMAP": mapped}, 240)
+    mid = len(server_requests())
+    lab = run_app("sitecontrols-lab", {"BIRCH_TEST": "sitecontrols_lab",
+                                       "BIRCH_HOSTMAP": mapped}, 180)
+    reqs = [r for r in server_requests()[before:] if r["host"] in hosts]
+    first = [r for r in server_requests()[before:mid] if r["host"] in hosts]
+    second = [r for r in server_requests()[mid:] if r["host"] in hosts]
+    ok = (passed(run) and passed(lab) and len(first) == 2 and len(second) == 1
+          and len(reqs) == 3 and all(r["host"] == hosts[0] for r in reqs))
+    record("site controls: per-site blocking toggle, Clear Browsing Data card, Forget This Site",
+           "PASS" if ok else "FAIL",
+           check_lines(run) + check_lines(lab) + grep(run, "site controls:") +
+           grep(lab, "site controls:") +
+           [f"ad/tracker requests that reached the server: {len(first)} in the private/normal/card "
+            f"launch, {len(second)} in the separate-login launch (expected 2 and 1, ad host only)"])
+
+
 def test_asks():
     """Asking before another app opens, before a download nobody clicked for,
     and "Don't let this page show more dialogs" (asks_hooks.cc). Nothing is
@@ -767,6 +797,8 @@ def main():
             test_blocking()
         if want("clear"):
             test_clear()
+        if want("sitecontrols"):
+            test_sitecontrols()
         if want("asks"):
             test_asks()
         if want("netlog"):
