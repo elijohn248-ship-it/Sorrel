@@ -46,6 +46,13 @@ const std::vector<Schema>& Schemas() {
       {"clear.run", Kind::kClearRun, {{"range", Type::kText}, {"history", Type::kBool}, {"siteData", Type::kBool}, {"cache", Type::kBool}}},
       {"clear.forget", Kind::kClearForget, {{"id", Type::kUuid}}},
       {"ubol.open", Kind::kUbolOpen, {{"id", Type::kUuid}}},
+      {"commandbar.query", Kind::kCommandBarQuery, {{"text", Type::kText}}},
+      {"commandbar.submit", Kind::kCommandBarSubmit, {{"text", Type::kText}}},
+      {"commandbar.pick", Kind::kCommandBarPick, {{"key", Type::kText}}},
+      {"commandbar.cancel", Kind::kCommandBarCancel, {}},
+      {"switcher.release", Kind::kSwitcherRelease, {}},
+      {"switcher.pick", Kind::kSwitcherPick, {{"id", Type::kUuid}}},
+      {"switcher.cancel", Kind::kSwitcherCancel, {}},
   };
   return schemas;
 }
@@ -148,7 +155,10 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
         !a.contains("value") || !a["value"].is_number() || !std::isfinite(a["value"].get<double>()))
       return Refuse("bad sidebar number");
     static const std::set<std::string> actions = {"space.select", "space.create", "space.edit",
-      "space.move", "folder.create", "folder.toggle", "item.move", "sidebar.mode", "sidebar.settings", "sidebar.hold", "archive.now", "tabs.sleepNow"};
+#if defined(__linux__)
+      "window.minimize", "window.maximize", "window.close",
+#endif
+      "space.move", "folder.create", "folder.toggle", "item.move", "sidebar.mode", "sidebar.settings", "sidebar.hold", "archive.now", "archive.show", "archive.restore", "archive.remove", "tabs.sleepNow"};
     if (!actions.count(a["action"].get<std::string>())) return Refuse("unknown sidebar action");
     Message m; m.kind = Kind::kSidebarAction; m.name = name;
     m.action = a["action"]; m.id = a["id"]; m.target = a["target"];
@@ -252,6 +262,9 @@ std::string SidebarStateJson(const SidebarState& s) {
                 {"loading", s.loading}}}};
   Json spaces = Json::array();
   for (const Space& sp : s.spaces) spaces.push_back({{"id",sp.id},{"name",sp.name},{"icon",sp.icon}});
+#if defined(__linux__)
+  out["windowControls"] = true;
+#endif
   out["spaces"] = spaces; out["currentSpace"] = s.current_space; out["sidebarMode"] = s.sidebar_mode;
   out["settings"] = {{"sidebarHoverEdgeWidth",s.reveal_width},{"sidebarOvershootReach",s.overshoot},
     {"sidebarHideDelay",s.hide_delay},{"sidebarAnimationDuration",s.slide_speed},{"nativeHover",s.native_hover}};
@@ -275,6 +288,53 @@ std::string SidebarStateJson(const SidebarState& s) {
 std::string FocusAddressJson(bool new_tab, const std::string& full_url) {
   Json out = {{"newTab", new_tab}, {"full", full_url}};
   return out.dump(-1, ' ', false, Json::error_handler_t::replace);
+}
+
+namespace {
+Json ValidColors(const std::vector<std::string>& colors) {
+  Json out = Json::array();
+  for (const std::string& c : colors) {
+    int rgb[3];
+    if (ParseHex(c, rgb)) out.push_back(c);
+  }
+  return out;
+}
+std::string Dump(const Json& j) {
+  return j.dump(-1, ' ', false, Json::error_handler_t::replace);
+}
+}  // namespace
+
+std::string CommandBarShowJson(const std::string& mode, const std::string& text,
+                               bool is_private,
+                               const std::vector<std::string>& colors,
+                               const std::string& background) {
+  return Dump({{"mode", mode == "edit" ? "edit" : "new"}, {"text", text},
+               {"private", is_private}, {"colors", ValidColors(colors)},
+               {"background", background}});
+}
+
+std::string CommandBarResultsJson(const std::string& text,
+                                  const std::vector<SuggestResult>& results) {
+  Json rows = Json::array();
+  for (const SuggestResult& r : results) {
+    rows.push_back({{"key", r.key}, {"kind", r.kind}, {"title", r.title},
+                    {"subtitle", r.subtitle}, {"hint", r.hint}});
+  }
+  return Dump({{"text", text}, {"results", rows}});
+}
+
+std::string SwitcherShowJson(const std::vector<SwitcherTab>& tabs,
+                             const std::string& selected_id,
+                             const std::string& modifier, bool is_private,
+                             const std::vector<std::string>& colors,
+                             const std::string& background) {
+  Json rows = Json::array();
+  for (const SwitcherTab& t : tabs) {
+    rows.push_back({{"id", t.id}, {"title", t.title}, {"host", t.host}});
+  }
+  return Dump({{"tabs", rows}, {"selected", selected_id},
+               {"modifier", modifier}, {"private", is_private},
+               {"colors", ValidColors(colors)}, {"background", background}});
 }
 
 std::string SurroundColor(const std::vector<std::string>& colors,

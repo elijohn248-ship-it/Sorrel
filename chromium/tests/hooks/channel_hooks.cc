@@ -347,6 +347,18 @@ BIRCH_TEST_SCENARIO(channel) {
       Expect("channel", "private web page: birchUI/cefQuery",
              "undefined/undefined", Value("privatechannel"));
     });
+    Then("private window declines the archive command", [p] {
+      Expect("channel", "private archive command refused", "no",
+             YesNo((*p)->RunCommand("library.archive")));
+    });
+    SidebarClickStep("request archive from the private sidebar", [p] { return p->get(); },
+                     "private-archive-request", "#show-archive");
+    SidebarEvalStep("check private archive visibility", [p] { return p->get(); },
+                    "private-archive", "document.querySelector('#show-archive').hidden && "
+                    "!document.querySelector('#archive').open && !document.querySelector('#archive-rows li')");
+    Then("private window keeps the normal archive hidden", [] {
+      Expect("channel", "private archive stays empty and hidden", "true", Value("private-archive"));
+    });
     Then("private hold", [] { platform::Log("channel: private hold"); });
     Sleep(std::stoi(hold) * 1000);
   }

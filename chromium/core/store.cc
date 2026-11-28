@@ -461,13 +461,33 @@ Store::CloseResult Store::CloseTab(const std::string& item_id) {
   // The supplied id may refer to an item erased by RemoveFrom.
   const std::string id = item_id;
   for (Space& sp : state_.spaces) {
-    if (RemoveFrom(sp.today, id)) {
+    Item removed;
+    if (RemoveFrom(sp.today, id, &removed)) {
+      RememberClosed(removed, sp.id);
       PruneSavedSelections();
       dirty_ = true;
       return CloseResult::kRemoved;
     }
   }
   return CloseResult::kNotFound;
+}
+
+void Store::RememberClosed(const Item& item, const std::string& space_id) {
+  if (item.IsTab() && item.url && !item.url->empty()) {
+    closed_tabs_.push_back({space_id, *item.url, item.DisplayTitle()});
+    if (closed_tabs_.size() > 50) closed_tabs_.pop_front();
+  }
+  for (const auto& child : item.children) RememberClosed(child, space_id);
+}
+
+std::optional<std::string> Store::ReopenClosedTab() {
+  while (!closed_tabs_.empty()) {
+    ClosedTab tab = std::move(closed_tabs_.back());
+    closed_tabs_.pop_back();
+    auto id = AddTab(tab.space_id, tab.url, tab.title);
+    if (!id.empty()) return id;
+  }
+  return std::nullopt;
 }
 
 std::optional<std::string> Store::NeighbourAfterClose(
@@ -530,49 +550,48 @@ void Store::Touch(const std::string& item_id, int64_t now_seconds) {
 std::vector<ArchivedTab> Store::ArchiveStale(
     int64_t now_seconds, double older_than_hours,
     const std::set<std::string>& protected_ids,
-    std::vector<std::string>* removed_tab_ids) {
+    std::vector<std::string>* removed_tab_ids,
+    const std::function<bool(const std::vector<ArchivedTab>&)>& persist) {
   std::vector<ArchivedTab> archived;
   if (removed_tab_ids) {
     removed_tab_ids->clear();
   }
-  bool removed = false;
-  for (Space& space : state_.spaces) {
-    const auto can_archive = [&](const Item& tab) {
-      return tab.IsTab() && !protected_ids.contains(tab.id) &&
-             IsPastIdleLimit(tab.last_active, now_seconds, older_than_hours * 3600);
-    };
+  std::set<std::string> removals;
+  const auto can_archive = [&](const Item& tab) {
+    return tab.IsTab() && !protected_ids.contains(tab.id) &&
+           IsPastIdleLimit(tab.last_active, now_seconds, older_than_hours * 3600);
+  };
+  for (const Space& space : state_.spaces) {
     const auto archive_tab = [&](const Item& tab) {
       if (tab.url && IsWebAddress(*tab.url)) {
         archived.push_back({*tab.url, tab.DisplayTitle(), space.id, now_seconds});
       }
-      if (removed_tab_ids) {
-        removed_tab_ids->push_back(tab.id);
-      }
+      if (removed_tab_ids) removed_tab_ids->push_back(tab.id);
     };
-    std::erase_if(space.today, [&](const Item& entry) {
+    for (const Item& entry : space.today) {
       if (entry.IsSplit()) {
         if (entry.children.empty() || protected_ids.contains(entry.id) ||
-            !std::all_of(entry.children.begin(), entry.children.end(), can_archive)) {
-          return false;
-        }
-        for (const Item& pane : entry.children) {
-          archive_tab(pane);
-        }
+            !std::all_of(entry.children.begin(), entry.children.end(), can_archive)) continue;
+        for (const Item& pane : entry.children) archive_tab(pane);
       } else {
-        if (!can_archive(entry)) {
-          return false;
-        }
+        if (!can_archive(entry)) continue;
         archive_tab(entry);
       }
-      removed = true;
-      return true;
-    });
+      removals.insert(entry.id);
+    }
   }
-  if (removed) {
+  std::reverse(archived.begin(), archived.end());
+  if (!archived.empty() && persist && !persist(archived)) {
+    if (removed_tab_ids) removed_tab_ids->clear();
+    return {};
+  }
+  if (!removals.empty()) {
+    for (Space& space : state_.spaces) {
+      std::erase_if(space.today, [&](const Item& entry) { return removals.contains(entry.id); });
+    }
     PruneSavedSelections();
     dirty_ = true;
   }
-  std::reverse(archived.begin(), archived.end());
   return archived;
 }
 

@@ -132,7 +132,7 @@ class Page {
   void Load(const std::string& url);
   void Back();
   void Forward();
-  void Reload();
+  void Reload(bool ignore_cache = false);
   void Stop();
   void Focus();
   bool CanGoBack() const;

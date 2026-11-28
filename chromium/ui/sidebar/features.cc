@@ -9,14 +9,38 @@
 
 namespace birch::ui {
 CefSize MainWindow::GetPreferredSize(CefRefPtr<CefView> view) {
+#if defined(__linux__)
+  if (sidebar_spacer_ && view->IsSame(sidebar_spacer_)) {
+    const int width = sidebar_mode_ == "hidden"
+        ? std::clamp(static_cast<int>(ctx_.settings->sidebarHoverEdgeWidth), 2, 80)
+        : std::clamp(static_cast<int>(ctx_.store->state().sidebar_width), 180, 480);
+    return CefSize(width, 1);
+  }
+#else
   if(sidebar_spacer_ && view->IsSame(sidebar_spacer_))
     return CefSize(sidebar_mode_=="pinned" ? std::clamp(static_cast<int>(ctx_.store->state().sidebar_width),180,480):0,1);
+#endif
   return CefWindowDelegate::GetPreferredSize(view);
 }
 void MainWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect&) {
-  if (window_ && view->IsSame(window_)) LayoutSidebar();
+  if (window_ && view->IsSame(window_)) { LayoutSidebar(); PlaceBar(); }
 }
 void MainWindow::LayoutSidebar() {
+#if defined(__linux__)
+  if (!window_ || !sidebar_spacer_) return;
+  sidebar_spacer_->InvalidateLayout();
+  std::vector<CefDraggableRegion> regions;
+  if (sidebar_mode_ != "hidden") {
+    CefDraggableRegion grip;
+    // Leave the three 30px caption buttons and their gaps clickable.
+    constexpr int grip_left = 10 + 3 * 30 + 2 * 2;
+    grip.bounds = CefRect(grip_left, 8,
+                          GetPreferredSize(sidebar_spacer_).width - grip_left - 8, 28);
+    grip.draggable = true;
+    regions.push_back(grip);
+  }
+  window_->SetDraggableRegions(regions);
+#else
   if (!window_ || !sidebar_spacer_ || !sidebar_overlay_) return;
   int width = std::clamp(static_cast<int>(ctx_.store->state().sidebar_width),180,480);
   int edge = std::clamp(static_cast<int>(ctx_.settings->sidebarHoverEdgeWidth),2,80);
@@ -25,6 +49,7 @@ void MainWindow::LayoutSidebar() {
   sidebar_spacer_->SetVisible(reserved > 0);
   sidebar_overlay_->SetBounds(CefRect(0,0,sidebar_mode_ == "hidden" ? edge : width,
                                      window_->GetBounds().height));
+#endif
 }
 void MainWindow::SelectSpace(const std::string& id) {
   if (!ctx_.store->FindSpace(id) || destroyed_) return;
@@ -40,6 +65,16 @@ void MainWindow::SelectSpace(const std::string& id) {
 }
 void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
   if (destroyed_) return;
+#if defined(__linux__)
+  if (m.action == "window.minimize") { window_->Minimize(); return; }
+  if (m.action == "window.maximize") {
+    if (window_->IsFullscreen()) window_->SetFullscreen(false);
+    else if (window_->IsMaximized()) window_->Restore();
+    else window_->Maximize();
+    return;
+  }
+  if (m.action == "window.close") { Close(); return; }
+#endif
   const auto current = ctx_.store->CurrentSpace(ctx_.session).id;
   if (m.action == "space.select") { SelectSpace(m.id); return; }
   if (m.action == "space.create") {
@@ -116,6 +151,12 @@ void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
     else if (m.target=="today") dest.section=core::SidebarSection::kToday;
     else { dest.section=core::SidebarSection::kFolder; dest.folder_id=m.target; }
     ctx_.store->MoveItem(m.id,dest,m.index);
+  } else if (m.action == "archive.show") {
+    ShowArchive("");
+    return;
+  } else if (m.action == "archive.restore" || m.action == "archive.remove") {
+    ChangeArchivedTab(m);
+    return;
   } else if (m.action == "archive.now") {
     MaintainTabs(true,false);
   } else if (m.action == "tabs.sleepNow") {

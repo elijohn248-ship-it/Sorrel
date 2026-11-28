@@ -66,17 +66,18 @@ void MainWindow::MaintainTabs(bool manual_archive,bool manual_sleep,bool include
   double hours=ctx_.settings->archiveAfterHours;
   if(manual_archive && hours<=0) hours=24;
   std::vector<std::string> removed;
-  auto records=ctx_.store->ArchiveStale(core::NowSeconds(),hours,
-                                       ctx_.host->ProtectedTabs(),&removed);
-  for(const auto& id:removed) ctx_.host->EvictTab(id);
-  if(!records.empty()) {
-    const auto path=core::JoinPath(platform::ProfileDir(),"archive.json");
-    std::string text,error; std::vector<core::ArchivedTab> archive;
-    if(core::ReadFileUtf8Path(path,&text)) core::DecodeArchive(text,&archive,&error);
-    archive.insert(archive.begin(),records.begin(),records.end());
-    if(archive.size()>500) archive.resize(500);
-    core::WriteFileAtomic(path,core::EncodeArchive(archive));
-  }
+  const auto persist = [](const std::vector<core::ArchivedTab>& records) {
+    const auto path = core::JoinPath(platform::ProfileDir(), "archive.json");
+    std::string text, error;
+    std::vector<core::ArchivedTab> archive;
+    if (core::FileExists(path) && (!core::ReadFileUtf8Path(path, &text) ||
+        !core::DecodeArchive(text, &archive, &error))) return false;
+    archive.insert(archive.begin(), records.begin(), records.end());
+    if (archive.size() > 500) archive.resize(500);
+    return core::WriteFileAtomic(path, core::EncodeArchive(archive));
+  };
+  ctx_.store->ArchiveStale(core::NowSeconds(), hours, ctx_.host->ProtectedTabs(), &removed, persist);
+  for (const auto& id : removed) ctx_.host->EvictTab(id);
   if(!removed.empty()) {ctx_.host->StoreChanged(this);Refresh();}
 }
 void MainWindow::ScheduleMaintenance(int64_t delay_ms) {

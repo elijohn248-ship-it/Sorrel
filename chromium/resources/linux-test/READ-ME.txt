@@ -39,9 +39,10 @@ REMOVE
 Remove Birch Chromium Test through Software. The separate test profile is
 left in place so you do not lose test tabs/downloads by uninstalling.
 UPDATES (UPDATER-ENABLED BUILDS)
-The Linux test updates card checks a separate, signed test channel. It can
-check automatically 30 seconds after launch and every 30 minutes; turn off
-"Check automatically" to use manual checks only. Click Install update to
+Open the sidebar actions menu (…) and choose Linux Test Updates to check the
+signed test channel. Birch can check automatically 30 seconds after launch and
+every 30 minutes. Turn off "Check automatically" to use manual checks only.
+Click Install update to
 download and verify the package, then approve the system authentication
 prompt. Nothing is installed without that approval. Quit and reopen Birch
 after a successful install. Canceling authentication leaves this build in place.

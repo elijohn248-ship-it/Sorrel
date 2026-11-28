@@ -30,11 +30,11 @@ std::string WelcomePage() {
                      "<title>Welcome to Birch</title>") +
          kStyle +
          "<main><h1>Welcome to Birch</h1>"
-         "<p>This is the first build of Birch for Windows and Linux. Type an "
-         "address or a search in the box at the top of the sidebar and press "
-         "Enter. Ctrl+T opens a new tab, Ctrl+W closes one, Ctrl+Shift+N "
-         "opens a private window.</p>"
-         "<p>Birch has no telemetry. Linux test builds can check for signed updates; control those checks in the sidebar.</p>"
+         "<p>Search or enter an address at the top of the sidebar. "
+         "Use Ctrl+T for a new tab, Ctrl+S to toggle sidebar auto-hide, "
+         "and Ctrl+Shift+N for a private window.</p>"
+         "<p>On Linux test builds, open <strong>Linux Test Updates</strong> "
+         "from the sidebar’s actions menu to check for signed updates.</p>"
          "</main>";
 }
 

@@ -74,7 +74,7 @@ file(GLOB BIRCH_CORE_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/core/*.
 add_library(birch_core STATIC ${BIRCH_CORE_SRCS})
 birch_strict(birch_core)
 
-add_executable(birch_spec_tests tests/spec/spec_runner.cc)
+add_executable(birch_spec_tests tests/spec/spec_runner.cc tests/spec/commandbar_spec.cc)
 birch_strict(birch_spec_tests)
 target_link_libraries(birch_spec_tests birch_core)
 
@@ -88,6 +88,11 @@ add_executable(birch_sidebar_store_tests tests/unit/sidebar_store_tests.cc)
 birch_strict(birch_sidebar_store_tests)
 target_link_libraries(birch_sidebar_store_tests birch_core)
 
+# The command bar's engine-free parts (shortcut table, chords, suggestions).
+add_executable(birch_commandbar_tests tests/unit/commandbar_tests.cc)
+birch_strict(birch_commandbar_tests)
+target_link_libraries(birch_commandbar_tests birch_core)
+
 if(NOT BIRCH_WITH_CEF)
   return()
 endif()
@@ -96,7 +101,7 @@ endif()
 SET_CEF_TARGET_OUT_DIR()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 # The spec runner beside the app, in out/Release on every generator.
-set_target_properties(birch_spec_tests birch_ui_channel_tests birch_sidebar_store_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CEF_TARGET_OUT_DIR}")
+set_target_properties(birch_spec_tests birch_ui_channel_tests birch_sidebar_store_tests birch_commandbar_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CEF_TARGET_OUT_DIR}")
 
 # Every module folder is globbed, so wave-3 agents add files without editing
 # this list (fewer merge conflicts). Platform files are picked per OS.
@@ -187,6 +192,8 @@ add_custom_command(TARGET birch POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E make_directory "${CEF_TARGET_OUT_DIR}/licenses"
   VERBATIM)
 COPY_SINGLE_FILE(birch "${BIRCH_ICON_DIR}/birch.png" "${CEF_TARGET_OUT_DIR}/birch.png")
+# The bundled bang list: the Mac app's own file (spec/address-and-search.md).
+COPY_SINGLE_FILE(birch "${BIRCH_REPO}/Resources/bangs.json" "${CEF_TARGET_OUT_DIR}/bangs.json")
 COPY_SINGLE_FILE(birch "${BIRCH_ICON_DIR}/birch.ico" "${CEF_TARGET_OUT_DIR}/birch.ico")
 COPY_SINGLE_FILE(birch "${BIRCH_REPO}/LICENSE" "${CEF_TARGET_OUT_DIR}/licenses/Birch-LICENSE.txt")
 COPY_SINGLE_FILE(birch "${BIRCH_DEPS}/nlohmann/LICENSE.MIT" "${CEF_TARGET_OUT_DIR}/licenses/nlohmann-json-LICENSE.txt")

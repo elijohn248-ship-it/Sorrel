@@ -8,19 +8,20 @@ name: linux-test-updater
 
 on:
   push:
-    branches: [codex/linux-test-updater]
+    branches: [codex/linux-test-updater, codex/linux-sidebar-polish, cx-commandbar]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: codex/linux-test-updater
+  group: linux-test-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   windows:
-    if: github.ref != 'refs/heads/main' && github.ref_type == 'branch'
+    # cx-commandbar.yml runs the Windows suite independently of the Linux feed.
+    if: github.ref != 'refs/heads/main' && github.ref_type == 'branch' && github.ref != 'refs/heads/cx-commandbar'
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -100,7 +101,7 @@ jobs:
       - name: Packages
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libx11-dev xvfb libnss3 libgbm1 libxkbcommon0 libxcomposite1 \
+          sudo apt-get install -y -qq libx11-dev xvfb openbox x11-utils libnss3 libgbm1 libxkbcommon0 libxcomposite1 \
             libxdamage1 libxrandr2 libasound2t64 libatk-bridge2.0-0t64 libcups2t64 \
             libpango-1.0-0 libgtk-3-0t64 imagemagick dpkg-dev openssl pkexec >/dev/null
           lsb_release -ds; gcc --version | head -1; cmake --version | head -1
@@ -144,6 +145,9 @@ jobs:
           set -o pipefail
           out/Release/birch_ui_channel_tests | tee ui-channel-linux.txt | grep -E 'summary|FAIL'
           out/Release/birch_sidebar_store_tests | tee sidebar-store-linux.txt | grep -E 'passed|FAIL'
+          if [ -x out/Release/birch_commandbar_tests ]; then
+            out/Release/birch_commandbar_tests | tee commandbar-linux.txt | grep -E 'summary|FAIL'
+          fi
       - name: Package the Zorin and Ubuntu test deb
         run: |
           python3 -I chromium/tools/package_linux_test.py out/Release linux-package-work dist-linux "${{ github.sha }}" --build "${{ github.run_id }}"
@@ -174,7 +178,30 @@ jobs:
       - name: App tests
         run: |
           ulimit -c 0
-          xvfb-run -a -s "-screen 0 1440x900x24" python3 -I chromium/tests/harness/run_tests.py --app linux-unpacked/opt/birch-chromium-test/birch --platform linux --out results
+          mkdir -p results
+          xvfb-run -a -s "-screen 0 1440x900x24" bash -eu -o pipefail <<'SH'
+          # Xvfb supplies the display. Openbox manages maximize and fullscreen.
+          openbox >results/openbox.log 2>&1 &
+          wm_pid=$!
+          trap 'kill "$wm_pid" 2>/dev/null || true' EXIT
+          supports_window_states() {
+            local states
+            states=$(xprop -root _NET_SUPPORTED) &&
+              grep -qw _NET_WM_STATE_FULLSCREEN <<< "$states" &&
+              grep -qw _NET_WM_STATE_MAXIMIZED_HORZ <<< "$states" &&
+              grep -qw _NET_WM_STATE_MAXIMIZED_VERT <<< "$states"
+          }
+          for attempt in {1..50}; do
+            if supports_window_states; then break; fi
+            sleep 0.1
+          done
+          if ! supports_window_states; then
+            echo "Openbox did not advertise maximize and fullscreen support"
+            cat results/openbox.log
+            exit 1
+          fi
+          python3 -I chromium/tests/harness/run_tests.py --app linux-unpacked/opt/birch-chromium-test/birch --platform linux --out results
+          SH
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Birch Chromium Test for Zorin and Ubuntu

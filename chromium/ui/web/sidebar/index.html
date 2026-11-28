@@ -21,6 +21,11 @@
 <div id="sidebar-surface">
 <canvas id="grain" aria-hidden="true"></canvas>
 <header class="top">
+  <div id="window-controls" role="group" aria-label="Window controls" hidden>
+    <button class="icon" data-command="window.close" aria-label="Close window" title="Close window">×</button>
+    <button class="icon" data-command="window.minimize" aria-label="Minimize window" title="Minimize">−</button>
+    <button class="icon" data-command="window.maximize" aria-label="Maximize or restore window" title="Maximize or restore">□</button>
+  </div>
   <nav class="nav" aria-label="Navigation">
     <button id="back" class="icon motion-glide" title="Back" aria-label="Back" disabled>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>
@@ -31,7 +36,7 @@
     <button id="reload" class="icon motion-glide" title="Reload" aria-label="Reload" disabled>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/></svg>
     </button>
-    <button id="sidebar-mode" class="icon motion-glide" title="Hide Sidebar" aria-label="Hide Sidebar">
+    <button id="sidebar-mode" class="icon motion-glide" title="Enable Sidebar Auto-hide (Ctrl+S)" aria-label="Enable Sidebar Auto-hide (Ctrl+S)">
       <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M6 3v10"/></svg>
     </button>
   </nav>
@@ -47,26 +52,22 @@
     <summary class="icon motion-glide" aria-label="Sidebar Actions" title="Sidebar Actions">⋯</summary>
     <div class="menu">
       <button id="new-folder" type="button">New Folder</button>
+      <button id="show-archive" type="button" hidden>Show Archived Tabs</button>
       <button id="archive-now" type="button">Archive Inactive Tabs</button>
       <button id="sleep-now" type="button">Free Up Memory</button>
       <button id="sidebar-settings" type="button">Sidebar Settings</button>
+      <button id="open-update" type="button" hidden>Linux Test Updates…</button>
     </div>
   </details>
 </div>
 <ul class="tabs" id="tabs" aria-label="Tabs"></ul>
-<section id="test-update" class="test-update" hidden aria-live="polite">
-  <strong>Linux test updates</strong>
-  <p id="update-message"></p>
-  <small id="update-version"></small>
-  <label><input id="update-auto" type="checkbox"> Check automatically</label>
-  <div><button id="update-check" type="button">Check for updates</button>
-       <button id="update-install" type="button" hidden>Install update…</button></div>
-</section>
-<footer class="bottom">
-  <button id="new-tab" class="new-tab motion-glide">
+<template id="new-tab-template">
+  <button id="new-tab" type="button" class="new-tab motion-glide">
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
     <span>New Tab</span>
   </button>
+</template>
+<footer class="bottom">
   <div class="spaces-bar">
     <div id="space-scroll" class="space-scroll">
       <div id="spaces" class="spaces" role="group" aria-label="Spaces"></div>
@@ -77,6 +78,25 @@
   </div>
 </footer>
 </div>
+<dialog id="archive" aria-labelledby="archive-title">
+  <h1 id="archive-title">Archived Tabs</h1>
+  <p id="archive-message" role="status"></p>
+  <ul id="archive-rows"></ul>
+  <div class="dialog-actions"><button id="close-archive" autofocus>Done</button></div>
+</dialog>
+<dialog id="test-update" aria-labelledby="update-title">
+  <h1 id="update-title">Linux Test Updates</h1>
+  <div aria-live="polite">
+    <p id="update-message" hidden></p>
+    <small id="update-version" hidden></small>
+  </div>
+  <label class="field">Check automatically <input id="update-auto" type="checkbox"></label>
+  <div class="dialog-actions">
+    <button id="update-install" type="button" class="primary" hidden>Install update…</button>
+    <button id="update-check" type="button">Check for updates</button>
+    <button id="close-update" type="button" autofocus>Done</button>
+  </div>
+</dialog>
 <dialog id="space-editor" aria-labelledby="space-editor-title">
   <h1 id="space-editor-title">Customize Space</h1>
   <label class="field">Name <input id="space-name" maxlength="96" type="text" autocomplete="off" autofocus></label>

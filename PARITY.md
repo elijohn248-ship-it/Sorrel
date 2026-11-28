@@ -16,10 +16,22 @@ The iPhone/iPad app keeps the same list for its own changes in `~/birch-mobile/d
 
 | Date | Change (branch / commit) | Still needed by | Why not done yet / what's left |
 |---|---|---|---|
-| | _none_ | | |
+| 2026-11-27 | `cx-commandbar`: the Mac fixture `keybindings` (and `Commands.shared.all` listing) predates `find.next` / `find.previous` (Cmd+G, added with the find bar). Regenerate the fixtures with `SORREL_SPECDUMP` and bump the spec to 2.1.0 (new cases only), then drop the two test filters in `chromium/tests/spec/commandbar_spec.cc`. | **Mac** (regenerate fixtures) | needs a Mac session; the Chromium edition ignores those two for now |
 
 Prompt 5 (`cx-spaces-sidebar`, 2026-11-25) ports existing Mac space/sidebar behavior. Its overlay shutdown, address focus, engine storage and native cursor fixes are specific to CEF/HTML UI; they create no owed change in Mac or iOS. Shared spec behavior was preserved.
 
 The Linux test updater (`codex/linux-test-updater`, 2026-11-25) is platform/channel-specific: Debian packaging, polkit authorization and Linux sealed files. Mac/iOS updates are unchanged; future Windows updater work can reuse the signed feed format when that feature is ported. No parity debt is created.
 
 Prompt 7 part 1 (`cx-privacy-extensions`, 2026-11-27) ports the Mac's existing HTTPS-first, not-secure warning, URL cleaning, `data:` refusal and hidden-tab dialog behaviour to Chromium, matching the spec fixtures. Switching off Chromium's own HTTPS-Upgrades is CEF-specific. No change to Mac or iOS behaviour, so no parity debt is created.
+
+Linux sidebar polish (`codex/linux-sidebar-polish`, 2026-11-26) corrects Chromium HTML gradient/grain rendering and clarifies its existing auto-hide button. Mac/iOS do not use this HTML overlay; palettes, theme fixtures and saved mode behaviour are unchanged. No parity debt.
+
+Managed maximize and fullscreen coverage is specific to Linux Chromium CI. Openbox supplies X11 window management for the sidebar test, which checks the native window geometry and windowed size restoration.
+
+Command bar, bangs and shortcuts (`cx-commandbar`, 2026-11-27) is new Chromium work, not a change to the Mac or iOS. Its Windows/Linux shortcut table is platform-specific (Ctrl for Cmd, Alt for the Mac's Control strokes); the resolver, bangs, keybindings grammar and recency behave exactly as the Mac fixtures say (nothing owed).
+
+The Zorin sidebar fix (`codex/zorin-sidebar-layout`, 2026-11-27) distinguishes Wayland from XWayland for CEF cursor polling. New Tab follows the existing Mac order, and heading visibility applies to the Chromium HTML sidebar on both platforms. The Linux test updater dialog is specific to that channel. No parity debt is created.
+
+Linux frameless caption controls are specific to the Linux Chromium window. Hard reload and reopen closed tab bring the existing Mac commands to the shared Chromium edition. Linux verified locally. Windows runtime verification remains pending.
+
+Chromium Library Archive now supports the Mac’s individual restore and remove operations. Library History, Downloads and bulk archive clearing remain open in Chromium.

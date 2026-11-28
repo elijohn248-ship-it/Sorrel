@@ -1,17 +1,22 @@
-/* The sidebar on the space's gradient. The right edge is exactly the
-   colour of the panel around the page card (--surround), so sidebar and
-   card surround read as one surface, as in Arc. */
+/* The sidebar and its floating version both show the space's gradient. */
 #sidebar-surface {
+  --sidebar-theme: var(--space-gradient, linear-gradient(165deg, var(--tint-a), var(--tint-b)));
   position: relative;
   isolation: isolate;
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 8px 6px 8px 8px;
-  background:
-    linear-gradient(90deg, transparent 40%, var(--surround) 100%),
-    var(--space-gradient, linear-gradient(165deg, var(--tint-a), var(--tint-b)));
+  padding: 8px 8px 8px 10px;
+  background: var(--sidebar-theme);
   color: var(--text);
+}
+
+/* Blend into the native page surround only in the pinned sidebar's gutter. */
+body[data-mode="pinned"] #sidebar-surface {
+  --surround-blend-start: calc(100% - 8px);
+  background:
+    linear-gradient(90deg, transparent var(--surround-blend-start), var(--surround)),
+    var(--sidebar-theme);
 }
 
 #grain {
@@ -22,7 +27,10 @@
   z-index: -1;
   pointer-events: none;
   opacity: var(--grain-opacity, 0);
-  mask-image: linear-gradient(90deg, black 40%, transparent 100%);
+}
+
+body[data-mode="pinned"] #grain {
+  mask-image: linear-gradient(90deg, black var(--surround-blend-start), transparent);
 }
 
 #hover-strip {
@@ -47,10 +55,20 @@ body[data-mode="hidden"] #sidebar-surface { visibility: hidden; }
 }
 
 .top {
+  flex: none;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
+
+#window-controls:not([hidden]) {
+  display: flex;
+  justify-content: flex-start;
+  height: 28px;
+  gap: 2px;
+}
+#window-controls button { font-size: 17px; }
+#window-controls [data-command="window.close"]:hover { background: #ad3838; color: white; }
 
 .nav {
   display: flex;
@@ -60,8 +78,8 @@ body[data-mode="hidden"] #sidebar-surface { visibility: hidden; }
 #sidebar-mode { margin-left: auto; }
 
 .icon {
-  width: 28px;
-  height: 26px;
+  width: 30px;
+  height: 28px;
   border-radius: 7px;
   display: grid;
   place-items: center;
@@ -121,6 +139,7 @@ body[data-mode="hidden"] #sidebar-surface { visibility: hidden; }
 }
 
 .space-heading {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -170,12 +189,24 @@ body[data-mode="hidden"] #sidebar-surface { visibility: hidden; }
   text-align: left;
 }
 .menu button:hover { background: var(--row-hover); }
+.menu button[hidden] { display: none; }
+#sidebar-menu summary { position: relative; }
+#sidebar-menu[data-update-available] summary::after {
+  position: absolute;
+  inset: 3px 3px auto auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
 
 .tabs {
   list-style: none;
   margin: 0;
   padding: 0;
   flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-content: start;
@@ -222,6 +253,8 @@ body[data-mode="hidden"] #sidebar-surface { visibility: hidden; }
   padding: 0 8px;
   gap: 8px;
 }
+.tabs:not(.dragging-item) li.empty-section { display: none; }
+
 .tabs li.section::after {
   content: "";
   flex: 1;
@@ -324,8 +357,12 @@ body[data-mode="hidden"] #sidebar-surface { visibility: hidden; }
 }
 
 .bottom {
+  flex: none;
+  margin-top: 4px;
+  border-top: 1px solid var(--row-hover);
   padding-top: 6px;
 }
+.tabs li.new-tab-row { padding: 0; }
 .new-tab {
   display: flex;
   align-items: center;
@@ -335,6 +372,7 @@ body[data-mode="hidden"] #sidebar-surface { visibility: hidden; }
   padding: 0 10px;
   border-radius: var(--radius-row);
   color: var(--text-soft);
+  text-align: left;
 }
 .new-tab:hover {
   background: var(--row-hover);
@@ -345,7 +383,6 @@ body[data-mode="hidden"] #sidebar-surface { visibility: hidden; }
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-top: 6px;
 }
 
 .space-scroll {
@@ -411,8 +448,15 @@ dialog h1 { font-size: 14px; margin: 0 0 9px; }
 .dialog-actions button:hover { background: var(--row-hover); }
 .dialog-actions .primary { background: var(--row-selected); }
 
-.test-update { margin: 6px 2px; padding: 9px; border-radius: 10px; background: var(--pill); font-size: 11px; }
-.test-update[hidden] { display: none; }
-.test-update p { margin: 5px 0; line-height: 1.4; }
-.test-update small { display: block; overflow-wrap: anywhere; margin-bottom: 4px; }
-.test-update button { margin: 3px 3px 0 0; padding: 5px; border-radius: 5px; background: var(--row-hover); color: inherit; }
+#test-update p { margin: 0 0 4px; }
+#update-version { overflow-wrap: anywhere; }
+#test-update .dialog-actions { flex-wrap: wrap; }
+#test-update button:disabled { opacity: 0.55; }
+
+#archive-rows { list-style: none; padding: 0; margin: 0; max-height: 60vh; overflow: auto; }
+#archive-rows li { display: flex; align-items: center; }
+#archive-rows button { padding: 6px; border-radius: 6px; }
+#archive-rows button:first-child { flex: 1; min-width: 0; text-align: start; overflow-wrap: anywhere; }
+#archive-rows small { display: block; color: var(--text-soft); }
+#archive-rows button:hover:not(:disabled) { background: var(--row-hover); }
+#archive-message:empty { display: none; }

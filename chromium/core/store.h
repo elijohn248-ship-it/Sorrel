@@ -9,6 +9,8 @@
 #ifndef BIRCH_CORE_STORE_H_
 #define BIRCH_CORE_STORE_H_
 
+#include <deque>
+#include <functional>
 #include <optional>
 #include <set>
 #include <string>
@@ -118,6 +120,7 @@ class Store {
   // Unpinned tabs and favorites-free tabs are removed; pinned tabs and
   // favorites stay in the sidebar (the app unloads their page).
   CloseResult CloseTab(const std::string& item_id);
+  std::optional<std::string> ReopenClosedTab();
   // The tab to select after |item_id| closes in |space_id|: the next today
   // tab below it, else above, else nullopt. Call before CloseTab.
   std::optional<std::string> NeighbourAfterClose(const std::string& space_id,
@@ -133,7 +136,8 @@ class Store {
   std::vector<ArchivedTab> ArchiveStale(
       int64_t now_seconds, double older_than_hours,
       const std::set<std::string>& protected_ids,
-      std::vector<std::string>* removed_tab_ids = nullptr);
+      std::vector<std::string>* removed_tab_ids = nullptr,
+      const std::function<bool(const std::vector<ArchivedTab>&)>& persist = {});
 
  private:
   Space* MutableSpace(const std::string& space_id);
@@ -141,6 +145,9 @@ class Store {
   void PruneSavedSelections();
   Item* MutableItem(const std::string& item_id);
 
+  struct ClosedTab { std::string space_id, url, title; };
+  void RememberClosed(const Item& item, const std::string& space_id);
+  std::deque<ClosedTab> closed_tabs_;  // Session only, scoped to this store.
   AppState state_;
   bool dirty_ = false;
 };
