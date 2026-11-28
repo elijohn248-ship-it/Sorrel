@@ -164,6 +164,7 @@ void ApplyProfilePrefs(CefRefPtr<CefRequestContext> context,
   // could never take effect. Setting the content setting to Allow only
   // lets the download reach Birch's own question; nothing is saved without
   // the person's yes (or their own click or typed address).
+  // Owner-approved 2026-11-27: Birch's ask replaces Chromium's limiter.
   Set(context, label, "profile.default_content_setting_values.automatic_downloads",
       Int(1));
 }
