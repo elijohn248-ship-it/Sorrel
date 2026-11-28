@@ -35,7 +35,7 @@ Web search for Helium, Brave and ungoogled-chromium was not done (kept cheap); f
 
 Adopt B plus D: send the plain reduced Chrome user agent with a fixed `Chrome/158.0.0.0` (kept in one constant next to the CEF version pin), keep the `Chromium` + GREASE brand list, and answer every high-entropy hint with a generic fixed value (platform `Linux`/`Windows`, empty platform version, architecture, model, bitness; full version `158.0.0.0`; mobile false) via per-tab DevTools metadata override. Never add a Birch brand or product token, and never remove the API.
 
-Open owner decisions: (1) accept DevTools-based override as not a CEF-supported API (one new in-process DevTools call, like the site-storage call already waiting for approval); (2) accept some sites guessing OS version/CPU wrongly.
+Open owner decisions: (1) accept DevTools-based override as not a CEF-supported API (one new in-process DevTools call, like the site-storage call the owner approved on 2026-11-27); (2) accept some sites guessing OS version/CPU wrongly.
 
 ## The test that proves it
 
