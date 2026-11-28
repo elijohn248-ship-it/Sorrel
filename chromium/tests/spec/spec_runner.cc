@@ -29,6 +29,7 @@
 #include "core/theme.h"
 #include "core/lifecycle.h"
 #include "tests/spec/commandbar_spec.h"
+#include "tests/spec/history_spec.h"
 #include "core/store.h"
 #include <set>
 
@@ -557,12 +558,12 @@ int Run(const std::string& dir) {
       {"bangs", [](const std::string& fx, const Json& d, Counts* c) { Cases2(fx, spec::RunBangs(d), c); }},
       {"keybindings", [](const std::string& fx, const Json& d, Counts* c) { Cases2(fx, spec::RunKeybindings(d), c); }},
       {"tab-recency", [](const std::string& fx, const Json& d, Counts* c) { Cases2(fx, spec::RunTabRecency(d), c); }},
+      {"history-behaviour", [](const std::string& fx, const Json& d, Counts* c) { Cases2(fx, spec::RunHistoryBehaviour(d), c); }},
   };
   // Not implemented in wave 2; the agent named owns the code and the handler.
   const std::map<std::string, std::string> later = {
       {"peek", "agent 8 (cx-peek-split-library)"},
       {"split-view", "agent 8 (cx-peek-split-library)"},
-      {"history-behaviour", "agent 8 (cx-peek-split-library)"},
   };
   std::vector<std::string> files;
   std::error_code ec;

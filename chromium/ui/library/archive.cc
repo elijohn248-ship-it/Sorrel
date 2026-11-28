@@ -23,6 +23,7 @@ bool CanRestoreUrl(const std::string& url) {
 
 void MainWindow::ShowArchive(const std::string& message) {
   if (ctx_.is_private || closing_window_ || destroyed_) return;
+  library_section_ = "archive";
   if (sidebar_mode_ == "hidden") {
     core::ui_channel::Message reveal;
     reveal.action = "sidebar.mode";

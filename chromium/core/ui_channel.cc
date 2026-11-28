@@ -12,7 +12,7 @@ namespace birch::core::ui_channel {
 
 namespace {
 
-enum class Type { kUuid, kText, kBool };
+enum class Type { kUuid, kText, kBool, kShortText, kSection };
 
 struct Field {
   const char* key;
@@ -46,6 +46,13 @@ const std::vector<Schema>& Schemas() {
       {"clear.run", Kind::kClearRun, {{"range", Type::kText}, {"history", Type::kBool}, {"siteData", Type::kBool}, {"cache", Type::kBool}}},
       {"clear.forget", Kind::kClearForget, {{"id", Type::kUuid}}},
       {"ubol.open", Kind::kUbolOpen, {{"id", Type::kUuid}}},
+      {"library.show", Kind::kLibraryShow, {{"section", Type::kSection}}},
+      {"history.search", Kind::kHistorySearch, {{"text", Type::kShortText}}},
+      {"history.remove", Kind::kHistoryRemove, {{"id", Type::kUuid}}},
+      {"history.forget", Kind::kHistoryForget, {{"id", Type::kUuid}}},
+      {"download.open", Kind::kDownloadOpen, {{"id", Type::kUuid}}},
+      {"download.show", Kind::kDownloadShow, {{"id", Type::kUuid}}},
+      {"download.remove", Kind::kDownloadRemove, {{"id", Type::kUuid}}},
       {"commandbar.query", Kind::kCommandBarQuery, {{"text", Type::kText}}},
       {"commandbar.submit", Kind::kCommandBarSubmit, {{"text", Type::kText}}},
       {"commandbar.pick", Kind::kCommandBarPick, {{"key", Type::kText}}},
@@ -210,6 +217,18 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
         }
         m.text = v;
         break;
+      case Type::kShortText:
+        if (v.size() > kMaxShortTextBytes || !TextOk(v)) {
+          return Refuse(std::string("'") + f.key + "' too long or has control characters");
+        }
+        m.text = v;
+        break;
+      case Type::kSection:
+        if (v != "downloads" && v != "history" && v != "archive") {
+          return Refuse(std::string("'") + f.key + "' is not a Library section");
+        }
+        m.text = v;
+        break;
     }
   }
   ParseResult r;
@@ -335,6 +354,42 @@ std::string SwitcherShowJson(const std::vector<SwitcherTab>& tabs,
   return Dump({{"tabs", rows}, {"selected", selected_id},
                {"modifier", modifier}, {"private", is_private},
                {"colors", ValidColors(colors)}, {"background", background}});
+}
+
+std::string LibraryHistoryJson(const std::vector<LibraryHistoryRow>& rows,
+                               const std::string& query, size_t total,
+                               const std::string& message) {
+  Json list = Json::array();
+  for (const LibraryHistoryRow& r : rows) {
+    list.push_back({{"id", r.id}, {"title", r.title}, {"url", r.url},
+                    {"site", r.site}, {"group", r.group}, {"last", r.last},
+                    {"visits", r.visits}});
+  }
+  return Dump({{"rows", list}, {"query", query}, {"total", total},
+               {"message", message}});
+}
+
+namespace {
+Json DownloadRowJson(const LibraryDownloadRow& r) {
+  return {{"id", r.id}, {"name", r.name}, {"state", r.state},
+          {"fraction", r.fraction}, {"received", r.received},
+          {"total", r.total}, {"finished", r.finished}, {"group", r.group},
+          {"canOpen", r.can_open}};
+}
+}  // namespace
+
+std::string LibraryDownloadsJson(const std::vector<LibraryDownloadRow>& rows,
+                                 const std::string& message) {
+  Json list = Json::array();
+  for (const LibraryDownloadRow& r : rows) list.push_back(DownloadRowJson(r));
+  return Dump({{"rows", list}, {"message", message}});
+}
+
+std::string DownloadsStateJson(int running, double fraction,
+                               const std::vector<LibraryDownloadRow>& rows) {
+  Json list = Json::array();
+  for (const LibraryDownloadRow& r : rows) list.push_back(DownloadRowJson(r));
+  return Dump({{"running", running}, {"fraction", fraction}, {"rows", list}});
 }
 
 std::string SurroundColor(const std::vector<std::string>& colors,

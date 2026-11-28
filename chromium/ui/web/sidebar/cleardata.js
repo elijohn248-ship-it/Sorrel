@@ -46,7 +46,7 @@
     row.append(input, el("span", "", label));
     return { row, input };
   }
-  const history = box("clear-history", "History (archived tabs)", true);
+  const history = box("clear-history", "History (pages, downloads list, archived tabs)", true);
   const siteData = box("clear-site-data", "Cookies and site data", false);
   const cache = box("clear-cache", "Cached images and files", true);
 

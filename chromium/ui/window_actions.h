@@ -20,6 +20,9 @@ class WindowActions {
   virtual void AskAnswer(const core::ui_channel::Message&) {}
   // siteblock.set, clear.run, clear.forget from the sidebar's site controls.
   virtual void SiteControl(const core::ui_channel::Message&) {}
+  // library.show, history.search/remove/forget and download.open/show/remove
+  // from the Library (the sidebar's dialog); ids are rows the window sent.
+  virtual void LibraryAction(const core::ui_channel::Message&) {}
   virtual void SelectTab(const std::string& item_id) = 0;
   virtual void CloseTab(const std::string& item_id) = 0;
   // Ctrl+T / "+ New Tab": the address field takes typing for a new tab.

@@ -6,6 +6,8 @@
 // download came from. Owner: wave-3 agent 8 (downloads list and Library).
 #include "include/cef_download_handler.h"
 
+#include <map>
+
 #include "core/codec.h"
 #include "engine/cef/internal.h"
 #include "engine/engine.h"
@@ -18,6 +20,17 @@ namespace {
 std::function<void(const DownloadEvent&)>& Listener() {
   static std::function<void(const DownloadEvent&)> listener;
   return listener;
+}
+
+std::function<void(const DownloadEvent&)>& Observer() {
+  static std::function<void(const DownloadEvent&)> observer;
+  return observer;
+}
+
+// Running downloads' cancel handles, by the engine's id (UI thread).
+std::map<uint32_t, CefRefPtr<CefDownloadItemCallback>>& Cancels() {
+  static std::map<uint32_t, CefRefPtr<CefDownloadItemCallback>> cancels;
+  return cancels;
 }
 
 // Keeps letters (any script), digits and . - _ ( ) space; anything that could
@@ -64,6 +77,19 @@ void SetDownloadListener(std::function<void(const DownloadEvent&)> listener) {
   Listener() = std::move(listener);
 }
 
+void SetDownloadObserver(std::function<void(const DownloadEvent&)> observer) {
+  Observer() = std::move(observer);
+}
+
+bool CancelDownload(uint32_t id) {
+  auto it = Cancels().find(id);
+  if (it == Cancels().end()) return false;
+  CefRefPtr<CefDownloadItemCallback> cancel = it->second;
+  Cancels().erase(it);
+  cancel->Cancel();
+  return true;
+}
+
 bool HandleBeforeDownload(CefRefPtr<CefBrowser>, bool is_private,
                           CefRefPtr<CefDownloadItem> item,
                           const CefString& suggested_name,
@@ -84,14 +110,35 @@ void ContinueDownload(bool is_private, uint32_t id,
                 (is_private ? " private" : " normal") +
                 " file=" + path.substr(dir.size()));
   callback->Continue(path, /*show_dialog=*/false);
+  if (Observer()) {
+    DownloadEvent ev;
+    ev.id = id;
+    ev.path = path;
+    ev.started = true;
+    ev.is_private = is_private;
+    Observer()(ev);
+  }
 }
 
-void HandleDownloadUpdated(bool is_private, CefRefPtr<CefDownloadItem> item) {
+void HandleDownloadUpdated(bool is_private, CefRefPtr<CefDownloadItem> item,
+                           CefRefPtr<CefDownloadItemCallback> cancel) {
   bool complete = item->IsComplete();
   bool failed = item->IsCanceled() || item->IsInterrupted();
   if (!complete && !failed) {
+    if (cancel) Cancels()[item->GetId()] = cancel;
+    if (Observer()) {
+      DownloadEvent ev;
+      ev.id = item->GetId();
+      ev.path = item->GetFullPath().ToString();
+      ev.running = true;
+      ev.is_private = is_private;
+      ev.bytes = item->GetReceivedBytes();
+      ev.total = item->GetTotalBytes() > 0 ? item->GetTotalBytes() : 0;
+      Observer()(ev);
+    }
     return;
   }
+  Cancels().erase(item->GetId());
   DownloadEvent ev;
   ev.id = item->GetId();
   ev.path = item->GetFullPath().ToString();
@@ -128,6 +175,9 @@ void HandleDownloadUpdated(bool is_private, CefRefPtr<CefDownloadItem> item) {
                 " id=" + std::to_string(ev.id) +
                 " bytes=" + std::to_string(ev.bytes) +
                 " mark=" + Compact(ev.mark));
+  if (Observer()) {
+    Observer()(ev);
+  }
   if (Listener()) {
     Listener()(ev);
   }

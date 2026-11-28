@@ -5,6 +5,7 @@
 #include <sddl.h>
 #include <shlobj.h>
 
+#include <ctime>
 #include <string>
 
 #include "core/codec.h"
@@ -164,6 +165,28 @@ bool StripDownloadOrigin(const std::string& path) {
                       &written, nullptr);
   CloseHandle(h);
   return ok && written == sizeof(kMark) - 1;
+}
+
+bool OpenWithDefaultApp(const std::string& path) {
+  if (path.size() < 3) return false;
+  HINSTANCE r = ShellExecuteW(nullptr, L"open", Wide(path).c_str(), nullptr,
+                              nullptr, SW_SHOWNORMAL);
+  return reinterpret_cast<INT_PTR>(r) > 32;
+}
+
+bool ShowInFileManager(const std::string& path) {
+  if (path.size() < 3) return false;
+  std::wstring args = L"/select,\"" + Wide(path) + L"\"";
+  HINSTANCE r = ShellExecuteW(nullptr, L"open", L"explorer.exe", args.c_str(),
+                              nullptr, SW_SHOWNORMAL);
+  return reinterpret_cast<INT_PTR>(r) > 32;
+}
+
+int64_t LocalUtcOffsetSeconds() {
+  TIME_ZONE_INFORMATION tz;
+  DWORD kind = GetTimeZoneInformation(&tz);
+  LONG bias = tz.Bias + (kind == TIME_ZONE_ID_DAYLIGHT ? tz.DaylightBias : tz.StandardBias);
+  return -static_cast<int64_t>(bias) * 60;
 }
 
 }  // namespace birch::platform

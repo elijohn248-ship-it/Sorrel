@@ -1,0 +1,302 @@
+// The Library's sections (Downloads, History; the Archive's rows are drawn by
+// sidebar.js) inside the sidebar's dialog, and the downloads ring and strip.
+// App data goes into the page only as textContent / properties. Rows are
+// named to the app by the ids it sent (library.*, history.*, download.*
+// messages in core/ui_channel.cc); no address or path ever leaves the page.
+"use strict";
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const dialog = $("archive");
+  const sections = ["downloads", "history", "archive"];
+  let isPrivate = false;
+  let current = "";
+
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+  const button = (className, text, label) => {
+    const node = el("button", className, text);
+    node.type = "button";
+    if (label) {
+      node.title = label;
+      node.setAttribute("aria-label", label);
+    }
+    return node;
+  };
+
+  function formatBytes(n) {
+    if (!(n > 0)) return "0 KB";
+    const units = ["bytes", "KB", "MB", "GB", "TB"];
+    let i = 0;
+    let v = n;
+    while (v >= 1000 && i < units.length - 1) { v /= 1000; i++; }
+    return (i === 0 ? String(Math.round(v)) : v.toFixed(v < 10 ? 1 : 0)) + " " + units[i];
+  }
+
+  function formatWhen(group, seconds) {
+    const d = new Date(seconds * 1000);
+    if (group === "Today" || group === "Yesterday") {
+      return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    }
+    return d.toLocaleDateString([], { month: "short", day: "numeric" });
+  }
+
+  // ---- sections ------------------------------------------------------------------
+
+  function show(section) {
+    if (!sections.includes(section) || (isPrivate && section !== "downloads")) return;
+    current = section;
+    for (const name of sections) {
+      $("lib-" + name).hidden = name !== section;
+      const tab = $("lib-tab-" + name);
+      tab.setAttribute("aria-selected", String(name === section));
+      tab.hidden = isPrivate && name !== "downloads";
+    }
+    if (!dialog.open) dialog.showModal();
+    if (section === "history") $("history-search").focus();
+  }
+
+  for (const name of sections) {
+    $("lib-tab-" + name).addEventListener("click", () => Birch.send("library.show", { section: name }));
+  }
+  $("library-button").addEventListener("click", () => {
+    if (dialog.open && current === "downloads") dialog.close();
+    else Birch.send("library.show", { section: "downloads" });
+  });
+
+  // ---- Downloads ---------------------------------------------------------------------
+
+  function downloadStatus(row) {
+    switch (row.state) {
+      case "running":
+        return row.fraction >= 0
+          ? Math.round(row.fraction * 100) + "% · " + formatBytes(row.received) + " of " + formatBytes(row.total)
+          : formatBytes(row.received) + " so far";
+      case "done": return formatBytes(row.received) + " · " + formatWhen(row.group, row.finished);
+      case "missing": return "Moved or deleted";
+      default: return "Didn't finish";
+    }
+  }
+
+  function barFor(row) {
+    const bar = el("div", "bar");
+    const fill = el("div", "bar-fill");
+    if (row.fraction >= 0) fill.style.setProperty("--p", String(Math.round(row.fraction * 100)));
+    else bar.classList.add("unknown");
+    bar.append(fill);
+    return bar;
+  }
+
+  function renderDownloads(data) {
+    const list = $("downloads-rows");
+    const rows = Array.isArray(data.rows) ? data.rows : [];
+    list.replaceChildren();
+    $("downloads-message").textContent = typeof data.message === "string" ? data.message : "";
+    if (!rows.length) {
+      list.append(el("p", "lib-empty", "No downloads"));
+      return;
+    }
+    let group = null;
+    for (const row of rows) {
+      if (row.group !== group) {
+        group = row.group;
+        list.append(el("div", "lib-group", String(group)));
+      }
+      const item = el("div", "lib-row");
+      item.setAttribute("role", "listitem");
+      item.dataset.state = row.state;
+      const main = button("lib-main");
+      main.append(el("span", "lib-title", row.name), el("span", "lib-sub", downloadStatus(row)));
+      if (row.state === "running") main.append(barFor(row));
+      main.disabled = !row.canOpen;
+      main.title = row.canOpen ? "Open " + row.name : row.name;
+      main.addEventListener("click", () => Birch.send("download.open", { id: row.id }));
+      item.append(main);
+      if (row.canOpen) {
+        const show = button("lib-act", "⌂", "Show " + row.name + " in the file manager");
+        show.addEventListener("click", () => Birch.send("download.show", { id: row.id }));
+        item.append(show);
+      }
+      const remove = button("lib-act", "×",
+        (row.state === "running" ? "Cancel and remove " : "Remove from list: ") + row.name);
+      remove.addEventListener("click", () => Birch.send("download.remove", { id: row.id }));
+      item.append(remove);
+      list.append(item);
+    }
+  }
+
+  Birch.on("library.downloads.open", (data) => { renderDownloads(data || {}); show("downloads"); });
+  Birch.on("library.downloads", (data) => { renderDownloads(data || {}); });
+
+  // ---- History ---------------------------------------------------------------------------
+
+  const search = $("history-search");
+  let searchTimer = 0;
+  search.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => Birch.send("history.search", { text: search.value }), 120);
+  });
+
+  function renderHistory(data, opening) {
+    const list = $("history-rows");
+    const rows = Array.isArray(data.rows) ? data.rows : [];
+    if (opening) search.value = "";
+    list.replaceChildren();
+    $("history-message").textContent = typeof data.message === "string" ? data.message : "";
+    if (!rows.length) {
+      list.append(el("p", "lib-empty", data.query ? "No matches" : "No history yet"));
+      return;
+    }
+    let group = null;
+    for (const row of rows) {
+      if (row.group !== group) {
+        group = row.group;
+        list.append(el("div", "lib-group", String(group)));
+      }
+      const wrap = el("div", "lib-row-wrap");
+      wrap.setAttribute("role", "listitem");
+      const item = el("div", "lib-row");
+      const main = el("div", "lib-main");
+      main.append(el("span", "lib-title", row.title || row.url),
+                  el("span", "lib-sub", row.url));
+      main.title = row.url;
+      const more = button("lib-act", "⋯", "More for " + (row.site || "this page"));
+      const remove = button("lib-act", "×", "Remove from history: " + (row.title || row.url));
+      remove.addEventListener("click", () => Birch.send("history.remove", { id: row.id }));
+      item.append(main, more, remove);
+      wrap.append(item);
+      if (row.site) {
+        const forget = button("lib-forget", "Forget This Site: " + row.site + "…");
+        forget.hidden = true;
+        let armed = false;
+        const toggle = () => {
+          forget.hidden = !forget.hidden;
+          item.classList.toggle("menu-open", !forget.hidden);
+          armed = false;
+          forget.classList.remove("armed");
+          forget.textContent = "Forget This Site: " + row.site + "…";
+        };
+        more.addEventListener("click", toggle);
+        item.addEventListener("contextmenu", (event) => { event.preventDefault(); toggle(); });
+        forget.addEventListener("click", () => {
+          if (!armed) {
+            armed = true;
+            forget.classList.add("armed");
+            forget.textContent = "Click again to forget " + row.site;
+            return;
+          }
+          Birch.send("history.forget", { id: row.id });
+        });
+        wrap.append(forget);
+      }
+      list.append(wrap);
+    }
+  }
+
+  Birch.on("library.history.open", (data) => { renderHistory(data || {}, true); show("history"); });
+  Birch.on("library.history", (data) => { renderHistory(data || {}, false); });
+
+  // ---- the Library button's ring and the strip -----------------------------------------------
+
+  const libButton = $("library-button");
+  const strip = $("downloads-strip");
+  const stripRows = new Map();
+  let lastRunning = 0;
+
+  function updateRing(state) {
+    const running = Number(state.running) || 0;
+    libButton.dataset.running = String(running);
+    if (running > 0) {
+      const known = state.fraction >= 0;
+      libButton.dataset.fraction = known ? String(Math.round(state.fraction * 100)) : "unknown";
+      libButton.style.setProperty("--ring", String(known ? Math.round(state.fraction * 100) : 30));
+    } else {
+      delete libButton.dataset.fraction;
+      libButton.style.removeProperty("--ring");
+    }
+    libButton.title = running > 0 ? running + (running === 1 ? " download" : " downloads") + " in progress"
+                                  : "Library: Downloads, History, Archive";
+    if (running > lastRunning) {
+      BirchMotion.animate(libButton, [
+        { transform: "scale(1)" }, { transform: "scale(1.2)" }, { transform: "scale(1)" },
+      ], "settle");
+    }
+    lastRunning = running;
+  }
+
+  function stripRow(row) {
+    let node = stripRows.get(row.id);
+    if (!node) {
+      node = button("strip-row");
+      node.setAttribute("role", "listitem");
+      node.dataset.id = row.id;
+      node.append(el("span", "lib-title"), el("span", "lib-sub"), el("div", "bar"));
+      node.addEventListener("click", () => Birch.send("library.show", { section: "downloads" }));
+      strip.append(node);
+      stripRows.set(row.id, node);
+      BirchMotion.enter(node);
+    }
+    node.dataset.state = row.state;
+    node.classList.toggle("finished", row.state !== "running");
+    node.children[0].textContent = row.name;
+    node.children[1].textContent = row.state === "running"
+      ? (row.fraction >= 0 ? Math.round(row.fraction * 100) + "%" : formatBytes(row.received))
+      : (row.state === "done" ? "Finished" : "Didn't finish");
+    const bar = node.children[2];
+    bar.replaceChildren();
+    const fill = el("div", "bar-fill");
+    const known = row.state !== "running" || row.fraction >= 0;
+    bar.classList.toggle("unknown", !known);
+    if (known) fill.style.setProperty("--p", String(Math.round((row.state === "done" ? 1 : Math.max(0, row.fraction)) * 100)));
+    bar.append(fill);
+    return node;
+  }
+
+  function dropStripRow(id) {
+    const node = stripRows.get(id);
+    if (!node) return;
+    stripRows.delete(id);
+    BirchMotion.leave(node, () => {
+      node.remove();
+      strip.hidden = stripRows.size === 0;
+    });
+  }
+
+  const lingering = new Map();
+  const dropped = new Set();
+  Birch.on("downloads.state", (state) => {
+    if (!state || typeof state !== "object") return;
+    updateRing(state);
+    const rows = Array.isArray(state.rows) ? state.rows : [];
+    const seen = new Set();
+    for (const row of rows) {
+      seen.add(row.id);
+      if (dropped.has(row.id)) continue;
+      strip.hidden = false;
+      stripRow(row);
+      if (row.state !== "running" && !lingering.has(row.id)) {
+        // Finished rows stay a moment (full bar), then go, as the Mac's strip.
+        lingering.set(row.id, setTimeout(() => {
+          lingering.delete(row.id);
+          dropped.add(row.id);
+          dropStripRow(row.id);
+        }, 2600));
+      }
+    }
+    for (const id of [...stripRows.keys()]) {
+      if (!seen.has(id)) dropStripRow(id);
+    }
+    strip.hidden = stripRows.size === 0;
+  });
+
+  window.BirchLibrary = Object.freeze({
+    show,
+    setPrivate(value) {
+      isPrivate = Boolean(value);
+      for (const name of sections) $("lib-tab-" + name).hidden = isPrivate && name !== "downloads";
+    },
+  });
+})();

@@ -74,7 +74,7 @@ file(GLOB BIRCH_CORE_SRCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/core/*.
 add_library(birch_core STATIC ${BIRCH_CORE_SRCS})
 birch_strict(birch_core)
 
-add_executable(birch_spec_tests tests/spec/spec_runner.cc tests/spec/commandbar_spec.cc)
+add_executable(birch_spec_tests tests/spec/spec_runner.cc tests/spec/commandbar_spec.cc tests/spec/history_spec.cc)
 birch_strict(birch_spec_tests)
 target_link_libraries(birch_spec_tests birch_core)
 
@@ -109,7 +109,7 @@ file(GLOB_RECURSE BIRCH_APP_SRCS CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/engine/*.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/ui/*.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/tests/hooks/*.cc")
-list(APPEND BIRCH_APP_SRCS app/shell.cc app/clear_data.cc app/site_controls.cc platform/platform.cc)
+list(APPEND BIRCH_APP_SRCS app/shell.cc app/clear_data.cc app/library_data.cc app/site_controls.cc platform/platform.cc)
 
 # Birch's own UI pages (ui/web/) compiled into the app: the UI host serves
 # them from memory, never from disk, the network or the profile.

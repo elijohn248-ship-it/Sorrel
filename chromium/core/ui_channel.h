@@ -27,6 +27,7 @@ namespace birch::core::ui_channel {
 constexpr size_t kMaxNameBytes = 40;
 constexpr size_t kMaxArgsBytes = 16 * 1024;
 constexpr size_t kMaxTextBytes = 4096;
+constexpr size_t kMaxShortTextBytes = 256;  // history.search
 
 // UI -> app.
 enum class Kind {
@@ -47,6 +48,16 @@ enum class Kind {
   kClearRun,        // clear.run       {range: text, history, siteData, cache: bool}
   kClearForget,     // clear.forget    {id: uuid}                 (tab shown: Forget This Site)
   kUbolOpen,        // ubol.open       {id: uuid}                 (tab shown: open uBOL's settings page in a new tab)
+  // The Library's Downloads and History sections (wave 3, agent 8). Ids are
+  // row ids the app made for what it last showed (never an address, a file
+  // name or a path); the app looks the real thing up in its own records.
+  kLibraryShow,      // library.show     {section: downloads|history|archive}
+  kHistorySearch,    // history.search   {text ≤ 256}  History section's search box
+  kHistoryRemove,    // history.remove   {id: uuid}    × on a history row
+  kHistoryForget,    // history.forget   {id: uuid}    Forget This Site for a row
+  kDownloadOpen,     // download.open    {id: uuid}
+  kDownloadShow,     // download.show    {id: uuid}    show in the file manager
+  kDownloadRemove,   // download.remove  {id: uuid}    off the list (file stays)
   // The command bar page (wave 3, agent 6). The host acts only on rows it
   // sent (keys) and tabs it shows (ids); none of these carries a path or script.
   kCommandBarQuery,   // commandbar.query   {text}  typed text: send the rows
@@ -130,6 +141,33 @@ std::string SwitcherShowJson(const std::vector<SwitcherTab>& tabs,
                              const std::string& modifier, bool is_private,
                              const std::vector<std::string>& colors,
                              const std::string& background);
+
+// ---- Library (app -> UI) ----------------------------------------------------------------
+// Only text the page puts in with textContent; row ids are per-snapshot UUIDs.
+struct LibraryHistoryRow {
+  std::string id, title, url, site, group;  // group: Today, Yesterday, ...
+  int64_t last = 0;
+  int64_t visits = 0;
+};
+// {"rows":[{id,title,url,site,group,last,visits}…],"query":…,"total":N,"message":…}
+std::string LibraryHistoryJson(const std::vector<LibraryHistoryRow>& rows,
+                               const std::string& query, size_t total,
+                               const std::string& message);
+struct LibraryDownloadRow {
+  std::string id, name;
+  std::string state;  // running, done, failed, missing
+  double fraction = 0;  // 0..1; running with an unknown size: -1
+  int64_t received = 0, total = 0, finished = 0;
+  std::string group;
+  bool can_open = false;  // finished and still where Birch saved it
+};
+// {"rows":[…],"message":…}
+std::string LibraryDownloadsJson(const std::vector<LibraryDownloadRow>& rows,
+                                 const std::string& message);
+// The sidebar's progress ring and strip: {"running":N,"fraction":x|-1,
+// "rows":[{id,name,state,fraction}…]} (running ones plus just-finished).
+std::string DownloadsStateJson(int running, double fraction,
+                               const std::vector<LibraryDownloadRow>& rows);
 
 // The window colour around the page card for |colors| (a light tint of the
 // space's last colour; private windows are dark). Shared by the sidebar's

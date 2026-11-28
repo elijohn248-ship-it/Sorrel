@@ -74,7 +74,61 @@ int main() {
   Check("switcher.cancel", "accepted", Verdict("switcher.cancel", "{}"));
   Check("switcher.pick", "accepted", Verdict("switcher.pick", "{\"id\":" + id + "}"));
   Check("switcher.pick not an id", "refused", Verdict("switcher.pick", "{\"id\":\"../x\"}"));
-  Check("names listed", "26", std::to_string(uc::Names().size()));
+    // Library: Downloads and History (ids only; no address, file name or path).
+  for (const char* name : {"history.remove", "history.forget", "download.open", "download.show", "download.remove"}) {
+    Check(std::string(name) + " with an id", "accepted", Verdict(name, "{\"id\":" + id + "}"));
+    Check(std::string(name) + " without an id", "refused", Verdict(name, "{}"));
+    Check(std::string(name) + " with a path", "refused", Verdict(name, "{\"path\":\"/etc/passwd\"}"));
+    Check(std::string(name) + " with an id and a path", "refused",
+          Verdict(name, "{\"id\":" + id + ",\"path\":\"/etc/passwd\"}"));
+    Check(std::string(name) + " id not a UUID", "refused", Verdict(name, "{\"id\":\"/etc/passwd\"}"));
+    Check(std::string(name) + " id as number", "refused", Verdict(name, "{\"id\":3}"));
+  }
+  Check("library.show downloads", "accepted", Verdict("library.show", "{\"section\":\"downloads\"}"));
+  Check("library.show history", "accepted", Verdict("library.show", "{\"section\":\"history\"}"));
+  Check("library.show archive", "accepted", Verdict("library.show", "{\"section\":\"archive\"}"));
+  Check("library.show unknown section", "refused", Verdict("library.show", "{\"section\":\"settings\"}"));
+  Check("library.show a path", "refused", Verdict("library.show", "{\"section\":\"/tmp\"}"));
+  Check("library.show extra key", "refused", Verdict("library.show", "{\"section\":\"history\",\"id\":" + id + "}"));
+  Check("library.show empty", "refused", Verdict("library.show", "{}"));
+  Check("history.search", "accepted", Verdict("history.search", "{\"text\":\"swift guide\"}"));
+  Check("history.search empty", "accepted", Verdict("history.search", "{\"text\":\"\"}"));
+  Check("history.search at 256", "accepted", Verdict("history.search", "{\"text\":\"" + std::string(256, 'a') + "\"}"));
+  Check("history.search over 256", "refused", Verdict("history.search", "{\"text\":\"" + std::string(257, 'a') + "\"}"));
+  Check("history.search control character", "refused", Verdict("history.search", "{\"text\":\"a\\u0007\"}"));
+  Check("history.search extra key", "refused", Verdict("history.search", "{\"text\":\"a\",\"limit\":5}"));
+  Check("history.search number", "refused", Verdict("history.search", "{\"text\":1}"));
+  {
+    uc::ParseResult r = Parse("download.open", "{\"id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}");
+    Check("download id is uppercased", "0F8FAD5B-D9CB-469F-A165-70867728950E",
+          r.message ? r.message->id : "refused");
+    Check("download.open kind", "yes",
+          r.message && r.message->kind == uc::Kind::kDownloadOpen ? "yes" : "no");
+  }
+  {
+    uc::LibraryHistoryRow row;
+    row.id = "0F8FAD5B-D9CB-469F-A165-70867728950E";
+    row.title = "</script><img src=x onerror=alert(1)>\"'`${x}";
+    row.url = "https://example.com/\"><script>1</script>";
+    row.group = "Today";
+    Json j;
+    bool ok = birch::core::ParseJson(uc::LibraryHistoryJson({row}, "q\"", 1, "m"), &j);
+    Check("history JSON keeps hostile text as text", "yes",
+          ok && j["rows"][0]["title"] == row.title && j["rows"][0]["url"] == row.url &&
+                  j["query"] == "q\"" ? "yes" : "no");
+    uc::LibraryDownloadRow d;
+    d.id = row.id;
+    d.name = "<b>x</b>.pdf";
+    d.state = "running";
+    d.fraction = -1;
+    ok = birch::core::ParseJson(uc::LibraryDownloadsJson({d}, ""), &j);
+    Check("downloads JSON keeps hostile names as text", "yes",
+          ok && j["rows"][0]["name"] == d.name && j["rows"][0]["fraction"] == -1 ? "yes" : "no");
+    ok = birch::core::ParseJson(uc::DownloadsStateJson(1, 0.5, {d}), &j);
+    Check("downloads state JSON", "yes",
+          ok && j["running"] == 1 && j["rows"].size() == 1 ? "yes" : "no");
+  }
+  Check("names listed", "33", std::to_string(uc::Names().size()));
   {
     uc::ParseResult r =
         Parse("tab.select", "{\"id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}");

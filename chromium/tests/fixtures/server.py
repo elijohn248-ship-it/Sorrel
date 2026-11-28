@@ -13,6 +13,7 @@ import json
 import os
 import ssl
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -109,6 +110,21 @@ class Handler(BaseHTTPRequestHandler):
             name = "".join(c for c in path[len("/download/"):] if c.isalnum() or c in ".-_")
             return self.send(200, b"BIRCH-DOWNLOAD-TEST\n" * 64, "application/octet-stream",
                              {"Content-Disposition": f'attachment; filename="{name}"'})
+        if path.startswith("/slowdownload/"):
+            # BIRCH_TEST=library: 10 chunks of 20,000 bytes, 0.45 s apart, so a
+            # download is visibly in progress (known size) for about 4 s.
+            name = "".join(c for c in path[len("/slowdownload/"):] if c.isalnum() or c in ".-_")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(10 * 20000))
+            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+            self.end_headers()
+            if self.command != "HEAD":
+                for _ in range(10):
+                    self.wfile.write(b"x" * 20000)
+                    self.wfile.flush()
+                    time.sleep(0.45)
+            return
         if path == "/tls/secret.html":
             return self.send(200, b"<!doctype html><p>BADCERT-CONTENT</p>")
         if path in ("/pagead/js/adsbygoogle.js", "/beacon.js"):

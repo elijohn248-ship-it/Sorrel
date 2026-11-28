@@ -1,4 +1,5 @@
 #include "app/shell.h"
+#include "app/library_data.h"
 #include "app/site_controls.h"
 
 #include <algorithm>
@@ -45,6 +46,7 @@ void Shell::Load(const std::string& profile_dir) {
   core::SettingsLoad s = core::LoadSettings(profile_dir_);
   settings_ = s.loaded;
   site_controls::Init(&settings_, profile_dir_);
+  library::Init(profile_dir_);
   platform::Log("profile: settings decoded=" +
                 std::string(s.decoded ? "yes" : "no") +
                 " rewritten=" + (s.file_rewritten ? "yes" : "no"));
@@ -68,6 +70,14 @@ void Shell::OnEngineReady() {
     for(const auto& window:windows_) window->RefreshUpdate();
   });
   engine::SetBrowserClosedListener([this] { MaybeQuit(); });
+  library::SetChangeListener([this](library::Change change) {
+    std::vector<CefRefPtr<ui::MainWindow>> windows = windows_;
+    for (const auto& window : windows) {
+      if (window->destroyed()) continue;
+      if (change == library::Change::kDownloads) window->RefreshDownloads();
+      else window->RefreshHistory();
+    }
+  });
   std::vector<core::WindowSession> sessions = store_->RestoreWindows();
   for (const auto& session : sessions) {
     ui::WindowContext ctx;
@@ -205,6 +215,11 @@ void Shell::WindowDestroyed(ui::MainWindow* window) {
         },
         0);
   }
+  if (was_private) {
+    bool more = false;
+    for (const auto& w : windows_) more = more || w->is_private();
+    if (!more) library::PrivateWindowsClosed();  // private downloads leave the list
+  }
   platform::Log(std::string("app: window closed private=") +
                 (was_private ? "yes" : "no") +
                 " open=" + std::to_string(windows_.size()));
@@ -222,6 +237,7 @@ void Shell::Quit(const std::string& why) {
   if(UpdateInstalling()) return;
   if(updater_) updater_->CancelCheck();
   SaveNow();  // Freeze all normal-window selections before native teardown.
+  library::SaveNow();
   quitting_ = true;
   platform::Log("app: shutdown (" + why + ")");
   std::vector<CefRefPtr<ui::MainWindow>> windows = windows_;
@@ -251,6 +267,7 @@ void Shell::MaybeQuit() {
 }
 
 void Shell::FinalSave() {
+  library::SaveNow();
   if (store_) {
     core::SaveState(profile_dir_, store_->state());
   }

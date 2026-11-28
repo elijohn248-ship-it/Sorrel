@@ -144,9 +144,15 @@ class MainWindow : public CefWindowDelegate,
   void SidebarClosed() override;
   void SidebarAction(const core::ui_channel::Message& message) override;
   void AskAnswer(const core::ui_channel::Message& message) override;
+  void LibraryAction(const core::ui_channel::Message& message) override;
   void SiteControl(const core::ui_channel::Message& message) override;
   void SelectSpace(const std::string& id);
   void SynchronizeSidebar();
+  // The Library (ui/library/): "downloads", "history" or "archive".
+  void ShowLibrary(const std::string& section);
+  // The downloads list or history changed (app/library_data.h).
+  void RefreshDownloads();
+  void RefreshHistory();
   void SleepTabs(core::SleepTrigger trigger);
   void MaintainTabs(bool manual_archive = false, bool manual_sleep = false, bool include_sleep = true);
   std::set<std::string> VisibleTabs() const;
@@ -200,6 +206,11 @@ class MainWindow : public CefWindowDelegate,
   void PageTitle(const std::string& id, const std::string& title);
   void PageLoading(const std::string& id);
   void PageClosed(TabObserver* observer);
+  void PageLoadFinished(const std::string& url, const std::string& title);
+  // ui/library/library_window.cc
+  void RevealSidebarForLibrary();
+  void SendHistory(bool open);
+  void SendDownloads(bool open);
   // Questions from pages (core/asks.h): one card in the sidebar at a time.
   bool PageAsk(const std::string& tab_id, const core::asks::Request& request);
   void PageAskEnded(const std::string& tab_id, const std::string& ask_id);
@@ -255,6 +266,12 @@ class MainWindow : public CefWindowDelegate,
   void ShowArchive(const std::string& message);
   void ChangeArchivedTab(const core::ui_channel::Message& request);
   std::string archive_snapshot_, archive_generation_;
+  // Library: the section the dialog last showed, the History search text,
+  // the row ids sent (row id -> address; download ids) and a status line.
+  std::string library_section_, history_query_, library_message_;
+  std::map<std::string, std::string> history_ids_;
+  std::set<std::string> download_ids_;
+  bool forget_busy_ = false, strip_refresh_pending_ = false;
   std::string sidebar_mode_ = "pinned";
   bool sidebar_watch_ = false, sidebar_hold_ = false;
   std::string ask_tab_, ask_id_;  // the tab asking, the question showing

@@ -680,6 +680,12 @@
     action("archive.show");
   });
   $("close-archive").addEventListener("click", () => archive.close());
+  for (const [button, section] of [["show-downloads", "downloads"], ["show-history", "history"]]) {
+    $(button).addEventListener("click", () => {
+      menu.open = false;
+      Birch.send("library.show", { section });
+    });
+  }
   Birch.on("archive.restored", () => archive.close());
   Birch.on("archive.list", ({ rows, generation, message }) => {
     const list = $("archive-rows");
@@ -706,7 +712,8 @@
       row.append(restore, remove);
       list.append(row);
     }
-    if (!archive.open) archive.showModal();
+    if (window.BirchLibrary) window.BirchLibrary.show("archive");
+    else if (!archive.open) archive.showModal();
   });
 
   function updateHoverHold() {
@@ -733,6 +740,8 @@
     $("new-space").disabled = Boolean(next.space?.private);
     $("new-folder").disabled = Boolean(next.space?.private);
     $("show-archive").hidden = Boolean(next.space?.private);
+    $("show-history").hidden = Boolean(next.space?.private);
+    if (window.BirchLibrary) window.BirchLibrary.setPrivate(Boolean(next.space?.private));
     $("archive-now").disabled = Boolean(next.space?.private);
     $("sidebar-settings").disabled = Boolean(next.space?.private);
     renderSpaces(next.spaces || [], next.currentSpace, Boolean(next.space?.private));

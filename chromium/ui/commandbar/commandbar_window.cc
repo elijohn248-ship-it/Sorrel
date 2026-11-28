@@ -149,7 +149,7 @@ const std::set<std::string>& Supported() {
                                "tab.editURL", "tab.close", "tab.reopen", "tab.reload", "tab.hardReload", "nav.back",
                                "nav.forward", "tab.cycleNext", "tab.cyclePrevious",
                                "tab.next", "tab.previous", "space.next", "space.previous",
-                               "sidebar.toggle", "library.archive", "archive.now", "tabs.sleepNow", "config.reload"};
+                               "sidebar.toggle", "library.archive", "library.open", "library.downloads", "history.show", "archive.now", "tabs.sleepNow", "config.reload"};
     for (int i = 1; i <= 9; ++i) {
       s.insert("tab.select." + std::to_string(i));
       s.insert("space." + std::to_string(i));
@@ -337,7 +337,7 @@ core::SuggestInput MainWindow::BarSuggestInput(const std::string& text) {
   });
   in.recent = recent;
   for (const core::CommandInfo& c : core::AllCommands()) {
-    if (!Supported().count(c.id) || (ctx_.is_private && std::string_view(c.id) == "library.archive")) continue;
+    if (!Supported().count(c.id) || (ctx_.is_private && (std::string_view(c.id) == "library.archive" || std::string_view(c.id) == "history.show"))) continue;
     std::string hint = Keys().DisplayAll(c.id, core::StrokeStyle::kPc);
     size_t gap = hint.find("   ");
     in.commands.push_back({c.id, c.title, gap == std::string::npos ? hint : hint.substr(0, gap)});

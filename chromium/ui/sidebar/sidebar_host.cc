@@ -21,6 +21,12 @@ void SidebarHost::Update(uc::SidebarState state) {
   page_->Send("state", uc::SidebarStateJson(state_));
 }
 
+void SidebarHost::UpdateDownloads(const std::string& json) {
+  if (json == downloads_json_) return;
+  downloads_json_ = json;
+  page_->Send("downloads.state", json);
+}
+
 void SidebarHost::UpdateStatus(const std::string& json) {
   update_status_=json;page_->Send("update.state",json);
 }
@@ -81,6 +87,7 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
       page_->Send("state", uc::SidebarStateJson(state_));
       asks_.Resend();
       site_controls_.Resend();
+      if (!downloads_json_.empty()) page_->Send("downloads.state", downloads_json_);
       if (focus_pending_ || new_tab_mode_) {
         SendFocus();
       }
@@ -134,6 +141,15 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kClearForget:
     case uc::Kind::kUbolOpen:
       actions_->SiteControl(m);
+      break;
+    case uc::Kind::kLibraryShow:
+    case uc::Kind::kHistorySearch:
+    case uc::Kind::kHistoryRemove:
+    case uc::Kind::kHistoryForget:
+    case uc::Kind::kDownloadOpen:
+    case uc::Kind::kDownloadShow:
+    case uc::Kind::kDownloadRemove:
+      actions_->LibraryAction(m);
       break;
     case uc::Kind::kCommandBarQuery:
     case uc::Kind::kCommandBarSubmit:

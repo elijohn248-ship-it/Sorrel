@@ -399,6 +399,11 @@ class Page::Client : public CefClient,
         HostOf(committed_url_) == attempt_host_) {
       attempt_ = false;
     }
+    // History: a real page finished (not an error, warning or aborted load).
+    if (frame->IsMain() && http_status_code > 0 && observer_ &&
+        !IsShowingWarning() && !IsErrorPageUrl(committed_url_)) {
+      observer_->OnPageLoadFinished(committed_url_, title_);
+    }
   }
 
   // CefLifeSpanHandler
@@ -621,8 +626,8 @@ class Page::Client : public CefClient,
     return DownloadStarting(browser, item, suggested_name, callback);
   }
   void OnDownloadUpdated(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item,
-                         CefRefPtr<CefDownloadItemCallback>) override {
-    HandleDownloadUpdated(private_, item);
+                         CefRefPtr<CefDownloadItemCallback> cancel) override {
+    HandleDownloadUpdated(private_, item, cancel);
   }
 
   // CefPermissionHandler: nothing is ever granted here. Wave-3 agent 7 adds

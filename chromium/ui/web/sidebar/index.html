@@ -8,12 +8,14 @@
 <link rel="stylesheet" href="sidebar.css">
 <link rel="stylesheet" href="asks.css">
 <link rel="stylesheet" href="sitecontrols.css">
+<link rel="stylesheet" href="library.css">
 <script src="shared/motion.js" defer></script>
 <script src="shared/channel.js" defer></script>
 <script src="update.js" defer></script>
 <script src="asks.js" defer></script>
 <script src="sitecontrols.js" defer></script>
 <script src="cleardata.js" defer></script>
+<script src="library.js" defer></script>
 <script src="sidebar.js" defer></script>
 </head>
 <body>
@@ -52,6 +54,8 @@
     <summary class="icon motion-glide" aria-label="Sidebar Actions" title="Sidebar Actions">⋯</summary>
     <div class="menu">
       <button id="new-folder" type="button">New Folder</button>
+      <button id="show-downloads" type="button">Show Downloads</button>
+      <button id="show-history" type="button" hidden>Show History</button>
       <button id="show-archive" type="button" hidden>Show Archived Tabs</button>
       <button id="archive-now" type="button">Archive Inactive Tabs</button>
       <button id="sleep-now" type="button">Free Up Memory</button>
@@ -68,10 +72,15 @@
   </button>
 </template>
 <footer class="bottom">
+  <div id="downloads-strip" class="downloads-strip" role="list" aria-label="Downloads in progress" hidden></div>
   <div class="spaces-bar">
     <div id="space-scroll" class="space-scroll">
       <div id="spaces" class="spaces" role="group" aria-label="Spaces"></div>
     </div>
+    <button id="library-button" class="icon motion-glide" aria-label="Library" title="Library: Downloads, History, Archive" data-running="0">
+      <svg class="lib-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v7M5 7l3 3 3-3M3.5 13h9"/></svg>
+      <svg class="ring" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="10.5"/><circle class="ring-fill" cx="12" cy="12" r="10.5" pathLength="100"/></svg>
+    </button>
     <button id="new-space" class="icon motion-glide" aria-label="New Space" title="New Space">
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
     </button>
@@ -79,9 +88,25 @@
 </footer>
 </div>
 <dialog id="archive" aria-labelledby="archive-title">
-  <h1 id="archive-title">Archived Tabs</h1>
-  <p id="archive-message" role="status"></p>
-  <ul id="archive-rows"></ul>
+  <h1 id="archive-title">Library</h1>
+  <div class="library-tabs" role="tablist" aria-label="Library sections">
+    <button id="lib-tab-downloads" role="tab" type="button" data-section="downloads" aria-selected="false">Downloads</button>
+    <button id="lib-tab-history" role="tab" type="button" data-section="history" aria-selected="false">History</button>
+    <button id="lib-tab-archive" role="tab" type="button" data-section="archive" aria-selected="false">Archive</button>
+  </div>
+  <section id="lib-downloads" class="lib-section" hidden>
+    <div id="downloads-rows" class="lib-rows" role="list"></div>
+    <p id="downloads-message" class="lib-message" role="status"></p>
+  </section>
+  <section id="lib-history" class="lib-section" hidden>
+    <input id="history-search" type="search" placeholder="Search history" aria-label="Search history" maxlength="256" autocomplete="off" spellcheck="false">
+    <div id="history-rows" class="lib-rows" role="list"></div>
+    <p id="history-message" class="lib-message" role="status"></p>
+  </section>
+  <section id="lib-archive" class="lib-section" hidden>
+    <p id="archive-message" role="status"></p>
+    <ul id="archive-rows"></ul>
+  </section>
   <div class="dialog-actions"><button id="close-archive" autofocus>Done</button></div>
 </dialog>
 <dialog id="test-update" aria-labelledby="update-title">

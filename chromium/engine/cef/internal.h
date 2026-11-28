@@ -59,7 +59,8 @@ bool HandleBeforeDownload(CefRefPtr<CefBrowser> browser, bool is_private,
 void ContinueDownload(bool is_private, uint32_t id,
                       const std::string& suggested_name,
                       CefRefPtr<CefBeforeDownloadCallback> callback);
-void HandleDownloadUpdated(bool is_private, CefRefPtr<CefDownloadItem> item);
+void HandleDownloadUpdated(bool is_private, CefRefPtr<CefDownloadItem> item,
+                           CefRefPtr<CefDownloadItemCallback> cancel);
 
 }  // namespace birch::engine
 

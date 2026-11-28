@@ -1,0 +1,152 @@
+/* The Library (Downloads, History, Archive) in the sidebar's dialog, and the
+   downloads ring and strip. Motion comes from shared/motion.css tokens. */
+
+.library-tabs {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 8px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--row-hover);
+}
+.library-tabs button {
+  flex: 1;
+  padding: 4px 0;
+  border-radius: 6px;
+  color: var(--text-soft);
+  transition: background-color var(--fade-glide) var(--ease-glide), color var(--fade-glide) var(--ease-glide);
+}
+.library-tabs button[aria-selected="true"] { background: var(--row-selected); color: var(--text); }
+.library-tabs button:hover:not([aria-selected="true"]) { color: var(--text); }
+
+.lib-section[hidden] { display: none; }
+.lib-rows { max-height: 52vh; overflow: auto; overscroll-behavior: contain; }
+.lib-message { margin: 6px 2px 0; color: var(--text-soft); overflow-wrap: anywhere; }
+.lib-message:empty { display: none; }
+.lib-empty { margin: 10px 2px; color: var(--text-soft); }
+
+.lib-group {
+  margin: 8px 4px 2px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text-soft);
+}
+.lib-group:first-child { margin-top: 2px; }
+
+.lib-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 7px;
+}
+.lib-row:hover { background: var(--row-hover); }
+.lib-main {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 6px;
+  text-align: start;
+  border-radius: 7px;
+}
+.lib-main:disabled { opacity: 0.6; }
+.lib-title, .lib-sub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lib-sub { font-size: 11px; color: var(--text-soft); }
+.lib-act {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--text-soft);
+  opacity: 0;
+  transition: opacity var(--fade-glide) var(--ease-glide), background-color var(--fade-glide) var(--ease-glide);
+}
+.lib-row:hover .lib-act, .lib-row:focus-within .lib-act, .lib-row.menu-open .lib-act { opacity: 1; }
+.lib-act:hover { background: var(--row-selected); color: var(--text); }
+.lib-forget {
+  display: block;
+  width: 100%;
+  margin: 0 4px 4px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  text-align: start;
+  background: var(--row-hover);
+  overflow-wrap: anywhere;
+}
+.lib-forget[hidden] { display: none; }
+.lib-forget.armed { background: var(--row-selected); font-weight: 700; }
+.lib-row-wrap { border-radius: 7px; }
+
+.bar {
+  height: 4px;
+  margin-top: 3px;
+  border-radius: 2px;
+  background: var(--row-selected);
+  overflow: hidden;
+}
+.bar-fill {
+  height: 100%;
+  width: calc(var(--p, 0) * 1%);
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--tint-a), var(--tint-b));
+  filter: saturate(1.6) brightness(0.8);
+  transition: width var(--move-glide) var(--ease-glide);
+}
+:root.dark .bar-fill, :root.private .bar-fill { filter: saturate(1.4) brightness(1.3); }
+.bar.unknown .bar-fill {
+  width: 38%;
+  animation: lib-glide 1.2s var(--ease-glide) infinite;
+}
+@keyframes lib-glide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(270%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar.unknown .bar-fill { animation: none; width: 100%; opacity: 0.5; }
+}
+
+/* The Library button's ring in the footer. */
+#library-button { position: relative; }
+#library-button .ring {
+  position: absolute;
+  inset: 2px 4px;
+  width: auto;
+  height: auto;
+  transform: rotate(-90deg);
+  opacity: 0;
+  stroke-width: 2;
+  transition: opacity var(--fade-glide) var(--ease-glide);
+  pointer-events: none;
+}
+#library-button[data-running]:not([data-running="0"]) .ring { opacity: 1; }
+.ring-track { stroke: var(--row-selected); }
+.ring-fill {
+  stroke: var(--text);
+  stroke-dasharray: 100;
+  stroke-dashoffset: calc(100 - var(--ring, 0));
+  transition: stroke-dashoffset var(--move-glide) var(--ease-glide);
+}
+#library-button[data-fraction="unknown"] .ring { animation: lib-spin 1.1s linear infinite; }
+@keyframes lib-spin { to { transform: rotate(270deg); } }
+@media (prefers-reduced-motion: reduce) {
+  #library-button[data-fraction="unknown"] .ring { animation: none; }
+}
+
+/* In-progress strip above the spaces bar. */
+.downloads-strip { margin-bottom: 4px; }
+.downloads-strip[hidden] { display: none; }
+.strip-row {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: var(--radius-row);
+  text-align: start;
+}
+.strip-row:hover { background: var(--row-hover); }
+.strip-row .lib-sub { display: flex; justify-content: space-between; gap: 6px; }
+.strip-row.finished .bar-fill { filter: none; background: currentColor; }

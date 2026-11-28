@@ -6,6 +6,7 @@
 #ifndef BIRCH_PLATFORM_PLATFORM_H_
 #define BIRCH_PLATFORM_PLATFORM_H_
 
+#include <cstdint>
 #include <string>
 
 namespace birch::platform {
@@ -58,6 +59,17 @@ bool StripDownloadOrigin(const std::string& path);
 // the browser process adds the grant to its own folder when it is missing.
 // Linux: nothing to do. Returns "present", "added", "failed" or "n/a".
 std::string PrepareAppFolderForSandbox();
+
+// Opens |path| with the operating system's default application / shows it
+// in the file manager (Linux: opens its folder; Windows: Explorer with the
+// file selected). |path| is always a file Birch itself saved, checked by the
+// caller (app/library_data.cc, which also launches nothing in test runs).
+// Return false when the system could not be asked.
+bool OpenWithDefaultApp(const std::string& path);
+bool ShowInFileManager(const std::string& path);
+
+// Seconds east of UTC for the person's time zone now (history grouping).
+int64_t LocalUtcOffsetSeconds();
 
 // A free file name in |dir| for |name| ("a.pdf", "a (1).pdf", …).
 std::string UniqueFilePath(const std::string& dir, const std::string& name);

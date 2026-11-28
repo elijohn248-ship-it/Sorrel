@@ -36,6 +36,8 @@ class SidebarHost : public engine::UiPageObserver {
   // Ctrl+T / "+ New Tab": an empty address field takes the typing.
   void BeginNewTab();
   void UpdateStatus(const std::string& json);
+  // The progress ring and strip (core::ui_channel::DownloadsStateJson).
+  void UpdateDownloads(const std::string& json);
   // Ctrl+L: the address field with the full address, selected.
   void FocusAddress();
   void EndAddressEditing();
@@ -61,6 +63,7 @@ class SidebarHost : public engine::UiPageObserver {
   SiteControlsHost site_controls_;
   core::ui_channel::SidebarState state_;
   std::string update_status_ = "{\"supported\":false}";
+  std::string downloads_json_;
   bool new_tab_mode_ = false;
   bool focus_pending_ = false;
 };

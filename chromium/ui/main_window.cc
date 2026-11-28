@@ -65,6 +65,9 @@ class MainWindow::TabObserver : public engine::PageObserver {
     window_->PageTitle(id_, title);
   }
   void OnPageLoading(bool, bool, bool) override { window_->PageLoading(id_); }
+  void OnPageLoadFinished(const std::string& url, const std::string& title) override {
+    window_->PageLoadFinished(url, title);
+  }
   void OnPageCrashed() override { window_->PageLoading(id_); }
   void OnPageClosed() override { window_->PageClosed(this); }
   void OnPageWantsNewTab(const std::string& url, bool foreground) override {
@@ -244,7 +247,11 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
   } else if (id == "config.reload") {
     ReloadConfig();
   } else if (id == "library.archive" && !ctx_.is_private) {
-    ShowArchive("");
+    ShowLibrary("archive");
+  } else if (id == "history.show" && !ctx_.is_private) {
+    ShowLibrary("history");
+  } else if (id == "library.downloads" || id == "library.open") {
+    ShowLibrary("downloads");
   } else if (id == "tab.reopen") {
     if (auto reopened = ctx_.store->ReopenClosedTab()) SelectTab(*reopened);
   } else if (id == "tab.close") {

@@ -1,9 +1,14 @@
 // Linux: XDG folders, environment, download origin attributes.
+#include <fcntl.h>
+#include <spawn.h>
 #include <sys/types.h>
+#include <sys/wait.h>
 #include <sys/xattr.h>
 #include <unistd.h>
 
 #include <cerrno>
+#include <ctime>
+#include <thread>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -116,6 +121,54 @@ bool StripDownloadOrigin(const std::string& path) {
     }
   }
   return ok;
+}
+
+namespace {
+
+// Starts |argv| (no shell) detached from Birch, output discarded, and reaps
+// it on a small thread so no zombie is left.
+bool Launch(const std::vector<std::string>& argv_in) {
+  std::vector<char*> argv;
+  for (const std::string& a : argv_in) argv.push_back(const_cast<char*>(a.c_str()));
+  argv.push_back(nullptr);
+  posix_spawn_file_actions_t actions;
+  posix_spawn_file_actions_init(&actions);
+  posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
+  posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0);
+  posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
+  posix_spawnattr_t attr;
+  posix_spawnattr_init(&attr);
+  posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
+  pid_t pid = 0;
+  int rc = posix_spawnp(&pid, argv[0], &actions, &attr, argv.data(), environ);
+  posix_spawn_file_actions_destroy(&actions);
+  posix_spawnattr_destroy(&attr);
+  if (rc != 0) return false;
+  std::thread([pid] {
+    int status = 0;
+    waitpid(pid, &status, 0);
+  }).detach();
+  return true;
+}
+
+}  // namespace
+
+bool OpenWithDefaultApp(const std::string& path) {
+  if (path.empty() || path[0] != '/') return false;
+  return Launch({"xdg-open", path});
+}
+
+bool ShowInFileManager(const std::string& path) {
+  size_t slash = path.rfind('/');
+  if (path.empty() || path[0] != '/' || slash == std::string::npos) return false;
+  return Launch({"xdg-open", slash == 0 ? std::string("/") : path.substr(0, slash)});
+}
+
+int64_t LocalUtcOffsetSeconds() {
+  time_t now = time(nullptr);
+  struct tm local;
+  if (!localtime_r(&now, &local)) return 0;
+  return static_cast<int64_t>(local.tm_gmtoff);
 }
 
 }  // namespace birch::platform

@@ -587,6 +587,59 @@ def test_clear():
            check_lines(run) + grep(run, "clear:"))
 
 
+def test_library():
+    """History, the downloads list and the Library (library_hooks.cc, prompt 8
+    part 1): visits, the History and Downloads sections driven through their
+    own buttons, a download in progress, private windows leaving nothing, and
+    Clear Browsing Data by range. From outside, after Birch quit: history.json
+    and downloads.json decode, hold the last normal visit and download, and
+    name nothing from the private window; the Downloads folder holds the
+    expected files; and the fixture server saw the private pages (so the
+    absence in the files is not because they never loaded)."""
+    before = len(server_requests())
+    scratch, home = new_home()
+    downloads = os.path.join(scratch, "Downloads")
+    run = run_app("library", {"BIRCH_TEST": "library", "BIRCH_PERSIST": "1",
+                              "BIRCH_DOWNLOADS": downloads}, 420, home=home, scratch=scratch)
+    files = sorted(os.listdir(downloads)) if os.path.isdir(downloads) else []
+    reqs = server_requests()[before:]
+    private_seen = [r for r in reqs if r["host"] in ("privvisit.birch.test", "privdl.birch.test")]
+    ev = check_lines(run) + grep(run, "library:", 40)
+    hist_ok = dl_ok = False
+    try:
+        with open(os.path.join(home, "history.json"), encoding="utf-8") as f:
+            history = json.load(f)
+        hist_ok = (isinstance(history, list) and len(history) == 1
+                   and set(history[0]) == {"url", "title", "visits", "last"}
+                   and history[0]["url"].endswith("/page2.html")
+                   and history[0]["title"] == "Birch fixture page 2")
+        ev.append(f"history.json after quit: {[(h['url'].split('/')[-1], h['visits']) for h in history]}")
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        ev.append(f"history.json unreadable after quit: {e!r}")
+    try:
+        with open(os.path.join(home, "downloads.json"), encoding="utf-8") as f:
+            saved = json.load(f)
+        dl_ok = (isinstance(saved, list) and len(saved) == 1
+                 and set(saved[0]) == {"path", "bytes", "finished"}
+                 and os.path.basename(saved[0]["path"]) == "library-final.pdf"
+                 and saved[0]["bytes"] == 1280)
+        ev.append(f"downloads.json after quit: {[os.path.basename(d['path']) for d in saved]}")
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        ev.append(f"downloads.json unreadable after quit: {e!r}")
+    top = ["history.json", "downloads.json"]
+    leaked, _ = scan(home, ["privvisit.birch.test", "privdl.birch.test", "library-private"])
+    leaked = [p for p in leaked if p in top]
+    ev += [f"files in the scratch Downloads folder: {files}",
+           f"private pages the fixture server was asked for: {len(private_seen)}",
+           f"history.json / downloads.json naming private pages or files: {leaked}"]
+    expected = ["library-final.pdf", "library-private.pdf", "library-run.sh",
+                "library-slow.pdf", "library-test.pdf"]
+    ok = (passed(run) and hist_ok and dl_ok and not leaked and len(private_seen) >= 2
+          and all(f in files for f in expected) and not any("cancel" in f for f in files))
+    record("history, downloads list and Library (visits, sections, progress, private, clear by range)",
+           "PASS" if ok else "FAIL", ev)
+
+
 def test_sitecontrols():
     """The sidebar's per-site blocking toggle and the Clear Browsing Data card
     with Forget This Site (sitecontrols_hooks.cc), clicked through the page's
@@ -906,6 +959,8 @@ def main():
             test_identity()
         if want("clear"):
             test_clear()
+        if want("library"):
+            test_library()
         if want("sitecontrols"):
             test_sitecontrols()
         if want("asks"):

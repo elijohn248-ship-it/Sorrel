@@ -96,6 +96,11 @@ class PageObserver {
   // |is_error_page|: Birch's own birch://error page replaced a failed load.
   virtual void OnPageAddress(const std::string& url, bool is_error_page) = 0;
   virtual void OnPageTitle(const std::string& title) = 0;
+  // The main frame finished loading a real page (HTTP status > 0, not
+  // Birch's own error or warning page): |url| is the committed address,
+  // |title| the page's title then. This is what history records.
+  virtual void OnPageLoadFinished(const std::string& /*url*/,
+                                  const std::string& /*title*/) {}
   virtual void OnPageLoading(bool loading, bool can_go_back,
                              bool can_go_forward) = 0;
   virtual void OnPageCrashed() = 0;
@@ -199,6 +204,11 @@ struct DownloadEvent {
   bool failed = false;
   bool is_private = false;
   int64_t bytes = 0;
+  // Only for the app's observer (below): the download just began (|path| is
+  // where it will be saved), or is running with |bytes| received of |total|
+  // (0 = unknown). The test listener never sees these.
+  bool started = false, running = false;
+  int64_t total = 0;
   // Windows: the Zone.Identifier text after Birch's handling; Linux: the
   // origin attributes. "" when there is none.
   std::string mark;
@@ -206,6 +216,13 @@ struct DownloadEvent {
 };
 // One listener (the app); finished and failed downloads only.
 void SetDownloadListener(std::function<void(const DownloadEvent&)> listener);
+// The app's observer (app/library_data.cc): every download's start, progress
+// and end, for the Library's list. Separate from the listener above, which
+// tests replace.
+void SetDownloadObserver(std::function<void(const DownloadEvent&)> observer);
+// Cancels a running download by the engine id the observer was given (false
+// when it is not running). The partial file is removed by Chromium.
+bool CancelDownload(uint32_t id);
 
 // Counters for test hooks (what reached Birch's handlers). Read on the UI
 // thread; no addresses are kept.
