@@ -205,6 +205,18 @@ void MainWindow::LibraryAction(const uc::Message& m) {
       library_section_ = "history";
       SendHistory(false);
       return;
+    case uc::Kind::kHistoryOpen: {
+      // A click on a History row: that page in a new tab. The address is the
+      // one the window recorded for the row id it sent, never from the message.
+      auto it = history_ids_.find(m.id);
+      if (ctx_.is_private || it == history_ids_.end()) {
+        platform::Log("library: history open for a row it didn't send refused");
+        return;
+      }
+      platform::Log("library: history row opened in a new tab");
+      NewTab(it->second, true);
+      return;
+    }
     case uc::Kind::kHistoryRemove:
     case uc::Kind::kHistoryForget: {
       auto it = history_ids_.find(m.id);

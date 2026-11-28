@@ -292,6 +292,7 @@ class Page::Client : public CefClient,
 
   // Page is going away: no more observer calls.
   void Detach() { observer_ = nullptr; }
+  void SetObserver(PageObserver* observer) { observer_ = observer; }
 
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
@@ -415,6 +416,10 @@ class Page::Client : public CefClient,
                      CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&,
                      bool*) override {
     std::string url = target_url.ToString();
+    if (user_gesture && disposition == CEF_WOD_NEW_WINDOW && !url.empty() &&
+        observer_ && observer_->OnPageLinkClicked(url, true)) {
+      return true;  // Shift-click: a preview
+    }
     if (user_gesture && OpensNewTab(disposition) && !url.empty()) {
       OpenInNewTab(url, disposition != CEF_WOD_NEW_BACKGROUND_TAB);
     } else {
@@ -520,6 +525,14 @@ class Page::Client : public CefClient,
       platform::Log("nav: blocked main-frame data: address");
       return true;
     }
+    // Peek (spec/peek.md): a clicked link the window turns into a preview
+    // is cancelled here, before HTTPS-first or cleaning; the preview page
+    // runs the whole policy itself when it loads the address.
+    if (user_gesture && !is_redirect && !back_forward && get &&
+        source == TT_LINK && observer_ && observer_->OnPageLinkClicked(url, false)) {
+      platform::Log("peek: link click taken by the window origin=" + Origin(url));
+      return true;
+    }
     // Back/forward from the warning onto the failed https attempt: carry on
     // past it instead of showing the warning (or an error) again.
     if (back_forward && warning_committed_ && IsShowingWarning() &&
@@ -581,6 +594,10 @@ class Page::Client : public CefClient,
                         bool user_gesture) override {
     if (!OpensNewTab(disposition)) {
       return false;  // normal navigation in this tab
+    }
+    if (user_gesture && disposition == CEF_WOD_NEW_WINDOW && observer_ &&
+        observer_->OnPageLinkClicked(target_url.ToString(), true)) {
+      return true;  // Shift-click: a preview
     }
     if (user_gesture) {
       OpenInNewTab(target_url.ToString(),
@@ -1312,6 +1329,9 @@ Page::~Page() {
 
 CefRefPtr<CefView> Page::view() const {
   return client_->view_;
+}
+void Page::SetObserver(PageObserver* observer) {
+  client_->SetObserver(observer);
 }
 bool Page::is_private() const {
   return profile_ && profile_->is_private();

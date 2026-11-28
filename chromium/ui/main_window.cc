@@ -71,7 +71,10 @@ class MainWindow::TabObserver : public engine::PageObserver {
   void OnPageCrashed() override { window_->PageLoading(id_); }
   void OnPageClosed() override { window_->PageClosed(this); }
   void OnPageWantsNewTab(const std::string& url, bool foreground) override {
-    window_->NewTab(url, foreground);
+    window_->OpenLinkInNewTab(url, foreground);
+  }
+  bool OnPageLinkClicked(const std::string& url, bool shift) override {
+    return window_->PeekLinkClicked(id_, url, shift);
   }
   bool OnPageAsk(const core::asks::Request& request) override {
     return window_->PageAsk(id_, request);
@@ -204,6 +207,7 @@ void MainWindow::OnThemeChanged(CefRefPtr<CefView> view) {
 }
 
 bool MainWindow::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
+  if (command_id == kPeekEscapeId) return HandleEscape();
   const int index = command_id - kAcceleratorBase;
   if (index < 0 || static_cast<size_t>(index) >= accel_strokes_.size()) {
     return false;
@@ -254,6 +258,9 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     ShowLibrary("downloads");
   } else if (id == "tab.reopen") {
     if (auto reopened = ctx_.store->ReopenClosedTab()) SelectTab(*reopened);
+  } else if (id == "mini.expand") {
+    if (!peek_open()) return false;
+    ExpandPeek();
   } else if (id == "tab.close") {
     if (std::optional<std::string> sel = selected_id()) {
       CloseTab(*sel);
@@ -295,6 +302,7 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
       bar_overlay_ = nullptr;
     }
     if (bar_) bar_->page()->CloseDetached();
+    if (peek_) peek_->DestroyOverlays();
     ctx_.host->WindowClosing(this);
   }
   bool ready = true;
@@ -314,6 +322,10 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
     bool r = bar_->page()->closed();
     ready = r && ready;
   }
+  if (peek_) {
+    bool r = peek_->TryCloseForWindow();
+    ready = r && ready;
+  }
   return ready;
 }
 
@@ -321,6 +333,7 @@ void MainWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
   destroyed_ = true;
   sidebar_overlay_ = nullptr; sidebar_spacer_ = nullptr; bar_overlay_ = nullptr;
   rounded_card_.reset();
+  peek_.reset();
   pages_.clear();
   closing_.clear();
   window_ = nullptr;
@@ -361,6 +374,7 @@ void MainWindow::SelectTab(const std::string& item_id) {
     return;
   }
   if (ctx_.host->FocusExistingTab(this,item_id)) return;
+  ClosePeek();  // a preview belongs to the tab it was opened over
   OnTabSelected(selected_id(), item_id);
   sidebar_->EndAddressEditing();
   if (const core::Space* sp = ctx_.store->SpaceOf(item_id)) {
@@ -371,6 +385,21 @@ void MainWindow::SelectTab(const std::string& item_id) {
   ctx_.host->StoreChanged(this);
   ShowPage(item_id);
   Refresh();
+}
+
+std::shared_ptr<engine::Profile> MainWindow::ProfileForTab(const std::string& item_id) const {
+  if (ctx_.is_private) return ctx_.profile;
+  const core::Space* owner = ctx_.store->SpaceOf(item_id);
+  // Favorites deliberately use the shared normal login store.
+  return owner && owner->profile_id ? engine::Profile::ForSpace(*owner->profile_id)
+                                    : engine::Profile::Normal();
+}
+
+std::shared_ptr<engine::Profile> MainWindow::CurrentProfile() const {
+  if (ctx_.is_private) return ctx_.profile;
+  const core::Space& space = ctx_.store->CurrentSpace(ctx_.session);
+  return space.profile_id ? engine::Profile::ForSpace(*space.profile_id)
+                          : engine::Profile::Normal();
 }
 
 void MainWindow::ShowPage(const std::string& item_id) {
@@ -388,14 +417,7 @@ void MainWindow::ShowPage(const std::string& item_id) {
                                         : std::string("about:blank");
     Live live;
     live.observer = std::make_unique<TabObserver>(this, item_id);
-    auto profile = ctx_.profile;
-    if (!ctx_.is_private) {
-      const core::Space* owner = ctx_.store->SpaceOf(item_id);
-      // Favorites deliberately use the shared normal login store.
-      profile = owner && owner->profile_id ? engine::Profile::ForSpace(*owner->profile_id)
-                                          : engine::Profile::Normal();
-    }
-    live.page = engine::Page::Create(profile, url, live.observer.get());
+    live.page = engine::Page::Create(ProfileForTab(item_id), url, live.observer.get());
     content_->AddChildView(live.page->view());
     pages_[item_id] = std::move(live);
   }
@@ -420,6 +442,7 @@ void MainWindow::CloseTab(const std::string& item_id) {
     ClearAsk();
   }
   recency_.Forget(item_id);
+  if (peek_source_ == item_id) ClosePeek();
   std::string space = ctx_.store->CurrentSpace(ctx_.session).id;
   bool was_selected = selected_id() == item_id;
   std::optional<std::string> next =
@@ -701,4 +724,24 @@ namespace birch::ui {
 void MainWindow::RefreshUpdate() {
   if(sidebar_ && !destroyed_) sidebar_->UpdateStatus(ctx_.is_private ? "{\"supported\":false}" : ctx_.host->UpdateStatus());
 }
+}
+
+namespace birch::ui {
+// A live page becomes a tab (a preview expanding, a mini window's "Open in Birch").
+std::string MainWindow::AdoptPage(std::unique_ptr<engine::Page> page,
+                                  const std::string& url) {
+  if (destroyed_ || closing_window_ || !content_ || !page) return std::string();
+  const std::string space = ctx_.store->CurrentSpace(ctx_.session).id;
+  const std::string id = ctx_.store->AddTab(space, url, page->title());
+  Live live;
+  live.observer = std::make_unique<TabObserver>(this, id);
+  page->SetObserver(live.observer.get());
+  if (CefRefPtr<CefView> view = page->view()) content_->AddChildView(view);
+  live.page = std::move(page);
+  pages_[id] = std::move(live);
+  ctx_.host->StoreChanged(this);
+  SelectTab(id);
+  return id;
+}
+
 }

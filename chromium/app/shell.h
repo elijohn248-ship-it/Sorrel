@@ -11,11 +11,12 @@
 #include "core/settings.h"
 #include "core/store.h"
 #include "ui/main_window.h"
+#include "ui/mini/mini_window.h"
 #include "ui/update/update_host.h"
 
 namespace birch::app {
 
-class Shell : public ui::WindowHost {
+class Shell : public ui::WindowHost, public ui::MiniHost {
  public:
   static Shell& Get();
 
@@ -25,6 +26,17 @@ class Shell : public ui::WindowHost {
   void OnEngineReady();
   // Birch was started again with this profile.
   void OnRelaunch();
+  // Links other apps handed Birch (a launch with an address, or a second
+  // launch forwarded here): each opens a small mini window (http/https only).
+  void OpenLinks(const std::vector<std::string>& links);
+  ui::MiniWindow* OpenMini(const std::string& url);
+  std::vector<ui::MiniWindow*> mini_windows() const;
+
+  // ui::MiniHost
+  void MiniOpenInBirch(ui::MiniWindow* window) override;
+  void MiniDestroyed(ui::MiniWindow* window) override;
+  void MiniLoaded(const std::string& url, const std::string& title) override;
+
   // Closes every window; the message loop ends once all pages are gone.
   void Quit(const std::string& why);
   // After the message loop: the final save.
@@ -35,7 +47,9 @@ class Shell : public ui::WindowHost {
   core::Store& store() { return *store_; }
   // The first normal window (nullptr when none is open).
   ui::MainWindow* main_window() const;
-  ui::MainWindow* OpenPrivate();
+  // |url|: a private window opened by a Ctrl/middle-click in another one
+  // (empty: the usual empty window that asks for an address).
+  ui::MainWindow* OpenPrivate(const std::string& url = std::string());
   ui::MainWindow* OpenNormal();
   std::vector<ui::MainWindow*> windows() const;
   bool quitting() const { return quitting_; }
@@ -57,6 +71,7 @@ class Shell : public ui::WindowHost {
     state["automatic"]=settings_.checkForUpdates;return state.dump();
   }
   void OpenPrivateWindow() override { OpenPrivate(); }
+  void OpenPrivateWindowWith(const std::string& url) override { OpenPrivate(url); }
   std::set<std::string> ProtectedTabs(bool archive = true) const override;
   bool FocusExistingTab(ui::MainWindow* source,const std::string& id) override;
   void EvictTab(const std::string& id) override;
@@ -76,6 +91,8 @@ class Shell : public ui::WindowHost {
   // Private windows each have their own store, never saved.
   std::vector<std::unique_ptr<core::Store>> private_stores_;
   std::vector<CefRefPtr<ui::MainWindow>> windows_;
+  std::vector<CefRefPtr<ui::MiniWindow>> minis_;
+  int minis_opened_ = 0;
   bool save_pending_ = false;
   bool quitting_ = false;
   bool quit_posted_ = false;

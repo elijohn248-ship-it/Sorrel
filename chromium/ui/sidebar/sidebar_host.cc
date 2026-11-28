@@ -149,6 +149,7 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kDownloadOpen:
     case uc::Kind::kDownloadShow:
     case uc::Kind::kDownloadRemove:
+    case uc::Kind::kHistoryOpen:
       actions_->LibraryAction(m);
       break;
     case uc::Kind::kCommandBarQuery:
@@ -158,6 +159,10 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kSwitcherRelease:
     case uc::Kind::kSwitcherPick:
     case uc::Kind::kSwitcherCancel:
+    case uc::Kind::kPeekClose:
+    case uc::Kind::kPeekExpand:
+    case uc::Kind::kPeekSplit:
+    case uc::Kind::kMiniExpand:
       break;  // not the sidebar's messages
   }
 }

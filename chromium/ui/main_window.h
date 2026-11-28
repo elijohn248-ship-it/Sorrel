@@ -30,6 +30,7 @@
 #include "core/bangs.h"
 #include "core/tab_recency.h"
 #include "ui/commandbar/commandbar_host.h"
+#include "ui/peek/peek_host.h"
 #include "ui/sidebar/sidebar_host.h"
 #include "ui/rounded_card.h"
 #include "ui/window_actions.h"
@@ -46,6 +47,9 @@ class WindowHost {
   virtual bool SaveNow() = 0;
   virtual void StoreChanged(MainWindow* window) = 0;
   virtual void OpenPrivateWindow() = 0;
+  // A link opened from a private window with Ctrl/middle-click: another
+  // private window with |url|, never a normal tab (spec S2).
+  virtual void OpenPrivateWindowWith(const std::string& url) = 0;
   virtual void SetAutomaticUpdateChecks(bool enabled) = 0;
   virtual void CheckForUpdates() = 0;
   virtual void InstallUpdate() = 0;
@@ -74,7 +78,8 @@ struct WindowContext {
 
 class MainWindow : public CefWindowDelegate,
                    public WindowActions,
-                   public CommandBarActions {
+                   public CommandBarActions,
+                   public PeekActions {
  public:
   explicit MainWindow(WindowContext context);
   ~MainWindow() override;
@@ -112,6 +117,39 @@ class MainWindow : public CefWindowDelegate,
 
   // A new tab with |url| at the top of the current space. Returns its id.
   std::string NewTab(const std::string& url, bool foreground);
+  // A live page (a preview expanding, a mini window's "Open in Birch")
+  // becomes a new selected tab at the top of the current space; the page
+  // keeps running. Returns the tab's id ("" when the window is closing).
+  std::string AdoptPage(std::unique_ptr<engine::Page> page, const std::string& url);
+  // The storage context of the current space (what a mini window opened
+  // from another app uses).
+  std::shared_ptr<engine::Profile> CurrentProfile() const;
+  // The current space's colours (a mini window's strip uses them).
+  std::vector<std::string> SpaceColors() const {
+    return ctx_.is_private ? std::vector<std::string>()
+                           : ctx_.store->CurrentSpace(ctx_.session).theme.colors;
+  }
+
+  // A link opened in a new tab by the person (Ctrl/middle-click, target=_blank,
+  // a user-gesture window.open). A private window opens a background link in
+  // another private window, never a normal tab (spec S2).
+  void OpenLinkInNewTab(const std::string& url, bool foreground);
+
+  // Peek (ui/peek/peek_window.cc). A clicked link the engine reports: true
+  // when it becomes a preview (the navigation is cancelled).
+  bool PeekLinkClicked(const std::string& tab_id, const std::string& url, bool shift);
+  void OpenPeek(const std::string& url);
+  void ClosePeek();
+  void ExpandPeek();
+  bool peek_open() const { return peek_ && peek_->is_open(); }
+  engine::Page* peek_page() const { return peek_ ? peek_->page() : nullptr; }
+  engine::UiPage* peek_strip() const { return peek_ ? peek_->strip() : nullptr; }
+  std::string peek_card_for_test() const { return peek_ ? peek_->CardBoundsForTest() : std::string(); }
+  // The tab the open preview belongs to ("" = none).
+  const std::string& peek_source() const { return peek_source_; }
+  void PeekClickOutsideForTest() { if (peek_) peek_->PressOutsideForTest(); }
+  // Esc with a preview open closes it; false when none was open.
+  bool HandleEscape();
   // The live page of a tab (nullptr when not loaded).
   engine::Page* PageFor(const std::string& item_id) const;
   size_t LivePageCount() const { return pages_.size(); }
@@ -165,6 +203,13 @@ class MainWindow : public CefWindowDelegate,
   void SubmitAddress(const std::string& text, bool in_new_tab) override;
   void CancelAddress() override;
   std::string AddressForEditing() const override;
+
+  // PeekActions
+  void PeekClose() override { ClosePeek(); }
+  void PeekExpand() override { ExpandPeek(); }
+  void PeekNewTab(const std::string& url, bool foreground) override;
+  void PeekPieceClosed() override { if (closing_window_ && window_ && !destroyed_) window_->Close(); }
+  void PeekLoaded(const std::string& url, const std::string& title) override { PageLoadFinished(url, title); }
 
   // CommandBarActions
   core::SuggestInput BarSuggestInput(const std::string& text) override;
@@ -221,6 +266,9 @@ class MainWindow : public CefWindowDelegate,
   void ShowClearData();
 
   void ShowPage(const std::string& item_id);
+  void PlacePeek();
+  void SetPeekEscape(bool on);
+  std::shared_ptr<engine::Profile> ProfileForTab(const std::string& item_id) const;
   void Refresh();
   void PushSidebar();
   void ApplySurroundColor();
@@ -235,6 +283,7 @@ class MainWindow : public CefWindowDelegate,
   void LoadAddress(const std::string& url, bool in_new_tab);
   // ui/commandbar/commandbar_window.cc
   static constexpr int kAcceleratorBase = 1000;
+  static constexpr int kPeekEscapeId = 900;  // Esc, only while a preview is open
   void RegisterShortcuts();
   void PlaceBar();
   core::Bangs& BangsTable();
@@ -251,6 +300,8 @@ class MainWindow : public CefWindowDelegate,
   std::unique_ptr<SidebarHost> sidebar_;
   CefRefPtr<CefPanel> sidebar_spacer_;
   CefRefPtr<CefOverlayController> sidebar_overlay_;
+  std::unique_ptr<PeekHost> peek_;
+  std::string peek_source_;
   std::unique_ptr<CommandBarHost> bar_;
   CefRefPtr<CefOverlayController> bar_overlay_;
   core::TabRecency recency_;

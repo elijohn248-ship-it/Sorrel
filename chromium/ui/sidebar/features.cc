@@ -24,6 +24,7 @@ CefSize MainWindow::GetPreferredSize(CefRefPtr<CefView> view) {
 }
 void MainWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect&) {
   if (window_ && view->IsSame(window_)) { LayoutSidebar(); PlaceBar(); }
+  if (peek_open() && window_ && (view->IsSame(window_) || (frame_ && view->IsSame(frame_)))) PlacePeek();
 }
 void MainWindow::LayoutSidebar() {
 #if defined(__linux__)
@@ -53,6 +54,7 @@ void MainWindow::LayoutSidebar() {
 }
 void MainWindow::SelectSpace(const std::string& id) {
   if (!ctx_.store->FindSpace(id) || destroyed_) return;
+  ClosePeek();
   sidebar_->EndAddressEditing();
   ctx_.session.current_space_id = id;
   for (auto& kv : pages_) if (auto view = kv.second.page->view()) view->SetVisible(false);

@@ -163,6 +163,17 @@
       main.append(el("span", "lib-title", row.title || row.url),
                   el("span", "lib-sub", row.url));
       main.title = row.url;
+      // Click (or Enter) opens that page in a new tab; the app looks the
+      // address up from this row's id.
+      main.tabIndex = 0;
+      main.setAttribute("role", "button");
+      main.addEventListener("click", () => {
+        Birch.send("history.open", { id: row.id });
+        if (dialog.open) dialog.close();
+      });
+      main.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); main.click(); }
+      });
       const more = button("lib-act", "⋯", "More for " + (row.site || "this page"));
       const remove = button("lib-act", "×", "Remove from history: " + (row.title || row.url));
       remove.addEventListener("click", () => Birch.send("history.remove", { id: row.id }));

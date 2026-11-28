@@ -84,6 +84,21 @@ int main() {
     Check(std::string(name) + " id not a UUID", "refused", Verdict(name, "{\"id\":\"/etc/passwd\"}"));
     Check(std::string(name) + " id as number", "refused", Verdict(name, "{\"id\":3}"));
   }
+  // Peek, mini window and History row opening (ids only).
+  for (const char* name : {"peek.close", "peek.expand", "peek.split", "mini.expand"}) {
+    Check(std::string(name), "accepted", Verdict(name, "{}"));
+    Check(std::string(name) + " with an address", "refused", Verdict(name, "{\"url\":\"https://x.example/\"}"));
+    Check(std::string(name) + " with an id", "refused", Verdict(name, "{\"id\":" + id + "}"));
+    Check(std::string(name) + " with a path", "refused", Verdict(name, "{\"path\":\"/etc/passwd\"}"));
+    Check(std::string(name) + " with a script", "refused", Verdict(name, "{\"script\":\"alert(1)\"}"));
+  }
+  Check("history.open with an id", "accepted", Verdict("history.open", "{\"id\":" + id + "}"));
+  Check("history.open without an id", "refused", Verdict("history.open", "{}"));
+  Check("history.open with an address", "refused", Verdict("history.open", "{\"url\":\"https://x.example/\"}"));
+  Check("history.open with an id and an address", "refused",
+        Verdict("history.open", "{\"id\":" + id + ",\"url\":\"https://x.example/\"}"));
+  Check("history.open id not a UUID", "refused", Verdict("history.open", "{\"id\":\"https://x.example/\"}"));
+  Check("history.open id as number", "refused", Verdict("history.open", "{\"id\":3}"));
   Check("library.show downloads", "accepted", Verdict("library.show", "{\"section\":\"downloads\"}"));
   Check("library.show history", "accepted", Verdict("library.show", "{\"section\":\"history\"}"));
   Check("library.show archive", "accepted", Verdict("library.show", "{\"section\":\"archive\"}"));
@@ -128,7 +143,7 @@ int main() {
     Check("downloads state JSON", "yes",
           ok && j["running"] == 1 && j["rows"].size() == 1 ? "yes" : "no");
   }
-  Check("names listed", "33", std::to_string(uc::Names().size()));
+  Check("names listed", "38", std::to_string(uc::Names().size()));
   {
     uc::ParseResult r =
         Parse("tab.select", "{\"id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}");
@@ -314,6 +329,21 @@ int main() {
           ok && parsed["rows"][0]["title"] == row.title ? "yes" : "no");
     Check("only #RRGGBB colours pass", "1",
           ok ? std::to_string(parsed["space"]["colors"].size()) : "x");
+  }
+  {
+    uc::PeekState ps;
+    ps.mode = "mini";
+    ps.host = "</script><b>x</b>";
+    ps.title = "\"'`${x}";
+    ps.colors = {"#FFAA00", "javascript:alert(1)"};
+    Json parsed;
+    bool ok = birch::core::ParseJson(uc::PeekStateJson(ps), &parsed);
+    Check("peek state is JSON", "yes", ok ? "yes" : "no");
+    Check("peek host round-trips as text", "yes", ok && parsed["host"] == ps.host ? "yes" : "no");
+    Check("peek state only #RRGGBB colours", "1", ok ? std::to_string(parsed["colors"].size()) : "x");
+    ps.mode = "<x>";
+    ok = birch::core::ParseJson(uc::PeekStateJson(ps), &parsed);
+    Check("peek mode is one of two words", "peek", ok ? parsed["mode"].get<std::string>() : "x");
   }
   Check("extension id of a known path", "cofgkkdgpfdilddleipdhopfbofennlf",
         birch::core::ExtensionIdForPathBytes("/tmp/x"));

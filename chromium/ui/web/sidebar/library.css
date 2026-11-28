@@ -50,6 +50,8 @@
   border-radius: 7px;
 }
 .lib-main:disabled { opacity: 0.6; }
+.lib-main { cursor: default; }
+.lib-main:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: -2px; }
 .lib-title, .lib-sub {
   display: block;
   overflow: hidden;

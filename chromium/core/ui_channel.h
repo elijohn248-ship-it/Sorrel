@@ -67,6 +67,15 @@ enum class Kind {
   kSwitcherRelease,   // switcher.release   {}      the modifier came up
   kSwitcherPick,      // switcher.pick      {id}    a tile was clicked
   kSwitcherCancel,    // switcher.cancel    {}      Escape
+  // Peek and mini windows (prompt 8 part 2). No addresses, ids or paths: the
+  // window acts on the one preview (or mini page) it is showing.
+  kPeekClose,         // peek.close   {}  the x button
+  kPeekExpand,        // peek.expand  {}  open the preview as a tab
+  kPeekSplit,         // peek.split   {}  open it beside the tab (split view hook)
+  kMiniExpand,        // mini.expand  {}  "Open in Birch" on a mini window
+  // A History row in the Library: opens that page in a new tab. Ids only;
+  // the window looks the address up in the rows it sent.
+  kHistoryOpen,       // history.open {id: uuid}
 };
 
 struct Message {
@@ -141,6 +150,18 @@ std::string SwitcherShowJson(const std::vector<SwitcherTab>& tabs,
                              const std::string& modifier, bool is_private,
                              const std::vector<std::string>& colors,
                              const std::string& background);
+
+// ---- Peek and mini window header (app -> UI) --------------------------------------------
+// {"mode":"peek"|"mini","host":…,"title":…,"secure":bool,"loading":bool,
+//  "split":bool,"private":bool,"colors":[…],"background":"#RRGGBB"}; the page
+// shows host and title as text. |host| is the real address-box text.
+struct PeekState {
+  std::string mode = "peek", host, title;
+  bool secure = true, loading = false, split = false, is_private = false;
+  std::vector<std::string> colors;
+  std::string background;
+};
+std::string PeekStateJson(const PeekState& state);
 
 // ---- Library (app -> UI) ----------------------------------------------------------------
 // Only text the page puts in with textContent; row ids are per-snapshot UUIDs.

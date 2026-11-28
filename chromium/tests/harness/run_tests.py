@@ -236,6 +236,8 @@ def screenshot(path):
         elif shutil.which("import"):
             subprocess.run(["import", "-window", "root", path],
                            capture_output=True, timeout=30)
+        elif shutil.which("scrot"):
+            subprocess.run(["scrot", "-o", path], capture_output=True, timeout=30)
     except (OSError, subprocess.SubprocessError):
         pass
     return os.path.exists(path)
@@ -640,6 +642,103 @@ def test_library():
            "PASS" if ok else "FAIL", ev)
 
 
+def test_peek():
+    """Peek, mini windows, private Ctrl-click and History row opening
+    (peek_hooks.cc, prompt 8 part 2). Birch is started with the address of a
+    page as an argument (a link from another app: a mini window), and the
+    harness starts it a second time with another address once the scenario
+    says it is ready (CEF forwards it to the running Birch). From outside,
+    after Birch quit: nothing a private window's preview loaded is on disk
+    (host name, cookie and storage markers), while the same markers from a
+    normal window's preview are (so the scan works), and the fixture server
+    saw the private preview's page (so its absence is not because it never
+    loaded)."""
+    nonce = secrets.token_hex(6)
+    t0 = time.time()
+    before = len(server_requests())
+    scratch, home = new_home()
+    first = f"http://mini-a.example:{PORTS['http']}/page1.html"
+    second = f"http://mini-b.example:{PORTS['http']}/page2.html"
+    hostmap = ",".join(["peeka.example", "www.peeka.example", "peekb.example", "duckduckgo.com",
+                        "pvt-peeka.example", "pvt-peekb.example", "mini-a.example", "mini-b.example",
+                        "histrow.example"])
+    second_log = os.path.join(scratch, "second.log")
+
+    def launch_again(proc):
+        env = dict(os.environ)
+        env.update({"BIRCH_HOME": home, "BIRCH_LOG": second_log, "BIRCH_SHOW": "1",
+                    "BIRCH_HTTP_PORT": str(PORTS["http"]), "BIRCH_HTTPS_PORT": str(PORTS["https"]),
+                    "BIRCH_HOSTMAP": hostmap, "BIRCH_TEST": "peek"})
+        try:
+            result = subprocess.run([A.app, second], env=env, cwd=scratch, timeout=60,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                    **({"start_new_session": True} if os.name != "nt" else {}))
+            return result.returncode
+        except subprocess.TimeoutExpired:
+            return "timeout"
+
+    # CEF's "another Birch has this profile; your command line was passed on"
+    # exit code (ProcessSingleton NORMAL_EXIT_PROCESS_NOTIFIED) is 24.
+
+    shot = os.path.join(A.out, f"peek-{A.platform}.png")
+    mini_shot = os.path.join(A.out, f"mini-{A.platform}.png")
+
+    def take_shot():
+        # While the preview is up and while the mini window is (the scenario
+        # logs "peek: card up" and "peek: mini up" and waits a moment).
+        log = os.path.join(scratch, "app.log")
+        for marker, path in (("peek: card up", shot), ("peek: mini up", mini_shot)):
+            deadline = time.time() + 150
+            while time.time() < deadline:
+                if os.path.exists(log) and marker in open(log, encoding="utf-8", errors="replace").read():
+                    time.sleep(1.0)
+                    screenshot(path)
+                    break
+                time.sleep(0.3)
+
+    import threading
+    threading.Thread(target=take_shot, daemon=True).start()
+    run = run_app("peek", {"BIRCH_TEST": "peek", "BIRCH_PERSIST": "1", "BIRCH_NONCE": nonce,
+                           "BIRCH_HOSTMAP": hostmap}, 360,
+                  marker="peek: ready for second launch", during=launch_again,
+                  args=[first], home=home, scratch=scratch)
+    reqs = server_requests()[before:]
+    priv_seen = [r for r in reqs if r["host"] == "pvt-peekb.example"]
+    norm_seen = [r for r in reqs if r["host"] == "peekb.example"]
+    priv = ["pvt-peeka.example", "pvt-peekb.example", f"birchpeekprivate_{nonce}", "peekprivate"]
+    priv_hits, files = scan(run["home"], priv)
+    norm_hits, _ = scan(run["home"], ["peekb.example", f"birchpeeknormal_{nonce}"])
+    tmp_hits = []
+    tmp = tempfile.gettempdir()
+    for d, _, fs in os.walk(tmp):
+        if d.startswith(run["scratch"]) or d.startswith(WORK) or d.startswith(os.path.abspath(A.out)):
+            continue
+        for fn in fs:
+            p = os.path.join(d, fn)
+            try:
+                if os.path.getmtime(p) < t0 or os.path.getsize(p) > 50 * 1024 * 1024:
+                    continue
+                with open(p, "rb") as f:
+                    data = f.read()
+            except OSError:
+                continue
+            if any(m.encode() in data for m in priv):
+                tmp_hits.append(os.path.relpath(p, tmp))
+    ev = check_lines(run) + grep(run, "peek:", 30) + grep(run, "mini:", 10) + [
+        f"second launch exit: {run['during']}",
+        f"files with the private preview's markers: {len(priv_hits)} {priv_hits[:10]}",
+        f"files with the normal preview's markers (scanner works): {len(norm_hits)} {norm_hits[:6]}",
+        f"private preview requests the fixture server saw: {len(priv_seen)}; normal preview: {len(norm_seen)}",
+        f"temp files with private markers: {len(tmp_hits)} {tmp_hits[:5]}",
+        f"profile after exit: {files} files",
+        f"screenshots: {[os.path.basename(p) for p in (shot, mini_shot) if os.path.exists(p)]}",
+        f"exit={run['exit']} clean={run['clean_exit']}"]
+    ok = (passed(run) and not priv_hits and norm_hits and not tmp_hits
+          and len(priv_seen) >= 1 and len(norm_seen) >= 1 and run["during"] in (0, 24))
+    record("Peek, mini windows, private Ctrl-click, History row (previews, expand, private storage)",
+           "PASS" if ok else "FAIL", ev)
+
+
 def test_sitecontrols():
     """The sidebar's per-site blocking toggle and the Clear Browsing Data card
     with Forget This Site (sitecontrols_hooks.cc), clicked through the page's
@@ -961,6 +1060,8 @@ def main():
             test_clear()
         if want("library"):
             test_library()
+        if want("peek"):
+            test_peek()
         if want("sitecontrols"):
             test_sitecontrols()
         if want("asks"):

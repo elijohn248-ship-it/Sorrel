@@ -8,6 +8,7 @@
 #include "include/cef_task.h"
 
 #include "core/codec.h"
+#include "core/peek.h"
 #include "core/state_file.h"
 #include "engine/engine.h"
 #include "platform/platform.h"
@@ -86,6 +87,10 @@ void Shell::OnEngineReady() {
     CefRefPtr<ui::MainWindow> w = new ui::MainWindow(ctx);
     windows_.push_back(w); w->Open();
   }
+  // Links other apps hand Birch: this launch's address arguments, and those
+  // of later launches (forwarded here by CEF).
+  engine::SetLinkHandler([this](const std::vector<std::string>& links) { OpenLinks(links); });
+  OpenLinks(engine::LaunchLinks());
   if(platform::EnvOn("BIRCH_INTERACTIVE_TEST")) ScheduleUpdateCheck(30000);
   if (platform::IsTestRun()) {
     tests::StartTests();
@@ -115,7 +120,7 @@ std::vector<ui::MainWindow*> Shell::windows() const {
   return out;
 }
 
-ui::MainWindow* Shell::OpenPrivate() {
+ui::MainWindow* Shell::OpenPrivate(const std::string& url) {
   if (quitting_) {
     return nullptr;
   }
@@ -130,6 +135,10 @@ ui::MainWindow* Shell::OpenPrivate() {
   ctx.store = private_stores_.back().get();
   ctx.session.id = core::NewUuid();
   ctx.session.current_space_id = space.id;
+  if (!url.empty()) {
+    // A link from another private window: its page is the new window's tab.
+    ctx.session.SetSelected(space.id, private_stores_.back()->AddTab(space.id, url, ""));
+  }
   ctx.profile = engine::Profile::NewPrivate();
   ctx.settings = &settings_;
   ctx.is_private = true;
@@ -244,6 +253,10 @@ void Shell::Quit(const std::string& why) {
   for (auto& w : windows) {
     w->Close();
   }
+  std::vector<CefRefPtr<ui::MiniWindow>> minis = minis_;
+  for (auto& m : minis) {
+    m->Close();
+  }
   Post(
       [this] {
         if (!quit_posted_) {
@@ -258,7 +271,7 @@ void Shell::Quit(const std::string& why) {
 }
 
 void Shell::MaybeQuit() {
-  if (quitting_ && !quit_posted_ && windows_.empty() &&
+  if (quitting_ && !quit_posted_ && windows_.empty() && minis_.empty() &&
       engine::LiveBrowserCount() <= 0) {
     quit_posted_ = true;
     platform::Log("app: all browsers closed");
@@ -335,3 +348,62 @@ void Shell::ScheduleUpdateCheck(int64_t delay_ms) {
   },delay_ms);
 }
 }
+
+namespace birch::app {
+
+// ---- mini windows: links from other apps ---------------------------------------------
+
+void Shell::OpenLinks(const std::vector<std::string>& links) {
+  for (const std::string& link : links) OpenMini(link);
+}
+
+ui::MiniWindow* Shell::OpenMini(const std::string& url) {
+  if (quitting_ || !core::peek::LaunchLink(url)) return nullptr;
+  ui::MainWindow* main = main_window();
+  std::vector<std::string> colors;
+  std::shared_ptr<engine::Profile> profile = engine::Profile::Normal();
+  if (main) {
+    profile = main->CurrentProfile();
+    colors = main->SpaceColors();
+  }
+  CefRefPtr<ui::MiniWindow> window =
+      new ui::MiniWindow(this, profile, url, colors, minis_opened_++);
+  minis_.push_back(window);
+  platform::Log("mini: opened a link from another app");
+  window->Open();
+  return window.get();
+}
+
+std::vector<ui::MiniWindow*> Shell::mini_windows() const {
+  std::vector<ui::MiniWindow*> out;
+  for (const auto& m : minis_) out.push_back(m.get());
+  return out;
+}
+
+void Shell::MiniOpenInBirch(ui::MiniWindow* window) {
+  ui::MainWindow* main = main_window();
+  if (!main || window->destroyed()) return;
+  const std::string url = window->CurrentUrl();
+  std::unique_ptr<engine::Page> page = window->ReleasePage();
+  if (!page) return;
+  platform::Log("mini: Open in Birch");
+  main->AdoptPage(std::move(page), url);
+  main->Activate();
+  window->Close();
+}
+
+void Shell::MiniLoaded(const std::string& url, const std::string& title) {
+  library::RecordVisit(url, title);
+}
+
+void Shell::MiniDestroyed(ui::MiniWindow* window) {
+  minis_.erase(std::remove_if(minis_.begin(), minis_.end(),
+                              [window](const CefRefPtr<ui::MiniWindow>& m) {
+                                return m.get() == window;
+                              }),
+               minis_.end());
+  platform::Log("mini: window closed open=" + std::to_string(minis_.size()));
+  MaybeQuit();
+}
+
+}  // namespace birch::app

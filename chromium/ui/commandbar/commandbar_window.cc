@@ -149,7 +149,7 @@ const std::set<std::string>& Supported() {
                                "tab.editURL", "tab.close", "tab.reopen", "tab.reload", "tab.hardReload", "nav.back",
                                "nav.forward", "tab.cycleNext", "tab.cyclePrevious",
                                "tab.next", "tab.previous", "space.next", "space.previous",
-                               "sidebar.toggle", "library.archive", "library.open", "library.downloads", "history.show", "archive.now", "tabs.sleepNow", "config.reload"};
+                               "sidebar.toggle", "mini.expand", "library.archive", "library.open", "library.downloads", "history.show", "archive.now", "tabs.sleepNow", "config.reload"};
     for (int i = 1; i <= 9; ++i) {
       s.insert("tab.select." + std::to_string(i));
       s.insert("space." + std::to_string(i));
@@ -184,6 +184,7 @@ void MainWindow::RegisterShortcuts() {
       window_->SetAccelerator(id, a.vk, a.shift, a.ctrl, a.alt, true);
     }
   }
+  if (peek_open()) SetPeekEscape(true);  // RemoveAllAccelerators dropped it
 }
 
 std::set<std::string> MainWindow::accelerator_strokes() const {
@@ -276,6 +277,7 @@ void MainWindow::PlaceBar() {
 
 void MainWindow::OpenCommandBar(bool edit) {
   if (destroyed_ || closing_window_ || !bar_) return;
+  ClosePeek();  // the bar sits above everything else; a preview would cover it
   sidebar_->EndAddressEditing();
   recency_.End();
   if (edit && !selected_id()) edit = false;

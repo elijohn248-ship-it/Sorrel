@@ -4,6 +4,7 @@
 #include "include/cef_command_line.h"
 
 #include "core/codec.h"
+#include "core/peek.h"
 #include "engine/cef/internal.h"
 #include "engine/engine.h"
 #include "engine/extensions/bundled.h"
@@ -13,6 +14,22 @@
 namespace birch::engine {
 
 namespace {
+
+std::function<void(const std::vector<std::string>&)>& LinkHandler() {
+  static std::function<void(const std::vector<std::string>&)> handler;
+  return handler;
+}
+
+std::vector<std::string> LinksIn(CefRefPtr<CefCommandLine> command_line) {
+  std::vector<std::string> links;
+  if (!command_line) return links;
+  std::vector<CefString> arguments;
+  command_line->GetArguments(arguments);
+  for (const CefString& argument : arguments) {
+    if (auto link = core::peek::LaunchLink(argument.ToString())) links.push_back(*link);
+  }
+  return links;
+}
 
 class BirchApp : public CefApp, public CefBrowserProcessHandler {
  public:
@@ -64,9 +81,12 @@ class BirchApp : public CefApp, public CefBrowserProcessHandler {
     }
   }
 
-  bool OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine>,
+  bool OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine> command_line,
                                    const CefString&) override {
-    if (callbacks_.on_relaunch) {
+    const std::vector<std::string> links = LinksIn(command_line);
+    if (!links.empty() && LinkHandler()) {
+      LinkHandler()(links);
+    } else if (callbacks_.on_relaunch) {
       callbacks_.on_relaunch();
     }
     return true;  // handled: no second browser process
@@ -127,6 +147,14 @@ class BirchApp : public CefApp, public CefBrowserProcessHandler {
 };
 
 }  // namespace
+
+std::vector<std::string> LaunchLinks() {
+  return LinksIn(CefCommandLine::GetGlobalCommandLine());
+}
+
+void SetLinkHandler(std::function<void(const std::vector<std::string>&)> handler) {
+  LinkHandler() = std::move(handler);
+}
 
 CefRefPtr<CefApp> CreateApp(AppCallbacks callbacks) {
   return new BirchApp(std::move(callbacks));

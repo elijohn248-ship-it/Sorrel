@@ -46,6 +46,13 @@ CefRefPtr<CefApp> CreateApp(AppCallbacks callbacks);
 // <profile_dir>/Chromium (in memory for test runs), sandbox on, logging off.
 void FillSettings(const std::string& profile_dir, CefSettings* settings);
 
+// Links other apps hand Birch: the http(s) addresses among this process's own
+// command-line arguments (a launch with a URL), and the handler for those of
+// later launches, which CEF forwards to the running Birch (UI thread). Other
+// arguments are ignored (core::peek::LaunchLink).
+std::vector<std::string> LaunchLinks();
+void SetLinkHandler(std::function<void(const std::vector<std::string>&)> handler);
+
 // Browsers still alive (pages not yet torn down), for shutdown.
 int LiveBrowserCount();
 // Called (UI thread) each time a browser finishes closing.
@@ -116,6 +123,15 @@ class PageObserver {
   // there is no sidebar) refuses it. The window answers through
   // Page::AnswerAsk with |request.id|.
   virtual bool OnPageAsk(const core::asks::Request&) { return false; }
+  // A link the person clicked in the main frame: a user-gesture link
+  // navigation that is not a redirect, reload, form post or back/forward,
+  // reported before any navigation policy runs (and, for Shift-click, which
+  // CEF reports as a request for a new window). Return true when the window
+  // took it (it opened a preview): the navigation is cancelled. Script-opened
+  // windows never come here (spec/peek.md).
+  virtual bool OnPageLinkClicked(const std::string& /*url*/, bool /*shift*/) {
+    return false;
+  }
   // The question |id| is gone without an answer: the page navigated, closed
   // or was switched away from (the engine already refused it).
   virtual void OnPageAskEnded(const std::string&) {}
@@ -132,6 +148,9 @@ class Page {
 
   // The view to place in a ui/ panel.
   CefRefPtr<CefView> view() const;
+  // A live page changes hands (a preview or mini window becoming a tab):
+  // later reports go to |observer| (nullptr = nobody).
+  void SetObserver(PageObserver* observer);
   bool is_private() const;
 
   void Load(const std::string& url);

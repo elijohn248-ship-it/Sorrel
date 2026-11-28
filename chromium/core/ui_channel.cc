@@ -60,6 +60,11 @@ const std::vector<Schema>& Schemas() {
       {"switcher.release", Kind::kSwitcherRelease, {}},
       {"switcher.pick", Kind::kSwitcherPick, {{"id", Type::kUuid}}},
       {"switcher.cancel", Kind::kSwitcherCancel, {}},
+      {"peek.close", Kind::kPeekClose, {}},
+      {"peek.expand", Kind::kPeekExpand, {}},
+      {"peek.split", Kind::kPeekSplit, {}},
+      {"mini.expand", Kind::kMiniExpand, {}},
+      {"history.open", Kind::kHistoryOpen, {{"id", Type::kUuid}}},
   };
   return schemas;
 }
@@ -330,6 +335,13 @@ std::string CommandBarShowJson(const std::string& mode, const std::string& text,
   return Dump({{"mode", mode == "edit" ? "edit" : "new"}, {"text", text},
                {"private", is_private}, {"colors", ValidColors(colors)},
                {"background", background}});
+}
+
+std::string PeekStateJson(const PeekState& s) {
+  return Dump({{"mode", s.mode == "mini" ? "mini" : "peek"}, {"host", s.host},
+               {"title", s.title}, {"secure", s.secure}, {"loading", s.loading},
+               {"split", s.split}, {"private", s.is_private},
+               {"colors", ValidColors(s.colors)}, {"background", s.background}});
 }
 
 std::string CommandBarResultsJson(const std::string& text,
