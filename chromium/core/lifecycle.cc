@@ -32,6 +32,12 @@ bool ShouldSleep(const SleepPageState& page, int64_t last_active,
   return IsPastIdleLimit(last_active, now_seconds, minutes * 60);
 }
 
+std::string FreeUpMemoryText(size_t slept) {
+  if (slept == 0) return "No background tabs to put to sleep";
+  if (slept == 1) return "Put 1 tab to sleep";
+  return "Put " + std::to_string(slept) + " tabs to sleep";
+}
+
 bool IsWebAddress(const std::string& url) {
   return StartsWithNoCase(url, "http:") || StartsWithNoCase(url, "https:");
 }

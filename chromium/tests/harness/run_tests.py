@@ -776,6 +776,23 @@ def test_find():
            "PASS" if passed(run) and not hits and files > 0 else "FAIL", ev)
 
 
+def test_memory():
+    """Free Up Memory and Linux memory pressure (memory_hooks.cc): the
+    sidebar's Free Up Memory sleeps every tab not on screen (visible split
+    panes, a media page, Peek stay; another window is covered) and says how
+    many; the pressure-stall file (here a scratch file the scenario rewrites)
+    drives the warning and critical sleep policies."""
+    scratch, home = new_home()
+    pressure = os.path.join(scratch, "pressure.txt")
+    with open(pressure, "w") as f:
+        f.write("some avg10=0.00 avg60=0.00 avg300=0.00 total=0\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n")
+    run = run_app("memory", {"BIRCH_TEST": "memory", "BIRCH_PRESSURE_FILE": pressure}, 360,
+                  home=home, scratch=scratch)
+    record("Free Up Memory (background tabs sleep, visible/media/Peek stay, toast) and Linux memory pressure",
+           "PASS" if passed(run) else "FAIL",
+           check_lines(run) + grep(run, "memory:", 12) + [f"exit={run['exit']} clean={run['clean_exit']}"])
+
+
 def test_split():
     """Split view (split_hooks.cc, prompt 8 part 3): a first run makes, uses
     and ends splits through the shortcuts, the command bar pick, the
@@ -1150,6 +1167,8 @@ def main():
             test_split()
         if want("find"):
             test_find()
+        if want("memory"):
+            test_memory()
         if want("sitecontrols"):
             test_sitecontrols()
         if want("asks"):

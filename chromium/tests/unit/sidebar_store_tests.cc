@@ -3,6 +3,7 @@
 
 #include "core/codec.h"
 #include "core/lifecycle.h"
+#include "core/memory_pressure.h"
 #include "core/state_file.h"
 #include "core/store.h"
 
@@ -205,9 +206,50 @@ void SleepGuards() {
   Check("web page sleeps", sleep(SleepTrigger::kManual, 0, 0));
 }
 
+// Free Up Memory's line and Linux memory pressure (PSI text -> level).
+void FreeUpMemoryAndPressure() {
+  Check("free up memory: none", FreeUpMemoryText(0) == "No background tabs to put to sleep");
+  Check("free up memory: one", FreeUpMemoryText(1) == "Put 1 tab to sleep");
+  Check("free up memory: many", FreeUpMemoryText(7) == "Put 7 tabs to sleep");
+  PressureReading r;
+  Check("pressure text parses", ParsePressure(
+      "some avg10=12.50 avg60=3.00 avg300=1.00 total=100\nfull avg10=4.25 avg60=0.00 avg300=0.00 total=90\n", &r) &&
+      r.some10 == 12.5 && r.full10 == 4.25);
+  Check("12.5/4.25 is normal", ClassifyPressure(r) == MemoryPressure::kNormal);
+  Check("some 20 is warning", ParsePressure("some avg10=20.00 avg60=0 avg300=0 total=1\n", &r) &&
+        ClassifyPressure(r) == MemoryPressure::kWarning);
+  Check("full 5 is warning", ParsePressure("some avg10=1.00 avg60=0 avg300=0 total=1\nfull avg10=5.00 avg60=0 avg300=0 total=1\n", &r) &&
+        ClassifyPressure(r) == MemoryPressure::kWarning);
+  Check("some 50 is critical", ParsePressure("some avg10=50.00 avg60=0 avg300=0 total=1\n", &r) &&
+        ClassifyPressure(r) == MemoryPressure::kCritical);
+  Check("full 15 is critical", ParsePressure("some avg10=1.00 avg60=0 avg300=0 total=1\nfull avg10=15.00 avg60=0 avg300=0 total=1\n", &r) &&
+        ClassifyPressure(r) == MemoryPressure::kCritical);
+  PressureReading kept;
+  kept.some10 = 7;
+  Check("no some line is refused", !ParsePressure("full avg10=1.00 avg60=0 avg300=0 total=1\n", &kept) && kept.some10 == 7);
+  Check("garbage is refused", !ParsePressure("hello", &kept) && !ParsePressure("", &kept));
+  Check("bad number is refused", !ParsePressure("some avg10=abc avg60=0\n", &kept));
+  Check("out of range is refused", !ParsePressure("some avg10=500.00 avg60=0\n", &kept));
+  Check("level names", std::string(PressureName(MemoryPressure::kWarning)) == "warning" &&
+        std::string(PressureName(MemoryPressure::kCritical)) == "critical" &&
+        std::string(PressureName(MemoryPressure::kNormal)) == "normal");
+  // The warning and critical policies the levels feed (existing core/lifecycle).
+  SleepPageState page;
+  page.has_page = true;
+  page.url = "https://example.test/";
+  const int64_t now = 1000000;
+  Check("warning sleeps a tab idle 6 minutes", ShouldSleep(page, now - 360, now, 120, SleepTrigger::kWarningPressure));
+  Check("warning keeps a tab idle 4 minutes", !ShouldSleep(page, now - 240, now, 120, SleepTrigger::kWarningPressure));
+  Check("critical sleeps a tab idle 2 minutes", ShouldSleep(page, now - 120, now, 120, SleepTrigger::kCriticalPressure));
+  Check("critical respects Never", !ShouldSleep(page, now - 99999, now, 0, SleepTrigger::kCriticalPressure));
+  Check("critical keeps a tab on screen", !ShouldSleep([&] { auto p = page; p.on_screen = true; return p; }(),
+                                                       now - 99999, now, 120, SleepTrigger::kCriticalPressure));
+}
+
 }  // namespace
 
 int main() {
+  FreeUpMemoryAndPressure();
   SidebarEditing();
   SplitEditingAndArchive();
   SleepGuards();

@@ -63,6 +63,9 @@ class WindowHost {
   virtual bool FocusExistingTab(MainWindow* source, const std::string& id) = 0;
   virtual void EvictTab(const std::string& id) = 0;
   virtual bool HasLiveTab(const std::string& id) const = 0;
+  // Free Up Memory (tabs.sleepNow): every window's tabs that are not on
+  // screen go to sleep; |origin| shows how many (a line in its sidebar).
+  virtual void FreeUpMemory(MainWindow* origin) = 0;
   // |id| is on screen in another normal window (a split refuses such tabs).
   virtual bool TabShownElsewhere(MainWindow* window, const std::string& id) const = 0;
   // The window starts closing (its session is still readable).
@@ -222,7 +225,15 @@ class MainWindow : public CefWindowDelegate,
   // The downloads list or history changed (app/library_data.h).
   void RefreshDownloads();
   void RefreshHistory();
-  void SleepTabs(core::SleepTrigger trigger);
+  // Puts every eligible background tab of this window to sleep (the same
+  // protections as idle sleep); returns how many went.
+  size_t SleepTabs(core::SleepTrigger trigger);
+  // Free Up Memory (tabs.sleepNow): this window's share; the app sums every
+  // window's and shows the line (WindowHost::FreeUpMemory).
+  // Memory pressure (app/shell): warning/critical sleep policy, no toast.
+  size_t RelieveMemoryPressure(core::SleepTrigger trigger);
+  // Shows "Put N tabs to sleep" in the sidebar (revealing a hidden one).
+  void FreeUpMemoryDone(size_t slept);
   void MaintainTabs(bool manual_archive = false, bool manual_sleep = false, bool include_sleep = true);
   std::set<std::string> VisibleTabs() const;
   void SleepPage(const std::string& id);

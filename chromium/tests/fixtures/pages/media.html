@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Media fixture</title>
+<body>
+<!-- BIRCH_TEST=memory: a page that has created a WebAudio context, which the
+     lifecycle policy treats as media: it never sleeps. -->
+<p>audio context created</p>
+<script>
+window.birchAudio = new (window.AudioContext || window.webkitAudioContext)();
+</script>

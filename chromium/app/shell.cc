@@ -95,6 +95,16 @@ void Shell::OnEngineReady() {
     return OpenPopup(page, info);
   });
   if(platform::EnvOn("BIRCH_INTERACTIVE_TEST")) ScheduleUpdateCheck(30000);
+#if defined(__linux__)
+  // Linux memory pressure: the kernel's pressure-stall file, read every 10 s
+  // (core/memory_pressure.h). Test runs read only the file BIRCH_PRESSURE_FILE
+  // names (every 1 s), never the real machine's, so they stay deterministic.
+  pressure_path_ = platform::IsTestRun() ? platform::Env("BIRCH_PRESSURE_FILE")
+                                         : std::string("/proc/pressure/memory");
+  if (!pressure_path_.empty() && core::FileExists(pressure_path_)) {
+    SchedulePressureCheck(platform::IsTestRun() ? 1000 : 10000);
+  }
+#endif
   if (platform::IsTestRun()) {
     tests::StartTests();
   }
@@ -293,6 +303,50 @@ void Shell::FinalSave() {
   }
 }
 
+}  // namespace birch::app
+
+namespace birch::app {
+void Shell::FreeUpMemory(ui::MainWindow* origin) {
+  size_t slept = 0;
+  const std::vector<CefRefPtr<ui::MainWindow>> windows = windows_;
+  for (const auto& w : windows) {
+    if (!w->destroyed()) slept += w->SleepTabs(core::SleepTrigger::kManual);
+  }
+  platform::Log("memory: free up memory put " + std::to_string(slept) + " tabs to sleep");
+  if (origin && !origin->destroyed()) origin->FreeUpMemoryDone(slept);
+}
+
+size_t Shell::ApplyPressureText(const std::string& text) {
+  core::PressureReading reading;
+  if (!core::ParsePressure(text, &reading)) return 0;
+  const core::MemoryPressure level = core::ClassifyPressure(reading);
+  if (level != pressure_level_) {
+    platform::Log(std::string("memory: pressure ") + core::PressureName(level));
+    pressure_level_ = level;
+  }
+  if (level == core::MemoryPressure::kNormal) return 0;
+  const core::SleepTrigger trigger = level == core::MemoryPressure::kCritical
+                                         ? core::SleepTrigger::kCriticalPressure
+                                         : core::SleepTrigger::kWarningPressure;
+  size_t slept = 0;
+  const std::vector<CefRefPtr<ui::MainWindow>> windows = windows_;
+  for (const auto& w : windows) slept += w->RelieveMemoryPressure(trigger);
+  if (slept) {
+    pressure_slept_ += slept;
+    platform::Log("memory: pressure " + std::string(core::PressureName(level)) + " put " +
+                  std::to_string(slept) + " idle tabs to sleep");
+  }
+  return slept;
+}
+
+void Shell::SchedulePressureCheck(int64_t delay_ms) {
+  Post([this, delay_ms] {
+    if (quitting_) return;
+    std::string text;
+    if (core::ReadFileUtf8Path(pressure_path_, &text)) ApplyPressureText(text);
+    SchedulePressureCheck(delay_ms);
+  }, delay_ms);
+}
 }  // namespace birch::app
 
 namespace birch::app {

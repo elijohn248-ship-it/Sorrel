@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "core/memory_pressure.h"
 #include "core/settings.h"
 #include "core/store.h"
 #include "ui/main_window.h"
@@ -84,12 +85,20 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   bool FocusExistingTab(ui::MainWindow* source,const std::string& id) override;
   void EvictTab(const std::string& id) override;
   bool HasLiveTab(const std::string& id) const override;
+  void FreeUpMemory(ui::MainWindow* origin) override;
+  // Linux memory pressure (core/memory_pressure.h): the last level seen and how
+  // many tabs it put to sleep (tests read these).
+  core::MemoryPressure pressure_level() const { return pressure_level_; }
+  size_t pressure_slept() const { return pressure_slept_; }
+  // One check now: |text| is /proc/pressure/memory's content; returns tabs slept.
+  size_t ApplyPressureText(const std::string& text);
   bool TabShownElsewhere(ui::MainWindow* window, const std::string& id) const override;
   void WindowClosing(ui::MainWindow* window) override;
   void WindowDestroyed(ui::MainWindow* window) override;
 
  private:
   void ScheduleUpdateCheck(int64_t delay_ms);
+  void SchedulePressureCheck(int64_t delay_ms);
   void SnapshotOpenWindows(ui::MainWindow* closing);
   void MaybeQuit();
 
@@ -104,6 +113,9 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   std::vector<CefRefPtr<ui::PopupWindow>> popups_;
   int popups_opened_ = 0;
   int minis_opened_ = 0;
+  std::string pressure_path_;
+  core::MemoryPressure pressure_level_ = core::MemoryPressure::kNormal;
+  size_t pressure_slept_ = 0;
   bool save_pending_ = false;
   bool quitting_ = false;
   bool quit_posted_ = false;

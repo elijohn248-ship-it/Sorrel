@@ -2,6 +2,7 @@
 #ifndef BIRCH_CORE_LIFECYCLE_H_
 #define BIRCH_CORE_LIFECYCLE_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 
@@ -29,6 +30,8 @@ struct SleepPageState {
 bool ShouldSleep(const SleepPageState& page, int64_t last_active,
                  int64_t now_seconds, double minutes, SleepTrigger trigger);
 bool IsWebAddress(const std::string& url);
+// The line Free Up Memory shows in the sidebar: how many tabs went to sleep.
+std::string FreeUpMemoryText(size_t slept);
 bool IsPastIdleLimit(int64_t last_active, int64_t now_seconds, double seconds);
 
 }  // namespace birch::core

@@ -41,7 +41,7 @@ std::set<std::string> MainWindow::VisibleTabs() const {
   visit(space.pinned);visit(space.today);
   return ids;
 }
-void MainWindow::SleepTabs(core::SleepTrigger trigger) {
+size_t MainWindow::SleepTabs(core::SleepTrigger trigger) {
   auto protected_ids=ctx_.host->ProtectedTabs(false);
   std::vector<std::string> sleep;
   for(const auto& kv:pages_) {
@@ -57,10 +57,20 @@ void MainWindow::SleepTabs(core::SleepTrigger trigger) {
   }
   for(const auto& id:sleep) SleepPage(id);
   Refresh();
+  return sleep.size();
+}
+void MainWindow::FreeUpMemoryDone(size_t slept) {
+  if(destroyed_ || closing_window_) return;
+  RevealSidebarForLibrary();
+  Toast(core::FreeUpMemoryText(slept));
+}
+size_t MainWindow::RelieveMemoryPressure(core::SleepTrigger trigger) {
+  if(destroyed_ || closing_window_) return 0;
+  return SleepTabs(trigger);
 }
 void MainWindow::MaintainTabs(bool manual_archive,bool manual_sleep,bool include_sleep) {
   if(destroyed_ || closing_window_) return;
-  if(manual_sleep) {SleepTabs(core::SleepTrigger::kManual);return;}
+  if(manual_sleep) {ctx_.host->FreeUpMemory(this);return;}
   if(include_sleep && !manual_archive) SleepTabs(core::SleepTrigger::kMaintenance);
   if(ctx_.is_private) return;
   double hours=ctx_.settings->archiveAfterHours;
