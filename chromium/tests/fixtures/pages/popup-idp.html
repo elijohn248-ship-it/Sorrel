@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>popup identity page</title>
+<p>identity page</p>
+<script>
+// BIRCH_TEST=popup: the sign-in page. It posts a result to window.opener and
+// closes itself with window.close(), unless the address says ?stay=1.
+(function () {
+  var stay = location.search.indexOf("stay=1") >= 0;
+  if (window.opener) {
+    window.opener.postMessage({ signin: "ok", cookie: document.cookie }, "*");
+  }
+  document.title = "idp opener=" + (window.opener ? "yes" : "no");
+  if (!stay) setTimeout(function () { window.close(); }, 300);
+})();
+</script>

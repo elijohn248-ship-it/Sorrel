@@ -338,7 +338,8 @@ std::string CommandBarShowJson(const std::string& mode, const std::string& text,
 }
 
 std::string PeekStateJson(const PeekState& s) {
-  return Dump({{"mode", s.mode == "mini" ? "mini" : "peek"}, {"host", s.host},
+  return Dump({{"mode", s.mode == "mini" ? "mini" : s.mode == "popup" ? "popup" : "peek"},
+               {"host", s.host},
                {"title", s.title}, {"secure", s.secure}, {"loading", s.loading},
                {"split", s.split}, {"private", s.is_private},
                {"colors", ValidColors(s.colors)}, {"background", s.background}});

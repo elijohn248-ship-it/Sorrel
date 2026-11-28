@@ -6,6 +6,7 @@
 // are always refused; certificate errors are never overridden; pop-ups
 // without a user gesture are blocked; another app is never launched (CEF's
 // default for external protocols is to refuse).
+#include <algorithm>
 #include <chrono>
 #include <map>
 #include <mutex>
@@ -39,6 +40,7 @@ namespace {
 int g_live_browsers = 0;
 EngineStats g_stats;
 NavigationPolicy g_policy;
+PopupHandler g_popup_handler;
 
 // What the person said yes to (other apps, page-started downloads) until
 // Birch quits; memory only, UI thread. Private pages never read or write it.
@@ -172,6 +174,14 @@ bool OpensNewTab(cef_window_open_disposition_t d) {
          d == CEF_WOD_NEW_POPUP || d == CEF_WOD_NEW_WINDOW;
 }
 
+// A pop-up opens only to a real web address (or an empty one, which a script
+// fills in later): never data:, javascript:, an extension or Birch's pages.
+bool PopupUrlAllowed(const std::string& url) {
+  if (url.empty() || url == "about:blank") return true;
+  const std::string scheme = SchemeOf(url);
+  return scheme == "http" || scheme == "https";
+}
+
 class PrivateContextHandler : public CefRequestContextHandler {
  public:
   void OnRequestContextInitialized(
@@ -185,6 +195,10 @@ class PrivateContextHandler : public CefRequestContextHandler {
 };
 
 }  // namespace
+
+void SetPopupHandler(PopupHandler handler) {
+  g_popup_handler = std::move(handler);
+}
 
 void SetNavigationPolicy(const NavigationPolicy& policy) {
   g_policy = policy;
@@ -411,16 +425,35 @@ class Page::Client : public CefClient,
   bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int,
                      const CefString& target_url, const CefString&,
                      cef_window_open_disposition_t disposition,
-                     bool user_gesture, const CefPopupFeatures&,
-                     CefWindowInfo&, CefRefPtr<CefClient>&,
+                     bool user_gesture, const CefPopupFeatures& features,
+                     CefWindowInfo&, CefRefPtr<CefClient>& client,
                      CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&,
                      bool*) override {
     std::string url = target_url.ToString();
+    // A sign-in pop-up (spec/peek.md, the Mac's behaviour): a user-gesture
+    // window.open WITH window features (and only that) is a real pop-up
+    // browser that keeps its opener, so "Sign in with Google" can post its
+    // result back and call window.close(). It lives in the opener's storage
+    // context (CEF gives a popup its opener's), gets its own Client (the
+    // same navigation policy, identity override and blocking) and is shown
+    // by the app in a small window (SetPopupHandler).
+    if (user_gesture && disposition == CEF_WOD_NEW_POPUP && observer_ &&
+        g_popup_handler && PopupUrlAllowed(url)) {
+      CefRefPtr<Client> popup = new Client(nullptr, private_, builtin_blocking_);
+      popup->profile_ = profile_;
+      popup->profile_owner_ = profile_owner_;
+      popup->popup_info_.width = features.widthSet ? features.width : 0;
+      popup->popup_info_.height = features.heightSet ? features.height : 0;
+      pending_popups_.push_back(popup);
+      client = popup;
+      platform::Log("popup: sign-in window opening origin=" + Origin(url) +
+                    (private_ ? " private" : " normal"));
+      return false;
+    }
     // A clicked target=_blank link (CEF 158 reports it here as a foreground
     // tab with no way to tell it from a featureless window.open made inside a
     // click handler) and Shift-click get the Peek decision. window.open with
-    // window features (sign-in pop-ups: NEW_POPUP) and every popup without a
-    // user gesture never preview.
+    // window features and every popup without a user gesture never preview.
     if (user_gesture && !url.empty() &&
         (disposition == CEF_WOD_NEW_WINDOW || disposition == CEF_WOD_NEW_FOREGROUND_TAB) &&
         observer_ && observer_->OnPageLinkClicked(url, disposition == CEF_WOD_NEW_WINDOW)) {
@@ -433,7 +466,49 @@ class Page::Client : public CefClient,
       platform::Log("popup: blocked origin=" + Origin(url) +
                     " gesture=" + (user_gesture ? "yes" : "no"));
     }
-    return true;  // never a separate pop-up browser
+    return true;  // every other pop-up: never a separate pop-up browser
+  }
+  void OnBeforePopupAborted(CefRefPtr<CefBrowser>, int) override {
+    pending_popups_.clear();
+  }
+  // CefBrowserViewDelegate: the pop-up's own Client is its delegate.
+  CefRefPtr<CefBrowserViewDelegate> GetDelegateForPopupBrowserView(
+      CefRefPtr<CefBrowserView>, const CefBrowserSettings&,
+      CefRefPtr<CefClient> client, bool is_devtools) override {
+    delegated_popup_ = nullptr;
+    if (!is_devtools) {
+      for (const CefRefPtr<Client>& p : pending_popups_) {
+        if (static_cast<CefClient*>(p.get()) == client.get()) {
+          delegated_popup_ = p;  // OnPopupBrowserViewCreated follows at once
+          return p;
+        }
+      }
+    }
+    return this;
+  }
+  // The pop-up exists: hand it to the app as a Page (the app puts its view
+  // in a small window). Returning true says Birch hosts the view.
+  bool OnPopupBrowserViewCreated(CefRefPtr<CefBrowserView>,
+                                 CefRefPtr<CefBrowserView> popup_view,
+                                 bool is_devtools) override {
+    // (CEF calls this right after GetDelegateForPopupBrowserView and before
+    // the pop-up's OnAfterCreated, so the pop-up is the one just delegated.)
+    CefRefPtr<Client> popup = std::move(delegated_popup_);
+    delegated_popup_ = nullptr;
+    if (is_devtools || !popup_view || !popup) return false;
+    pending_popups_.erase(
+        std::remove(pending_popups_.begin(), pending_popups_.end(), popup),
+        pending_popups_.end());
+    popup->view_ = popup_view;
+    std::unique_ptr<Page> page(new Page());
+    page->profile_ = popup->profile_owner_;
+    page->client_ = popup;
+    if (page->profile_) page->profile_->live_pages().insert(page.get());
+    g_stats.popups_opened++;
+    if (!g_popup_handler || !g_popup_handler(page, popup->popup_info_) || page) {
+      platform::Log("popup: no window took the sign-in window; closing it");
+    }
+    return true;  // |page|, if still held here, closes the pop-up as it goes
   }
   void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
     browser_ = browser;
@@ -1091,6 +1166,12 @@ class Page::Client : public CefClient,
   // first navigation is held in |held_url_|.
   bool identity_ready_ = false;
   std::string held_url_;
+  // Sign-in pop-ups this page opened that have not been handed over yet; the
+  // size a pop-up asked for; the storage context the page lives in.
+  std::vector<CefRefPtr<Client>> pending_popups_;
+  CefRefPtr<Client> delegated_popup_;
+  PopupInfo popup_info_;
+  std::shared_ptr<Profile> profile_owner_;
 
  private:
   // HTTPS-first state for this page. An attempt: an http address was
@@ -1316,6 +1397,7 @@ std::unique_ptr<Page> Page::Create(std::shared_ptr<Profile> profile,
   page->client_ = new Client(observer, profile->is_private(),
                              profile.get() != Profile::Normal().get());
   page->client_->profile_ = profile.get();
+  page->client_->profile_owner_ = profile;
   page->client_->NotePersonNavigation(url);
   profile->live_pages().insert(page.get());
   CefBrowserSettings settings;

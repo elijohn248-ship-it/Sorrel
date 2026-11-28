@@ -1,4 +1,4 @@
-// The strip above a Peek preview and a mini window's page. Talks to the app
+// The strip above a Peek preview, a mini window's page and a sign-in pop-up. Talks to the app
 // only through Birch.send / Birch.on (names fixed in core/ui_channel.cc);
 // app data goes in with textContent.
 "use strict";
@@ -23,7 +23,7 @@
     } else {
       root.style.removeProperty("--accent");
     }
-    mode = msg.mode === "mini" ? "mini" : "peek";
+    mode = msg.mode === "mini" ? "mini" : msg.mode === "popup" ? "popup" : "peek";
     document.body.dataset.mode = mode;
     host.textContent = String(msg.host || "");
     title.textContent = String(msg.title || "");
@@ -32,7 +32,9 @@
     split.hidden = !(mode === "peek" && msg.split);
     expand.hidden = mode !== "peek";
     miniExpand.hidden = mode !== "mini";
-    document.getElementById("close").hidden = mode === "mini";
+    // A sign-in pop-up's strip only shows where it is: the window's own
+    // close button (and the page's window.close()) end it.
+    document.getElementById("close").hidden = mode !== "peek";
   }
 
   // peek.show: a preview opens (the strip settles in); peek.state: a change.

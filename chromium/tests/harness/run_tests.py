@@ -739,6 +739,21 @@ def test_peek():
            "PASS" if ok else "FAIL", ev)
 
 
+def test_popup():
+    """Sign-in pop-ups (popup_hooks.cc, prompt 8): a click's window.open with
+    window features is a real pop-up window that keeps its opener, posts back
+    and closes itself; no features is a tab; no gesture is blocked; a private
+    window's pop-up is private. From outside, after Birch quit: nothing of
+    the private pop-up's storage is on disk is not asserted here (the Peek
+    test scans for private markers); the app must exit cleanly with a pop-up
+    still open."""
+    scratch, home = new_home()
+    run = run_app("popup", {"BIRCH_TEST": "popup"}, 240, home=home, scratch=scratch)
+    record("sign-in pop-ups (opener kept, posts back, closes itself, policy, private)",
+           "PASS" if passed(run) else "FAIL",
+           check_lines(run) + grep(run, "popup:", 30) + [f"exit={run['exit']} clean={run['clean_exit']}"])
+
+
 def test_sitecontrols():
     """The sidebar's per-site blocking toggle and the Clear Browsing Data card
     with Forget This Site (sitecontrols_hooks.cc), clicked through the page's
@@ -1062,6 +1077,8 @@ def main():
             test_library()
         if want("peek"):
             test_peek()
+        if want("popup"):
+            test_popup()
         if want("sitecontrols"):
             test_sitecontrols()
         if want("asks"):

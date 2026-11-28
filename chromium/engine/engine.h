@@ -114,8 +114,9 @@ class PageObserver {
   // The browser is torn down; the Page may be deleted now.
   virtual void OnPageClosed() = 0;
   // A link the person opened in a new tab (Ctrl/middle-click, target=_blank
-  // or a user-gesture window.open). Pop-ups without a user gesture are
-  // blocked and never reach this.
+  // or a user-gesture window.open without window features). Pop-ups without
+  // a user gesture are blocked and never reach this; a user-gesture
+  // window.open WITH window features is a real pop-up (SetPopupHandler).
   virtual void OnPageWantsNewTab(const std::string& url, bool foreground) = 0;
   // The page needs the person's answer (another app, a download nobody
   // clicked for, a JavaScript dialog; core/asks.h). Return true when the
@@ -136,6 +137,20 @@ class PageObserver {
   // or was switched away from (the engine already refused it).
   virtual void OnPageAskEnded(const std::string&) {}
 };
+
+// A sign-in style pop-up: a user-gesture window.open with window features
+// opens a real pop-up browser that keeps its opener (window.opener,
+// postMessage, window.close()), in the opener's storage context, with the
+// same navigation policy, identity and blocking as every page. The handler
+// (the app) takes it into a small window; it takes the page by moving from
+// |popup| and returns true, or leaves it (then the pop-up is closed). With
+// no handler set, such pop-ups are blocked. UI thread.
+struct PopupInfo {
+  int width = 0, height = 0;  // the features' size, 0 = not given
+};
+using PopupHandler = std::function<bool(std::unique_ptr<Page>& popup,
+                                        const PopupInfo& info)>;
+void SetPopupHandler(PopupHandler handler);
 
 class Page {
  public:
@@ -254,6 +269,7 @@ struct EngineStats {
   int permissions_granted = 0;  // must stay 0
   int certificate_errors = 0;
   int popups_blocked = 0;
+  int popups_opened = 0;  // real pop-up browsers (sign-in windows) handed to the app
   // Navigation policy (page.cc): HTTPS-first, URL cleaning, data:, dialogs.
   int https_upgrades = 0;
   int insecure_warnings = 0;

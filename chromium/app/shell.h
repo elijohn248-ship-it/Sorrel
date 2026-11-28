@@ -12,11 +12,12 @@
 #include "core/store.h"
 #include "ui/main_window.h"
 #include "ui/mini/mini_window.h"
+#include "ui/popup/popup_window.h"
 #include "ui/update/update_host.h"
 
 namespace birch::app {
 
-class Shell : public ui::WindowHost, public ui::MiniHost {
+class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
  public:
   static Shell& Get();
 
@@ -36,6 +37,13 @@ class Shell : public ui::WindowHost, public ui::MiniHost {
   void MiniOpenInBirch(ui::MiniWindow* window) override;
   void MiniDestroyed(ui::MiniWindow* window) override;
   void MiniLoaded(const std::string& url, const std::string& title) override;
+
+  // Sign-in pop-ups (engine::SetPopupHandler): a small window per pop-up.
+  bool OpenPopup(std::unique_ptr<engine::Page>& page, const engine::PopupInfo& info);
+  std::vector<ui::PopupWindow*> popup_windows() const;
+  // ui::PopupHost
+  void PopupDestroyed(ui::PopupWindow* window) override;
+  void PopupLoaded(const std::string& url, const std::string& title) override;
 
   // Closes every window; the message loop ends once all pages are gone.
   void Quit(const std::string& why);
@@ -92,6 +100,8 @@ class Shell : public ui::WindowHost, public ui::MiniHost {
   std::vector<std::unique_ptr<core::Store>> private_stores_;
   std::vector<CefRefPtr<ui::MainWindow>> windows_;
   std::vector<CefRefPtr<ui::MiniWindow>> minis_;
+  std::vector<CefRefPtr<ui::PopupWindow>> popups_;
+  int popups_opened_ = 0;
   int minis_opened_ = 0;
   bool save_pending_ = false;
   bool quitting_ = false;

@@ -343,7 +343,10 @@ int main() {
     Check("peek state only #RRGGBB colours", "1", ok ? std::to_string(parsed["colors"].size()) : "x");
     ps.mode = "<x>";
     ok = birch::core::ParseJson(uc::PeekStateJson(ps), &parsed);
-    Check("peek mode is one of two words", "peek", ok ? parsed["mode"].get<std::string>() : "x");
+    Check("peek mode is one of three words", "peek", ok ? parsed["mode"].get<std::string>() : "x");
+    ps.mode = "popup";
+    ok = birch::core::ParseJson(uc::PeekStateJson(ps), &parsed);
+    Check("a sign-in pop-up's strip has its own mode", "popup", ok ? parsed["mode"].get<std::string>() : "x");
   }
   Check("extension id of a known path", "cofgkkdgpfdilddleipdhopfbofennlf",
         birch::core::ExtensionIdForPathBytes("/tmp/x"));

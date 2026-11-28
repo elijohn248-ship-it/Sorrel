@@ -11,7 +11,8 @@
 //    site (another subdomain) and any link from a search engine's page stay in
 //    the tab; shift-click previews even the same site;
 //  * window.open without a user gesture is still blocked and never previews;
-//    with a gesture (a sign-in pop-up) it still opens a tab;
+//    with a gesture and window features (a sign-in pop-up) it is a real
+//    pop-up window, never a preview or a tab (BIRCH_TEST=popup has the rest);
 //  * expanding (strip button, Ctrl+O as a command and as a stroke) makes a tab
 //    holding the very same live page;
 //  * target=_blank links to another site preview, to the same site open a tab;
@@ -33,6 +34,7 @@
 #include "tests/hooks/hooks.h"
 #include "ui/main_window.h"
 #include "ui/mini/mini_window.h"
+#include "ui/popup/popup_window.h"
 
 #include "include/cef_values.h"
 
@@ -287,18 +289,20 @@ BIRCH_TEST_SCENARIO(peek) {
     Expect("peek", "...and never previews", "no", YesNo(M()->peek_open()));
     Expect("peek", "...and adds no tab", std::to_string(st->base_tabs), std::to_string(Tabs(M())));
   });
+  // A window.open WITH features from a click is a real sign-in pop-up window
+  // (BIRCH_TEST=popup): never a preview, never a tab.
   EvalStep("window.open with features from a click (a sign-in pop-up)", M, "signin",
            "(function(){var w=window.open(" + core::ui_channel::JsonQuote(b + "/page2.html") +
                ",'signin','width=500,height=600');return w?'opened':'blocked'})()", /*gesture=*/true);
-  Do("the sign-in window opens as a tab", [] {}, [st] { return Tabs(M()) == st->base_tabs + 1; }, 15000);
+  Do("the sign-in window opens", [] {}, [] { return !app::Shell::Get().popup_windows().empty(); }, 15000);
   Then("sign-in pop-up still works", [st] {
-    Expect("peek", "window.open from a click still opens a tab", std::to_string(st->base_tabs + 1), std::to_string(Tabs(M())));
+    Expect("peek", "window.open with features from a click is a pop-up window", "1",
+           std::to_string(app::Shell::Get().popup_windows().size()));
+    Expect("peek", "...and adds no tab", std::to_string(st->base_tabs), std::to_string(Tabs(M())));
     Expect("peek", "...and does not preview", "no", YesNo(M()->peek_open()));
+    for (ui::PopupWindow* w : app::Shell::Get().popup_windows()) w->Close();
   });
-  Then("close the sign-in tab", [st] {
-    const std::string extra = M()->selected_id().value_or("");
-    if (extra != st->first_tab) M()->CloseTab(extra);
-  });
+  Do("the sign-in window closes", [] {}, [] { return app::Shell::Get().popup_windows().empty(); }, 15000);
   Do("back on the first tab", [st] { M()->SelectTab(st->first_tab); },
      [st] { return M()->selected_id() == st->first_tab && Tabs(M()) == st->base_tabs; }, 10000);
 

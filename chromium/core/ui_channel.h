@@ -152,7 +152,7 @@ std::string SwitcherShowJson(const std::vector<SwitcherTab>& tabs,
                              const std::string& background);
 
 // ---- Peek and mini window header (app -> UI) --------------------------------------------
-// {"mode":"peek"|"mini","host":…,"title":…,"secure":bool,"loading":bool,
+// {"mode":"peek"|"mini"|"popup","host":…,"title":…,"secure":bool,"loading":bool,
 //  "split":bool,"private":bool,"colors":[…],"background":"#RRGGBB"}; the page
 // shows host and title as text. |host| is the real address-box text.
 struct PeekState {

@@ -91,6 +91,9 @@ void Shell::OnEngineReady() {
   // of later launches (forwarded here by CEF).
   engine::SetLinkHandler([this](const std::vector<std::string>& links) { OpenLinks(links); });
   OpenLinks(engine::LaunchLinks());
+  engine::SetPopupHandler([this](std::unique_ptr<engine::Page>& page, const engine::PopupInfo& info) {
+    return OpenPopup(page, info);
+  });
   if(platform::EnvOn("BIRCH_INTERACTIVE_TEST")) ScheduleUpdateCheck(30000);
   if (platform::IsTestRun()) {
     tests::StartTests();
@@ -257,6 +260,10 @@ void Shell::Quit(const std::string& why) {
   for (auto& m : minis) {
     m->Close();
   }
+  std::vector<CefRefPtr<ui::PopupWindow>> popups = popups_;
+  for (auto& p : popups) {
+    p->Close();
+  }
   Post(
       [this] {
         if (!quit_posted_) {
@@ -271,7 +278,7 @@ void Shell::Quit(const std::string& why) {
 }
 
 void Shell::MaybeQuit() {
-  if (quitting_ && !quit_posted_ && windows_.empty() && minis_.empty() &&
+  if (quitting_ && !quit_posted_ && windows_.empty() && minis_.empty() && popups_.empty() &&
       engine::LiveBrowserCount() <= 0) {
     quit_posted_ = true;
     platform::Log("app: all browsers closed");
@@ -394,6 +401,40 @@ void Shell::MiniOpenInBirch(ui::MiniWindow* window) {
 
 void Shell::MiniLoaded(const std::string& url, const std::string& title) {
   library::RecordVisit(url, title);
+}
+
+bool Shell::OpenPopup(std::unique_ptr<engine::Page>& page, const engine::PopupInfo& info) {
+  if (quitting_ || !page) return false;
+  std::vector<std::string> colors;
+  if (!page->is_private()) {
+    if (ui::MainWindow* main = main_window()) colors = main->SpaceColors();
+  }
+  CefRefPtr<ui::PopupWindow> window = new ui::PopupWindow(
+      this, std::move(page), colors, info.width, info.height, popups_opened_++);
+  popups_.push_back(window);
+  platform::Log("popup: window opened open=" + std::to_string(popups_.size()));
+  window->Open();
+  return true;
+}
+
+std::vector<ui::PopupWindow*> Shell::popup_windows() const {
+  std::vector<ui::PopupWindow*> out;
+  for (const auto& p : popups_) out.push_back(p.get());
+  return out;
+}
+
+void Shell::PopupLoaded(const std::string& url, const std::string& title) {
+  library::RecordVisit(url, title);
+}
+
+void Shell::PopupDestroyed(ui::PopupWindow* window) {
+  popups_.erase(std::remove_if(popups_.begin(), popups_.end(),
+                               [window](const CefRefPtr<ui::PopupWindow>& p) {
+                                 return p.get() == window;
+                               }),
+                popups_.end());
+  platform::Log("popup: window closed open=" + std::to_string(popups_.size()));
+  MaybeQuit();
 }
 
 void Shell::MiniDestroyed(ui::MiniWindow* window) {

@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>popup opener</title>
+<body style="margin:0">
+<button id="go" type="button" style="width:300px;height:60px">Sign in with the other site</button>
+<script>
+// BIRCH_TEST=popup: the relying page. It opens the identity page in a pop-up
+// with window features, and records what that page posts back.
+window.got = null;
+window.ref = null;
+window.addEventListener("message", function (e) {
+  window.got = JSON.stringify({ data: e.data, origin: e.origin });
+  document.title = "got a message";
+});
+function idpUrl(extra) {
+  return location.protocol + "//idp.birch.test:" + location.port + "/popup-idp.html" + (extra || "");
+}
+function openFeatured(extra) {
+  window.ref = window.open(idpUrl(extra), "x", "width=500,height=600");
+  return window.ref ? "opened" : "null";
+}
+function openPlain(extra) {
+  window.ref = window.open(idpUrl(extra));
+  return window.ref ? "opened" : "null";
+}
+</script>

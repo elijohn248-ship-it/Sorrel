@@ -10,7 +10,7 @@ loads web content. Rules: CLAUDE.md ▸ Chromium edition ▸ UI host.
 | `shared/` | `base.css` (tokens, type), `motion.css` + `motion.js` (the three curves `settle` / `leave` / `glide`, Reduce Motion), `channel.js` (`Birch.send` / `Birch.on` over the native `birchUI`) | shared: change with care |
 | `sidebar/` | the sidebar: space title, back/forward/reload, address box, tabs, + New Tab | agent 5 |
 | `commandbar/` | the Ctrl+T command bar | agent 6 |
-| `peek/`, `split/`, `library/` | `peek/`: the strip above a Peek preview and above a mini window's page (one page, two modes); `split/`: split view chrome (not built yet); the Library lives in `sidebar/library.*` | agent 8 |
+| `peek/`, `split/`, `library/` | `peek/`: the strip above a Peek preview, a mini window's page and a sign-in pop-up (one page, three modes); `split/`: split view chrome (not built yet); the Library lives in `sidebar/library.*` | agent 8 |
 | `settings/` | settings pages (Privacy, Extensions: agent 7) | agent 7 (others as they need) |
 
 Each page:
