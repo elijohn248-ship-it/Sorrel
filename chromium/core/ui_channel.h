@@ -45,6 +45,7 @@ enum class Kind {
   kSiteBlockSet,    // siteblock.set   {id: uuid, enabled: bool}  (tab shown; enabled = blocking on)
   kClearRun,        // clear.run       {range: text, history, siteData, cache: bool}
   kClearForget,     // clear.forget    {id: uuid}                 (tab shown: Forget This Site)
+  kUbolOpen,        // ubol.open       {id: uuid}                 (tab shown: open uBOL's settings page in a new tab)
 };
 
 struct Message {

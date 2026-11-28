@@ -45,6 +45,7 @@ const std::vector<Schema>& Schemas() {
       {"siteblock.set", Kind::kSiteBlockSet, {{"id", Type::kUuid}, {"enabled", Type::kBool}}},
       {"clear.run", Kind::kClearRun, {{"range", Type::kText}, {"history", Type::kBool}, {"siteData", Type::kBool}, {"cache", Type::kBool}}},
       {"clear.forget", Kind::kClearForget, {{"id", Type::kUuid}}},
+      {"ubol.open", Kind::kUbolOpen, {{"id", Type::kUuid}}},
   };
   return schemas;
 }

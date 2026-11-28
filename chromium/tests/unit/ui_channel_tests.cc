@@ -6,6 +6,7 @@
 #include <string>
 
 #include "core/asks.h"
+#include "core/extension_id.h"
 #include "core/json.h"
 #include "core/ui_channel.h"
 
@@ -58,7 +59,7 @@ int main() {
   Check("address.blur", "accepted", Verdict("address.blur", "{}"));
   Check("ask.answer", "accepted",
         Verdict("ask.answer", "{\"id\":" + id + ",\"allow\":true,\"silence\":false,\"text\":\"\"}"));
-  Check("names listed", "18", std::to_string(uc::Names().size()));
+  Check("names listed", "19", std::to_string(uc::Names().size()));
   {
     uc::ParseResult r =
         Parse("tab.select", "{\"id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}");
@@ -159,6 +160,15 @@ int main() {
           Verdict("siteblock.set", "{\"id\":" + id + ",\"enabled\":\"no\"}"));
     Check("siteblock.set with a site", "refused",
           Verdict("siteblock.set", "{\"id\":" + id + ",\"enabled\":true,\"site\":\"example.com\"}"));
+    Check("ubol.open takes a tab id", "0F8FAD5B-D9CB-469F-A165-70867728950E",
+          Parse("ubol.open", "{\"id\":" + id + "}").message ? Parse("ubol.open", "{\"id\":" + id + "}").message->id : "refused");
+    Check("ubol.open without id", "refused", Verdict("ubol.open", "{}"));
+    Check("ubol.open with a url", "refused",
+          Verdict("ubol.open", "{\"id\":" + id + ",\"url\":\"chrome-extension://a/b.html\"}"));
+    Check("ubol.open with a page", "refused",
+          Verdict("ubol.open", "{\"id\":" + id + ",\"page\":\"popup.html\"}"));
+    Check("ubol.open with an address as id", "refused",
+          Verdict("ubol.open", "{\"id\":\"chrome-extension://abc/dashboard.html\"}"));
     const std::string run = "{\"range\":\"day\",\"history\":true,\"siteData\":false,\"cache\":true}";
     uc::ParseResult c = Parse("clear.run", run);
     Check("clear.run fields", "day|true|false|true",
@@ -235,6 +245,26 @@ int main() {
           ok && parsed["rows"][0]["title"] == row.title ? "yes" : "no");
     Check("only #RRGGBB colours pass", "1",
           ok ? std::to_string(parsed["space"]["colors"].size()) : "x");
+  }
+  Check("extension id of a known path", "cofgkkdgpfdilddleipdhopfbofennlf",
+        birch::core::ExtensionIdForPathBytes("/tmp/x"));
+  Check("safe extension page", "dashboard.html", birch::core::SafeExtensionPagePath("dashboard.html"));
+  for (const char* bad : {"../a.html", "/a.html", "a.html?x=1", "https://x/a", "a b", "", "a//b"}) {
+    Check(std::string("unsafe extension page ") + bad, "", birch::core::SafeExtensionPagePath(bad));
+  }
+  {
+    using birch::core::ExtensionNavigationAllowed;
+    const std::string x = "chrome-extension://abcdefghijklmnopabcdefghijklmnop/dashboard.html";
+    auto yn = [](bool b) { return std::string(b ? "yes" : "no"); };
+    Check("web page to extension page", "no", yn(ExtensionNavigationAllowed("https://a.example/", x, false)));
+    Check("web page to web page", "yes", yn(ExtensionNavigationAllowed("https://a.example/", "https://b.example/", false)));
+    Check("Birch's own load to extension page", "yes", yn(ExtensionNavigationAllowed("https://a.example/", x, true)));
+    Check("extension page to its own page", "yes",
+          yn(ExtensionNavigationAllowed(x, "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?a=1", false)));
+    Check("extension page to another extension", "no",
+          yn(ExtensionNavigationAllowed(x, "chrome-extension://bbcdefghijklmnopabcdefghijklmnop/a.html", false)));
+    Check("lookalike host prefix is not the same extension", "no",
+          yn(ExtensionNavigationAllowed(x, "chrome-extension://abcdefghijklmnopabcdefghijklmnopq/a.html", false)));
   }
   Check("surround colour", "#F9DFAF", uc::SurroundColor({"#FFAA00"}, false));
   Check("surround colour (private)", "#26232E", uc::SurroundColor({}, true));

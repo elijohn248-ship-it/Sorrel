@@ -54,3 +54,16 @@
 .clear-forget { display: block; width: 100%; text-align: left; }
 .clear-forget.armed { color: var(--not-secure); }
 .clear-note { display: block; margin-top: 4px; color: var(--text-soft); line-height: 1.35; }
+.site-ubol {
+  display: block;
+  width: 100%;
+  padding: 4px 8px;
+  border-radius: 7px;
+  text-align: left;
+  color: var(--text-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.site-ubol:hover { background: var(--row-hover); color: var(--text); }
+.site-ubol[hidden] { display: none; }

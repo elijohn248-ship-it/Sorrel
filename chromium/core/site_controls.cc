@@ -8,7 +8,7 @@ std::string StateJson(const State& s) {
   Json out = {{"id", s.tab_id},          {"site", s.site},
               {"canToggle", s.can_toggle}, {"off", s.off},
               {"builtIn", s.built_in},     {"private", s.is_private},
-              {"canClear", s.can_clear}};
+              {"canClear", s.can_clear}, {"ubol", s.can_open_ubol}};
   return out.dump(-1, ' ', false, Json::error_handler_t::replace);
 }
 

@@ -502,14 +502,15 @@ def test_sitecontrols():
     mid = len(server_requests())
     lab = run_app("sitecontrols-lab", {"BIRCH_TEST": "sitecontrols_lab",
                                        "BIRCH_HOSTMAP": mapped}, 180)
+    ubol = run_app("sitecontrols-ubol", {"BIRCH_TEST": "sitecontrols_ubol", "BIRCH_PERSIST": "1"}, 180)
     reqs = [r for r in server_requests()[before:] if r["host"] in hosts]
     first = [r for r in server_requests()[before:mid] if r["host"] in hosts]
     second = [r for r in server_requests()[mid:] if r["host"] in hosts]
-    ok = (passed(run) and passed(lab) and len(first) == 2 and len(second) == 1
+    ok = (passed(run) and passed(lab) and passed(ubol) and len(first) == 2 and len(second) == 1
           and len(reqs) == 3 and all(r["host"] == hosts[0] for r in reqs))
     record("site controls: per-site blocking toggle, Clear Browsing Data card, Forget This Site",
            "PASS" if ok else "FAIL",
-           check_lines(run) + check_lines(lab) + grep(run, "site controls:") +
+           check_lines(run) + check_lines(lab) + check_lines(ubol) + grep(run, "site controls:") +
            grep(lab, "site controls:") +
            [f"ad/tracker requests that reached the server: {len(first)} in the private/normal/card "
             f"launch, {len(second)} in the separate-login launch (expected 2 and 1, ad host only)"])

@@ -20,7 +20,12 @@
   button.type = "button";
   const note = el("small", "site-note");
   note.id = "site-note";
-  row.append(button, note);
+  // uBlock Origin Lite's own switch lives in its settings page (normal windows).
+  const ubol = el("button", "motion-glide site-ubol", "Open uBlock Origin Lite settings");
+  ubol.id = "site-ubol";
+  ubol.type = "button";
+  ubol.hidden = true;
+  row.append(button, note, ubol);
 
   let current = null;
 
@@ -29,6 +34,7 @@
     current = state;
     const show = Boolean(state.canToggle && state.id && state.site);
     row.hidden = !show;
+    ubol.hidden = !(show && state.ubol);
     if (!show) return;
     button.textContent = state.off
       ? `Blocking is off for ${state.site}. Turn on`
@@ -41,7 +47,7 @@
     } else if (state.off && state.builtIn) {
       text = "Off for this site only. Birch’s built-in list skips it; every other site stays blocked.";
     } else if (state.off) {
-      text = "Saved for this site only. It turns off Birch’s built-in list, which this window doesn’t use: uBlock Origin Lite keeps blocking here.";
+      text = "Saved for this site only. It turns off Birch’s built-in list, which this window doesn’t use: uBlock Origin Lite keeps blocking here. To stop it, open its settings and add this site to its trusted sites.";
     }
     note.textContent = text;
     note.hidden = !text;
@@ -51,6 +57,12 @@
     if (!current || !current.id) return;
     // Turning blocking off sends enabled=false.
     Birch.send("siteblock.set", { id: current.id, enabled: Boolean(current.off) });
+  });
+
+  ubol.addEventListener("click", () => {
+    // Opens uBlock Origin Lite's own settings page in a new tab; the message
+    // names only this tab, never a page.
+    if (current && current.id) Birch.send("ubol.open", { id: current.id });
   });
 
   Birch.on("sitecontrols.state", render);

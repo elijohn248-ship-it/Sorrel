@@ -132,6 +132,7 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kSiteBlockSet:
     case uc::Kind::kClearRun:
     case uc::Kind::kClearForget:
+    case uc::Kind::kUbolOpen:
       actions_->SiteControl(m);
       break;
   }

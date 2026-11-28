@@ -23,6 +23,7 @@
 
 #include "core/asks.h"
 #include "core/codec.h"
+#include "core/extension_id.h"
 #include "core/https_first.h"
 #include "engine/cef/internal.h"
 #include "engine/engine.h"
@@ -483,6 +484,17 @@ class Page::Client : public CefClient,
         PathOf(url) != "/" && !PathOf(url).empty()) {
       InsecureAction(PathOf(url), QueryParam(url, "n"));
       return true;
+    }
+    // An extension's own page (uBOL's settings) is opened by Birch only: a
+    // web page's link, script or redirect to chrome-extension:// is refused.
+    {
+      const bool browser_initiated = back_forward || source == TT_EXPLICIT ||
+                                     source == TT_RELOAD || source == TT_AUTO_BOOKMARK;
+      if (!core::ExtensionNavigationAllowed(frame->GetURL().ToString(), url,
+                                            browser_initiated && !is_redirect)) {
+        platform::Log("nav: blocked page-started navigation to an extension address");
+        return true;
+      }
     }
     // 1. Main-frame data: is never loaded (S12).
     if (scheme == "data") {
@@ -1103,6 +1115,10 @@ class Page::Client : public CefClient,
   }
 
   void OpenInNewTab(const std::string& url, bool foreground) {
+    if (!core::ExtensionNavigationAllowed(committed_url_, url, false)) {
+      platform::Log("popup: blocked new tab for an extension address");
+      return;
+    }
     platform::Log("popup: new tab origin=" + Origin(url) +
                   (foreground ? " foreground" : " background"));
     CefRefPtr<Client> self(this);

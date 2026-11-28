@@ -19,9 +19,10 @@ struct State {
                             // uBlock Origin Lite, which the toggle can't reach
   bool is_private = false;  // the "off" lasts only until Birch quits
   bool can_clear = false;   // Clear Browsing Data / Forget (not in private)
+  bool can_open_ubol = false;  // uBlock Origin Lite runs here and has a settings page
 };
 
-// {"id":…,"site":…,"canToggle":…,"off":…,"builtIn":…,"private":…,"canClear":…}
+// {"id":…,"site":…,"canToggle":…,"off":…,"builtIn":…,"private":…,"canClear":…,"ubol":…}
 std::string StateJson(const State& state);
 // {"text":…,"ok":bool}: the result line of a clear.
 std::string ResultJson(const std::string& text, bool ok);

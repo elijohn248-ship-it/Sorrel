@@ -11,6 +11,7 @@
 #include "app/site_controls.h"
 #include "core/clear_data.h"
 #include "core/site_controls.h"
+#include "engine/extensions/ubol_page.h"
 #include "platform/platform.h"
 
 namespace birch::ui {
@@ -37,6 +38,7 @@ void MainWindow::PushSiteControls() {
         ctx_.is_private || ctx_.store->CurrentSpace(ctx_.session).profile_id.has_value();
     state.is_private = ctx_.is_private;
     state.can_toggle = !state.site.empty();
+    state.can_open_ubol = !state.built_in && !engine::extensions::UbolSettingsUrl().empty();
   }
   state.can_clear = !ctx_.is_private;
   sidebar_->site_controls().Show(state.tab_id, core::site_controls::StateJson(state));
@@ -77,6 +79,19 @@ void MainWindow::SiteControl(const core::ui_channel::Message& m) {
         Reload();  // as the Mac: the page loads again under the new rule
         PushSiteControls();
       }
+      return;
+    }
+    case uc::Kind::kUbolOpen: {
+      // uBOL's own settings page, opened from this side only: the address is
+      // built by the app; the message carries just the tab shown.
+      const std::string page = engine::extensions::UbolSettingsUrl();
+      const bool normal = !ctx_.is_private &&
+          !ctx_.store->CurrentSpace(ctx_.session).profile_id.has_value();
+      if (!tab_ok || !normal || page.empty()) {
+        platform::Log("site controls: uBlock Origin Lite settings request refused");
+        return;
+      }
+      NewTab(page, true);
       return;
     }
     case uc::Kind::kClearRun: {
