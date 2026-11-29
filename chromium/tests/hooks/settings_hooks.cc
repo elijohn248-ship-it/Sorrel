@@ -183,12 +183,12 @@ BIRCH_TEST_SCENARIO(settings) {
   Dom("first look", "look",
       "(function(){var sel=document.querySelector('#nav [aria-selected=true]');"
       "return document.getElementById('card').getAttribute('role')+'|'+(sel?sel.textContent:'none')+'|'+"
-      "document.querySelectorAll('#nav button').length+'|'+document.getElementById('update-group').hidden+'|'+"
+      "document.querySelectorAll('#nav button').length+'|'+"
       "document.getElementById('website-permissions').children.length+'|'+document.getElementById('website-permissions').dataset.reserved})()");
   Then("check the first look", [] {
     Expect("settings", "Ctrl+, opens the card", "yes", YesNo(Card() && Card()->is_open()));
-    Expect("settings", "a dialog on General with six sections, no updater here, an empty reserved permissions place",
-           "dialog|General|6|true|0|website-permissions", Value("look"));
+    Expect("settings", "a dialog on General with six sections, an empty reserved permissions place (the updater group depends on the package)",
+           "dialog|General|6|0|website-permissions", Value("look"));
   });
   Then("Ctrl+, again", [] { M()->HandleStroke("ctrl+,"); });
   Wait("Ctrl+, closes it", [] { return Card() && !Card()->is_open(); });
