@@ -35,3 +35,5 @@ The Zorin sidebar fix (`codex/zorin-sidebar-layout`, 2026-11-27) distinguishes W
 Linux frameless caption controls are specific to the Linux Chromium window. Hard reload and reopen closed tab bring the existing Mac commands to the shared Chromium edition. Linux verified locally. Windows runtime verification remains pending.
 
 Chromium Library Archive now supports the Mac’s individual restore and remove operations. Library History, Downloads and bulk archive clearing remain open in Chromium.
+
+The Linux caption strip and floating sidebar repair the Chromium frameless host. The Mac already floats its hover sidebar. The Chromium web animation follows the shared motion and reduced-motion settings.

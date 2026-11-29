@@ -574,7 +574,12 @@
   const sidebarViewport = document.documentElement;
   let pointerInside = sidebarViewport.matches(":hover");
 
-  function cancelHide() { clearTimeout(hideTimer); }
+  let leavingSidebar;
+  function cancelHide() {
+    clearTimeout(hideTimer);
+    leavingSidebar?.cancel?.();
+    leavingSidebar = null;
+  }
 
   function scheduleHide() {
     cancelHide();
@@ -582,7 +587,16 @@
     if (state?.sidebarMode !== "peeking" || editors.some((editor) => editor.open) || drag) return;
     const delay = clamp(state.settings?.sidebarHideDelay ?? 0.12, 0, 3) * 1000;
     hideTimer = setTimeout(() => {
-      if (!pointerInside && !editors.some((editor) => editor.open) && !drag) requestMode("hidden");
+      if (pointerInside || editors.some(editor => editor.open) || drag) return;
+      const ms = clamp(state.settings?.sidebarAnimationDuration ?? 0.2, 0, 1) * 1000;
+      if (!ms) return requestMode("hidden");
+      leavingSidebar = BirchMotion.animate(sidebar, [
+        { transform: "none", opacity: 1 },
+        { transform: "translateX(-100%)", opacity: 0 },
+      ], "leave", ms);
+      leavingSidebar.finished.then(() => {
+        if (!pointerInside && state?.sidebarMode === "peeking") requestMode("hidden");
+      }, () => {});
     }, delay);
   }
 
@@ -590,6 +604,7 @@
     const mode = next.sidebarMode || "pinned";
     const hidden = mode === "hidden";
     if (mode === pendingMode || mode !== state?.sidebarMode) pendingMode = "";
+    if (mode !== state?.sidebarMode) cancelHide();
     document.body.dataset.mode = mode;
     sidebar.inert = hidden;
     const title = mode === "peeking" ? "Pin Sidebar (Ctrl+S)" : "Enable Sidebar Auto-hide (Ctrl+S)";
@@ -599,7 +614,7 @@
       const duration = clamp(next.settings?.sidebarAnimationDuration ?? 0.2, 0, 1) * 1000;
       if (duration) {
         const animation = BirchMotion.animate(sidebar, [
-          { transform: "translateX(-12px)", opacity: 0 },
+          { transform: "translateX(-100%)", opacity: 0 },
           { transform: "none", opacity: 1 },
         ], "settle", duration);
         animation.finished.then(() => animation.cancel?.(), () => {});

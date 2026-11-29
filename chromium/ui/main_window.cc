@@ -139,7 +139,11 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   frame_ = CefPanel::CreatePanel(this);
   CefBoxLayoutSettings inset;
   inset.horizontal = true;
+#if defined(__linux__)
+  inset.inside_border_insets = {20, 0, kCardInset, kCardInset};
+#else
   inset.inside_border_insets = {kCardInset, 0, kCardInset, kCardInset};
+#endif
   CefRefPtr<CefBoxLayout> frame_layout = frame_->SetToBoxLayout(inset);
   rounded_card_ = std::make_unique<RoundedCard>();
   content_ = rounded_card_->view();
@@ -154,12 +158,8 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window_->AddChildView(sidebar_spacer_);
   window_->AddChildView(frame_);
   layout->SetFlexForView(frame_, 1);
-#if defined(__linux__)
-  sidebar_spacer_->AddChildView(sidebar_->view());
-#else
   sidebar_overlay_ = window_->AddOverlayView(sidebar_->view(), CEF_DOCKING_MODE_CUSTOM, true);
   sidebar_overlay_->SetVisible(true);
-#endif
   bar_ = std::make_unique<CommandBarHost>(this, ctx_.is_private);
   bar_overlay_ = window_->AddOverlayView(bar_->view(), CEF_DOCKING_MODE_CUSTOM, true);
   bar_overlay_->SetVisible(false);
@@ -357,9 +357,6 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
       sidebar_overlay_->Destroy();
       sidebar_overlay_ = nullptr;
     }
-#if defined(__linux__)
-    sidebar_spacer_->RemoveChildView(sidebar_->view());
-#endif
     sidebar_->page()->CloseDetached();
     if (bar_overlay_) {
       bar_overlay_->Destroy();

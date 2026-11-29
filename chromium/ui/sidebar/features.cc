@@ -9,17 +9,8 @@
 
 namespace birch::ui {
 CefSize MainWindow::GetPreferredSize(CefRefPtr<CefView> view) {
-#if defined(__linux__)
-  if (sidebar_spacer_ && view->IsSame(sidebar_spacer_)) {
-    const int width = sidebar_mode_ == "hidden"
-        ? std::clamp(static_cast<int>(ctx_.settings->sidebarHoverEdgeWidth), 2, 80)
-        : std::clamp(static_cast<int>(ctx_.store->state().sidebar_width), 180, 480);
-    return CefSize(width, 1);
-  }
-#else
   if(sidebar_spacer_ && view->IsSame(sidebar_spacer_))
     return CefSize(sidebar_mode_=="pinned" ? std::clamp(static_cast<int>(ctx_.store->state().sidebar_width),180,480):0,1);
-#endif
   return CefWindowDelegate::GetPreferredSize(view);
 }
 void MainWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect&) {
@@ -31,30 +22,28 @@ void MainWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect&) {
   if (settings_) settings_->Place();
 }
 void MainWindow::LayoutSidebar() {
-#if defined(__linux__)
-  if (!window_ || !sidebar_spacer_) return;
-  sidebar_spacer_->InvalidateLayout();
-  std::vector<CefDraggableRegion> regions;
-  if (sidebar_mode_ != "hidden") {
-    CefDraggableRegion grip;
-    // Leave the three 30px caption buttons and their gaps clickable.
-    constexpr int grip_left = 10 + 3 * 30 + 2 * 2;
-    grip.bounds = CefRect(grip_left, 8,
-                          GetPreferredSize(sidebar_spacer_).width - grip_left - 8, 28);
-    grip.draggable = true;
-    regions.push_back(grip);
-  }
-  window_->SetDraggableRegions(regions);
-#else
   if (!window_ || !sidebar_spacer_ || !sidebar_overlay_) return;
   int width = std::clamp(static_cast<int>(ctx_.store->state().sidebar_width),180,480);
   int edge = std::clamp(static_cast<int>(ctx_.settings->sidebarHoverEdgeWidth),2,80);
   int reserved = sidebar_mode_ == "pinned" ? width : 0;
-  sidebar_spacer_->InvalidateLayout();
+  if (reserved) sidebar_spacer_->InvalidateLayout();
   sidebar_spacer_->SetVisible(reserved > 0);
-  sidebar_overlay_->SetBounds(CefRect(0,0,sidebar_mode_ == "hidden" ? edge : width,
-                                     window_->GetBounds().height));
+
+#if defined(__linux__)
+  // The top gutter belongs to the frame. The first four pixels remain
+  // available to the compositor for resizing.
+  constexpr int border = 4;
+  constexpr int top = 20;
+  CefDraggableRegion grip;
+  grip.bounds = CefRect(border, border, std::max(0, window_->GetBounds().width - 2 * border), top - border);
+  grip.draggable = true;
+  window_->SetDraggableRegions({grip});
+#else
+  constexpr int top = 0;
 #endif
+  const CefRect bounds(0, top, sidebar_mode_ == "hidden" ? edge : width,
+                       std::max(1, window_->GetBounds().height - top));
+  if (sidebar_overlay_->GetBounds() != bounds) sidebar_overlay_->SetBounds(bounds);
 }
 void MainWindow::SelectSpace(const std::string& id) {
   if (!ctx_.store->FindSpace(id) || destroyed_) return;
@@ -198,9 +187,11 @@ void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
   } else if (m.action == "sidebar.mode") {
     if (m.text!="pinned" && m.text!="hidden" && m.text!="peeking") return;
     const bool was_collapsed=ctx_.store->state().sidebar_collapsed;
+    const bool pinned_changed = (sidebar_mode_ == "pinned") != (m.text == "pinned");
     sidebar_mode_=m.text;
     if(m.text!="peeking") ctx_.store->SetSidebarCollapsed(m.text=="hidden");
-    LayoutSidebar(); window_->Layout();
+    LayoutSidebar();
+    if (pinned_changed) window_->Layout();
     WatchSidebar();Refresh();
     if(was_collapsed!=ctx_.store->state().sidebar_collapsed) ctx_.host->StoreChanged(this);
     return;

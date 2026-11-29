@@ -278,15 +278,17 @@ void CheckLayout(const std::string& label, bool require_overflow) {
 #if defined(__linux__)
     const auto sidebar = Main()->sidebar_page()->view()->GetBoundsInScreen();
     const auto client = ClientBounds();
-    Expect(kArea, label + " sidebar aligns with the client origin", "yes",
-           YesNo(sidebar.x == client.x && sidebar.y == client.y));
+    constexpr int top = 20;
+    Expect(kArea, label + " sidebar starts below the drag strip", BoundsText(CefRect(client.x,client.y+top,sidebar.width,client.height-top)), BoundsText(sidebar));
+#else
+    constexpr int top = 0;
 #endif
     const auto result = Value(label);
     const auto separator = result.find('|');
     const auto width = std::clamp(
         static_cast<int>(Main()->store().state().sidebar_width), 180, 480);
     Expect(kArea, label + " viewport size",
-           std::to_string(width) + "x" + std::to_string(ClientBounds().height),
+           std::to_string(width) + "x" + std::to_string(ClientBounds().height - top),
            result.substr(0, separator));
     Expect(kArea, label + " footer controls within viewport", "yes",
            YesNo(result.find("|fits|") != std::string::npos));
@@ -488,6 +490,29 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
   Then("park the cursor away from the sidebar", MoveToPage);
   SidebarClickStep("hide the pinned sidebar", Main, "hide", "#sidebar-mode");
   CheckMode("sidebar hides after toggle", "hidden");
+  SidebarEvalStep("sample frames during hover reveal", Main, "sample", R"JS(
+    (() => {
+      window.hoverIntervals = [];
+      const observer = new MutationObserver(() => {
+        if (document.body.dataset.mode !== 'peeking') return;
+        observer.disconnect();
+        let first, last;
+        function sample(t) {
+          if (last !== undefined) window.hoverIntervals.push(t - last);
+          first ??= t;
+          last = t;
+          if (t - first < 200) requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+      });
+      observer.observe(document.body, {attributes:true, attributeFilter:['data-mode']});
+      return 'ready';
+    })()
+  )JS");
+  auto hidden_page = std::make_shared<CefRect>();
+  Then("measure the hidden page", [hidden_page] {
+    *hidden_page = SelectedPage(Main())->view()->GetBoundsInScreen();
+  });
   Then("move the cursor onto the window edge", [] {
     Expect(kArea, "move the pointer to the reveal strip", "yes",
            YesNo(MovePointer(3, ClientBounds().height / 2)));
@@ -501,6 +526,23 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
   Sleep(450);
   CheckMode("sidebar stays open under the pointer", "peeking");
   CheckLayout("hover overlay", true);
+  SidebarEvalStep("read reveal frame intervals", Main, "frame-intervals", R"JS(
+    (() => {
+      const intervals = window.hoverIntervals.slice().sort((a,b) => a-b);
+      return intervals.length + ' samples, median ms ' +
+        (intervals[Math.floor(intervals.length/2)] ?? 0).toFixed(1);
+    })()
+  )JS");
+  Then("report reveal frame cadence", [] {
+    platform::Log("sidebarlayout: reveal " + Value("frame-intervals"));
+  });
+  Then("measure the revealed page", [hidden_page] {
+    const auto revealed = SelectedPage(Main())->view()->GetBoundsInScreen();
+    Expect(kArea, "page width through hover reveal", std::to_string(hidden_page->width),
+           std::to_string(revealed.width));
+    Expect(kArea, "page position through hover reveal", std::to_string(hidden_page->x),
+           std::to_string(revealed.x));
+  });
 
   SidebarClickStep("open a dialog while peeking", Main, "open-dialog", "#new-folder");
   SidebarEvalStep("read the folder dialog state", Main, "folder-dialog",
