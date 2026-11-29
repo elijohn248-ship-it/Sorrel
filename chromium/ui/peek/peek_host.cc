@@ -381,8 +381,14 @@ void PeekHost::SlotClosed(PageWatcher* watcher) {
 void PeekHost::OnUiMessage(const uc::Message& m) {
   switch (m.kind) {
     case uc::Kind::kUiReady:
-      FlushPending();
-      if (page_) PushState(true);
+      if (page_) {
+        // A fresh show carries the current state; also sending the queued copy would play the
+        // strip's enter twice (a preview opened before the strip page had loaded).
+        pending_.clear();
+        PushState(true);
+      } else {
+        FlushPending();
+      }
       break;
     case uc::Kind::kPeekClose:
       if (is_open()) actions_->PeekClose();
