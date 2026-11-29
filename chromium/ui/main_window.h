@@ -31,6 +31,7 @@
 #include "core/tab_recency.h"
 #include "ui/commandbar/commandbar_host.h"
 #include "ui/find/find_bar.h"
+#include "ui/motion.h"
 #include "ui/peek/peek_host.h"
 #include "ui/sidebar/sidebar_host.h"
 #include "ui/split/split_view.h"
@@ -117,6 +118,9 @@ class MainWindow : public CefWindowDelegate,
   std::string command_bar_mode() const;
   engine::UiPage* command_bar_page() const;
   CefRect BarBounds() const;
+  // Tests: the overlay's height right now (BarBounds() is where it is heading).
+  CefRect BarOverlayBoundsForTest() const { return bar_overlay_ ? bar_overlay_->GetBounds() : CefRect(); }
+  bool BarHeightAnimatingForTest() const { return bar_height_.running(); }
   std::set<std::string> accelerator_strokes() const;
   // For tests: what a keyboard stroke ("ctrl+t") does, without a keyboard.
   bool HandleStroke(const std::string& stroke);
@@ -157,6 +161,10 @@ class MainWindow : public CefWindowDelegate,
   std::string peek_card_for_test() const { return peek_ ? peek_->CardBoundsForTest() : std::string(); }
   // The tab the open preview belongs to ("" = none).
   const std::string& peek_source() const { return peek_source_; }
+  double peek_scale_for_test() const { return peek_ ? peek_->ScaleForTest() : 1; }
+  bool peek_animating_for_test() const { return peek_ && peek_->AnimatingForTest(); }
+  int peek_corner_masks_for_test() const { return peek_ ? peek_->CornerMasksForTest() : 0; }
+  static int peek_corner_radius_for_test() { return PeekHost::CornerRadius(); }
   void PeekClickOutsideForTest() { if (peek_) peek_->PressOutsideForTest(); }
   // Esc with a preview open closes it; false when none was open.
   bool HandleEscape();
@@ -386,6 +394,11 @@ class MainWindow : public CefWindowDelegate,
   bool cycling_select_ = false;
   std::string cycle_modifier_ = "Control", last_command_;
   size_t bar_switcher_count_ = 0;
+  // The command bar's list height follows a critically damped spring (the
+  // Mac's setListHeight); its top edge never moves. BarBounds() is the target.
+  motion::Spring bar_height_;
+  bool bar_placed_ = false;
+  CommandBarHost::Mode bar_placed_mode_ = CommandBarHost::Mode::kHidden;
   std::vector<std::string> accel_strokes_;
   std::vector<core::HistoryEntry> bar_history_;
   CefRefPtr<CefPanel> frame_;    // the coloured surround of the page card

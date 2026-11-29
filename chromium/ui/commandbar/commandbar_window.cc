@@ -3,6 +3,7 @@
 // commands through core::Keybindings, the tab cycle and its switcher. Kept
 // out of main_window.cc so that file's diff stays small.
 #include <algorithm>
+#include <cmath>
 #include <string_view>
 #include <chrono>
 #include <cstdlib>
@@ -271,10 +272,31 @@ void MainWindow::PlaceBar() {
   if (!bar_overlay_ || !bar_) return;
   if (bar_->mode() == CommandBarHost::Mode::kHidden) {
     bar_overlay_->SetVisible(false);
+    bar_height_.Snap(0);
+    bar_placed_ = false;
+    bar_placed_mode_ = CommandBarHost::Mode::kHidden;
     return;
   }
-  bar_overlay_->SetBounds(BarBounds());
+  CefRect bounds = BarBounds();
+  // Opening (or another kind of bar) jumps to its height; later changes of
+  // the row count glide: the top edge stays, the height follows a spring.
+  const bool glide = bar_placed_ && bar_placed_mode_ == bar_->mode() &&
+                     bar_->mode() != CommandBarHost::Mode::kSwitcher;
+  if (!glide) {
+    bar_height_.Snap(bounds.height);
+  } else if (bar_height_.target() != bounds.height) {
+    bar_height_.Retarget(bounds.height, [this](double) {
+      if (!bar_overlay_ || !bar_ || bar_->mode() == CommandBarHost::Mode::kHidden) return;
+      CefRect now = BarBounds();
+      now.height = static_cast<int>(std::lround(bar_height_.value()));
+      bar_overlay_->SetBounds(now);
+    });
+  }
+  if (bar_height_.running()) bounds.height = static_cast<int>(std::lround(bar_height_.value()));
+  bar_overlay_->SetBounds(bounds);
   bar_overlay_->SetVisible(true);
+  bar_placed_ = true;
+  bar_placed_mode_ = bar_->mode();
 }
 
 void MainWindow::OpenCommandBar(bool edit) {

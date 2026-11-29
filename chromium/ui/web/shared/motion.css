@@ -33,3 +33,14 @@
     opacity var(--fade-glide) var(--ease-glide),
     transform var(--move-glide) var(--ease-glide);
 }
+
+/* Hover and selection crossfade (the Mac keeps highlights in layers so they
+   fade). Pages that need more (or less) set their own transition. */
+button,
+.row,
+.tile {
+  transition:
+    background-color var(--fade-glide) var(--ease-glide),
+    color var(--fade-glide) var(--ease-glide),
+    opacity var(--fade-glide) var(--ease-glide);
+}

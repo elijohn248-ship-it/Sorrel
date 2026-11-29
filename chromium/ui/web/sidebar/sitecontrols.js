@@ -33,7 +33,10 @@
     if (!state || typeof state !== "object") return;
     current = state;
     const show = Boolean(state.canToggle && state.id && state.site);
+    const arriving = show && row.hidden;
     row.hidden = !show;
+    // The line settles in when it first appears; changing tabs only updates it.
+    if (arriving && window.BirchMotion) BirchMotion.enter(row);
     ubol.hidden = !(show && state.ubol);
     if (!show) return;
     button.textContent = state.off

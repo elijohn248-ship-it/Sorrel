@@ -22,6 +22,12 @@ class RoundedCard {
   // Off: the four corner masks are hidden (a split view draws one card per
   // pane instead of the whole area as one).
   void SetEnabled(bool enabled);
+  // For a card that is an overlay itself (Peek): the four masks sit at the
+  // corners of |window_rect| (window coordinates) and show, or hide.
+  void PlaceAt(const CefRect& window_rect, bool show);
+  // Tests: how many corner masks are showing.
+  int VisibleMasksForTest() const;
+  static constexpr int radius() { return 12; }
 
  private:
   class Delegate;

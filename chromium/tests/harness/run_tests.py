@@ -776,6 +776,107 @@ def test_find():
            "PASS" if passed(run) and not hits and files > 0 else "FAIL", ev)
 
 
+def motion_lint():
+    """Static half of the motion test: no ad-hoc duration or curve in any UI
+    page (only the shared tokens and helpers move things), every endless loop
+    stops with Reduce Motion, and every card goes through BirchMotion.
+    Returns (problems, files)."""
+    web = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ui", "web")
+    loops = {("peek/peek.css", "800ms"), ("sidebar/library.css", "1.2s"), ("sidebar/library.css", "1.1s")}
+    problems, files = [], 0
+    for folder, _, names in os.walk(web):
+        for name in sorted(names):
+            path = os.path.join(folder, name)
+            rel = os.path.relpath(path, web).replace(os.sep, "/")
+            if not name.endswith((".css", ".js")) or rel.startswith("shared/motion."):
+                continue
+            files += 1
+            text = open(path, encoding="utf-8").read()
+            if name.endswith(".css"):
+                for m in re.finditer(r"(transition|animation)[a-z-]*\s*:([^;]*);", text):
+                    for d in re.findall(r"(?<![\w.-])(\d*\.?\d+m?s)\b", m.group(2)):
+                        if (rel, d) not in loops:
+                            problems.append(f"{rel}: ad-hoc duration {d} in '{m.group(0)[:60]}'")
+                    if re.search(r"cubic-bezier|\bease\b|ease-in|ease-out|linear", re.sub(r"var\([^)]*\)", "", m.group(2))) and \
+                            "infinite" not in m.group(2):
+                        problems.append(f"{rel}: own easing in '{m.group(0)[:60]}'")
+                if "infinite" in text and "prefers-reduced-motion" not in text:
+                    problems.append(f"{rel}: an endless animation without a Reduce Motion rule")
+            else:
+                for n, line in enumerate(text.splitlines(), 1):
+                    if re.search(r"(?<!BirchMotion)\.animate\(", line) and "BirchMotion" not in line:
+                        problems.append(f"{rel}:{n}: element.animate() outside the shared helper")
+                    if re.search(r"\.style\.(transition|animation)", line):
+                        problems.append(f"{rel}:{n}: inline transition/animation")
+    must = {"sidebar/asks.js": ["BirchMotion.enter", "BirchMotion.leave"],
+            "sidebar/cleardata.js": ["BirchMotion.enter", "BirchMotion.leave"],
+            "sidebar/sitecontrols.js": ["BirchMotion.enter"], "sidebar/update.js": ["BirchMotion.enter"],
+            "sidebar/library.js": ["BirchMotion.enter", "BirchMotion.leave"],
+            "sidebar/split.js": ["BirchMotion.enter", "BirchMotion.leave"],
+            "commandbar/commandbar.js": ["BirchMotion.enter", "BirchMotion.leave", "BirchMotion.fadeIn"],
+            "find/find.js": ["BirchMotion.animate"], "peek/peek.js": ["BirchMotion.enter", "BirchMotion.leave"]}
+    for rel, needles in must.items():
+        text = open(os.path.join(web, rel), encoding="utf-8").read()
+        for needle in needles:
+            if needle not in text:
+                problems.append(f"{rel}: does not use {needle}")
+    # The numbers in motion.css, motion.js and ui/motion.h are one set.
+    css = open(os.path.join(web, "shared", "motion.css"), encoding="utf-8").read()
+    js = open(os.path.join(web, "shared", "motion.js"), encoding="utf-8").read()
+    native = open(os.path.join(web, "..", "motion.h"), encoding="utf-8").read()
+    for token, ms in (("move-settle", 220), ("move-leave", 140), ("move-glide", 180),
+                      ("fade-in", 140), ("fade-out", 120), ("fade-glide", 160)):
+        if not re.search(rf"--{token}:\s*{ms}ms", css):
+            problems.append(f"motion.css: --{token} is not {ms}ms")
+    for key, ms in (("settle", 220), ("leave", 140), ("glide", 180)):
+        if not re.search(rf"{key}:\s*{ms}\b", js):
+            problems.append(f"motion.js: {key} is not {ms}")
+    for const, ms in (("kMoveSettleMs", 220), ("kMoveLeaveMs", 140), ("kMoveGlideMs", 180),
+                      ("kFadeInMs", 140), ("kFadeOutMs", 120)):
+        if not re.search(rf"{const}\s*=\s*{ms};", native):
+            problems.append(f"ui/motion.h: {const} is not {ms}")
+    return problems, files
+
+
+def test_motion():
+    """Motion (motion_hooks.cc, cx-peek-split-library): every animated piece
+    uses the shared curves and durations (computed transition and animation
+    timing read through DevTools on the sidebar, command bar, find bar, Peek
+    strip and split divider), Reduce Motion drops movement and keeps fades,
+    the command bar's top edge stays put while its height glides, typing
+    during an animation lands, Peek opens rounded and scales in; plus a
+    static lint of every page. Screenshots of the bar, the find bar, Peek
+    and the split are taken while the animations are held mid-way."""
+    scratch, home = new_home()
+    log = os.path.join(scratch, "app.log")
+    shots = {m: os.path.join(A.out, f"motion-{m}-{A.platform}.png") for m in ("bar", "find", "peek", "settled", "split")}
+
+    def take_shots():
+        import threading  # noqa: F401
+        for m, path in shots.items():
+            deadline = time.time() + 200
+            while time.time() < deadline:
+                if os.path.exists(log) and f"motion: shot {m}" in open(log, encoding="utf-8", errors="replace").read():
+                    time.sleep(1.2)
+                    screenshot(path)
+                    break
+                time.sleep(0.2)
+
+    import threading
+    threading.Thread(target=take_shots, daemon=True).start()
+    run = run_app("motion", {"BIRCH_TEST": "motion", "BIRCH_PERSIST": "1",
+                             "BIRCH_HOSTMAP": "motiona.example,motionb.example"}, 360,
+                  home=home, scratch=scratch)
+    problems, files = motion_lint()
+    ev = check_lines(run) + grep(run, "motion:", 14)
+    ev.append(f"lint: {files} UI files, {len(problems)} problems {problems[:6]}")
+    ev.append(f"screenshots: {[os.path.basename(p) for p in shots.values() if os.path.exists(p)]}")
+    ev.append(f"exit={run['exit']} clean={run['clean_exit']}")
+    record("motion (shared curves and durations, Reduce Motion, command bar spring, typing during animation, "
+           "Peek rounded and scaling, split grip, lint)",
+           "PASS" if passed(run) and not problems and all(os.path.exists(p) for p in shots.values()) else "FAIL", ev)
+
+
 def test_memory():
     """Free Up Memory and Linux memory pressure (memory_hooks.cc): the
     sidebar's Free Up Memory sleeps every tab not on screen (visible split
@@ -1167,6 +1268,8 @@ def main():
             test_split()
         if want("find"):
             test_find()
+        if want("motion"):
+            test_motion()
         if want("memory"):
             test_memory()
         if want("sitecontrols"):

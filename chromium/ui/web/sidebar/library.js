@@ -55,7 +55,10 @@
       tab.setAttribute("aria-selected", String(name === section));
       tab.hidden = isPrivate && name !== "downloads";
     }
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) {
+      dialog.showModal();
+      BirchMotion.enter(dialog);
+    }
     if (section === "history") $("history-search").focus();
   }
 
@@ -90,42 +93,108 @@
     return bar;
   }
 
+  // Rows are matched by key between updates (the Mac diffs rows by key): a
+  // kept row keeps its node (hover, focus, an open menu) and updates in
+  // place, new ones arrive and others leave, singly; nothing is rebuilt.
+  // The first fill of an empty list is not animated.
+  function reconcile(list, entries) {
+    const animate = list.querySelector("[data-key]:not(.leaving)") !== null;
+    const present = new Map();
+    for (const node of list.children) {
+      if (node.dataset.key && !node.classList.contains("leaving")) present.set(node.dataset.key, node);
+    }
+    const keep = new Set(entries.map((entry) => entry.key));
+    for (const node of list.children) {
+      if (node.classList.contains("leaving")) continue;
+      if (!node.dataset.key || !keep.has(node.dataset.key)) {
+        node.classList.add("leaving");
+        node.removeAttribute("data-key");
+        if (animate) BirchMotion.leave(node, () => node.remove());
+        else node.remove();
+      }
+    }
+    let prev = null;
+    for (const entry of entries) {
+      let node = present.get(entry.key);
+      if (!node) {
+        node = entry.make();
+        node.dataset.key = entry.key;
+        if (animate) BirchMotion.enter(node);
+      }
+      entry.update(node);
+      let before = node.previousElementSibling;
+      while (before && before.classList.contains("leaving")) before = before.previousElementSibling;
+      if (before !== prev || !node.parentNode) {
+        list.insertBefore(node, prev ? prev.nextSibling : list.firstChild);
+      }
+      prev = node;
+    }
+  }
+
   function renderDownloads(data) {
     const list = $("downloads-rows");
     const rows = Array.isArray(data.rows) ? data.rows : [];
-    list.replaceChildren();
     $("downloads-message").textContent = typeof data.message === "string" ? data.message : "";
+    const entries = [];
     if (!rows.length) {
-      list.append(el("p", "lib-empty", "No downloads"));
-      return;
+      entries.push({ key: "empty", make: () => el("p", "lib-empty", "No downloads"), update: () => {} });
     }
     let group = null;
     for (const row of rows) {
       if (row.group !== group) {
         group = row.group;
-        list.append(el("div", "lib-group", String(group)));
+        const name = String(group);
+        entries.push({ key: "g:" + name, make: () => el("div", "lib-group", name), update: () => {} });
       }
-      const item = el("div", "lib-row");
-      item.setAttribute("role", "listitem");
-      item.dataset.state = row.state;
-      const main = button("lib-main");
-      main.append(el("span", "lib-title", row.name), el("span", "lib-sub", downloadStatus(row)));
-      if (row.state === "running") main.append(barFor(row));
-      main.disabled = !row.canOpen;
-      main.title = row.canOpen ? "Open " + row.name : row.name;
-      main.addEventListener("click", () => Birch.send("download.open", { id: row.id }));
-      item.append(main);
-      if (row.canOpen) {
-        const show = button("lib-act", "⌂", "Show " + row.name + " in the file manager");
-        show.addEventListener("click", () => Birch.send("download.show", { id: row.id }));
-        item.append(show);
-      }
-      const remove = button("lib-act", "×",
-        (row.state === "running" ? "Cancel and remove " : "Remove from list: ") + row.name);
-      remove.addEventListener("click", () => Birch.send("download.remove", { id: row.id }));
-      item.append(remove);
-      list.append(item);
+      entries.push({
+        key: "d:" + row.id,
+        make: () => {
+          const item = el("div", "lib-row");
+          item.setAttribute("role", "listitem");
+          const main = button("lib-main");
+          main.append(el("span", "lib-title"), el("span", "lib-sub"));
+          main.addEventListener("click", () => Birch.send("download.open", { id: row.id }));
+          item.append(main);
+          return item;
+        },
+        update: (item) => {
+          item.dataset.state = row.state;
+          const main = item.querySelector(".lib-main");
+          main.children[0].textContent = row.name;
+          main.children[1].textContent = downloadStatus(row);
+          const bar = main.querySelector(".bar");
+          if (row.state === "running") {
+            if (!bar) main.append(barFor(row));
+            else {
+              bar.classList.toggle("unknown", !(row.fraction >= 0));
+              const fill = bar.firstChild;
+              if (row.fraction >= 0) fill.style.setProperty("--p", String(Math.round(row.fraction * 100)));
+              else fill.style.removeProperty("--p");
+            }
+          } else if (bar) {
+            bar.remove();
+          }
+          main.disabled = !row.canOpen;
+          main.title = row.canOpen ? "Open " + row.name : row.name;
+          // The side buttons: rebuilt only when the row's shape changes.
+          const shape = (row.canOpen ? "o" : "-") + (row.state === "running" ? "r" : "-");
+          if (item.dataset.shape !== shape) {
+            item.dataset.shape = shape;
+            for (const old of item.querySelectorAll(".lib-act")) old.remove();
+            if (row.canOpen) {
+              const show = button("lib-act", "⌂", "Show " + row.name + " in the file manager");
+              show.addEventListener("click", () => Birch.send("download.show", { id: row.id }));
+              item.append(show);
+            }
+            const remove = button("lib-act", "×",
+              (row.state === "running" ? "Cancel and remove " : "Remove from list: ") + row.name);
+            remove.addEventListener("click", () => Birch.send("download.remove", { id: row.id }));
+            item.append(remove);
+          }
+        },
+      });
     }
+    reconcile(list, entries);
   }
 
   Birch.on("library.downloads.open", (data) => { renderDownloads(data || {}); show("downloads"); });
@@ -143,68 +212,86 @@
   function renderHistory(data, opening) {
     const list = $("history-rows");
     const rows = Array.isArray(data.rows) ? data.rows : [];
-    if (opening) search.value = "";
-    list.replaceChildren();
+    if (opening) {
+      search.value = "";
+      list.replaceChildren();
+    }
     $("history-message").textContent = typeof data.message === "string" ? data.message : "";
+    const entries = [];
     if (!rows.length) {
-      list.append(el("p", "lib-empty", data.query ? "No matches" : "No history yet"));
-      return;
+      const text = data.query ? "No matches" : "No history yet";
+      entries.push({
+        key: "empty:" + text,
+        make: () => el("p", "lib-empty", text),
+        update: () => {},
+      });
     }
     let group = null;
     for (const row of rows) {
       if (row.group !== group) {
         group = row.group;
-        list.append(el("div", "lib-group", String(group)));
+        const name = String(group);
+        entries.push({ key: "g:" + name, make: () => el("div", "lib-group", name), update: () => {} });
       }
-      const wrap = el("div", "lib-row-wrap");
-      wrap.setAttribute("role", "listitem");
-      const item = el("div", "lib-row");
-      const main = el("div", "lib-main");
-      main.append(el("span", "lib-title", row.title || row.url),
-                  el("span", "lib-sub", row.url));
-      main.title = row.url;
-      // Click (or Enter) opens that page in a new tab; the app looks the
-      // address up from this row's id.
-      main.tabIndex = 0;
-      main.setAttribute("role", "button");
-      main.addEventListener("click", () => {
-        Birch.send("history.open", { id: row.id });
-        if (dialog.open) dialog.close();
-      });
-      main.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); main.click(); }
-      });
-      const more = button("lib-act", "⋯", "More for " + (row.site || "this page"));
-      const remove = button("lib-act", "×", "Remove from history: " + (row.title || row.url));
-      remove.addEventListener("click", () => Birch.send("history.remove", { id: row.id }));
-      item.append(main, more, remove);
-      wrap.append(item);
-      if (row.site) {
-        const forget = button("lib-forget", "Forget This Site: " + row.site + "…");
-        forget.hidden = true;
-        let armed = false;
-        const toggle = () => {
-          forget.hidden = !forget.hidden;
-          item.classList.toggle("menu-open", !forget.hidden);
-          armed = false;
-          forget.classList.remove("armed");
-          forget.textContent = "Forget This Site: " + row.site + "…";
-        };
-        more.addEventListener("click", toggle);
-        item.addEventListener("contextmenu", (event) => { event.preventDefault(); toggle(); });
-        forget.addEventListener("click", () => {
-          if (!armed) {
-            armed = true;
-            forget.classList.add("armed");
-            forget.textContent = "Click again to forget " + row.site;
-            return;
+      entries.push({
+        key: "h:" + row.id,
+        make: () => {
+          const wrap = el("div", "lib-row-wrap");
+          wrap.setAttribute("role", "listitem");
+          const item = el("div", "lib-row");
+          const main = el("div", "lib-main");
+          main.append(el("span", "lib-title"), el("span", "lib-sub"));
+          // Click (or Enter) opens that page in a new tab; the app looks the
+          // address up from this row's id.
+          main.tabIndex = 0;
+          main.setAttribute("role", "button");
+          main.addEventListener("click", () => {
+            Birch.send("history.open", { id: row.id });
+            if (dialog.open) dialog.close();
+          });
+          main.addEventListener("keydown", (event) => {
+            if (event.key === "Enter" || event.key === " ") { event.preventDefault(); main.click(); }
+          });
+          const more = button("lib-act", "\u22ef", "More for " + (row.site || "this page"));
+          const remove = button("lib-act", "\u00d7", "Remove from history: " + (row.title || row.url));
+          remove.addEventListener("click", () => Birch.send("history.remove", { id: row.id }));
+          item.append(main, more, remove);
+          wrap.append(item);
+          if (row.site) {
+            const forget = button("lib-forget", "Forget This Site: " + row.site + "\u2026");
+            forget.hidden = true;
+            let armed = false;
+            const toggle = () => {
+              forget.hidden = !forget.hidden;
+              item.classList.toggle("menu-open", !forget.hidden);
+              armed = false;
+              forget.classList.remove("armed");
+              forget.textContent = "Forget This Site: " + row.site + "\u2026";
+            };
+            more.addEventListener("click", toggle);
+            item.addEventListener("contextmenu", (event) => { event.preventDefault(); toggle(); });
+            forget.addEventListener("click", () => {
+              if (!armed) {
+                armed = true;
+                forget.classList.add("armed");
+                forget.textContent = "Click again to forget " + row.site;
+                return;
+              }
+              Birch.send("history.forget", { id: row.id });
+            });
+            wrap.append(forget);
           }
-          Birch.send("history.forget", { id: row.id });
-        });
-        wrap.append(forget);
-      }
-      list.append(wrap);
+          return wrap;
+        },
+        update: (wrap) => {
+          const main = wrap.querySelector(".lib-main");
+          main.children[0].textContent = row.title || row.url;
+          main.children[1].textContent = row.url;
+          main.title = row.url;
+        },
+      });
     }
+    reconcile(list, entries);
   }
 
   Birch.on("library.history.open", (data) => { renderHistory(data || {}, true); show("history"); });

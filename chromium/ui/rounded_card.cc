@@ -106,6 +106,27 @@ void RoundedCard::SetEnabled(bool enabled) {
   Layout();
 }
 
+void RoundedCard::PlaceAt(const CefRect& r, bool show) {
+  show = show && r.width >= 2 * kRadius && r.height >= 2 * kRadius;
+  for (size_t i = 0; i < overlays_.size(); ++i) {
+    if (!overlays_[i] || !overlays_[i]->IsValid()) continue;
+    if (show) {
+      int x = r.x + ((i & 1) ? r.width - kRadius : 0);
+      int y = r.y + ((i & 2) ? r.height - kRadius : 0);
+      overlays_[i]->SetBounds(CefRect(x, y, kRadius, kRadius));
+    }
+    overlays_[i]->SetVisible(show);
+  }
+}
+
+int RoundedCard::VisibleMasksForTest() const {
+  int n = 0;
+  for (const auto& overlay : overlays_) {
+    if (overlay && overlay->IsValid() && overlay->IsVisible()) n++;
+  }
+  return n;
+}
+
 void RoundedCard::Layout() {
   CefPoint origin(0, 0);
   CefSize size = panel_->GetSize();

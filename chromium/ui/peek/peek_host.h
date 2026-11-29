@@ -26,6 +26,8 @@
 #include "core/ui_channel.h"
 #include "engine/engine.h"
 #include "engine/ui_page.h"
+#include "ui/motion.h"
+#include "ui/rounded_card.h"
 
 namespace birch::ui {
 
@@ -80,6 +82,12 @@ class PeekHost : public engine::UiPageObserver {
   void PressOutsideForTest();
   // Test runs: where the card is, "x,y,w,h" in window coordinates ("" = hidden).
   std::string CardBoundsForTest() const;
+  // Test runs: the four rounded-corner masks showing (4 while a preview is
+  // up), their radius, and the card's current scale (1 once settled).
+  int CornerMasksForTest() const { return corners_ ? corners_->VisibleMasksForTest() : 0; }
+  static constexpr int CornerRadius() { return RoundedCard::radius(); }
+  double ScaleForTest() const { return scale_; }
+  bool AnimatingForTest() const { return tween_.running(); }
 
   // Window closing protocol (as the command bar's).
   void DestroyOverlays();
@@ -105,6 +113,16 @@ class PeekHost : public engine::UiPageObserver {
   void SlotClosed(PageWatcher* watcher);
   void PageChanged(PageWatcher* watcher);
   void SetShown(bool shown, bool immediately);
+  // Motion: the card settles in (scale 0.94 -> 1 and the dim fades in;
+  // Reduce Motion keeps only the fade) and leaves the other way.
+  void AnimateIn();
+  void AnimateOut();
+  void FadeDimOnly();
+  void ApplyMotion();
+  CefRect DrawnRect() const;
+  unsigned SurroundRgb() const;
+  cef_color_t DimColor() const;
+  cef_color_t CornerColor() const;
   // The strip and the page inside the card (card coordinates).
   void LayChildren();
   CefRect CardRect() const;
@@ -119,6 +137,10 @@ class PeekHost : public engine::UiPageObserver {
   CefRefPtr<CardDelegate> card_delegate_;
   CefRefPtr<CefLabelButton> dim_;
   CefRefPtr<CefOverlayController> dim_overlay_;
+  std::unique_ptr<RoundedCard> corners_;  // the card's four rounded corners
+  motion::Tween tween_;
+  double scale_ = 1;  // the card's scale while it settles in or leaves
+  double dim_alpha_ = 1;  // 0..1 of the dim's full strength
   std::unique_ptr<Slot> page_;
   std::vector<std::unique_ptr<Slot>> closing_;
   std::vector<std::pair<std::string, std::string>> pending_;  // until ui.ready

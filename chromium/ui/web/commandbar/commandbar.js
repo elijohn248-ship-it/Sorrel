@@ -66,13 +66,21 @@
   function draw(list) {
     const previousKey = chosen >= 0 && rows[chosen] ? rows[chosen].key : null;
     const existing = new Map();
-    for (const li of results.children) existing.set(li.dataset.key, li);
+    for (const li of results.children) {
+      if (!li.classList.contains("leaving")) existing.set(li.dataset.key, li);
+    }
     const keep = new Set(list.map((r) => r.key));
     for (const [key, li] of existing) {
       if (!keep.has(key)) {
         existing.delete(key);
-        if (window.BirchMotion) BirchMotion.leave(li, () => li.remove());
-        else li.remove();
+        if (window.BirchMotion) {
+          // Going rows no longer count as rows (a key that comes back gets a new one).
+          li.classList.add("leaving");
+          li.removeAttribute("data-key");
+          BirchMotion.leave(li, () => li.remove());
+        } else {
+          li.remove();
+        }
       }
     }
     let prev = null;
@@ -83,7 +91,9 @@
         if (window.BirchMotion) BirchMotion.enter(li);
       }
       fillRow(li, r);
-      if (li.previousSibling !== prev || !li.parentNode) {
+      let before = li.previousElementSibling;
+      while (before && before.classList.contains("leaving")) before = before.previousElementSibling;
+      if (before !== prev || !li.parentNode) {
         results.insertBefore(li, prev ? prev.nextSibling : results.firstChild);
       }
       prev = li;
@@ -97,7 +107,7 @@
   function paintChosen() {
     let i = 0;
     for (const li of results.children) {
-      if (li.dataset.key === (rows[chosen] || {}).key) li.classList.add("chosen");
+      if (li.dataset.key && li.dataset.key === (rows[chosen] || {}).key) li.classList.add("chosen");
       else li.classList.remove("chosen");
       i++;
     }
@@ -183,6 +193,8 @@
     setColors(msg);
     switcher.hidden = true;
     bar.hidden = false;
+    // The card's top edge never moves: it fades in (typing is not held up).
+    if (window.BirchMotion) BirchMotion.fadeIn(bar);
     haveFocus = document.hasFocus();
     text.value = msg.text || "";
     rows = [];
@@ -210,6 +222,7 @@
     setColors(msg);
     bar.hidden = true;
     switcher.hidden = false;
+    if (window.BirchMotion) BirchMotion.fadeIn(switcher);
     modifier = msg.modifier || "Control";
     switcherTabs = Array.isArray(msg.tabs) ? msg.tabs : [];
     selectedTab = msg.selected || "";

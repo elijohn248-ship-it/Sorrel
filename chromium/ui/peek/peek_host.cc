@@ -1,6 +1,8 @@
 #include "ui/peek/peek_host.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 
 #include "include/cef_task.h"
 #include "include/views/cef_button_delegate.h"
@@ -28,10 +30,19 @@ void PostDelayed(std::function<void()> fn, int64_t delay_ms) {
   CefPostDelayedTask(TID_UI, new FnTask(std::move(fn)), delay_ms);
 }
 
-// The page behind a preview dims to this (alpha 40 %).
-constexpr cef_color_t kDim = 0x66000000;
+// The sheet behind a preview before its colour is known (see DimColor).
+constexpr cef_color_t kDim = 0xDB26232E;
 // How long the strip's "leave" runs before the card is taken away.
-constexpr int kLeaveMs = 140;
+constexpr int kLeaveMs = motion::kMoveLeaveMs;
+// The sheet behind a preview: the window's surround colour, darkened, at 86 %.
+// It is nearly flat on purpose: the card's four rounded corners are native
+// masks that must match what is behind them, and a nearly opaque sheet
+// leaves only a faint page for them to mismatch.
+constexpr int kDimAlpha = 0xDB;
+constexpr double kSheetDark = 0.6;   // the surround is darkened to this
+constexpr unsigned kPageGuess = 0xB0;  // what the page behind is assumed to be
+constexpr double kEnterScale = 0.94;
+constexpr double kLeaveScale = 0.97;
 
 }  // namespace
 
@@ -71,7 +82,7 @@ class PeekHost::DimDelegate : public CefButtonDelegate {
     if (host_ && host_->is_open()) host_->actions_->PeekClose();
   }
   void OnThemeChanged(CefRefPtr<CefView> view) override {
-    view->SetBackgroundColor(kDim);
+    view->SetBackgroundColor(host_ ? host_->DimColor() : kDim);
   }
 
  private:
@@ -115,6 +126,91 @@ void PeekHost::Build(CefRefPtr<CefWindow> window) {
   card_overlay_ = window->AddOverlayView(card_, CEF_DOCKING_MODE_CUSTOM, true);
   dim_overlay_->SetVisible(false);
   card_overlay_->SetVisible(false);
+  // After the card, so the masks sit above it.
+  corners_ = std::make_unique<RoundedCard>();
+  corners_->Attach(window);
+}
+
+CefRect PeekHost::DrawnRect() const {
+  const CefRect r = CardRect();
+  if (scale_ >= 0.9999) return r;
+  const int w = std::max(2, static_cast<int>(std::lround(r.width * scale_)));
+  const int h = std::max(2, static_cast<int>(std::lround(r.height * scale_)));
+  return CefRect(r.x + (r.width - w) / 2, r.y + (r.height - h) / 2, w, h);
+}
+
+unsigned PeekHost::SurroundRgb() const {
+  unsigned v = 0xECE9F7;
+  const std::string& hex = look_.background;
+  if (hex.size() == 7 && hex[0] == '#') v = static_cast<unsigned>(std::strtoul(hex.c_str() + 1, nullptr, 16));
+  return v;
+}
+
+cef_color_t PeekHost::DimColor() const {
+  const unsigned v = SurroundRgb();
+  auto part = [&](unsigned shift) { return static_cast<int>(std::lround(((v >> shift) & 0xFF) * kSheetDark)); };
+  return CefColorSetARGB(static_cast<int>(std::lround(kDimAlpha * dim_alpha_)), part(16), part(8), part(0));
+}
+
+// The corners are drawn over the sheet: its colour over a light page.
+cef_color_t PeekHost::CornerColor() const {
+  const unsigned v = SurroundRgb();
+  const double a = (kDimAlpha / 255.0) * dim_alpha_;
+  auto part = [&](unsigned shift) {
+    const double sheet = ((v >> shift) & 0xFF) * kSheetDark;
+    return static_cast<int>(std::lround(sheet * a + kPageGuess * (1 - a)));
+  };
+  return CefColorSetARGB(255, part(16), part(8), part(0));
+}
+
+void PeekHost::ApplyMotion() {
+  if (!card_ || !card_overlay_ || !card_overlay_->IsValid()) return;
+  if (dim_) dim_->SetBackgroundColor(DimColor());
+  card_overlay_->SetBounds(DrawnRect());
+  LayChildren();
+  if (corners_) {
+    corners_->SetColor(CornerColor());
+    corners_->PlaceAt(DrawnRect(), shown_);
+  }
+}
+
+void PeekHost::AnimateIn() {
+  const bool reduced = motion::ReducedMotion();
+  const int ms = reduced ? motion::kFadeInMs : motion::kMoveSettleMs;
+  tween_.Start(ms, motion::Curve::kSettle, [this, reduced](double t) {
+    scale_ = reduced ? 1.0 : kEnterScale + (1.0 - kEnterScale) * t;
+    dim_alpha_ = t;
+    ApplyMotion();
+  });
+}
+
+void PeekHost::AnimateOut() {
+  const bool reduced = motion::ReducedMotion();
+  const int ms = reduced ? motion::kFadeOutMs : motion::kMoveLeaveMs;
+  tween_.Start(ms, motion::Curve::kLeave, [this, reduced](double t) {
+    scale_ = reduced ? 1.0 : 1.0 + (kLeaveScale - 1.0) * t;
+    dim_alpha_ = 1.0 - t;
+    ApplyMotion();
+  });
+}
+
+// The card is gone at once (its page moved into a tab); the dim fades.
+void PeekHost::FadeDimOnly() {
+  const int generation = ++generation_;
+  shown_ = false;
+  if (card_overlay_ && card_overlay_->IsValid()) card_overlay_->SetVisible(false);
+  if (corners_) corners_->PlaceAt(CefRect(), false);
+  tween_.Start(motion::kFadeOutMs, motion::Curve::kLeave,
+               [this](double t) {
+                 dim_alpha_ = 1.0 - t;
+                 if (dim_) dim_->SetBackgroundColor(DimColor());
+               },
+               [this, generation, alive = alive_] {
+                 if (!*alive || generation != generation_) return;
+                 if (dim_overlay_ && dim_overlay_->IsValid()) dim_overlay_->SetVisible(false);
+                 scale_ = 1;
+                 dim_alpha_ = 1;
+               });
 }
 
 CefRect PeekHost::CardRect() const {
@@ -131,13 +227,12 @@ void PeekHost::Place(const CefRect& area) {
   area_ = area;
   if (!card_ || !card_overlay_ || !card_overlay_->IsValid()) return;
   dim_overlay_->SetBounds(area_);
-  card_overlay_->SetBounds(CardRect());
-  LayChildren();
+  ApplyMotion();
 }
 
 void PeekHost::LayChildren() {
   if (!card_ || !strip_) return;
-  const CefRect rect = CardRect();
+  const CefRect rect = DrawnRect();
   strip_->view()->SetBounds(CefRect(0, 0, rect.width, kPeekHeaderHeight));
   if (page_ && page_->page->view()) {
     page_->page->view()->SetBounds(
@@ -156,14 +251,20 @@ void PeekHost::SetShown(bool shown, bool immediately) {
   auto hide = [this, generation, alive = alive_] {
     if (!*alive || generation != generation_ || page_) return;  // opened again meanwhile
     shown_ = false;
+    tween_.Cancel();
+    scale_ = 1;
+    dim_alpha_ = 1;
     if (dim_overlay_ && dim_overlay_->IsValid()) dim_overlay_->SetVisible(false);
     if (card_overlay_ && card_overlay_->IsValid()) card_overlay_->SetVisible(false);
+    if (corners_) corners_->PlaceAt(CefRect(), false);
   };
   if (immediately || !card_) {
     hide();
   } else {
-    // The strip plays its "leave"; PeekHost lives as long as its window.
-    PostDelayed(hide, kLeaveMs);
+    // The strip plays its "leave", the card shrinks and the dim fades;
+    // PeekHost lives as long as its window.
+    AnimateOut();
+    PostDelayed(hide, kLeaveMs + 2 * 16);
   }
 }
 
@@ -184,8 +285,13 @@ void PeekHost::Open(CefRefPtr<CefWindow> window,
   slot->page = engine::Page::Create(std::move(profile), url, slot->watcher.get());
   card_->AddChildView(slot->page->view());
   page_ = std::move(slot);
+  const bool was_shown = shown_ && !tween_.running();
+  tween_.Cancel();
+  scale_ = 1;
+  dim_alpha_ = 1;
   Place(area_);
   SetShown(true, true);
+  if (!was_shown) AnimateIn();  // a replaced preview just swaps its page
   PushState(true);
   page_->page->Focus();
 }
@@ -206,7 +312,7 @@ std::unique_ptr<engine::Page> PeekHost::ReleasePage() {
   if (card_ && page->view()) card_->RemoveChildView(page->view());
   page->SetObserver(nullptr);
   page_.reset();
-  SetShown(false, true);
+  FadeDimOnly();
   return page;
 }
 
@@ -298,12 +404,14 @@ void PeekHost::PressOutsideForTest() {
 
 std::string PeekHost::CardBoundsForTest() const {
   if (!shown_ || !card_overlay_ || !card_overlay_->IsValid()) return std::string();
-  const CefRect r = card_overlay_->GetBounds();
+  const CefRect r = CardRect();
   return std::to_string(r.x) + "," + std::to_string(r.y) + "," +
          std::to_string(r.width) + "," + std::to_string(r.height);
 }
 
 void PeekHost::DestroyOverlays() {
+  tween_.Cancel();
+  corners_.reset();
   if (dim_delegate_) dim_delegate_->Detach();
   if (card_delegate_) card_delegate_->Detach();
   if (card_overlay_) {
