@@ -3,6 +3,7 @@
 #include <aclapi.h>
 #include <knownfolders.h>
 #include <sddl.h>
+#include <shellapi.h>
 #include <shlobj.h>
 
 #include <ctime>
