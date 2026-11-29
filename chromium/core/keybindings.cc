@@ -342,6 +342,56 @@ std::string Keybindings::SetShortcut(const std::optional<std::string>& stroke,
   return DumpJson(user);
 }
 
+std::vector<std::string> Keybindings::StrokesFor(const std::string& command) const {
+  std::vector<std::vector<std::string>> seqs;
+  for (const auto& e : map_) {
+    if (e.second == command) seqs.push_back(e.first);
+  }
+  std::sort(seqs.begin(), seqs.end(), [](const auto& a, const auto& b) {
+    return std::make_pair(a.size(), JoinSequence(a)) < std::make_pair(b.size(), JoinSequence(b));
+  });
+  std::vector<std::string> out;
+  for (const auto& s : seqs) out.push_back(JoinSequence(s));
+  return out;
+}
+
+bool Keybindings::Customized(const std::string& command,
+                             const std::string& user_json_text) const {
+  Json user;
+  if (!ParseJson(user_json_text, &user) || !user.is_object()) return false;
+  for (auto it = user.begin(); it != user.end(); ++it) {
+    if (it.value().is_string() && it.value().get<std::string>() == command) return true;
+    for (const auto& d : defaults_) {
+      if (d.second == command &&
+          JoinSequence(NormalizeSequence(d.first)) == JoinSequence(NormalizeSequence(it.key()))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+std::string Keybindings::ResetShortcut(const std::string& command,
+                                       const std::string& user_json_text) const {
+  Json user;
+  if (!ParseJson(user_json_text, &user) || !user.is_object()) {
+    user = Json::object();
+  }
+  std::vector<std::string> drop;
+  for (auto it = user.begin(); it != user.end(); ++it) {
+    bool own = it.value().is_string() && it.value().get<std::string>() == command;
+    for (const auto& d : defaults_) {
+      if (d.second == command &&
+          JoinSequence(NormalizeSequence(d.first)) == JoinSequence(NormalizeSequence(it.key()))) {
+        own = true;
+      }
+    }
+    if (own) drop.push_back(it.key());
+  }
+  for (const std::string& k : drop) user.erase(k);
+  return DumpJson(user);
+}
+
 Keybindings::Dispatch Keybindings::OnStroke(const std::string& stroke,
                                             int64_t now_ms, std::string* command) {
   if (now_ms > pending_expiry_ms_) {

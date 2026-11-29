@@ -71,6 +71,12 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   void OpenNormalWindow() override { OpenNormal(); }
   void UpdateSidebarSettings(double edge,double overshoot,double delay,double speed) override;
   void SetAutomaticUpdateChecks(bool enabled) override;
+  // The Settings window (ui/settings/): saved to settings.json and applied now.
+  std::string ChangeSettingBool(const std::string& name, bool value) override;
+  std::string ChangeSettingNumber(const std::string& name, double value) override;
+  std::string ChangeSearchEngine(const std::string& name, const std::string& tmpl) override;
+  void UnblockSite(const std::string& site) override;
+  void KeybindingsChanged() override;
   void CheckForUpdates() override {if(updater_) updater_->Check();}
   void InstallUpdate() override {if(updater_) updater_->Install();}
   bool UpdateInstalling() const override {return updater_ && updater_->installing();}
@@ -98,6 +104,9 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
 
  private:
   void ScheduleUpdateCheck(int64_t delay_ms);
+  void SchedulePrune(int64_t delay_ms);
+  std::string SaveSettingsChange();
+  void NotifySettingsChanged();
   void SchedulePressureCheck(int64_t delay_ms);
   void SnapshotOpenWindows(ui::MainWindow* closing);
   void MaybeQuit();
@@ -119,6 +128,7 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   bool save_pending_ = false;
   bool quitting_ = false;
   bool quit_posted_ = false;
+  bool quit_cache_pending_ = false, cache_emptied_ = false;
 };
 
 }  // namespace birch::app

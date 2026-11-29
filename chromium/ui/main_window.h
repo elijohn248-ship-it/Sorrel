@@ -37,6 +37,7 @@
 #include "ui/sidebar/sidebar_host.h"
 #include "ui/split/split_view.h"
 #include "ui/rounded_card.h"
+#include "ui/settings/settings_card.h"
 #include "ui/window_actions.h"
 
 namespace birch::ui {
@@ -60,6 +61,14 @@ class WindowHost {
   virtual bool UpdateInstalling() const = 0;
   virtual std::string UpdateStatus() const = 0;
   virtual void OpenNormalWindow() = 0;
+  // The Settings window (ui/settings/): each returns "" once the change is
+  // saved (settings.json) and applied everywhere, else a sentence saying why not.
+  virtual std::string ChangeSettingBool(const std::string& name, bool value) = 0;
+  virtual std::string ChangeSettingNumber(const std::string& name, double value) = 0;
+  virtual std::string ChangeSearchEngine(const std::string& name, const std::string& tmpl) = 0;
+  virtual void UnblockSite(const std::string& site) = 0;
+  // keybindings.json changed: every window rereads it and registers its keys.
+  virtual void KeybindingsChanged() = 0;
   virtual void UpdateSidebarSettings(double edge,double overshoot,double delay,double speed) = 0;
   virtual std::set<std::string> ProtectedTabs(bool archive = true) const = 0;
   virtual bool FocusExistingTab(MainWindow* source, const std::string& id) = 0;
@@ -91,7 +100,8 @@ class MainWindow : public CefWindowDelegate,
                    public PeekActions,
                    public SplitActions,
                    public FindHost,
-                   public ImportHost {
+                   public ImportHost,
+                   public SettingsHost {
  public:
   explicit MainWindow(WindowContext context);
   ~MainWindow() override;
@@ -196,6 +206,17 @@ class MainWindow : public CefWindowDelegate,
   bool find_open() const { return find_ && find_->is_open(); }
   // Import from Another Browser (ui/import/): the card, normal windows only.
   ImportCard* import_card() const { return import_.get(); }
+  // Settings (ui/settings/): Ctrl+, the card, normal windows only.
+  SettingsCard* settings_card() const { return settings_.get(); }
+  bool settings_open() const { return settings_ && settings_->is_open(); }
+  // A setting changed (here or in another window): redraws what shows it.
+  void SettingsChanged();
+  // keybindings.json changed: reread it (|read_disk|) and register this
+  // window's accelerators again.
+  void ReloadKeys(bool read_disk);
+  static core::Keybindings& SharedKeys();
+  // Tests: the address the last typed text or bar choice made this window load.
+  const std::string& last_load_for_test() const { return last_load_; }
   // The live page of a tab (nullptr when not loaded).
   engine::Page* PageFor(const std::string& item_id) const;
   size_t LivePageCount() const { return pages_.size(); }
@@ -283,6 +304,29 @@ class MainWindow : public CefWindowDelegate,
   core::importer::Counts ImportApply(const core::importer::Plan& plan) override;
   void ImportGiveBack() override { CancelAddress(); }
   void ImportPieceClosed() override { if (closing_window_ && window_ && !destroyed_) window_->Close(); }
+
+  // SettingsHost (ui/settings/settings_window.cc)
+  void SettingsLook(std::vector<std::string>* colors, std::string* background) override;
+  const core::Settings& SettingsNow() const override { return *ctx_.settings; }
+  std::string SettingsUpdateJson() override;
+  bool SettingsUbolAvailable() override;
+  std::string SettingsSetBool(const std::string& name, bool value) override;
+  std::string SettingsSetNumber(const std::string& name, double value) override;
+  std::string SettingsSetSearch(const std::string& name, const std::string& tmpl) override;
+  void SettingsUnblock(const std::string& site) override;
+  void SettingsUpdateCheck() override { CheckForUpdates(); }
+  void SettingsUpdateInstall() override { InstallUpdate(); }
+  void SettingsUpdateAutomatic(bool enabled) override { SetAutomaticUpdateChecks(enabled); }
+  void SettingsOpenClear() override;
+  void SettingsOpenImport() override;
+  void SettingsOpenUbol() override;
+  void SettingsFreeMemory() override;
+  std::vector<core::settings_edit::ShortcutRow> SettingsShortcuts() override;
+  core::settings_edit::ShortcutCheck SettingsShortcutChange(ShortcutOp op, const std::string& command,
+                                                            const std::string& stroke) override;
+  void SettingsRecording(bool on) override;
+  void SettingsGiveBack() override { CancelAddress(); }
+  void SettingsPieceClosed() override { if (closing_window_ && window_ && !destroyed_) window_->Close(); }
 
   // CommandBarActions
   core::SuggestInput BarSuggestInput(const std::string& text) override;
@@ -399,6 +443,8 @@ class MainWindow : public CefWindowDelegate,
   std::unique_ptr<FindBar> find_;
   std::string find_split_;  // the split (or "") the bar opened in
   std::unique_ptr<ImportCard> import_;  // normal windows only
+  std::unique_ptr<SettingsCard> settings_;  // normal windows only
+  std::string last_load_;
   std::unique_ptr<CommandBarHost> bar_;
   CefRefPtr<CefOverlayController> bar_overlay_;
   core::TabRecency recency_;

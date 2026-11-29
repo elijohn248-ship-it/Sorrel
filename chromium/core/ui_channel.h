@@ -92,6 +92,24 @@ enum class Kind {
   kImportRun,         // import.run    {}          Import what is ticked
   kImportBack,        // import.back   {}          back to the list of browsers
   kImportClose,       // import.close  {}          Esc, Done or Cancel
+  // The Settings window's own page. Each change names a known setting and
+  // carries a typed value in its range (core/settings_edit); no address, path
+  // or script travels, except the search engine's address template, which is
+  // checked (https only, holds %s, length) and only ever filled with typed text.
+  kSettingsBool,      // settings.bool   {setting, enabled}   (Message::text, ::enabled)
+  kSettingsNumber,    // settings.number {setting, value}     (Message::text, ::value)
+  kSettingsSearch,    // settings.search {name, template}     (Message::target = name, ::text = template)
+  kSettingsUnblock,   // settings.blocked.remove {site}       blocking back on for a site (::text)
+  kSettingsClose,     // settings.close  {}
+  kSettingsClear,     // settings.clear  {}   open Clear Browsing Data
+  kSettingsImport,    // settings.import {}   open Import from Another Browser
+  kSettingsUbol,      // settings.ubol   {}   open uBlock Origin Lite's settings page
+  kSettingsFreeMemory,  // settings.freememory {}  Free Up Memory
+  kSettingsSection,   // settings.section {section: general|privacy|memory|tabs|sidebar|shortcuts}  (::text)
+  kShortcutSet,       // shortcut.set    {command, stroke}    (::target = command id, ::text = one stroke or "")
+  kShortcutReset,     // shortcut.reset  {command}            (::target)
+  kShortcutResetAll,  // shortcut.resetall {}
+  kShortcutRecord,    // shortcut.record {enabled}            the page is (not) recording a key press
 };
 
 struct Message {

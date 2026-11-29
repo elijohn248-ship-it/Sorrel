@@ -152,7 +152,8 @@ const std::set<std::string>& Supported() {
                                "tab.next", "tab.previous", "space.next", "space.previous",
                                "sidebar.toggle", "mini.expand", "split.add", "split.separate", "split.removeTab",
                                "split.focusNext", "split.focusPrevious", "split.rotate", "split.swap", "split.peek", "library.archive", "library.open", "library.downloads", "history.show", "archive.now", "tabs.sleepNow", "config.reload",
-                               "find.show", "find.next", "find.previous", "import.browser"};
+                               "find.show", "find.next", "find.previous", "import.browser",
+                               "settings.open", "settings.storage"};
     for (int i = 1; i <= 9; ++i) {
       s.insert("tab.select." + std::to_string(i));
       s.insert("space." + std::to_string(i));
@@ -209,6 +210,13 @@ bool MainWindow::HandleStroke(const std::string& stroke) {
                       : stroke.rfind("alt", 0) == 0 ? "Alt" : "Shift";
   }
   return RunCommand(command, /*physical=*/true);
+}
+
+core::Keybindings& MainWindow::SharedKeys() { return Keys(); }
+
+void MainWindow::ReloadKeys(bool read_disk) {
+  if (read_disk) ReadKeysFromDisk(&Keys());
+  RegisterShortcuts();
 }
 
 void MainWindow::ReloadConfig() {
@@ -365,7 +373,7 @@ core::SuggestInput MainWindow::BarSuggestInput(const std::string& text) {
   });
   in.recent = recent;
   for (const core::CommandInfo& c : core::AllCommands()) {
-    if (!Supported().count(c.id) || (ctx_.is_private && (std::string_view(c.id) == "library.archive" || std::string_view(c.id) == "history.show" || std::string_view(c.id) == "import.browser"))) continue;
+    if (!Supported().count(c.id) || (ctx_.is_private && (std::string_view(c.id) == "library.archive" || std::string_view(c.id) == "history.show" || std::string_view(c.id) == "import.browser" || std::string_view(c.id) == "settings.open" || std::string_view(c.id) == "settings.storage"))) continue;
     std::string hint = Keys().DisplayAll(c.id, core::StrokeStyle::kPc);
     size_t gap = hint.find("   ");
     in.commands.push_back({c.id, c.title, gap == std::string::npos ? hint : hint.substr(0, gap)});

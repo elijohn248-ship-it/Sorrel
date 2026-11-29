@@ -173,6 +173,20 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kImportRun:
     case uc::Kind::kImportBack:
     case uc::Kind::kImportClose:
+    case uc::Kind::kSettingsBool:
+    case uc::Kind::kSettingsNumber:
+    case uc::Kind::kSettingsSearch:
+    case uc::Kind::kSettingsUnblock:
+    case uc::Kind::kSettingsClose:
+    case uc::Kind::kSettingsClear:
+    case uc::Kind::kSettingsImport:
+    case uc::Kind::kSettingsUbol:
+    case uc::Kind::kSettingsFreeMemory:
+    case uc::Kind::kSettingsSection:
+    case uc::Kind::kShortcutSet:
+    case uc::Kind::kShortcutReset:
+    case uc::Kind::kShortcutResetAll:
+    case uc::Kind::kShortcutRecord:
       break;  // not the sidebar's messages
   }
 }

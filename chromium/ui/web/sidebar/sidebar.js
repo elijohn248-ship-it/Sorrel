@@ -503,14 +503,7 @@
 
   const spaceEditor = $("space-editor");
   const folderEditor = $("folder-editor");
-  const settingsEditor = $("settings-editor");
   const editors = [...document.querySelectorAll("dialog")];
-  const hoverSettings = [
-    [$("hover-width"), "sidebarHoverEdgeWidth", 14, "px"],
-    [$("hover-overshoot"), "sidebarOvershootReach", 90, "px"],
-    [$("hover-delay"), "sidebarHideDelay", 0.12, "seconds"],
-    [$("hover-speed"), "sidebarAnimationDuration", 0.2, "seconds"],
-  ];
   const colorCount = $("color-count");
   const colorInputs = [$("color-1"), $("color-2"), $("color-3")];
   let editingSpace = "";
@@ -627,29 +620,8 @@
   $("import-browser").addEventListener("click", () => { menu.open = false; action("import.open"); });
   $("archive-now").addEventListener("click", () => { menu.open = false; action("archive.now"); });
   $("sleep-now").addEventListener("click", () => { menu.open = false; action("tabs.sleepNow"); });
-  function showSettingValue(control, unit) {
-    const value = `${control.value} ${unit}`;
-    control.title = value;
-    control.setAttribute("aria-valuetext", value);
-  }
-  for (const [control, , , unit] of hoverSettings) {
-    control.addEventListener("input", () => showSettingValue(control, unit));
-  }
-  $("sidebar-settings").addEventListener("click", () => {
-    menu.open = false;
-    for (const [control, key, fallback, unit] of hoverSettings) {
-      control.value = String(state?.settings?.[key] ?? fallback);
-      showSettingValue(control, unit);
-    }
-    settingsEditor.showModal();
-    BirchMotion.enter(settingsEditor);
-  });
-  $("cancel-settings").addEventListener("click", () => settingsEditor.close());
-  $("save-settings").addEventListener("click", () => {
-    const settings = Object.fromEntries(hoverSettings.map(([control, key]) => [key, control.valueAsNumber]));
-    action("sidebar.settings", { extra: JSON.stringify(settings) });
-    settingsEditor.close();
-  });
+  // Settings (the Sidebar section holds what used to be the Sidebar Settings dialog).
+  $("open-settings").addEventListener("click", () => { menu.open = false; action("settings.open"); });
   $("sidebar-mode").addEventListener("click", () => requestMode(state?.sidebarMode === "peeking" ? "pinned" : "hidden"));
   $("hover-strip").addEventListener("pointerenter", () => requestMode("peeking"));
   sidebarViewport.addEventListener("pointerenter", () => {
@@ -752,7 +724,7 @@
     $("show-history").hidden = Boolean(next.space?.private);
     if (window.BirchLibrary) window.BirchLibrary.setPrivate(Boolean(next.space?.private));
     $("archive-now").disabled = Boolean(next.space?.private);
-    $("sidebar-settings").disabled = Boolean(next.space?.private);
+    $("open-settings").hidden = Boolean(next.space?.private);
     renderSpaces(next.spaces || [], next.currentSpace, Boolean(next.space?.private));
     $("back").disabled = !next.nav.back;
     $("forward").disabled = !next.nav.forward;

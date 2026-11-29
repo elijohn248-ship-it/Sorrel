@@ -9,6 +9,8 @@
 
 #include "core/codec.h"
 #include "core/peek.h"
+#include "core/settings_edit.h"
+#include "engine/clear_data.h"
 #include "core/state_file.h"
 #include "engine/engine.h"
 #include "platform/platform.h"
@@ -60,6 +62,7 @@ void Shell::Load(const std::string& profile_dir) {
                 std::string(launch.used_file ? "yes" : "no") +
                 " backup=" + (launch.backup_path.empty() ? "no" : "yes") +
                 " spaces=" + std::to_string(launch.state.spaces.size()));
+  library::PruneHistory(settings_.removeHistoryAfterDays);
   store_ = std::make_unique<core::Store>(launch.state);
   if (!launch.used_file) {
     core::SaveState(profile_dir_, store_->state());
@@ -95,6 +98,7 @@ void Shell::OnEngineReady() {
     return OpenPopup(page, info);
   });
   if(platform::EnvOn("BIRCH_INTERACTIVE_TEST")) ScheduleUpdateCheck(30000);
+  SchedulePrune(3600000);
 #if defined(__linux__)
   // Linux memory pressure: the kernel's pressure-stall file, read every 10 s
   // (core/memory_pressure.h). Test runs read only the file BIRCH_PRESSURE_FILE
@@ -257,6 +261,27 @@ void Shell::Quit(const std::string& why) {
     return;
   }
   if(UpdateInstalling()) return;
+  if (settings_.emptyCacheOnQuit && !cache_emptied_) {
+    // Settings ▸ Empty the cache when Birch quits: the HTTP cache of every
+    // storage context is emptied first (the whole cache: CEF cannot do less),
+    // then the quit goes on. Never waits longer than 3 s.
+    if (quit_cache_pending_) return;
+    quit_cache_pending_ = true;
+    platform::Log("app: emptying the cache before quitting");
+    const std::string reason = why;
+    auto finish = [this, reason](bool cleared) {
+      if (cache_emptied_) return;
+      cache_emptied_ = true;
+      quit_cache_pending_ = false;
+      platform::Log(std::string("app: cache ") + (cleared ? "emptied" : "not emptied in time") + " before quitting");
+      Quit(reason);
+    };
+    engine::ClearScope scope;
+    scope.cache = true;
+    engine::ClearStoredData(scope, [finish](const engine::ClearOutcome& outcome) { finish(outcome.cache_cleared); });
+    Post([finish] { finish(false); }, 3000);
+    return;
+  }
   if(updater_) updater_->CancelCheck();
   SaveNow();  // Freeze all normal-window selections before native teardown.
   library::SaveNow();
@@ -508,6 +533,95 @@ void Shell::MiniDestroyed(ui::MiniWindow* window) {
                minis_.end());
   platform::Log("mini: window closed open=" + std::to_string(minis_.size()));
   MaybeQuit();
+}
+
+}  // namespace birch::app
+
+namespace birch::app {
+
+// ---- the Settings window ------------------------------------------------------------------------
+
+void Shell::NotifySettingsChanged() {
+  const std::vector<CefRefPtr<ui::MainWindow>> windows = windows_;
+  for (const auto& w : windows) {
+    if (!w->destroyed()) w->SettingsChanged();
+  }
+}
+
+std::string Shell::SaveSettingsChange() {
+  if (!core::SaveSettings(profile_dir_, settings_)) {
+    platform::Log("settings: settings.json could not be saved");
+    return "The setting could not be saved.";
+  }
+  return std::string();
+}
+
+std::string Shell::ChangeSettingBool(const std::string& name, bool value) {
+  if (!core::settings_edit::ApplyBool(&settings_, name, value)) return "That setting cannot be changed.";
+  const std::string error = SaveSettingsChange();
+  if (name == "httpsFirst" || name == "stripTrackingParameters") {
+    engine::NavigationPolicy policy;
+    policy.https_first = settings_.httpsFirst;
+    policy.strip_tracking_parameters = settings_.stripTrackingParameters;
+    engine::SetNavigationPolicy(policy);
+  }
+  platform::Log("settings: " + name + (value ? " on" : " off"));
+  NotifySettingsChanged();
+  return error;
+}
+
+std::string Shell::ChangeSettingNumber(const std::string& name, double value) {
+  if (!core::settings_edit::ApplyNumber(&settings_, name, value)) return "That value cannot be used.";
+  const std::string error = SaveSettingsChange();
+  platform::Log("settings: " + name + " changed");
+  if (name == "removeHistoryAfterDays") library::PruneHistory(settings_.removeHistoryAfterDays);
+  if (name == "sleepTabsAfterMinutes" || name == "archiveAfterHours") {
+    // The new limit counts now, not at the next five-minute check.
+    const std::vector<CefRefPtr<ui::MainWindow>> windows = windows_;
+    for (const auto& w : windows) {
+      if (!w->destroyed()) w->MaintainTabs();
+    }
+  }
+  NotifySettingsChanged();
+  return error;
+}
+
+std::string Shell::ChangeSearchEngine(const std::string& name, const std::string& tmpl) {
+  std::string why;
+  if (!core::settings_edit::ValidSearchName(name) || !core::settings_edit::ValidSearchTemplate(tmpl, &why)) {
+    return why.empty() ? "That is not a valid search engine." : why;
+  }
+  settings_.searchEngineName = name;
+  settings_.searchEngineURL = tmpl;
+  const std::string error = SaveSettingsChange();
+  platform::Log("settings: search engine changed");
+  NotifySettingsChanged();
+  return error;
+}
+
+void Shell::UnblockSite(const std::string& site) {
+  std::string key;
+  if (!core::settings_edit::ValidSite(site) || !site_controls::SetOff(site, false, false, &key)) return;
+  NotifySettingsChanged();
+}
+
+void Shell::KeybindingsChanged() {
+  bool first = true;
+  const std::vector<CefRefPtr<ui::MainWindow>> windows = windows_;
+  for (const auto& w : windows) {
+    if (w->destroyed()) continue;
+    w->ReloadKeys(first);
+    first = false;
+  }
+  NotifySettingsChanged();
+}
+
+void Shell::SchedulePrune(int64_t delay_ms) {
+  Post([this, delay_ms] {
+    if (quitting_) return;
+    library::PruneHistory(settings_.removeHistoryAfterDays);
+    SchedulePrune(delay_ms);
+  }, delay_ms);
 }
 
 }  // namespace birch::app

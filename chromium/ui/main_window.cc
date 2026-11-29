@@ -168,6 +168,8 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   if (!ctx_.is_private) {
     import_ = std::make_unique<ImportCard>(this);
     import_->Attach(window_);
+    settings_ = std::make_unique<SettingsCard>(this);
+    settings_->Attach(window_);
   }
   LayoutSidebar();
   rounded_card_->Attach(window_);
@@ -270,7 +272,19 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     if (!import_ || destroyed_ || closing_window_) return false;
     ClosePeek();
     if (find_open()) find_->Close(false);
+    if (settings_open()) settings_->Close(false);
     import_->Show();
+  } else if (id == "settings.open" || id == "settings.storage") {
+    // Settings: a card in normal windows only. Ctrl+, again closes it.
+    if (!settings_ || destroyed_ || closing_window_) return false;
+    if (settings_->is_open() && id == "settings.open") {
+      settings_->Close(true);
+    } else {
+      ClosePeek();
+      if (find_open()) find_->Close(false);
+      if (import_ && import_->is_open()) import_->Close(false);
+      settings_->Show(id == "settings.storage" ? "memory" : "");
+    }
   } else if (id == "tab.new") {
     StartNewTab();
   } else if (id == "tab.cycleNext" || id == "tab.cyclePrevious") {
@@ -354,6 +368,7 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
     if (bar_) bar_->page()->CloseDetached();
     if (find_) find_->BeginWindowClose();
     if (import_) import_->BeginWindowClose();
+    if (settings_) settings_->BeginWindowClose();
     if (peek_) peek_->DestroyOverlays();
     if (split_) split_->BeginClose();
     ctx_.host->WindowClosing(this);
@@ -383,6 +398,10 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
     bool r = import_->closed();
     ready = r && ready;
   }
+  if (settings_) {
+    bool r = settings_->closed();
+    ready = r && ready;
+  }
   if (peek_) {
     bool r = peek_->TryCloseForWindow();
     ready = r && ready;
@@ -401,6 +420,7 @@ void MainWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
   rounded_card_.reset();
   find_.reset();
   import_.reset();
+  settings_.reset();
   peek_.reset();
   pages_.clear();
   closing_.clear();
@@ -763,6 +783,7 @@ void MainWindow::SubmitAddress(const std::string& text, bool in_new_tab) {
 }
 
 void MainWindow::LoadAddress(const std::string& url, bool in_new_tab) {
+  last_load_ = url;
   std::optional<std::string> sel = selected_id();
   if (in_new_tab || !sel) {
     NewTab(url, true);

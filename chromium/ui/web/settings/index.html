@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Birch settings</title>
+<link rel="stylesheet" href="shared/base.css">
+<link rel="stylesheet" href="shared/motion.css">
+<link rel="stylesheet" href="settings.css">
+<script src="shared/motion.js" defer></script>
+<script src="shared/channel.js" defer></script>
+<script src="settings.js" defer></script>
+</head>
+<body>
+<!-- Settings. The app owns every value; this page shows what it is told and
+     sends one typed change at a time (names fixed in core/ui_channel.cc). -->
+<main id="card" hidden role="dialog" aria-modal="true" aria-labelledby="title">
+  <header id="head">
+    <h1 id="title">Settings</h1>
+    <button id="close" type="button" class="icon" aria-label="Close" title="Close (Esc)">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+  </header>
+  <div id="body">
+    <nav id="nav" role="tablist" aria-label="Settings sections">
+      <button type="button" role="tab" data-section="general">General</button>
+      <button type="button" role="tab" data-section="privacy">Privacy</button>
+      <button type="button" role="tab" data-section="memory">Memory &amp; Storage</button>
+      <button type="button" role="tab" data-section="tabs">Tabs</button>
+      <button type="button" role="tab" data-section="sidebar">Sidebar</button>
+      <button type="button" role="tab" data-section="shortcuts">Shortcuts</button>
+    </nav>
+    <div id="panes">
+
+      <section class="pane" data-section="general" role="tabpanel" hidden>
+        <h2>General</h2>
+        <div class="group">
+          <div class="field">
+            <span class="name">Search engine</span>
+            <span class="sub">Used for text that is not an address. Bangs such as !g still work.</span>
+            <div class="inputs">
+              <select id="engine-preset" aria-label="Search engine presets"></select>
+              <input id="engine-name" type="text" maxlength="48" spellcheck="false" autocomplete="off" aria-label="Search engine name" placeholder="Name">
+              <input id="engine-url" type="text" maxlength="512" spellcheck="false" autocomplete="off" aria-label="Search address, with %s where the search goes" placeholder="https://example.com/?q=%s">
+              <button id="engine-save" type="button" class="primary">Save</button>
+            </div>
+            <span class="status" data-for="search" role="status"></span>
+          </div>
+        </div>
+        <div class="group" id="update-group" hidden>
+          <h3>Linux test updates</h3>
+          <label class="row"><span class="text"><span class="name">Check for updates automatically</span>
+            <span class="sub">Checks when Birch starts and every 30 minutes. Nothing about you is sent.</span></span>
+            <input id="update-auto" type="checkbox" class="switch"></label>
+          <div class="row buttons"><span class="text"><span id="update-message" class="sub"></span></span>
+            <button id="update-check" type="button">Check for updates</button>
+            <button id="update-install" type="button" class="primary" hidden>Install update</button></div>
+          <p class="note">Installing asks for your system password every time, so updates are never installed without you.</p>
+        </div>
+        <div class="group">
+          <div class="row buttons"><span class="text"><span class="name">Import from Another Browser</span>
+            <span class="sub">Bring bookmarks, pinned tabs and spaces from another browser.</span></span>
+            <button id="open-import" type="button">Import…</button></div>
+        </div>
+      </section>
+
+      <section class="pane" data-section="privacy" role="tabpanel" hidden>
+        <h2>Privacy</h2>
+        <div class="group">
+          <label class="row"><span class="text"><span class="name">HTTPS-first</span>
+            <span class="sub">Try the secure version of a site first. If it is not available, Birch warns you before loading the plain one.</span></span>
+            <input type="checkbox" class="switch" data-setting="httpsFirst"></label>
+          <label class="row"><span class="text"><span class="name">Remove tracking parameters</span>
+            <span class="sub">Cleans tracking codes such as utm_source and fbclid from links you open.</span></span>
+            <input type="checkbox" class="switch" data-setting="stripTrackingParameters"></label>
+        </div>
+        <div class="group">
+          <h3>Blocking is off for these sites</h3>
+          <p id="blocked-empty" class="note">None. Turn blocking off for one site from the line under the address box.</p>
+          <ul id="blocked" class="list"></ul>
+          <div class="row buttons" id="ubol-row" hidden><span class="text"><span class="name">uBlock Origin Lite</span>
+            <span class="sub">Its own settings open in a new tab. Sites turned off here are for Birch&rsquo;s built-in list.</span></span>
+            <button id="open-ubol" type="button">Open uBlock Origin Lite settings</button></div>
+        </div>
+        <div class="group">
+          <div class="row buttons"><span class="text"><span class="name">Browsing data</span>
+            <span class="sub">History, cookies, site data and the cache.</span></span>
+            <button id="open-clear" type="button">Clear Browsing Data…</button></div>
+        </div>
+        <!-- Website permissions: reserved. Another session builds this part
+             (permission prompts and the list of sites). Nothing is built here. -->
+        <div class="group" id="website-permissions" data-reserved="website-permissions"></div>
+      </section>
+
+      <section class="pane" data-section="memory" role="tabpanel" hidden>
+        <h2>Memory &amp; Storage</h2>
+        <div class="group">
+          <div class="row"><span class="text"><span class="name">Sleep tabs after</span>
+            <span class="sub">A tab you have not used for this long is put to sleep. It wakes when you select it.</span></span>
+            <select data-setting="sleepTabsAfterMinutes" aria-label="Sleep tabs after"></select></div>
+          <div class="row"><span class="text"><span class="name">Archive tabs after</span>
+            <span class="sub">Tabs that are not pinned move to the archive when they are this old.</span></span>
+            <select data-setting="archiveAfterHours" aria-label="Archive tabs after"></select></div>
+          <div class="row"><span class="text"><span class="name">Remove history after</span>
+            <span class="sub">Pages older than this are taken off your history.</span></span>
+            <select data-setting="removeHistoryAfterDays" aria-label="Remove history after"></select></div>
+          <label class="row"><span class="text"><span class="name">Empty the cache when Birch quits</span>
+            <span class="sub">The saved copies of pages that make sites load faster.</span></span>
+            <input type="checkbox" class="switch" data-setting="emptyCacheOnQuit"></label>
+        </div>
+        <div class="group">
+          <div class="row buttons"><span class="text"><span class="name">Free Up Memory</span>
+            <span id="freed" class="sub" role="status">Puts tabs you are not looking at to sleep.</span></span>
+            <button id="free-memory" type="button">Free Up Memory</button></div>
+        </div>
+      </section>
+
+      <section class="pane" data-section="tabs" role="tabpanel" hidden>
+        <h2>Tabs</h2>
+        <div class="group">
+          <label class="row"><span class="text"><span class="name">Switch tabs in most recently used order</span>
+            <span class="sub">Ctrl+Tab goes to the tab you used last. Off: it follows the sidebar&rsquo;s order.</span></span>
+            <input type="checkbox" class="switch" data-setting="controlTabUsesRecency"></label>
+        </div>
+      </section>
+
+      <section class="pane" data-section="sidebar" role="tabpanel" hidden>
+        <h2>Sidebar</h2>
+        <div class="group">
+          <p class="note">How a hidden sidebar comes back when the pointer reaches the window&rsquo;s left edge.</p>
+          <div class="row"><span class="text"><span class="name">Reveal width</span></span>
+            <span class="slider"><input type="range" min="2" max="80" step="1" data-setting="sidebarHoverEdgeWidth" aria-label="Reveal width"><output data-for="sidebarHoverEdgeWidth"></output></span></div>
+          <div class="row"><span class="text"><span class="name">Overshoot</span></span>
+            <span class="slider"><input type="range" min="0" max="300" step="1" data-setting="sidebarOvershootReach" aria-label="Overshoot"><output data-for="sidebarOvershootReach"></output></span></div>
+          <div class="row"><span class="text"><span class="name">Hide delay</span></span>
+            <span class="slider"><input type="range" min="0" max="2" step="0.01" data-setting="sidebarHideDelay" aria-label="Hide delay"><output data-for="sidebarHideDelay"></output></span></div>
+          <div class="row"><span class="text"><span class="name">Slide duration</span></span>
+            <span class="slider"><input type="range" min="0" max="1" step="0.01" data-setting="sidebarAnimationDuration" aria-label="Slide duration"><output data-for="sidebarAnimationDuration"></output></span></div>
+          <label class="row"><span class="text"><span class="name">Reveal while Birch is in the background</span>
+            <span class="sub">Off: the pointer only reveals the sidebar in the window you are using.</span></span>
+            <input type="checkbox" class="switch" data-setting="sidebarHoverWhenInactive"></label>
+        </div>
+      </section>
+
+      <section class="pane" data-section="shortcuts" role="tabpanel" hidden>
+        <h2>Shortcuts</h2>
+        <div class="group tools">
+          <input id="shortcut-filter" type="search" spellcheck="false" autocomplete="off" aria-label="Find a command" placeholder="Find a command">
+          <button id="shortcuts-reset-all" type="button">Reset All</button>
+        </div>
+        <span class="status" data-for="shortcuts" role="status"></span>
+        <ul id="shortcuts" class="list shortcuts"></ul>
+      </section>
+
+    </div>
+  </div>
+</main>
+</body>
+</html>

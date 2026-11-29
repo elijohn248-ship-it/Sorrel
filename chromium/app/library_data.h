@@ -43,6 +43,9 @@ void SaveNow();
 // ---- history (normal windows only) ----
 void RecordVisit(const std::string& url, const std::string& title);
 const core::History& History();
+// Settings ▸ Memory & Storage ▸ Remove history after: forgets pages last visited
+// more than |days| ago (0 = never remove). Saves and tells the listener.
+size_t PruneHistory(double days);
 // Library ▸ History, ×. False when the page is not in the list.
 bool ForgetHistoryUrl(const std::string& url);
 

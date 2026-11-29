@@ -13,7 +13,7 @@ loads web content. Rules: CLAUDE.md ▸ Chromium edition ▸ UI host.
 | `peek/`, `split/`, `library/` | `peek/`: the strip above a Peek preview, a mini window's page and a sign-in pop-up (one page, three modes); `split/`: one divider between two split-view panes (the gap and its grip); the Library lives in `sidebar/library.*` | agent 8 |
 | `find/` | the find-on-page bar (Ctrl+F): a floating field, count, previous/next and Done along the bottom of the focused page; one per window | agent 8 |
 | `import/` | the Import from Another Browser card (pick -> choose -> done) in a window overlay, normal windows only | agent 8 |
-| `settings/` | settings pages (Privacy, Extensions: agent 7) | agent 7 (others as they need) |
+| `settings/` | the Settings window (Ctrl+,): General, Privacy, Memory & Storage, Tabs, Sidebar, Shortcuts, one card in a window overlay, normal windows only; an empty reserved place on Privacy for Website permissions (another session) | agent 8 (Extensions page: agent 7) |
 
 Each page:
 - loads only its own files and `shared/<file>` by relative URL

@@ -8,12 +8,16 @@
 #include "core/import.h"
 #include "core/theme.h"
 #include "core/json.h"
+#include "core/keybindings.h"
+#include "core/settings_edit.h"
 
 namespace birch::core::ui_channel {
 
 namespace {
 
-enum class Type { kUuid, kText, kBool, kShortText, kSection, kNumber, kPhase, kImportSource };
+enum class Type { kUuid, kText, kBool, kShortText, kSection, kNumber, kPhase, kImportSource,
+                  kSettingBool, kSettingNumber, kSearchName, kSearchTemplate, kSite, kCommand, kStroke,
+                  kSettingsSection };
 
 struct Field {
   const char* key;
@@ -83,6 +87,22 @@ const std::vector<Schema>& Schemas() {
       {"import.run", Kind::kImportRun, {}},
       {"import.back", Kind::kImportBack, {}},
       {"import.close", Kind::kImportClose, {}},
+      // The Settings window. Names of settings and commands come from fixed
+      // lists, values are typed and range-checked (core/settings_edit).
+      {"settings.bool", Kind::kSettingsBool, {{"setting", Type::kSettingBool}, {"enabled", Type::kBool}}},
+      {"settings.number", Kind::kSettingsNumber, {{"setting", Type::kSettingNumber}, {"value", Type::kNumber}}},
+      {"settings.search", Kind::kSettingsSearch, {{"name", Type::kSearchName}, {"template", Type::kSearchTemplate}}},
+      {"settings.blocked.remove", Kind::kSettingsUnblock, {{"site", Type::kSite}}},
+      {"settings.close", Kind::kSettingsClose, {}},
+      {"settings.clear", Kind::kSettingsClear, {}},
+      {"settings.import", Kind::kSettingsImport, {}},
+      {"settings.ubol", Kind::kSettingsUbol, {}},
+      {"settings.freememory", Kind::kSettingsFreeMemory, {}},
+      {"settings.section", Kind::kSettingsSection, {{"section", Type::kSettingsSection}}},
+      {"shortcut.set", Kind::kShortcutSet, {{"command", Type::kCommand}, {"stroke", Type::kStroke}}},
+      {"shortcut.reset", Kind::kShortcutReset, {{"command", Type::kCommand}}},
+      {"shortcut.resetall", Kind::kShortcutResetAll, {}},
+      {"shortcut.record", Kind::kShortcutRecord, {{"enabled", Type::kBool}}},
   };
   return schemas;
 }
@@ -189,12 +209,12 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
       "window.minimize", "window.maximize", "window.close",
 #endif
       "space.move", "folder.create", "folder.toggle", "item.move", "sidebar.mode", "sidebar.settings", "sidebar.hold", "archive.now", "archive.show", "archive.restore", "archive.remove", "tabs.sleepNow",
-      "split.open", "split.separate", "import.open"};
+      "split.open", "split.separate", "import.open", "settings.open"};
     if (!actions.count(a["action"].get<std::string>())) return Refuse("unknown sidebar action");
-    // Import opens the card only: nothing else may ride along (never a path).
-    if (a["action"].get<std::string>() == "import.open") {
+    // Import and Settings open their window only: nothing else may ride along.
+    if (a["action"].get<std::string>() == "import.open" || a["action"].get<std::string>() == "settings.open") {
       for (const char* key : {"id", "target", "text", "extra"}) {
-        if (!a[key].get<std::string>().empty()) return Refuse("import.open takes no arguments");
+        if (!a[key].get<std::string>().empty()) return Refuse("that action takes no arguments");
       }
     }
     // Split view's menu items act on one tab or split, named by its id.
@@ -248,6 +268,44 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
     const std::string& v = it->get_ref<const std::string&>();
     switch (f.type) {
       case Type::kBool: case Type::kNumber: break;
+      case Type::kSettingBool:
+        if (!settings_edit::IsBoolSetting(v)) return Refuse("unknown on/off setting");
+        m.text = v;
+        break;
+      case Type::kSettingNumber:
+        if (!settings_edit::IsNumberSetting(v)) return Refuse("unknown number setting");
+        m.text = v;
+        break;
+      case Type::kSearchName:
+        if (!settings_edit::ValidSearchName(v)) return Refuse("bad search engine name");
+        m.target = v;
+        break;
+      case Type::kSearchTemplate:
+        if (!settings_edit::ValidSearchTemplate(v)) return Refuse("bad search engine address");
+        m.text = v;
+        break;
+      case Type::kSite:
+        if (!settings_edit::ValidSite(v)) return Refuse("not a site");
+        m.text = v;
+        break;
+      case Type::kCommand:
+        if (!settings_edit::IsCommand(v)) return Refuse("unknown command");
+        m.target = v;
+        break;
+      case Type::kStroke: {
+        // One stroke in its normal form, or "" (take the shortcut away). Whether
+        // it may be used is the app's call (settings_edit::CheckShortcut).
+        if (!settings_edit::ValidStrokeForm(v)) return Refuse("not a key combination");
+        m.text = v;
+        break;
+      }
+      case Type::kSettingsSection:
+        if (v != "general" && v != "privacy" && v != "memory" && v != "tabs" && v != "sidebar" &&
+            v != "shortcuts") {
+          return Refuse("not a settings section");
+        }
+        m.text = v;
+        break;
       case Type::kPhase:
         if (v != "start" && v != "move" && v != "end") {
           return Refuse(std::string("'") + f.key + "' is not a drag phase");
@@ -287,6 +345,9 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
         m.text = v;
         break;
     }
+  }
+  if (m.kind == Kind::kSettingsNumber && !settings_edit::NumberInRange(m.text, m.value)) {
+    return Refuse("number out of range");
   }
   ParseResult r;
   r.message = std::move(m);

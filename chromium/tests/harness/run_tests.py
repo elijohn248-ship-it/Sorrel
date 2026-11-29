@@ -832,6 +832,69 @@ def test_import():
            "errors; private window; counts only in the log)", "PASS" if ok else "FAIL", ev)
 
 
+def test_settings():
+    """The Settings window (settings_hooks.cc, cx-peek-split-library): the
+    page is driven through its own DOM handlers. From outside: after Birch
+    quit, settings.json is a strict file holding exactly the existing fields,
+    keybindings.json holds the remap, the fixture server saw the plain http
+    page on the upgradable name only while HTTPS-first was off, and a second
+    launch in a fresh profile holding the copied settings.json and
+    keybindings.json (BIRCH_SETTINGS_PHASE=relaunch) still has every value,
+    applied at launch and shown by the page. Empty cache on quit ran in both."""
+    before = len(server_requests())
+    scratch, home = new_home()
+    shot = os.path.join(A.out, f"settings-{A.platform}.png")
+    shot2 = os.path.join(A.out, f"settings-shortcuts-{A.platform}.png")
+    run = run_app("settings", {"BIRCH_TEST": "settings"}, 420, home=home, scratch=scratch,
+                  marker="settings: shot shortcuts", during=lambda _p: screenshot(shot2))
+    reqs = server_requests()[before:]
+    host = "nohttps.birch-fixture.example.com"
+    plain = [r["path"] for r in reqs if r["host"] == host and r["scheme"] == "http"
+             and r["path"].endswith(".html")]
+    ev = check_lines(run) + grep(run, "settings:", 12)
+    saved, keys, fields = {}, {}, set()
+    try:
+        with open(os.path.join(home, "settings.json"), encoding="utf-8") as f:
+            saved = json.load(f)
+    except (OSError, ValueError):
+        pass
+    try:
+        with open(os.path.join(home, "keybindings.json"), encoding="utf-8") as f:
+            keys = json.load(f)
+    except (OSError, ValueError):
+        pass
+    with open(os.path.join(HERE, "..", "..", "core", "settings.h"), encoding="utf-8") as f:
+        fields = set(re.findall(r"^\s*X\(\w+,\s*(\w+),", f.read(), re.M))
+    values_ok = (saved.get("httpsFirst") is False and saved.get("stripTrackingParameters") is False and
+                 saved.get("sleepTabsAfterMinutes") == 30 and saved.get("archiveAfterHours") == 48 and
+                 saved.get("removeHistoryAfterDays") == 30 and saved.get("emptyCacheOnQuit") is True and
+                 saved.get("controlTabUsesRecency") is False and
+                 saved.get("searchEngineName") == "Fixture Search" and
+                 saved.get("searchEngineURL") == "https://search.birch.test/find?q=%s" and
+                 saved.get("sidebarHideDelay") == 0.5 and saved.get("sidebarHoverEdgeWidth") == 20 and
+                 saved.get("sidebarHoverWhenInactive") is False and
+                 saved.get("blockingDisabledSites") == [])
+    same_fields = set(saved) == fields
+    keys_ok = keys.get("ctrl+shift+j") == "tab.new" and keys.get("ctrl+t") is None and "ctrl+t" in keys
+    cache1 = "app: cache emptied before quitting" in run["lines"]
+    ev.append(f"settings.json after quit: values ok={values_ok}, same fields as core/settings.h={same_fields}; "
+              f"keybindings.json: {keys}; plain http requests to {host}: {plain} (expected ['/page2.html'])")
+    # A second launch: a fresh profile with the two files copied.
+    scratch2, home2 = new_home()
+    for name in ("settings.json", "keybindings.json"):
+        if os.path.exists(os.path.join(home, name)):
+            shutil.copy(os.path.join(home, name), os.path.join(home2, name))
+    run2 = run_app("settings-relaunch", {"BIRCH_TEST": "settings", "BIRCH_SETTINGS_PHASE": "relaunch"}, 240,
+                   home=home2, scratch=scratch2, marker="settings: shot relaunch",
+                   during=lambda _p: screenshot(shot))
+    cache2 = "app: cache emptied before quitting" in run2["lines"]
+    ev += check_lines(run2) + [f"relaunch: exit={run2['exit']} clean={run2['clean_exit']}; empty cache on quit ran in both: {cache1} {cache2}"]
+    ok = (passed(run) and passed(run2) and values_ok and same_fields and keys_ok and plain == ["/page2.html"]
+          and cache1 and cache2 and run["clean_exit"] and run2["clean_exit"])
+    record("Settings window (every section driven through the page; remap, conflicts, reset; invalid values; "
+           "private window; saved and applied again after a relaunch)", "PASS" if ok else "FAIL", ev)
+
+
 def motion_lint():
     """Static half of the motion test: no ad-hoc duration or curve in any UI
     page (only the shared tokens and helpers move things), every endless loop
@@ -870,7 +933,8 @@ def motion_lint():
             "sidebar/library.js": ["BirchMotion.enter", "BirchMotion.leave"],
             "sidebar/split.js": ["BirchMotion.enter", "BirchMotion.leave"],
             "commandbar/commandbar.js": ["BirchMotion.enter", "BirchMotion.leave", "BirchMotion.fadeIn"],
-            "find/find.js": ["BirchMotion.animate"], "import/import.js": ["BirchMotion.enter", "BirchMotion.animate"], "peek/peek.js": ["BirchMotion.enter", "BirchMotion.leave"]}
+            "find/find.js": ["BirchMotion.animate"], "import/import.js": ["BirchMotion.enter", "BirchMotion.animate"],
+            "settings/settings.js": ["BirchMotion.enter", "BirchMotion.animate"], "peek/peek.js": ["BirchMotion.enter", "BirchMotion.leave"]}
     for rel, needles in must.items():
         text = open(os.path.join(web, rel), encoding="utf-8").read()
         for needle in needles:
@@ -1326,6 +1390,8 @@ def main():
             test_find()
         if want("import"):
             test_import()
+        if want("settings"):
+            test_settings()
         if want("motion"):
             test_motion()
         if want("memory"):

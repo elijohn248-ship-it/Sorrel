@@ -57,6 +57,17 @@ class Keybindings {
                           const std::string& command,
                           const std::string& user_json_text) const;
 
+  // Settings ▸ Shortcuts, "reset": the new keybindings.json text with every
+  // trace of the person's changes to |command| gone (its own strokes, and any
+  // entry that switched off or took over one of its default strokes).
+  std::string ResetShortcut(const std::string& command,
+                            const std::string& user_json_text) const;
+  // Whether keybindings.json changes anything about |command|.
+  bool Customized(const std::string& command, const std::string& user_json_text) const;
+  // Every shortcut of |command| as normalized text ("ctrl+shift+t", chords
+  // joined with spaces), shortest first: what DisplayAll prints, unprettified.
+  std::vector<std::string> StrokesFor(const std::string& command) const;
+
   // Chords. Feed each physical stroke; kRun fills |command|, kPending means
   // a chord has begun (swallow the key), kNone means not ours.
   enum class Dispatch { kNone, kPending, kRun };

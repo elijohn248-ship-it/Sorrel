@@ -186,6 +186,17 @@ void RecordVisit(const std::string& url, const std::string& title) {
 
 const core::History& History() { return S().history; }
 
+size_t PruneHistory(double days) {
+  if (!(days > 0)) return 0;
+  const size_t n = S().history.RemoveOlderThan(Now() - static_cast<int64_t>(days * 86400.0));
+  if (n > 0) {
+    SaveHistory();
+    Notify(Change::kHistory);
+    platform::Log("library: removed " + std::to_string(n) + " pages older than the history limit");
+  }
+  return n;
+}
+
 bool ForgetHistoryUrl(const std::string& url) {
   if (!S().history.RemoveUrl(url)) return false;
   SaveHistory();

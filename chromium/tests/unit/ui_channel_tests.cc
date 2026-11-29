@@ -2,12 +2,15 @@
 // app-level checks (who may send, process separation, navigation) are the
 // BIRCH_TEST=channel scenario in tests/hooks/channel_hooks.cc.
 //   birch_ui_channel_tests   -> "ui-channel: <what> expected=… got=… -> PASS|FAIL"
+#include <cmath>
 #include <cstdio>
 #include <string>
 
 #include "core/asks.h"
 #include "core/extension_id.h"
 #include "core/json.h"
+#include "core/keybindings.h"
+#include "core/settings_edit.h"
 #include "core/ui_channel.h"
 
 namespace {
@@ -239,7 +242,7 @@ int main() {
     Check("downloads state JSON", "yes",
           ok && j["running"] == 1 && j["rows"].size() == 1 ? "yes" : "no");
   }
-  Check("names listed", "48", std::to_string(uc::Names().size()));
+  Check("names listed", "62", std::to_string(uc::Names().size()));
   {
     uc::ParseResult r =
         Parse("tab.select", "{\"id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}");
@@ -482,6 +485,183 @@ int main() {
           yn(ExtensionNavigationAllowed(x, "chrome-extension://bbcdefghijklmnopabcdefghijklmnop/a.html", false)));
     Check("lookalike host prefix is not the same extension", "no",
           yn(ExtensionNavigationAllowed(x, "chrome-extension://abcdefghijklmnopabcdefghijklmnopq/a.html", false)));
+  }
+
+  // ---- Settings window: every message names a known setting and a typed, in-range value ----
+  {
+    auto accepted = [](const std::string& name, const std::string& args) { return Verdict(name, args); };
+    for (const char* b : {"httpsFirst", "stripTrackingParameters", "controlTabUsesRecency", "emptyCacheOnQuit", "sidebarHoverWhenInactive"}) {
+      Check(std::string("settings.bool ") + b, "accepted", accepted("settings.bool", std::string("{\"setting\":\"") + b + "\",\"enabled\":true}"));
+    }
+    Check("settings.bool keeps name and value", "httpsFirst/false",
+          [] { auto r = Parse("settings.bool", "{\"setting\":\"httpsFirst\",\"enabled\":false}"); return r.message ? r.message->text + "/" + (r.message->enabled ? "true" : "false") : std::string("x"); }());
+    Check("settings.bool unknown setting", "refused", accepted("settings.bool", "{\"setting\":\"blockAds\",\"enabled\":true}"));
+    Check("settings.bool a number setting", "refused", accepted("settings.bool", "{\"setting\":\"archiveAfterHours\",\"enabled\":true}"));
+    Check("settings.bool value as text", "refused", accepted("settings.bool", "{\"setting\":\"httpsFirst\",\"enabled\":\"true\"}"));
+    Check("settings.bool value as number", "refused", accepted("settings.bool", "{\"setting\":\"httpsFirst\",\"enabled\":1}"));
+    Check("settings.bool extra key", "refused", accepted("settings.bool", "{\"setting\":\"httpsFirst\",\"enabled\":true,\"path\":\"/tmp\"}"));
+    Check("settings.bool missing value", "refused", accepted("settings.bool", "{\"setting\":\"httpsFirst\"}"));
+    Check("settings.bool a path as the name", "refused", accepted("settings.bool", "{\"setting\":\"/etc/passwd\",\"enabled\":true}"));
+    Check("settings.number sleep", "accepted", accepted("settings.number", "{\"setting\":\"sleepTabsAfterMinutes\",\"value\":120}"));
+    Check("settings.number sleep never", "accepted", accepted("settings.number", "{\"setting\":\"sleepTabsAfterMinutes\",\"value\":0}"));
+    Check("settings.number sleep negative", "refused", accepted("settings.number", "{\"setting\":\"sleepTabsAfterMinutes\",\"value\":-1}"));
+    Check("settings.number sleep too large", "refused", accepted("settings.number", "{\"setting\":\"sleepTabsAfterMinutes\",\"value\":43201}"));
+    Check("settings.number archive", "accepted", accepted("settings.number", "{\"setting\":\"archiveAfterHours\",\"value\":48}"));
+    Check("settings.number archive too large", "refused", accepted("settings.number", "{\"setting\":\"archiveAfterHours\",\"value\":9000}"));
+    Check("settings.number history", "accepted", accepted("settings.number", "{\"setting\":\"removeHistoryAfterDays\",\"value\":30}"));
+    Check("settings.number history too large", "refused", accepted("settings.number", "{\"setting\":\"removeHistoryAfterDays\",\"value\":4000}"));
+    Check("settings.number reveal width low edge", "accepted", accepted("settings.number", "{\"setting\":\"sidebarHoverEdgeWidth\",\"value\":2}"));
+    Check("settings.number reveal width too small", "refused", accepted("settings.number", "{\"setting\":\"sidebarHoverEdgeWidth\",\"value\":1}"));
+    Check("settings.number reveal width too large", "refused", accepted("settings.number", "{\"setting\":\"sidebarHoverEdgeWidth\",\"value\":81}"));
+    Check("settings.number overshoot", "accepted", accepted("settings.number", "{\"setting\":\"sidebarOvershootReach\",\"value\":300}"));
+    Check("settings.number overshoot too large", "refused", accepted("settings.number", "{\"setting\":\"sidebarOvershootReach\",\"value\":301}"));
+    Check("settings.number hide delay", "accepted", accepted("settings.number", "{\"setting\":\"sidebarHideDelay\",\"value\":0.12}"));
+    Check("settings.number hide delay too large", "refused", accepted("settings.number", "{\"setting\":\"sidebarHideDelay\",\"value\":2.5}"));
+    Check("settings.number slide", "accepted", accepted("settings.number", "{\"setting\":\"sidebarAnimationDuration\",\"value\":1}"));
+    Check("settings.number slide too large", "refused", accepted("settings.number", "{\"setting\":\"sidebarAnimationDuration\",\"value\":1.01}"));
+    Check("settings.number as text", "refused", accepted("settings.number", "{\"setting\":\"sleepTabsAfterMinutes\",\"value\":\"120\"}"));
+    Check("settings.number a bool setting", "refused", accepted("settings.number", "{\"setting\":\"httpsFirst\",\"value\":1}"));
+    Check("settings.number unknown setting", "refused", accepted("settings.number", "{\"setting\":\"settingsVersion\",\"value\":3}"));
+    const std::string good = "https://duckduckgo.com/?q=%s";
+    Check("settings.search", "accepted", accepted("settings.search", "{\"name\":\"DuckDuckGo\",\"template\":\"" + good + "\"}"));
+    Check("settings.search keeps name and template", "DuckDuckGo|" + good,
+          [&] { auto r = Parse("settings.search", "{\"name\":\"DuckDuckGo\",\"template\":\"" + good + "\"}"); return r.message ? r.message->target + "|" + r.message->text : std::string("x"); }());
+    for (const char* bad : {"http://duckduckgo.com/?q=%s", "https://duckduckgo.com/?q=", "javascript:alert(%s)",
+                            "file:///etc/passwd?%s", "https://%s.example/", "https://user@a.example/?q=%s",
+                            "https:///?q=%s", "https://a.example/?q=%s and more", "//a.example/?q=%s",
+                            "https://a.example/\\\\x?q=%s", "data:text/html,%s", ""}) {
+      Json args = {{"name", "X"}, {"template", bad}};
+      Check(std::string("settings.search refuses ") + bad, "refused", accepted("settings.search", args.dump()));
+    }
+    Check("settings.search too long", "refused",
+          accepted("settings.search", Json({{"name", "X"}, {"template", "https://a.example/?q=%s&" + std::string(600, 'a')}}).dump()));
+    Check("settings.search empty name", "refused", accepted("settings.search", "{\"name\":\"\",\"template\":\"" + good + "\"}"));
+    Check("settings.search blank name", "refused", accepted("settings.search", "{\"name\":\"   \",\"template\":\"" + good + "\"}"));
+    Check("settings.search long name", "refused", accepted("settings.search", Json({{"name", std::string(49, 'n')}, {"template", good}}).dump()));
+    Check("settings.search control character in the name", "refused", accepted("settings.search", Json({{"name", "a\nb"}, {"template", good}}).dump()));
+    Check("settings.search extra key", "refused", accepted("settings.search", "{\"name\":\"A\",\"template\":\"" + good + "\",\"x\":1}"));
+    Check("settings.blocked.remove", "accepted", accepted("settings.blocked.remove", "{\"site\":\"example.com\"}"));
+    Check("settings.blocked.remove an address", "refused", accepted("settings.blocked.remove", "{\"site\":\"https://example.com/\"}"));
+    Check("settings.blocked.remove a path", "refused", accepted("settings.blocked.remove", "{\"site\":\"/etc/passwd\"}"));
+    Check("settings.blocked.remove empty", "refused", accepted("settings.blocked.remove", "{\"site\":\"\"}"));
+    Check("settings.blocked.remove uppercase", "refused", accepted("settings.blocked.remove", "{\"site\":\"Example.com\"}"));
+    for (const char* name : {"settings.close", "settings.clear", "settings.import", "settings.ubol", "settings.freememory", "shortcut.resetall"}) {
+      Check(std::string(name) + " takes nothing", "accepted", accepted(name, "{}"));
+      Check(std::string(name) + " refuses arguments", "refused", accepted(name, "{\"path\":\"/tmp/x\"}"));
+    }
+    for (const char* sec : {"general", "privacy", "memory", "tabs", "sidebar", "shortcuts"}) {
+      Check(std::string("settings.section ") + sec, "accepted", accepted("settings.section", std::string("{\"section\":\"") + sec + "\"}"));
+    }
+    Check("settings.section unknown", "refused", accepted("settings.section", "{\"section\":\"extensions\"}"));
+    Check("shortcut.set", "accepted", accepted("shortcut.set", "{\"command\":\"tab.new\",\"stroke\":\"ctrl+shift+j\"}"));
+    Check("shortcut.set keeps both", "tab.new|ctrl+shift+j",
+          [] { auto r = Parse("shortcut.set", "{\"command\":\"tab.new\",\"stroke\":\"ctrl+shift+j\"}"); return r.message ? r.message->target + "|" + r.message->text : std::string("x"); }());
+    Check("shortcut.set remove", "accepted", accepted("shortcut.set", "{\"command\":\"tab.new\",\"stroke\":\"\"}"));
+    Check("shortcut.set unknown command", "refused", accepted("shortcut.set", "{\"command\":\"tab.explode\",\"stroke\":\"ctrl+j\"}"));
+    Check("shortcut.set a path as the command", "refused", accepted("shortcut.set", "{\"command\":\"../x\",\"stroke\":\"ctrl+j\"}"));
+    Check("shortcut.set a chord", "refused", accepted("shortcut.set", "{\"command\":\"tab.new\",\"stroke\":\"ctrl+k ctrl+t\"}"));
+    Check("shortcut.set not normalized", "refused", accepted("shortcut.set", "{\"command\":\"tab.new\",\"stroke\":\"Ctrl+J\"}"));
+    Check("shortcut.set text instead of a stroke", "refused", accepted("shortcut.set", "{\"command\":\"tab.new\",\"stroke\":\"https://a.example/\"}"));
+    Check("shortcut.set a script", "refused", accepted("shortcut.set", "{\"command\":\"tab.new\",\"stroke\":\"ctrl+alert(1)\"}"));
+    Check("shortcut.set extra key", "refused", accepted("shortcut.set", "{\"command\":\"tab.new\",\"stroke\":\"ctrl+j\",\"url\":\"x\"}"));
+    Check("shortcut.reset", "accepted", accepted("shortcut.reset", "{\"command\":\"tab.new\"}"));
+    Check("shortcut.reset unknown command", "refused", accepted("shortcut.reset", "{\"command\":\"nope\"}"));
+    Check("shortcut.record on", "accepted", accepted("shortcut.record", "{\"enabled\":true}"));
+    Check("shortcut.record as text", "refused", accepted("shortcut.record", "{\"enabled\":\"yes\"}"));
+    // The sidebar's menu opens the window by an action that carries nothing else.
+    Check("sidebar.action settings.open", "accepted",
+          accepted("sidebar.action", "{\"action\":\"settings.open\",\"id\":\"\",\"target\":\"\",\"text\":\"\",\"extra\":\"\",\"index\":0,\"value\":0}"));
+    Check("sidebar.action settings.open with a text", "refused",
+          accepted("sidebar.action", "{\"action\":\"settings.open\",\"id\":\"\",\"target\":\"\",\"text\":\"x\",\"extra\":\"\",\"index\":0,\"value\":0}"));
+  }
+  // ---- core/settings_edit: the rules behind them ----
+  {
+    namespace se = birch::core::settings_edit;
+    birch::core::Settings s;
+    Check("apply bool", "false", se::ApplyBool(&s, "httpsFirst", false) && !s.httpsFirst ? "false" : "x");
+    Check("apply bool unknown", "no", se::ApplyBool(&s, "searchSuggestions", true) ? "yes" : "no");
+    Check("apply number", "30", se::ApplyNumber(&s, "removeHistoryAfterDays", 30) ? std::to_string(static_cast<int>(s.removeHistoryAfterDays)) : "x");
+    Check("apply number out of range keeps the value", "30",
+          [&] { se::ApplyNumber(&s, "removeHistoryAfterDays", 99999); return std::to_string(static_cast<int>(s.removeHistoryAfterDays)); }());
+    Check("apply number NaN", "no", se::ApplyNumber(&s, "sleepTabsAfterMinutes", std::nan("")) ? "yes" : "no");
+    Check("site valid", "yes", se::ValidSite("sub.example-site.co.uk") ? "yes" : "no");
+    Check("site with a slash", "no", se::ValidSite("a.com/b") ? "yes" : "no");
+    Check("site with a leading dot", "no", se::ValidSite(".a.com") ? "yes" : "no");
+    birch::core::Keybindings keys(birch::core::Keybindings::PcDefaults());
+    auto verdict = [&](const std::string& cmd, const std::string& stroke) {
+      se::ShortcutCheck c = se::CheckShortcut(keys, cmd, stroke);
+      switch (c.verdict) {
+        case se::ShortcutVerdict::kOk: return std::string("ok");
+        case se::ShortcutVerdict::kUnknownCommand: return std::string("unknown");
+        case se::ShortcutVerdict::kBadStroke: return std::string("bad");
+        case se::ShortcutVerdict::kNoModifier: return std::string("nomod");
+        case se::ShortcutVerdict::kSuperKey: return std::string("super");
+        case se::ShortcutVerdict::kReserved: return std::string("reserved");
+        case se::ShortcutVerdict::kInUse: return std::string("inuse:" + c.other_command);
+      }
+      return std::string("?");
+    };
+    Check("shortcut free stroke", "ok", verdict("tab.new", "ctrl+shift+j"));
+    Check("shortcut removal", "ok", verdict("tab.new", ""));
+    Check("shortcut its own stroke", "ok", verdict("tab.new", "ctrl+t"));
+    Check("shortcut taken by another command", "inuse:tab.new", verdict("tab.close", "ctrl+t"));
+    Check("shortcut taken, message names the command", "Ctrl+T is already used by New Tab.",
+          se::CheckShortcut(keys, "tab.close", "ctrl+t").message);
+    Check("shortcut without a modifier", "nomod", verdict("tab.new", "j"));
+    Check("shortcut shift only", "nomod", verdict("tab.new", "shift+j"));
+    Check("shortcut function key alone", "ok", verdict("tab.new", "f9"));
+    Check("shortcut Super key", "super", verdict("tab.new", "cmd+j"));
+    Check("shortcut Escape", "reserved", verdict("tab.new", "escape"));
+    Check("shortcut Ctrl+Escape", "reserved", verdict("tab.new", "ctrl+escape"));
+    Check("shortcut copy", "reserved", verdict("tab.new", "ctrl+c"));
+    Check("shortcut paste", "reserved", verdict("tab.new", "ctrl+v"));
+    Check("shortcut select all", "reserved", verdict("tab.new", "ctrl+a"));
+    Check("shortcut Alt+F4", "reserved", verdict("tab.new", "alt+f4"));
+    Check("shortcut Ctrl+Tab for another command", "reserved", verdict("tab.new", "ctrl+tab"));
+    Check("shortcut Ctrl+Tab for the cycle command", "ok", verdict("tab.cycleNext", "ctrl+tab"));
+    Check("shortcut a chord", "bad", verdict("tab.new", "ctrl+k ctrl+t"));
+    Check("shortcut unknown key", "bad", verdict("tab.new", "ctrl+f13"));
+    Check("shortcut the plus key", "bad", verdict("tab.new", "ctrl++"));
+    Check("shortcut unknown command", "unknown", verdict("tab.explode", "ctrl+j"));
+    // Editing keybindings.json: set, reset, customized, strokes.
+    const std::string set = keys.SetShortcut(std::string("ctrl+shift+j"), "tab.new", birch::core::Keybindings::kEmptyUserFile);
+    Json user;
+    birch::core::ParseJson(set, &user);
+    Check("set writes the new stroke", "tab.new", user.value("ctrl+shift+j", ""));
+    Check("set switches the old default off", "null", user.contains("ctrl+t") && user["ctrl+t"].is_null() ? "null" : "x");
+    birch::core::Keybindings changed(birch::core::Keybindings::PcDefaults());
+    changed.Reload(set);
+    Check("changed table has the new stroke", "tab.new", changed.CommandOnStroke("ctrl+shift+j").value_or(""));
+    Check("changed table lost the old stroke", "none", changed.CommandOnStroke("ctrl+t").value_or("none"));
+    Check("customized after a set", "yes", keys.Customized("tab.new", set) ? "yes" : "no");
+    Check("another command is not customized", "no", keys.Customized("tab.close", set) ? "yes" : "no");
+    Check("strokes of a changed command", "ctrl+shift+j", changed.StrokesFor("tab.new").empty() ? "" : changed.StrokesFor("tab.new")[0]);
+    const std::string reset = keys.ResetShortcut("tab.new", set);
+    Check("reset writes an empty file", "{}", [&] { Json j; birch::core::ParseJson(reset, &j); return j.dump(); }());
+    changed.Reload(reset);
+    Check("reset brings the default back", "tab.new", changed.CommandOnStroke("ctrl+t").value_or(""));
+    Check("reset leaves other entries", "tab.close",
+          [&] {
+            const std::string two = keys.SetShortcut(std::string("ctrl+shift+k"), "tab.close", set);
+            const std::string r = keys.ResetShortcut("tab.new", two);
+            Json j;
+            birch::core::ParseJson(r, &j);
+            return j.value("ctrl+shift+k", "");
+          }());
+    const std::string removed = keys.SetShortcut(std::nullopt, "tab.new", birch::core::Keybindings::kEmptyUserFile);
+    birch::core::Keybindings none(birch::core::Keybindings::PcDefaults());
+    none.Reload(removed);
+    Check("removing leaves the command without a shortcut", "0", std::to_string(none.StrokesFor("tab.new").size()));
+    // The state the page is sent.
+    se::SettingsView view;
+    view.shortcuts.push_back({"tab.new", "New Tab", {"ctrl+t"}, "Ctrl+T", false});
+    view.settings.blockingDisabledSites = {"a.example"};
+    Json state;
+    birch::core::ParseJson(se::SettingsStateJson(view), &state);
+    Check("state holds the https-first value", "true", state["values"]["httpsFirst"].dump());
+    Check("state holds the blocked list", "[\"a.example\"]", state["blocked"].dump());
+    Check("state holds the shortcut", "Ctrl+T", state["shortcuts"][0]["shown"].get<std::string>());
+    Check("state holds the search engine", "DuckDuckGo", state["values"]["searchEngineName"].get<std::string>());
   }
   Check("surround colour", "#F9DFAF", uc::SurroundColor({"#FFAA00"}, false));
   Check("surround colour (private)", "#26232E", uc::SurroundColor({}, true));

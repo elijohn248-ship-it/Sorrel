@@ -61,6 +61,8 @@ size_t MainWindow::SleepTabs(core::SleepTrigger trigger) {
 }
 void MainWindow::FreeUpMemoryDone(size_t slept) {
   if(destroyed_ || closing_window_) return;
+  if(settings_) settings_->Freed(core::FreeUpMemoryText(slept));
+  if(settings_open()) return;  // the Settings window shows the result line itself
   RevealSidebarForLibrary();
   Toast(core::FreeUpMemoryText(slept));
 }
