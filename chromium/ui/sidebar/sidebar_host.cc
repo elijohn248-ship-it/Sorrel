@@ -168,6 +168,11 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kFindNext:
     case uc::Kind::kFindPrevious:
     case uc::Kind::kFindClose:
+    case uc::Kind::kImportSource:
+    case uc::Kind::kImportToggle:
+    case uc::Kind::kImportRun:
+    case uc::Kind::kImportBack:
+    case uc::Kind::kImportClose:
       break;  // not the sidebar's messages
   }
 }

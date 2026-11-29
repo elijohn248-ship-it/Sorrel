@@ -624,6 +624,7 @@
     folderEditor.showModal();
     BirchMotion.enter(folderEditor);
   });
+  $("import-browser").addEventListener("click", () => { menu.open = false; action("import.open"); });
   $("archive-now").addEventListener("click", () => { menu.open = false; action("archive.now"); });
   $("sleep-now").addEventListener("click", () => { menu.open = false; action("tabs.sleepNow"); });
   function showSettingValue(control, unit) {
@@ -747,6 +748,7 @@
     $("new-space").disabled = Boolean(next.space?.private);
     $("new-folder").disabled = Boolean(next.space?.private);
     $("show-archive").hidden = Boolean(next.space?.private);
+    $("import-browser").hidden = Boolean(next.space?.private);
     $("show-history").hidden = Boolean(next.space?.private);
     if (window.BirchLibrary) window.BirchLibrary.setPrivate(Boolean(next.space?.private));
     $("archive-now").disabled = Boolean(next.space?.private);

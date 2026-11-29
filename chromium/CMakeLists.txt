@@ -93,6 +93,11 @@ add_executable(birch_commandbar_tests tests/unit/commandbar_tests.cc)
 birch_strict(birch_commandbar_tests)
 target_link_libraries(birch_commandbar_tests birch_core)
 
+# Import from Another Browser's readers and merge rules (core/import), no engine.
+add_executable(birch_import_tests tests/unit/import_tests.cc)
+birch_strict(birch_import_tests)
+target_link_libraries(birch_import_tests birch_core)
+
 if(NOT BIRCH_WITH_CEF)
   return()
 endif()
@@ -101,7 +106,7 @@ endif()
 SET_CEF_TARGET_OUT_DIR()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 # The spec runner beside the app, in out/Release on every generator.
-set_target_properties(birch_spec_tests birch_ui_channel_tests birch_sidebar_store_tests birch_commandbar_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CEF_TARGET_OUT_DIR}")
+set_target_properties(birch_spec_tests birch_ui_channel_tests birch_sidebar_store_tests birch_commandbar_tests birch_import_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CEF_TARGET_OUT_DIR}")
 
 # Every module folder is globbed, so wave-3 agents add files without editing
 # this list (fewer merge conflicts). Platform files are picked per OS.
@@ -109,7 +114,7 @@ file(GLOB_RECURSE BIRCH_APP_SRCS CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/engine/*.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/ui/*.cc"
   "${CMAKE_CURRENT_SOURCE_DIR}/tests/hooks/*.cc")
-list(APPEND BIRCH_APP_SRCS app/shell.cc app/clear_data.cc app/library_data.cc app/site_controls.cc platform/platform.cc)
+list(APPEND BIRCH_APP_SRCS app/shell.cc app/clear_data.cc app/library_data.cc app/site_controls.cc app/import_files.cc platform/platform.cc)
 
 # Birch's own UI pages (ui/web/) compiled into the app: the UI host serves
 # them from memory, never from disk, the network or the profile.

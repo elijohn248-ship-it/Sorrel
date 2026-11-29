@@ -454,6 +454,31 @@ void UiPage::Focus() {
     client_->view_->RequestFocus();
   }
 }
+namespace {
+class FileDialogDone : public CefRunFileDialogCallback {
+ public:
+  explicit FileDialogDone(UiPage::FileCallback done) : done_(std::move(done)) {}
+  void OnFileDialogDismissed(const std::vector<CefString>& paths) override {
+    UiPage::FileCallback done = std::move(done_);
+    if (done) done(paths.empty() ? std::string() : paths[0].ToString());
+  }
+
+ private:
+  UiPage::FileCallback done_;
+  IMPLEMENT_REFCOUNTING(FileDialogDone);
+};
+}  // namespace
+
+bool UiPage::RunFileDialog(const std::string& title, const std::vector<std::string>& filters,
+                           FileCallback callback) {
+  if (!client_->browser_ || client_->closed_) return false;
+  std::vector<CefString> accept;
+  for (const std::string& f : filters) accept.emplace_back(f);
+  client_->browser_->GetHost()->RunFileDialog(FILE_DIALOG_OPEN, title, CefString(), accept,
+                                              new FileDialogDone(std::move(callback)));
+  return true;
+}
+
 void UiPage::CloseDetached() {
   if (client_->closed_ || client_->closing_detached_) return;
   client_->closing_detached_ = true;

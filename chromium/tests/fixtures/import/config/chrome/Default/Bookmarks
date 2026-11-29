@@ -1,0 +1,75 @@
+{
+   "checksum": "x",
+   "version": 1,
+   "roots": {
+      "bookmark_bar": {
+         "type": "folder",
+         "name": "Bookmarks bar",
+         "children": [
+            {
+               "type": "url",
+               "name": "Example",
+               "url": "https://example.org/",
+               "id": "1",
+               "guid": "x"
+            },
+            {
+               "type": "folder",
+               "name": "News",
+               "children": [
+                  {
+                     "type": "url",
+                     "name": "News one",
+                     "url": "https://news.example/one",
+                     "id": "1",
+                     "guid": "x"
+                  },
+                  {
+                     "type": "url",
+                     "name": "Evil",
+                     "url": "javascript:alert(1)",
+                     "id": "1",
+                     "guid": "x"
+                  }
+               ],
+               "id": "2"
+            },
+            {
+               "type": "url",
+               "name": "FTP",
+               "url": "ftp://files.example/",
+               "id": "1",
+               "guid": "x"
+            }
+         ],
+         "id": "2"
+      },
+      "other": {
+         "type": "folder",
+         "name": "Other bookmarks",
+         "children": [
+            {
+               "type": "folder",
+               "name": "Reading",
+               "children": [
+                  {
+                     "type": "url",
+                     "name": "Read",
+                     "url": "https://read.example/",
+                     "id": "1",
+                     "guid": "x"
+                  }
+               ],
+               "id": "2"
+            }
+         ],
+         "id": "2"
+      },
+      "synced": {
+         "type": "folder",
+         "name": "Mobile bookmarks",
+         "children": [],
+         "id": "2"
+      }
+   }
+}

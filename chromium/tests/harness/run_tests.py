@@ -776,6 +776,62 @@ def test_find():
            "PASS" if passed(run) and not hits and files > 0 else "FAIL", ev)
 
 
+def test_import():
+    """Import from Another Browser (import_hooks.cc, cx-peek-split-library):
+    the card is driven through its own DOM handlers on synthetic fixtures
+    (tests/fixtures/import: an Arc StorableSidebar.json, a Chromium config
+    folder with two profiles, a bookmarks HTML). The picked file comes from
+    BIRCH_IMPORT_PICK (one path per dialog, test runs only), the installed
+    browsers from BIRCH_IMPORT_ROOT. From outside, after Birch quit: state.json
+    holds the imported spaces, folders, split, favorites exactly once, and the
+    log holds counts only (no fixture title, address or path)."""
+    fx = os.path.abspath(os.path.join(FIXTURES, "import"))
+    arc = os.path.join(fx, "StorableSidebar.json")
+    html = os.path.join(fx, "bookmarks.html")
+    pick = "|".join(["", arc, arc, html, html, arc, os.path.join(fx, "no-such-file.json")])
+    scratch, home = new_home()
+    shot = os.path.join(A.out, f"import-{A.platform}.png")
+    run = run_app("import", {"BIRCH_TEST": "import", "BIRCH_IMPORT_ROOT": os.path.join(fx, "config"),
+                             "BIRCH_IMPORT_PICK": pick}, 300, home=home, scratch=scratch,
+                  marker="import: shot choose", during=lambda _p: screenshot(shot))
+    ev = check_lines(run) + grep(run, "import:", 14)
+    state = {}
+    try:
+        with open(os.path.join(home, "state.json"), encoding="utf-8") as f:
+            state = json.load(f)
+    except (OSError, ValueError):
+        pass
+    names = [s.get("name") for s in state.get("spaces", [])]
+    favs = [f.get("url") for f in state.get("favorites", [])]
+
+    def urls(items):
+        out = []
+        for i in items:
+            if i.get("url"):
+                out.append(i["url"])
+            out += urls(i.get("children", []))
+        return out
+    all_urls = []
+    for s in state.get("spaces", []):
+        if s.get("name") in ("Work Stuff", "Play", "Google Chrome", "Imported Bookmarks"):
+            all_urls += urls(s.get("pinned", [])) + urls(s.get("today", []))
+    hostile = [u for u in all_urls if not u.startswith(("http://", "https://"))]
+    once = len(all_urls) == len(set(all_urls)) + 1  # work.example/a is in two spaces
+    # Everything the app logs except the check lines (which name the fixtures on purpose).
+    log_text = "\n".join(l for l in run["lines"] if " expected=" not in l)
+    leaks = [w for w in ("work.example", "docs.example", "Work Stuff", "Recipes", "news.example",
+                         "p1.example", "StorableSidebar", "bookmarks.html", "fav.example", "travel.example")
+             if w in log_text]
+    ev.append(f"spaces in state.json after quit: {names}; favorites {len(favs)}; imported pages {len(all_urls)}; "
+              f"not http(s): {len(hostile)}; each page once per space: {once}; fixture words in the log: {leaks}")
+    ok = (passed(run) and names.count("Work Stuff") == 1 and names.count("Google Chrome") == 1 and
+          names.count("Play") == 1 and names.count("Imported Bookmarks") == 1 and len(favs) == 2 and
+          len(set(favs)) == 2 and not hostile and once and not leaks)
+    ev.append(f"exit={run['exit']} clean={run['clean_exit']}")
+    record("import from another browser (Arc, Chromium profiles, bookmarks HTML; twice adds nothing; "
+           "errors; private window; counts only in the log)", "PASS" if ok else "FAIL", ev)
+
+
 def motion_lint():
     """Static half of the motion test: no ad-hoc duration or curve in any UI
     page (only the shared tokens and helpers move things), every endless loop
@@ -814,7 +870,7 @@ def motion_lint():
             "sidebar/library.js": ["BirchMotion.enter", "BirchMotion.leave"],
             "sidebar/split.js": ["BirchMotion.enter", "BirchMotion.leave"],
             "commandbar/commandbar.js": ["BirchMotion.enter", "BirchMotion.leave", "BirchMotion.fadeIn"],
-            "find/find.js": ["BirchMotion.animate"], "peek/peek.js": ["BirchMotion.enter", "BirchMotion.leave"]}
+            "find/find.js": ["BirchMotion.animate"], "import/import.js": ["BirchMotion.enter", "BirchMotion.animate"], "peek/peek.js": ["BirchMotion.enter", "BirchMotion.leave"]}
     for rel, needles in must.items():
         text = open(os.path.join(web, rel), encoding="utf-8").read()
         for needle in needles:
@@ -1268,6 +1324,8 @@ def main():
             test_split()
         if want("find"):
             test_find()
+        if want("import"):
+            test_import()
         if want("motion"):
             test_motion()
         if want("memory"):

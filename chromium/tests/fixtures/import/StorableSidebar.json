@@ -1,0 +1,476 @@
+{
+ "version": 1,
+ "sidebar": {
+  "containers": [
+   {
+    "global": {}
+   },
+   {
+    "spaces": [
+     "S1",
+     {
+      "id": "S1",
+      "title": "Work Stuff",
+      "newContainerIDs": [
+       {
+        "pinned": {
+         "spaceID": "S1"
+        }
+       },
+       "P1",
+       {
+        "unpinned": {
+         "spaceID": "S1"
+        }
+       },
+       "U1"
+      ],
+      "containerIDs": [
+       "P1",
+       "U1"
+      ],
+      "customInfo": {
+       "iconType": {
+        "emoji_v2": "💼"
+       },
+       "windowTheme": {
+        "background": {
+         "gradient": {
+          "_0": {
+           "baseColors": [
+            {
+             "red": 0.2,
+             "green": 0.4,
+             "blue": 0.9,
+             "alpha": 1,
+             "colorSpace": "extendedSRGB"
+            },
+            {
+             "red": 0.9,
+             "green": 0.3,
+             "blue": 0.5,
+             "alpha": 1,
+             "colorSpace": "extendedSRGB"
+            }
+           ],
+           "intensity": 0.6
+          }
+         }
+        },
+        "primaryColorPalette": {
+         "midTone": {
+          "red": 0.5,
+          "green": 0.5,
+          "blue": 0.5,
+          "alpha": 1,
+          "colorSpace": "extendedSRGB"
+         }
+        }
+       }
+      }
+     },
+     "S2",
+     {
+      "id": "S2",
+      "title": "Play",
+      "newContainerIDs": [
+       {
+        "pinned": {
+         "spaceID": "S2"
+        }
+       },
+       "P2",
+       {
+        "unpinned": {
+         "spaceID": "S2"
+        }
+       },
+       "U2"
+      ],
+      "customInfo": {
+       "iconType": {
+        "emoji": 127922
+       },
+       "windowTheme": {
+        "background": {
+         "single": {
+          "_0": {
+           "color": {
+            "red": 0.98,
+            "green": 0.98,
+            "blue": 0.99,
+            "alpha": 1,
+            "colorSpace": "extendedSRGB"
+           }
+          }
+         }
+        },
+        "primaryColorPalette": {
+         "midTone": {
+          "red": 0.2,
+          "green": 0.7,
+          "blue": 0.4,
+          "alpha": 1,
+          "colorSpace": "extendedSRGB"
+         }
+        }
+       }
+      }
+     }
+    ],
+    "items": [
+     "P1",
+     {
+      "id": "P1",
+      "parentID": null,
+      "title": null,
+      "data": {
+       "itemContainer": {
+        "containerType": {
+         "spaceItems": {
+          "_0": "S1"
+         }
+        }
+       }
+      },
+      "childrenIds": [
+       "T1",
+       "F1",
+       "SV1",
+       "T7",
+       "T8"
+      ]
+     },
+     "T1",
+     {
+      "id": "T1",
+      "parentID": "P1",
+      "title": null,
+      "createdAt": 1700000000.0,
+      "isUnread": false,
+      "data": {
+       "tab": {
+        "savedURL": "https://work.example/a",
+        "savedTitle": "Work A",
+        "timeLastActiveAt": 1700000100.0
+       }
+      },
+      "childrenIds": []
+     },
+     "F1",
+     {
+      "id": "F1",
+      "parentID": "P1",
+      "title": "Docs",
+      "createdAt": 1700000000.0,
+      "data": {
+       "list": {}
+      },
+      "childrenIds": [
+       "T3",
+       "F2"
+      ]
+     },
+     "T3",
+     {
+      "id": "T3",
+      "parentID": "F1",
+      "title": null,
+      "createdAt": 1700000000.0,
+      "isUnread": false,
+      "data": {
+       "tab": {
+        "savedURL": "https://docs.example/one",
+        "savedTitle": "Docs one",
+        "timeLastActiveAt": 1700000100.0
+       }
+      },
+      "childrenIds": []
+     },
+     "F2",
+     {
+      "id": "F2",
+      "parentID": "F1",
+      "title": "Nested",
+      "createdAt": 1700000000.0,
+      "data": {
+       "list": {}
+      },
+      "childrenIds": [
+       "T4"
+      ]
+     },
+     "T4",
+     {
+      "id": "T4",
+      "parentID": "F2",
+      "title": null,
+      "createdAt": 1700000000.0,
+      "isUnread": false,
+      "data": {
+       "tab": {
+        "savedURL": "https://docs.example/two",
+        "savedTitle": "Docs two",
+        "timeLastActiveAt": 1700000100.0
+       }
+      },
+      "childrenIds": []
+     },
+     "SV1",
+     {
+      "id": "SV1",
+      "parentID": "P1",
+      "title": null,
+      "createdAt": 1700000000.0,
+      "data": {
+       "splitView": {}
+      },
+      "childrenIds": [
+       "T5",
+       "T6"
+      ]
+     },
+     "T5",
+     {
+      "id": "T5",
+      "parentID": "SV1",
+      "title": null,
+      "createdAt": 1700000000.0,
+      "isUnread": false,
+      "data": {
+       "tab": {
+        "savedURL": "https://left.example/",
+        "savedTitle": "Left",
+        "timeLastActiveAt": 1700000100.0
+       }
+      },
+      "childrenIds": []
+     },
+     "T6",
+     {
+      "id": "T6",
+      "parentID": "SV1",
+      "title": null,
+      "createdAt": 1700000000.0,
+      "isUnread": false,
+      "data": {
+       "tab": {
+        "savedURL": "https://right.example/",
+        "savedTitle": "Right",
+        "timeLastActiveAt": 1700000100.0
+       }
+      },
+      "childrenIds": []
+     },
+     "T7",
+     {
+      "id": "T7",
+      "parentID": "P1",
+      "title": null,
+      "createdAt": 1700000000.0,
+      "isUnread": false,
+      "data": {
+       "tab": {
+        "savedURL": "arc://external",
+        "savedTitle": "Arc page",
+        "timeLastActiveAt": 1700000100.0
+       }
+      },
+      "childrenIds": []
+     },
+     "T8",
+     {
+      "id": "T8",
+      "parentID": "P1",
+      "title": null,
+      "createdAt": 1700000000.0,
+      "isUnread": false,
+      "data": {
+       "tab": {
+        "savedURL": "javascript:alert(1)",
+        "savedTitle": "Script",
+        "timeLastActiveAt": 1700000100.0
+       }
+      },
+      "childrenIds": []
+     },
+     "U1",
+     {
+      "id": "U1",
+      "parentID": null,
+      "title": null,
+      "data": {
+       "itemContainer": {
+        "containerType": {
+         "spaceItems": {
+          "_0": "S1"
+         }
+        }
+       }
+      },
+      "childrenIds": [
+       "T9",
+       "T10"
+      ]
+     },
+     "T9",
+     {
+      "id": "T9",
+      "parentID": "U1",
+      "title": null,
+      "createdAt": 1700000000.0,
+      "isUnread": false,
+      "data": {
+       "tab": {
+        "savedURL": "https://today.example/",
+        "savedTitle": "Today",
+        "timeLastActiveAt": 1700000100.0
+       }
+      },
+      "childrenIds": []
+     },
+     "T10",
+     {
+      "id": "T10",
+      "parentID": "U1",
+      "title": null,
+      "createdAt": 1700000000.0,
+      "isUnread": false,
+      "data": {
+       "tab": {
+        "savedURL": "file:///etc/passwd",
+        "savedTitle": "Local",
+        "timeLastActiveAt": 1700000100.0
+       }
+      },
+      "childrenIds": []
+     },
+     "P2",
+     {
+      "id": "P2",
+      "parentID": null,
+      "title": null,
+      "data": {
+       "itemContainer": {
+        "containerType": {
+         "spaceItems": {
+          "_0": "S2"
+         }
+        }
+       }
+      },
+      "childrenIds": [
+       "T11",
+       "T12"
+      ]
+     },
+     "T11",
+     {
+      "id": "T11",
+      "parentID": "P2",
+      "title": null,
+      "createdAt": 1700000000.0,
+      "isUnread": false,
+      "data": {
+       "tab": {
+        "savedURL": "https://play.example/",
+        "savedTitle": "Play",
+        "timeLastActiveAt": 1700000100.0
+       }
+      },
+      "childrenIds": []
+     },
+     "T12",
+     {
+      "id": "T12",
+      "parentID": "P2",
+      "title": null,
+      "createdAt": 1700000000.0,
+      "isUnread": false,
+      "data": {
+       "tab": {
+        "savedURL": "https://work.example/a",
+        "savedTitle": "Work A again",
+        "timeLastActiveAt": 1700000100.0
+       }
+      },
+      "childrenIds": []
+     },
+     "U2",
+     {
+      "id": "U2",
+      "parentID": null,
+      "title": null,
+      "data": {
+       "itemContainer": {
+        "containerType": {
+         "spaceItems": {
+          "_0": "S2"
+         }
+        }
+       }
+      },
+      "childrenIds": []
+     },
+     "TOP",
+     {
+      "id": "TOP",
+      "parentID": null,
+      "title": null,
+      "data": {
+       "itemContainer": {
+        "containerType": {
+         "spaceItems": {
+          "_0": "S1"
+         }
+        }
+       }
+      },
+      "childrenIds": [
+       "T13",
+       "T14"
+      ]
+     },
+     "T13",
+     {
+      "id": "T13",
+      "parentID": "TOP",
+      "title": null,
+      "createdAt": 1700000000.0,
+      "isUnread": false,
+      "data": {
+       "tab": {
+        "savedURL": "https://fav.example/one",
+        "savedTitle": "Fav one",
+        "timeLastActiveAt": 1700000100.0
+       }
+      },
+      "childrenIds": []
+     },
+     "T14",
+     {
+      "id": "T14",
+      "parentID": "TOP",
+      "title": null,
+      "createdAt": 1700000000.0,
+      "isUnread": false,
+      "data": {
+       "tab": {
+        "savedURL": "https://fav.example/two",
+        "savedTitle": "Fav two",
+        "timeLastActiveAt": 1700000100.0
+       }
+      },
+      "childrenIds": []
+     }
+    ],
+    "topAppsContainerIDs": [
+     {
+      "default": true
+     },
+     "TOP"
+    ]
+   }
+  ]
+ }
+}

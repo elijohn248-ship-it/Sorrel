@@ -5,6 +5,7 @@
 #include <set>
 
 #include "core/codec.h"
+#include "core/import.h"
 #include "core/theme.h"
 #include "core/json.h"
 
@@ -12,7 +13,7 @@ namespace birch::core::ui_channel {
 
 namespace {
 
-enum class Type { kUuid, kText, kBool, kShortText, kSection, kNumber, kPhase };
+enum class Type { kUuid, kText, kBool, kShortText, kSection, kNumber, kPhase, kImportSource };
 
 struct Field {
   const char* key;
@@ -75,6 +76,13 @@ const std::vector<Schema>& Schemas() {
       {"find.next", Kind::kFindNext, {}},
       {"find.previous", Kind::kFindPrevious, {}},
       {"find.close", Kind::kFindClose, {}},
+      // Import from Another Browser: a browser id from a fixed list, a row id
+      // the app sent, and three buttons. No path and no address ever travels.
+      {"import.source", Kind::kImportSource, {{"source", Type::kImportSource}}},
+      {"import.toggle", Kind::kImportToggle, {{"id", Type::kUuid}}},
+      {"import.run", Kind::kImportRun, {}},
+      {"import.back", Kind::kImportBack, {}},
+      {"import.close", Kind::kImportClose, {}},
   };
   return schemas;
 }
@@ -181,8 +189,14 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
       "window.minimize", "window.maximize", "window.close",
 #endif
       "space.move", "folder.create", "folder.toggle", "item.move", "sidebar.mode", "sidebar.settings", "sidebar.hold", "archive.now", "archive.show", "archive.restore", "archive.remove", "tabs.sleepNow",
-      "split.open", "split.separate"};
+      "split.open", "split.separate", "import.open"};
     if (!actions.count(a["action"].get<std::string>())) return Refuse("unknown sidebar action");
+    // Import opens the card only: nothing else may ride along (never a path).
+    if (a["action"].get<std::string>() == "import.open") {
+      for (const char* key : {"id", "target", "text", "extra"}) {
+        if (!a[key].get<std::string>().empty()) return Refuse("import.open takes no arguments");
+      }
+    }
     // Split view's menu items act on one tab or split, named by its id.
     if (a["action"].get<std::string>().rfind("split.", 0) == 0) {
       std::string upper;
@@ -257,6 +271,12 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
       case Type::kShortText:
         if (v.size() > kMaxShortTextBytes || !TextOk(v)) {
           return Refuse(std::string("'") + f.key + "' too long or has control characters");
+        }
+        m.text = v;
+        break;
+      case Type::kImportSource:
+        if (!importer::FindSource(v)) {
+          return Refuse(std::string("'") + f.key + "' is not an import source");
         }
         m.text = v;
         break;
@@ -367,6 +387,22 @@ std::string CommandBarShowJson(const std::string& mode, const std::string& text,
   return Dump({{"mode", mode == "edit" ? "edit" : "new"}, {"text", text},
                {"private", is_private}, {"colors", ValidColors(colors)},
                {"background", background}});
+}
+
+std::string ImportStateJson(const ImportState& s) {
+  auto source = [](const ImportSourceRow& r) {
+    return Json{{"id", r.id}, {"name", r.name}, {"kind", r.kind}, {"icon", r.icon}, {"found", r.found}};
+  };
+  Json sources = Json::array();
+  for (const ImportSourceRow& r : s.sources) sources.push_back(source(r));
+  Json entries = Json::array();
+  for (const ImportEntryRow& e : s.entries) {
+    entries.push_back({{"id", e.id}, {"title", e.title}, {"detail", e.detail}, {"checked", e.checked}});
+  }
+  return Dump({{"step", s.step}, {"private", s.is_private}, {"colors", ValidColors(s.colors)},
+               {"background", s.background}, {"sources", sources}, {"chosen", source(s.chosen)},
+               {"entries", entries}, {"summary", s.summary}, {"detail", s.detail},
+               {"message", s.message}, {"note", s.note}, {"wash", ValidColors(s.wash)}});
 }
 
 std::string FindShowJson(bool is_private, const std::vector<std::string>& colors,

@@ -84,6 +84,14 @@ enum class Kind {
   kFindNext,          // find.next     {}      Enter
   kFindPrevious,      // find.previous {}      Shift+Enter
   kFindClose,         // find.close    {}      Esc or Done
+  // Import from Another Browser (the card's own page). Ids and choices only:
+  // never a path or an address. The file a person picks comes from a native
+  // dialog the app opens itself.
+  kImportSource,      // import.source {source: arc|chrome|chromium|brave|edge|vivaldi|helium|html}  (Message::text)
+  kImportToggle,      // import.toggle {id: uuid}  tick or untick a row the app sent
+  kImportRun,         // import.run    {}          Import what is ticked
+  kImportBack,        // import.back   {}          back to the list of browsers
+  kImportClose,       // import.close  {}          Esc, Done or Cancel
 };
 
 struct Message {
@@ -192,6 +200,32 @@ std::string FindResultJson(int active, int total, const std::string& label);
 // match, "n of N" once Chromium has said which match is current, else
 // "N matches" (or "1 match").
 std::string FindCountText(bool query_empty, int active, int total);
+
+// ---- Import from Another Browser (app -> UI) ----------------------------------------------
+struct ImportSourceRow {
+  std::string id, name, kind, icon;  // kind: arc, chromium or html
+  bool found = false;                // a Chromium-family browser with bookmarks on this computer
+};
+struct ImportEntryRow {
+  std::string id, title, detail;  // per-snapshot id (a UUID); never an address
+  bool checked = true;
+};
+struct ImportState {
+  std::string step = "pick";  // pick, choose, working, done, error
+  bool is_private = false;
+  std::vector<std::string> colors;
+  std::string background;
+  std::vector<ImportSourceRow> sources;
+  ImportSourceRow chosen;           // choose, done and error steps
+  std::vector<ImportEntryRow> entries;
+  std::string summary;              // done: "12 pinned tabs, 3 folders, 2 spaces"
+  std::string detail;               // done: "4 were already there."
+  std::string message;              // error or status sentence
+  std::string note;                 // "History is not imported yet. ..."
+  std::vector<std::string> wash;    // done: the new space's colours ("#RRGGBB"), if known
+};
+// {"step","private","colors","background","sources":[…],"chosen":{…},"entries":[…],"summary","detail","message","note"}
+std::string ImportStateJson(const ImportState& state);
 
 // ---- Library (app -> UI) ----------------------------------------------------------------
 // Only text the page puts in with textContent; row ids are per-snapshot UUIDs.

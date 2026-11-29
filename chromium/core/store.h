@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "core/archive_history.h"
+#include "core/import.h"
 #include "core/model.h"
 
 namespace birch::core {
@@ -209,6 +210,11 @@ class Store {
   bool Ungroup(const std::string& folder_id);
   // A tab was selected: its stamps (and a split's other panes') move to |now|.
   void NoteSelected(const std::string& item_id, double now);
+  // Import from Another Browser (core/import.h): fills spaces, folders, pins,
+  // splits, unpinned tabs and favorites from |plan| by the merging rules
+  // there (same-named space filled in, same-named folders merge, a page already
+  // in the space or favorites is skipped: importing twice adds nothing).
+  importer::Counts ImportMerge(const importer::Plan& plan);
 
  private:
   Space* MutableSpace(const std::string& space_id);

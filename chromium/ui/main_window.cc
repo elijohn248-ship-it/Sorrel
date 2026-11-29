@@ -165,6 +165,10 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   bar_overlay_->SetVisible(false);
   find_ = std::make_unique<FindBar>(this, ctx_.is_private);
   find_->Attach(window_);
+  if (!ctx_.is_private) {
+    import_ = std::make_unique<ImportCard>(this);
+    import_->Attach(window_);
+  }
   LayoutSidebar();
   rounded_card_->Attach(window_);
   split_->Attach(window_, area_, rounded_card_.get());
@@ -261,6 +265,12 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     // Find on page searches the focused page or pane (not a preview).
     if (!find_ || destroyed_ || closing_window_ || peek_open() || !selected_id()) return false;
     if (!(id == "find.show" ? find_->Show() : find_->Step(id == "find.next"))) return false;
+  } else if (id == "import.browser") {
+    // Import from Another Browser: a card in normal windows only.
+    if (!import_ || destroyed_ || closing_window_) return false;
+    ClosePeek();
+    if (find_open()) find_->Close(false);
+    import_->Show();
   } else if (id == "tab.new") {
     StartNewTab();
   } else if (id == "tab.cycleNext" || id == "tab.cyclePrevious") {
@@ -343,6 +353,7 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
     }
     if (bar_) bar_->page()->CloseDetached();
     if (find_) find_->BeginWindowClose();
+    if (import_) import_->BeginWindowClose();
     if (peek_) peek_->DestroyOverlays();
     if (split_) split_->BeginClose();
     ctx_.host->WindowClosing(this);
@@ -368,6 +379,10 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
     bool r = find_->closed();
     ready = r && ready;
   }
+  if (import_) {
+    bool r = import_->closed();
+    ready = r && ready;
+  }
   if (peek_) {
     bool r = peek_->TryCloseForWindow();
     ready = r && ready;
@@ -385,6 +400,7 @@ void MainWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
   split_.reset();
   rounded_card_.reset();
   find_.reset();
+  import_.reset();
   peek_.reset();
   pages_.clear();
   closing_.clear();

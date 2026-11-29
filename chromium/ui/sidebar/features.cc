@@ -27,6 +27,7 @@ void MainWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect&) {
   if (window_ && view->IsSame(window_)) { LayoutSidebar(); PlaceBar(); }
   if (peek_open() && window_ && (view->IsSame(window_) || (frame_ && view->IsSame(frame_)))) PlacePeek();
   if (find_) find_->Place();
+  if (import_) import_->Place();
 }
 void MainWindow::LayoutSidebar() {
 #if defined(__linux__)
@@ -163,6 +164,9 @@ void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
     return;
   } else if (m.action == "split.separate") {
     SeparateSplit(m.id);
+    return;
+  } else if (m.action == "import.open") {
+    RunCommand("import.browser");
     return;
   } else if (m.action == "archive.show") {
     ShowArchive("");

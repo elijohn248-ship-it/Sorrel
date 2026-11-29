@@ -31,6 +31,7 @@
 #include "core/tab_recency.h"
 #include "ui/commandbar/commandbar_host.h"
 #include "ui/find/find_bar.h"
+#include "ui/import/import_card.h"
 #include "ui/motion.h"
 #include "ui/peek/peek_host.h"
 #include "ui/sidebar/sidebar_host.h"
@@ -89,7 +90,8 @@ class MainWindow : public CefWindowDelegate,
                    public CommandBarActions,
                    public PeekActions,
                    public SplitActions,
-                   public FindHost {
+                   public FindHost,
+                   public ImportHost {
  public:
   explicit MainWindow(WindowContext context);
   ~MainWindow() override;
@@ -192,6 +194,8 @@ class MainWindow : public CefWindowDelegate,
   // Find on page (ui/find/find_window.cc): Ctrl+F, Ctrl+G, F3 ...
   FindBar* find_bar() const { return find_.get(); }
   bool find_open() const { return find_ && find_->is_open(); }
+  // Import from Another Browser (ui/import/): the card, normal windows only.
+  ImportCard* import_card() const { return import_.get(); }
   // The live page of a tab (nullptr when not loaded).
   engine::Page* PageFor(const std::string& item_id) const;
   size_t LivePageCount() const { return pages_.size(); }
@@ -273,6 +277,12 @@ class MainWindow : public CefWindowDelegate,
   void FindOpenChanged(bool open) override;
   void FindGiveBack() override { CancelAddress(); }
   void FindPieceClosed() override { if (closing_window_ && window_ && !destroyed_) window_->Close(); }
+
+  // ImportHost (ui/import/import_window.cc)
+  void ImportLook(std::vector<std::string>* colors, std::string* background) override;
+  core::importer::Counts ImportApply(const core::importer::Plan& plan) override;
+  void ImportGiveBack() override { CancelAddress(); }
+  void ImportPieceClosed() override { if (closing_window_ && window_ && !destroyed_) window_->Close(); }
 
   // CommandBarActions
   core::SuggestInput BarSuggestInput(const std::string& text) override;
@@ -388,6 +398,7 @@ class MainWindow : public CefWindowDelegate,
   std::string peek_source_;
   std::unique_ptr<FindBar> find_;
   std::string find_split_;  // the split (or "") the bar opened in
+  std::unique_ptr<ImportCard> import_;  // normal windows only
   std::unique_ptr<CommandBarHost> bar_;
   CefRefPtr<CefOverlayController> bar_overlay_;
   core::TabRecency recency_;

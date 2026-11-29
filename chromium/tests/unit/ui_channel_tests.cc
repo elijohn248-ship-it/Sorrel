@@ -146,6 +146,48 @@ int main() {
     Check("find show json", "yes", ok && shown["private"] == true && shown["colors"].size() == 1 &&
                                          shown["text"] == "a\"b" ? "yes" : "no");
   }
+  // Import from Another Browser: a browser id from a fixed list, a row id, buttons.
+  for (const char* source : {"arc", "chrome", "chromium", "brave", "edge", "vivaldi", "helium", "html"}) {
+    Check(std::string("import.source ") + source, "accepted",
+          Verdict("import.source", std::string("{\"source\":\"") + source + "\"}"));
+  }
+  Check("import.source keeps the id", "brave", Parse("import.source", "{\"source\":\"brave\"}").message->text);
+  Check("import.source unknown browser", "refused", Verdict("import.source", "{\"source\":\"netscape\"}"));
+  Check("import.source with a path", "refused", Verdict("import.source", "{\"source\":\"/home/a/Bookmarks\"}"));
+  Check("import.source with an address", "refused", Verdict("import.source", "{\"source\":\"https://a.example/\"}"));
+  Check("import.source with a path key", "refused", Verdict("import.source", "{\"source\":\"arc\",\"path\":\"/tmp/x\"}"));
+  Check("import.source as a number", "refused", Verdict("import.source", "{\"source\":3}"));
+  Check("import.source without a source", "refused", Verdict("import.source", "{}"));
+  Check("import.source upper case", "refused", Verdict("import.source", "{\"source\":\"ARC\"}"));
+  Check("import.toggle with an id", "accepted", Verdict("import.toggle", "{\"id\":" + id + "}"));
+  Check("import.toggle with a path", "refused", Verdict("import.toggle", "{\"id\":\"/etc/passwd\"}"));
+  Check("import.toggle without an id", "refused", Verdict("import.toggle", "{}"));
+  Check("import.toggle with extra keys", "refused", Verdict("import.toggle", "{\"id\":" + id + ",\"file\":\"x\"}"));
+  for (const char* name : {"import.run", "import.back", "import.close"}) {
+    Check(std::string(name) + " with no arguments", "accepted", Verdict(name, "{}"));
+    Check(std::string(name) + " with a path", "refused", Verdict(name, "{\"path\":\"/tmp/Bookmarks\"}"));
+    Check(std::string(name) + " with a script", "refused", Verdict(name, "{\"script\":\"alert(1)\"}"));
+  }
+  {
+    Json a = {{"action", "import.open"}, {"id", ""}, {"target", ""}, {"text", ""}, {"extra", ""}, {"index", 0}, {"value", 0}};
+    Check("sidebar.action import.open", "accepted", Verdict("sidebar.action", a.dump()));
+    a["extra"] = "/home/a/StorableSidebar.json";
+    Check("sidebar.action import.open with a file name", "refused", Verdict("sidebar.action", a.dump()));
+  }
+  {
+    uc::ImportState st;
+    st.step = "done";
+    st.colors = {"#112233", "bad"};
+    st.sources.push_back({"arc", "Arc", "arc", "\xF0\x9F\x8C\x88", true});
+    st.entries.push_back({"0F8FAD5B-D9CB-469F-A165-70867728950E", "a\"b</script>", "3 tabs", true});
+    st.summary = "12 pinned tabs";
+    Json parsed;
+    const bool ok = birch::core::ParseJson(uc::ImportStateJson(st), &parsed);
+    Check("import state json", "yes",
+          ok && parsed["step"] == "done" && parsed["colors"].size() == 1 && parsed["sources"].size() == 1 &&
+                  parsed["entries"][0]["title"] == "a\"b</script>" && parsed["summary"] == "12 pinned tabs"
+              ? "yes" : "no");
+  }
   Check("history.open with an id", "accepted", Verdict("history.open", "{\"id\":" + id + "}"));
   Check("history.open without an id", "refused", Verdict("history.open", "{}"));
   Check("history.open with an address", "refused", Verdict("history.open", "{\"url\":\"https://x.example/\"}"));
@@ -197,7 +239,7 @@ int main() {
     Check("downloads state JSON", "yes",
           ok && j["running"] == 1 && j["rows"].size() == 1 ? "yes" : "no");
   }
-  Check("names listed", "43", std::to_string(uc::Names().size()));
+  Check("names listed", "48", std::to_string(uc::Names().size()));
   {
     uc::ParseResult r =
         Parse("tab.select", "{\"id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}");

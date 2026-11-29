@@ -26,6 +26,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "include/cef_values.h"
 #include "include/views/cef_view.h"
@@ -73,6 +74,15 @@ class UiPage {
   // while the page isn't ready; the observer re-sends state on ui.ready.
   void Send(const std::string& name, const std::string& json);
   void Focus();
+
+  // Opens the system's file chooser for ONE file (a native dialog the app
+  // opens itself: Import from Another Browser). |filters| are CEF accept
+  // filters (".json", "Bookmarks|.html;.htm"). |callback| runs once on the UI
+  // thread with the chosen path, or "" when cancelled. The path never travels
+  // through a channel message or a page. False when the page is not up.
+  using FileCallback = std::function<void(const std::string& path)>;
+  bool RunFileDialog(const std::string& title, const std::vector<std::string>& filters,
+                     FileCallback callback);
 
   // Same window-closing protocol as engine::Page.
   bool TryCloseForWindow();
