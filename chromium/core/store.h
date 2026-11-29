@@ -48,6 +48,11 @@ struct SidebarRow {
   bool expanded = false;
   std::string section;   // favorites, pinned or today
   std::vector<std::string> panes;  // kSplit: the panes' tab ids, in order
+  // Live state, filled by the window (the store knows no engine pages). Split
+  // rows report their selected pane. Defaults mean "not asleep, idle, no host".
+  bool asleep = false;   // selectable but has no live engine page
+  bool loading = false;
+  std::string host;      // display host of the target; empty for folders and bundled pages
 };
 
 enum class SidebarSection { kFavorites, kPinned, kToday, kFolder };

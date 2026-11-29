@@ -112,6 +112,7 @@ BIRCH_TEST_SCENARIO(split) {
     Expect("split", "the picked tab is focused", st->b, M()->selected_id().value_or(""));
     Expect("split", "one sidebar row for both (rows 4 -> 3)", Str(static_cast<int>(st->rows) - 1), Str(static_cast<int>(Rows(M()))));
     Expect("split", "the split is shown", "yes", YesNo(M()->split_shown()));
+    Expect("split", "the focused pane wears its ring (8 pieces)", "8", Str(M()->split_view()->FocusRingVisibleForTest()));
     const auto& r = M()->split_view()->rects();
     const int total = ContentWidth();
     Expect("split", "two panes side by side with an 8 px gap", "yes",

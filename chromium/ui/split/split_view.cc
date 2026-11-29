@@ -1,9 +1,14 @@
 #include "ui/split/split_view.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <vector>
 
 #include "include/views/cef_fill_layout.h"
+#include "include/views/cef_label_button.h"
+#include "include/views/cef_overlay_controller.h"
+#include "include/views/cef_panel_delegate.h"
 
 #include "platform/platform.h"
 
@@ -45,6 +50,138 @@ class SplitView::Divider : public engine::UiPageObserver {
   size_t index_;
   std::unique_ptr<engine::UiPage> page_;
   std::string state_;
+};
+
+
+namespace {
+constexpr int kRingWidth = 2;
+constexpr int kRingRadius = RoundedCard::radius();
+
+class InertButton : public CefButtonDelegate {
+ public:
+  void OnButtonPressed(CefRefPtr<CefButton>) override {}
+  void OnThemeChanged(CefRefPtr<CefView> view) override {
+    view->SetBackgroundColor(CefColorSetARGB(0, 0, 0, 0));
+  }
+ private:
+  IMPLEMENT_REFCOUNTING(InertButton);
+};
+
+// A strip's fill; CEF clears custom backgrounds on theme changes.
+class StripDelegate : public CefPanelDelegate {
+ public:
+  void set_color(cef_color_t c) { color_ = c; }
+  void OnThemeChanged(CefRefPtr<CefView> view) override { view->SetBackgroundColor(color_); }
+ private:
+  cef_color_t color_ = 0;
+  IMPLEMENT_REFCOUNTING(StripDelegate);
+};
+
+// One quarter of a ring (outer radius = the card radius), in |color| with its alpha.
+CefRefPtr<CefImage> RingCorner(cef_color_t color, int corner) {
+  auto image = CefImage::CreateImage();
+  for (int scale : {1, 2}) {
+    const int side = kRingRadius * scale;
+    const double inner = side - kRingWidth * scale;
+    std::vector<unsigned char> rgba(static_cast<size_t>(side * side * 4));
+    for (int y = 0; y < side; ++y) {
+      for (int x = 0; x < side; ++x) {
+        const double dx = (corner & 1) ? x + 0.5 : side - x - 0.5;
+        const double dy = (corner & 2) ? y + 0.5 : side - y - 0.5;
+        const double d = std::hypot(dx, dy);
+        const double cover = std::clamp(side - d + 0.5, 0.0, 1.0) * std::clamp(d - inner + 0.5, 0.0, 1.0);
+        const size_t i = static_cast<size_t>((y * side + x) * 4);
+        const double a = cover * CefColorGetA(color) / 255.0;
+        rgba[i] = static_cast<unsigned char>(CefColorGetR(color));
+        rgba[i + 1] = static_cast<unsigned char>(CefColorGetG(color));
+        rgba[i + 2] = static_cast<unsigned char>(CefColorGetB(color));
+        rgba[i + 3] = static_cast<unsigned char>(std::lround(255 * a));
+      }
+    }
+    image->AddBitmap(static_cast<float>(scale), side, side, CEF_COLOR_TYPE_RGBA_8888,
+                     CEF_ALPHA_TYPE_POSTMULTIPLIED, rgba.data(), rgba.size());
+  }
+  return image;
+}
+}  // namespace
+
+// The focused pane's ring: four straight strips and four rounded corners,
+// all overlay views over the page (the corners' arcs follow the card masks).
+class SplitView::FocusRing {
+ public:
+  explicit FocusRing(CefRefPtr<CefWindow> window) {
+    for (size_t i = 0; i < 4; ++i) {
+      corners_[i] = CefLabelButton::CreateLabelButton(new InertButton(), "");
+      corners_[i]->SetEnabled(false);
+      corners_[i]->SetFocusable(false);
+      corners_[i]->SetInkDropEnabled(false);
+      corners_[i]->SetInsets(CefInsets(0, 0, 0, 0));
+      corners_[i]->SetMinimumSize(CefSize(kRingRadius, kRingRadius));
+      corners_[i]->SetMaximumSize(CefSize(kRingRadius, kRingRadius));
+      corners_[i]->SetBackgroundColor(CefColorSetARGB(0, 0, 0, 0));
+      overlays_[i] = window->AddOverlayView(corners_[i], CEF_DOCKING_MODE_CUSTOM, false);
+      strip_delegates_[i] = new StripDelegate();
+      strips_[i] = CefPanel::CreatePanel(strip_delegates_[i]);
+      overlays_[4 + i] = window->AddOverlayView(strips_[i], CEF_DOCKING_MODE_CUSTOM, false);
+    }
+  }
+  ~FocusRing() {
+    for (auto& o : overlays_) {
+      if (o && o->IsValid()) o->Destroy();
+    }
+  }
+  void Hide() {
+    visible_ = 0;
+    for (auto& o : overlays_) {
+      if (o && o->IsValid()) o->SetVisible(false);
+    }
+  }
+  int visible() const { return visible_; }
+  // |r| is the focused pane in window coordinates.
+  void Place(const CefRect& r, bool dark) {
+    if (r.width < 2 * kRingRadius || r.height < 2 * kRingRadius) {
+      Hide();
+      return;
+    }
+    const cef_color_t color = dark ? CefColorSetARGB(217, 255, 255, 255) : CefColorSetARGB(115, 0, 0, 0);
+    if (!has_color_ || color != color_) {
+      color_ = color;
+      has_color_ = true;
+      for (size_t i = 0; i < 4; ++i) {
+        corners_[i]->SetImage(CEF_BUTTON_STATE_DISABLED, RingCorner(color, static_cast<int>(i)));
+        strip_delegates_[i]->set_color(color);
+        strips_[i]->SetBackgroundColor(color);
+      }
+    }
+    const int run_w = r.width - 2 * kRingRadius, run_h = r.height - 2 * kRingRadius;
+    const CefRect strips[4] = {
+        CefRect(r.x + kRingRadius, r.y, run_w, kRingWidth),                                  // top
+        CefRect(r.x + kRingRadius, r.y + r.height - kRingWidth, run_w, kRingWidth),         // bottom
+        CefRect(r.x, r.y + kRingRadius, kRingWidth, run_h),                                  // left
+        CefRect(r.x + r.width - kRingWidth, r.y + kRingRadius, kRingWidth, run_h)};         // right
+    for (size_t i = 0; i < 4; ++i) {
+      const int x = r.x + ((i & 1) ? r.width - kRingRadius : 0);
+      const int y = r.y + ((i & 2) ? r.height - kRingRadius : 0);
+      if (overlays_[i]->IsValid()) {
+        overlays_[i]->SetBounds(CefRect(x, y, kRingRadius, kRingRadius));
+        overlays_[i]->SetVisible(true);
+      }
+      if (overlays_[4 + i]->IsValid()) {
+        overlays_[4 + i]->SetBounds(strips[i]);
+        overlays_[4 + i]->SetVisible(true);
+      }
+    }
+    visible_ = 8;
+  }
+
+ private:
+  std::array<CefRefPtr<CefLabelButton>, 4> corners_;
+  std::array<CefRefPtr<CefPanel>, 4> strips_;
+  std::array<CefRefPtr<StripDelegate>, 4> strip_delegates_;
+  std::array<CefRefPtr<CefOverlayController>, 8> overlays_;
+  cef_color_t color_ = 0;
+  bool has_color_ = false;
+  int visible_ = 0;
 };
 
 SplitView::SplitView(SplitActions* actions, bool is_private)
@@ -122,7 +259,7 @@ void SplitView::Prepare(size_t panes) {
 
 void SplitView::Show(const std::vector<CefRefPtr<CefView>>& panes, bool stacked,
                      const std::vector<double>& fractions, cef_color_t color,
-                     const std::string& surround) {
+                     const std::string& surround, size_t focused, bool dark) {
   if (!area_ || !window_ || panes.size() < 2 || panes.size() != fractions.size() || closing_ ||
       !Ready(panes.size())) {
     return;
@@ -169,6 +306,15 @@ void SplitView::Show(const std::vector<CefRefPtr<CefView>>& panes, bool stacked,
     d.visible = used;
   }
   shown_ = true;
+  // The ring sits on the focused pane, in window coordinates.
+  CefPoint origin(0, 0);
+  if (focused < rects_.size() && area_->ConvertPointToWindow(origin)) {
+    if (!ring_) ring_ = std::make_unique<FocusRing>(window_);
+    CefRect r = rects_[focused];
+    ring_->Place(CefRect(origin.x + r.x, origin.y + r.y, r.width, r.height), dark);
+  } else if (ring_) {
+    ring_->Hide();
+  }
 }
 
 void SplitView::Hide() {
@@ -184,6 +330,7 @@ void SplitView::Hide() {
     d->visible = false;
   }
   if (decor_) decor_->SetVisible(false);
+  if (ring_) ring_->Hide();
   if (outer_) outer_->SetEnabled(true);
 }
 
@@ -196,6 +343,7 @@ void SplitView::BeginClose() {
     d->page()->CloseDetached();
   }
   for (auto& card : cards_) card->SetEnabled(false);
+  ring_.reset();
 }
 
 bool SplitView::closed() const {
@@ -217,6 +365,8 @@ std::string SplitView::BoundsForTest() const {
 engine::UiPage* SplitView::divider_page(size_t index) const {
   return index < dividers_.size() ? dividers_[index]->page() : nullptr;
 }
+
+int SplitView::FocusRingVisibleForTest() const { return ring_ ? ring_->visible() : 0; }
 
 bool SplitView::divider_visible(size_t index) const {
   return index < dividers_.size() && dividers_[index]->visible;

@@ -37,3 +37,4 @@ Linux frameless caption controls are specific to the Linux Chromium window. Hard
 Chromium Library Archive now supports the Mac’s individual restore and remove operations. Library History, Downloads and bulk archive clearing remain open in Chromium.
 
 The Linux caption strip and floating sidebar repair the Chromium frameless host. The Mac already floats its hover sidebar. The Chromium web animation follows the shared motion and reduced-motion settings.
+- Chromium catch-up (Wave 3b native): row sleeping/loading state fields and the split focus ring match existing Mac behaviour; no Mac/iOS rows owed. Divergence: the ring has no unfocused 0.5 px hairline (Mac draws one).

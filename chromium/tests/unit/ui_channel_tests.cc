@@ -465,6 +465,16 @@ int main() {
     state.rows = {row};
     ok = birch::core::ParseJson(uc::SidebarStateJson(state), &parsed);
     Check("split row lists its panes", "2", ok ? std::to_string(parsed["rows"][0]["panes"].size()) : "x");
+    Check("row live-state defaults", "false|false|", ok ? std::string(parsed["rows"][0]["asleep"].get<bool>() ? "true" : "false") + "|" +
+          (parsed["rows"][0]["loading"].get<bool>() ? "true" : "false") + "|" + parsed["rows"][0]["host"].get<std::string>() : "x");
+    state.rows[0].asleep = true;
+    state.rows[0].loading = true;
+    state.rows[0].host = "</script>\"x.cc";
+    ok = birch::core::ParseJson(uc::SidebarStateJson(state), &parsed);
+    Check("row live-state fields round-trip as data", "true|true|yes",
+          ok ? std::string(parsed["rows"][0]["asleep"].get<bool>() ? "true" : "false") + "|" +
+               (parsed["rows"][0]["loading"].get<bool>() ? "true" : "false") + "|" +
+               (parsed["rows"][0]["host"] == state.rows[0].host ? "yes" : "no") : "x");
   }
   Check("extension id of a known path", "cofgkkdgpfdilddleipdhopfbofennlf",
         birch::core::ExtensionIdForPathBytes("/tmp/x"));
