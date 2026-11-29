@@ -1,7 +1,9 @@
 #include "engine/extensions/bundled.h"
 
 #include <atomic>
+#include <filesystem>
 #include <optional>
+#include <system_error>
 
 #include "include/cef_parser.h"
 
@@ -18,6 +20,74 @@ namespace {
 core::BlockList g_list;  // written once on the UI thread, then read-only
 std::atomic<bool> g_ready{false};
 std::atomic<int> g_blocked{0};
+
+namespace fs = std::filesystem;
+
+fs::path FsPath(const std::string& utf8) {
+  return fs::path(std::u8string(reinterpret_cast<const char8_t*>(utf8.data()), utf8.size()));
+}
+
+// <executable dir>/extensions/ubol, or "" when it isn't there.
+std::string InstalledBlockerDir() {
+  std::string dir = core::JoinPath(
+      core::JoinPath(platform::ExecutableDir(), "extensions"), "ubol");
+  return core::FileExists(core::JoinPath(dir, "manifest.json")) ? dir
+                                                                : std::string();
+}
+
+// What identifies a shipped uBOL: the pin fetch_deps.py writes, else its manifest.
+std::string BlockerPin(const std::string& dir) {
+  std::string pin;
+  if (!core::ReadFileUtf8Path(core::JoinPath(dir, "birch-pin.txt"), &pin) || pin.empty()) {
+    pin.clear();
+    core::ReadFileUtf8Path(core::JoinPath(dir, "manifest.json"), &pin);
+  }
+  return pin;
+}
+
+// Chromium writes the indexed rulesets of an unpacked extension into the
+// extension's own folder (_metadata/), and the installed copy belongs to root
+// (/opt on Linux): loading it in place fails with "Internal error while parsing
+// rules". So the extension runs from <profile>/extensions/ubol, copied again only
+// when the shipped pin changes. The path never changes, so neither do the
+// extension's id and its settings. Returns "" when the copy can't be made.
+std::string StageBlocker(const std::string& installed) {
+  const std::string want = BlockerPin(installed);
+  const std::string root = core::JoinPath(platform::ProfileDir(), "extensions");
+  const std::string dest = core::JoinPath(root, "ubol");
+  if (want.empty()) return std::string();
+  if (core::FileExists(core::JoinPath(dest, "manifest.json")) && BlockerPin(dest) == want) {
+    return dest;
+  }
+  const std::string staging = core::JoinPath(root, "ubol.staging");
+  std::error_code ec;
+  fs::remove_all(FsPath(staging), ec);
+  if (!core::MakeDirectories(staging)) return std::string();
+  fs::directory_iterator it(FsPath(installed), ec), end;
+  for (; !ec && it != end; it.increment(ec)) {
+    if (it->path().filename() == "_metadata") continue;  // indexed by another build
+    fs::copy(it->path(), FsPath(staging) / it->path().filename(),
+             fs::copy_options::recursive, ec);
+  }
+  // Copies keep the installed modes; the profile copy must stay writable for
+  // Chromium's index and for the next replacement.
+  fs::recursive_directory_iterator walk(FsPath(staging), ec), done;
+  for (; !ec && walk != done; walk.increment(ec)) {
+    fs::permissions(walk->path(), fs::perms::owner_write, fs::perm_options::add, ec);
+  }
+  if (!ec && BlockerPin(staging) != want) {
+    ec = std::make_error_code(std::errc::io_error);
+  }
+  if (!ec) fs::remove_all(FsPath(dest), ec);
+  if (!ec) fs::rename(FsPath(staging), FsPath(dest), ec);
+  if (ec) {
+    std::error_code ignored;
+    fs::remove_all(FsPath(staging), ignored);
+    return std::string();
+  }
+  platform::Log("blocking: copied uBlock Origin Lite into the profile");
+  return dest;
+}
 
 class BuiltInHandler : public CefResourceRequestHandler {
  public:
@@ -107,10 +177,16 @@ int BuiltInBlockedCount() {
 }
 
 std::string BundledBlockerDir() {
-  std::string dir = core::JoinPath(
-      core::JoinPath(platform::ExecutableDir(), "extensions"), "ubol");
-  return core::FileExists(core::JoinPath(dir, "manifest.json")) ? dir
-                                                                : std::string();
+  // Browser process only; first called while the command line is prepared.
+  static const std::string dir = [] {
+    const std::string installed = InstalledBlockerDir();
+    if (installed.empty()) return installed;
+    const std::string staged = StageBlocker(installed);
+    if (!staged.empty()) return staged;
+    platform::Log("blocking: could not copy uBlock Origin Lite into the profile; loading it in place");
+    return installed;
+  }();
+  return dir;
 }
 
 void AddBundledExtensions(CefRefPtr<CefCommandLine> command_line) {

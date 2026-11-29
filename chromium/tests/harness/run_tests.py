@@ -504,17 +504,38 @@ def test_privacy():
 
 def test_blocking():
     """Bundled uBlock Origin Lite (privacy_hooks.cc ▸ blocking): the ad and
-    tracker hosts are never requested; ordinary requests are."""
+    tracker hosts are never requested; ordinary requests are. The shipped
+    extension folder is read-only here, as the .deb installs it under /opt:
+    Chromium indexes uBOL's rules into Birch's copy in the profile and never
+    writes beside the executable."""
     before = len(server_requests())
     hosts = ("ad.doubleclick.net", "www.google-analytics.com")
-    run = run_app("blocking", {"BIRCH_TEST": "blocking", "BIRCH_PERSIST": "1",
-                               "BIRCH_HOSTMAP": ",".join(hosts)}, 120)
+    installed = os.path.join(os.path.dirname(A.app), "extensions", "ubol")
+    locked = []
+    if A.platform == "linux":
+        locked = [(d, os.stat(d).st_mode) for d, _, _ in os.walk(installed)]
+        for d, mode in locked:
+            os.chmod(d, mode & ~0o222)
+    try:
+        run = run_app("blocking", {"BIRCH_TEST": "blocking", "BIRCH_PERSIST": "1",
+                                   "BIRCH_HOSTMAP": ",".join(hosts)}, 120)
+    finally:
+        for d, mode in reversed(locked):
+            os.chmod(d, mode)
     reached = [r for r in server_requests()[before:] if r["host"] in hosts]
-    ok = passed(run) and not reached
+    indexed = os.path.isdir(os.path.join(run["home"], "extensions", "ubol", "_metadata",
+                                         "generated_indexed_rulesets"))
+    written = os.path.exists(os.path.join(installed, "_metadata"))
+    ok = passed(run) and not reached and indexed and not written
     record("built-in blocking (uBlock Origin Lite), normal and private",
            "PASS" if ok else "FAIL",
            check_lines(run) + grep(run, "blocking:") +
-           [f"ad/tracker requests that reached the server: {len(reached)}"])
+           [f"ad/tracker requests that reached the server: {len(reached)}",
+            f"shipped uBOL folder read-only during the run: {'yes' if locked else 'no'} "
+            f"({len(locked)} folders)",
+            f"uBOL rules indexed in the profile copy: {'yes' if indexed else 'no'} (expected yes)",
+            f"anything written into the shipped uBOL folder: {'yes' if written else 'no'} "
+            "(expected no)"])
 
 
 def test_identity():
