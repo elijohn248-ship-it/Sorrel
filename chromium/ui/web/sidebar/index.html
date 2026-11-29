@@ -11,6 +11,8 @@
 <link rel="stylesheet" href="library.css">
 <script src="shared/motion.js" defer></script>
 <script src="shared/channel.js" defer></script>
+<script src="shared/theme.js" defer></script>
+<script src="shared/icons.js" defer></script>
 <script src="update.js" defer></script>
 <script src="asks.js" defer></script>
 <script src="sitecontrols.js" defer></script>
@@ -24,25 +26,19 @@
 <div id="sidebar-surface">
 <canvas id="grain" aria-hidden="true"></canvas>
 <header class="top">
-  <div id="window-controls" role="group" aria-label="Window controls" hidden>
-    <button class="icon" data-command="window.close" aria-label="Close window" title="Close window">×</button>
-    <button class="icon" data-command="window.minimize" aria-label="Minimize window" title="Minimize">−</button>
-    <button class="icon" data-command="window.maximize" aria-label="Maximize or restore window" title="Maximize or restore">□</button>
+  <div class="chrome-row">
+    <div id="window-controls" role="group" aria-label="Window controls" hidden>
+      <button class="icon" data-command="window.close" aria-label="Close window" title="Close window"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#close"/></svg></button>
+      <button class="icon" data-command="window.minimize" aria-label="Minimize window" title="Minimize"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#minimize"/></svg></button>
+      <button class="icon" data-command="window.maximize" aria-label="Maximize or restore window" title="Maximize or restore"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#maximize"/></svg></button>
+    </div>
+    <nav class="nav" aria-label="Navigation">
+      <button id="back" class="icon motion-glide" title="Back" aria-label="Back" disabled><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#back"/></svg></button>
+      <button id="forward" class="icon motion-glide" title="Forward" aria-label="Forward" disabled><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#forward"/></svg></button>
+      <button id="reload" class="icon motion-glide" title="Reload" aria-label="Reload" disabled><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#reload"/></svg></button>
+      <button id="sidebar-mode" class="icon motion-glide" title="Enable Sidebar Auto-hide (Ctrl+S)" aria-label="Enable Sidebar Auto-hide (Ctrl+S)"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#sidebar"/></svg></button>
+    </nav>
   </div>
-  <nav class="nav" aria-label="Navigation">
-    <button id="back" class="icon motion-glide" title="Back" aria-label="Back" disabled>
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>
-    </button>
-    <button id="forward" class="icon motion-glide" title="Forward" aria-label="Forward" disabled>
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>
-    </button>
-    <button id="reload" class="icon motion-glide" title="Reload" aria-label="Reload" disabled>
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/></svg>
-    </button>
-    <button id="sidebar-mode" class="icon motion-glide" title="Enable Sidebar Auto-hide (Ctrl+S)" aria-label="Enable Sidebar Auto-hide (Ctrl+S)">
-      <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M6 3v10"/></svg>
-    </button>
-  </nav>
   <label class="address motion-glide" id="address-pill">
     <span class="not-secure" id="not-secure" hidden>Not secure</span>
     <input id="address" type="text" spellcheck="false" autocomplete="off"
@@ -52,7 +48,7 @@
 <div class="space-heading">
   <button class="space-title motion-glide" id="space-title" aria-label="Customize Space" title="Customize Space"></button>
   <details id="sidebar-menu">
-    <summary class="icon motion-glide" aria-label="Sidebar Actions" title="Sidebar Actions">⋯</summary>
+    <summary class="icon motion-glide" aria-label="Sidebar Actions" title="Sidebar Actions"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#more"/></svg></summary>
     <div class="menu">
       <button id="new-folder" type="button">New Folder</button>
       <button id="show-downloads" type="button">Show Downloads</button>
@@ -71,7 +67,7 @@
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <template id="new-tab-template">
   <button id="new-tab" type="button" class="new-tab motion-glide">
-    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
+    <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#plus"/></svg>
     <span>New Tab</span>
   </button>
 </template>
@@ -82,11 +78,11 @@
       <div id="spaces" class="spaces" role="group" aria-label="Spaces"></div>
     </div>
     <button id="library-button" class="icon motion-glide" aria-label="Library" title="Library: Downloads, History, Archive" data-running="0">
-      <svg class="lib-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v7M5 7l3 3 3-3M3.5 13h9"/></svg>
+      <svg class="ic lib-icon" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#download"/></svg>
       <svg class="ring" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="10.5"/><circle class="ring-fill" cx="12" cy="12" r="10.5" pathLength="100"/></svg>
     </button>
     <button id="new-space" class="icon motion-glide" aria-label="New Space" title="New Space">
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
+      <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#plus"/></svg>
     </button>
   </div>
 </footer>

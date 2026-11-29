@@ -22,12 +22,7 @@
 
   function setLook(msg) {
     const root = document.documentElement;
-    root.classList.toggle("private", Boolean(msg.private));
-    if (Array.isArray(msg.colors) && msg.colors.length) {
-      root.style.setProperty("--accent", msg.colors[msg.colors.length - 1]);
-    } else {
-      root.style.removeProperty("--accent");
-    }
+    BirchTheme.apply(msg);
   }
 
   function sendQuery() {

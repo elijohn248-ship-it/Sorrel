@@ -15,6 +15,8 @@
   --fade-in: 140ms;
   --fade-out: 120ms;
   --fade-glide: 160ms;
+  /* One turn of a loading spinner (only while a row is loading). */
+  --spin: 800ms;
 }
 
 @media (prefers-reduced-motion: reduce) {

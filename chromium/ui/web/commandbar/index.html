@@ -8,13 +8,15 @@
 <link rel="stylesheet" href="commandbar.css">
 <script src="shared/motion.js" defer></script>
 <script src="shared/channel.js" defer></script>
+<script src="shared/theme.js" defer></script>
+<script src="shared/icons.js" defer></script>
 <script src="commandbar.js" defer></script>
 </head>
 <body>
 <!-- Ctrl+T (centred) and Ctrl+L (in place): type, arrow, Return, Esc -->
 <section id="bar" hidden>
   <div class="field">
-    <svg class="glass" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></svg>
+    <svg class="ic glass" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#search"/></svg>
     <input id="text" type="text" spellcheck="false" autocomplete="off"
            placeholder="Search or enter address" aria-label="Search or enter address"
            role="combobox" aria-expanded="false" aria-controls="results">

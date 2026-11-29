@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="display:none">
+  <!-- Birch's one icon sprite. Each symbol is drawn in a 16 px box and styled by
+       the page (.ic in base.css: stroke 1.6, round caps, currentColor). -->
+  <symbol id="close" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></symbol>
+  <symbol id="close-sm" viewBox="0 0 16 16"><path d="m3 3 10 10M13 3 3 13"/></symbol>
+  <symbol id="minimize" viewBox="0 0 16 16"><path d="M4 8h8"/></symbol>
+  <symbol id="maximize" viewBox="0 0 16 16"><rect x="3.5" y="3.5" width="9" height="9" rx="1.5"/></symbol>
+  <symbol id="back" viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></symbol>
+  <symbol id="forward" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></symbol>
+  <symbol id="reload" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/></symbol>
+  <symbol id="sidebar" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M6 3v10"/></symbol>
+  <symbol id="plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+  <symbol id="more" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r=".6"/><circle cx="8" cy="8" r=".6"/><circle cx="12.5" cy="8" r=".6"/></symbol>
+  <symbol id="shield" viewBox="0 0 16 16"><path d="M8 2 3 4v4c0 3 2 5 5 6 3-1 5-3 5-6V4z"/><path d="m6 8 1.5 1.5L10.5 6.5"/></symbol>
+  <symbol id="shield-off" viewBox="0 0 16 16"><path d="M8 2 3 4v4c0 3 2 5 5 6 3-1 5-3 5-6V4z"/><path d="m6.5 6.5 3 3M9.5 6.5l-3 3"/></symbol>
+  <symbol id="globe" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c2 1.8 2 9.2 0 11M8 2.5c-2 1.8-2 9.2 0 11"/></symbol>
+  <symbol id="folder" viewBox="0 0 16 16"><path d="M2.5 5a1 1 0 0 1 1-1h3l1.5 1.5h4.5a1 1 0 0 1 1 1V11.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="split" viewBox="0 0 16 16"><rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M8 3.5v9"/></symbol>
+  <symbol id="birch" viewBox="0 0 16 16"><path d="M8 13.5V3M8 7 5.5 4.5M8 9.5l2.5-2.5"/></symbol>
+  <symbol id="search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></symbol>
+  <symbol id="download" viewBox="0 0 16 16"><path d="M8 2.5v7M5 7l3 3 3-3M3.5 13h9"/></symbol>
+  <symbol id="chevron-up" viewBox="0 0 16 16"><path d="m4 10 4-4 4 4"/></symbol>
+  <symbol id="chevron-down" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></symbol>
+  <symbol id="arrow-up-right" viewBox="0 0 16 16"><path d="M5 11 11 5M6 5h5v5"/></symbol>
+  <symbol id="command" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></symbol>
+  <symbol id="bang" viewBox="0 0 16 16"><path d="M8 3v6.5M8 12.5v.01"/></symbol>
+  <symbol id="folder-open" viewBox="0 0 16 16"><path d="M2.5 12.5v-8a1 1 0 0 1 1-1h3l1.5 1.5h4a1 1 0 0 1 1 1V7M2.5 12.5l1.5-5h9.5l-1.5 5z"/></symbol>
+  <symbol id="tab" viewBox="0 0 16 16"><rect x="2.5" y="4" width="11" height="8" rx="1.5"/><path d="M2.5 6.5h11"/></symbol>
+</svg>

@@ -193,11 +193,11 @@
     const control = document.createElement("button");
     control.type = "button";
     control.className = "row-main";
-    if (row.kind === "favorite") {
-      const mark = document.createElement("span");
-      mark.className = "favorite-mark";
-      mark.setAttribute("aria-hidden", "true");
-      control.append(mark);
+    if (row.target || row.kind === "folder") {
+      const slot = document.createElement("span");
+      slot.className = "row-icon";
+      slot.setAttribute("aria-hidden", "true");
+      control.append(slot);
     }
     const title = document.createElement("span");
     title.className = "title";
@@ -217,7 +217,7 @@
       if (row.kind === "today" || row.kind === "split") {
         const close = document.createElement("button");
         close.className = "close";
-        close.textContent = "×";
+        close.append(BirchIcons.icon("close-sm"));
         close.title = "Close Tab";
         close.setAttribute("aria-label", "Close Tab");
         close.addEventListener("click", (e) => {
@@ -261,7 +261,38 @@
     return result;
   }
 
+  // The 16 px leading slot: a monogram for a site (a Birch mark for a bundled
+  // page, whose host is empty), a folder or split symbol, or a spinner while
+  // the row's page loads. Missing asleep/loading/host fields count as false.
+  function updateIcon(li, row) {
+    const slot = li.querySelector(".row-icon");
+    if (!slot) return;
+    const loading = row.loading === true;
+    const sig = [row.kind, row.host, row.host === undefined ? row.title : "", loading].join("|");
+    li.classList.toggle("asleep", row.asleep === true);
+    li.classList.toggle("loading", loading);
+    if (slot.dataset.sig === sig) return;
+    slot.dataset.sig = sig;
+    slot.replaceChildren();
+    if (loading) {
+      const spinner = document.createElement("span");
+      spinner.className = "spinner";
+      slot.append(spinner);
+    } else if (row.kind === "folder") {
+      slot.append(BirchIcons.icon("folder"));
+    } else if (row.kind === "split") {
+      slot.append(BirchIcons.icon("split"));
+    } else if (row.host === "") {
+      slot.append(BirchIcons.icon("birch"));
+    } else {
+      slot.append(BirchIcons.monogram(row.host, row.title));
+    }
+  }
+
   function renderRows(rows, selected) {
+    // Favorites: icon tiles, as many columns as there are, up to four.
+    const favorites = rows.filter((row) => row.kind === "favorite").length;
+    tabsEl.style.setProperty("--cols", String(Math.max(1, Math.min(4, favorites))));
     const existing = new Map();
     for (const li of tabsEl.children) {
       if (!li.classList.contains("leaving")) existing.set(li.dataset.key, li);
@@ -285,9 +316,9 @@
         const text = String(row.title || "");
         title.textContent = text;
         li.title = text;
-        const mark = li.querySelector(".favorite-mark");
-        if (mark) mark.textContent = Array.from(text.trim())[0]?.toLocaleUpperCase() || "•";
+        if (row.kind === "favorite") li.setAttribute("aria-label", text);
       }
+      updateIcon(li, row);
       if (row.kind === "folder") {
         li.querySelector("button").setAttribute("aria-expanded", String(Boolean(row.expanded)));
       }
@@ -342,7 +373,11 @@
       existing.delete(space.id);
       button.draggable = !isPrivate;
       button.dataset.index = String(index);
-      button.textContent = space.icon || "◈";
+      if (space.icon) {
+        button.textContent = space.icon;
+      } else if (!button.querySelector(".ic")) {
+        button.replaceChildren(BirchIcons.icon("birch"));
+      }
       button.title = space.name;
       button.setAttribute("aria-label", space.name);
       button.setAttribute("aria-pressed", String(space.id === currentSpace));
@@ -699,7 +734,7 @@
       details.textContent = tab.space + " · " + date;
       restore.append(details);
       const remove = document.createElement("button");
-      remove.textContent = "×";
+      remove.append(BirchIcons.icon("close-sm"));
       remove.title = "Remove " + title + " from archive";
       remove.setAttribute("aria-label", remove.title);
       restore.onclick = () => action("archive.restore", { id: generation, index });

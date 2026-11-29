@@ -19,7 +19,7 @@
     const root = document.documentElement;
     stacked = Boolean(msg && msg.stacked);
     root.classList.toggle("stacked", stacked);
-    root.classList.toggle("private", Boolean(msg && msg.private));
+    BirchTheme.apply(msg);
     divider.setAttribute("aria-orientation", stacked ? "horizontal" : "vertical");
     if (msg && /^#[0-9a-fA-F]{6}$/.test(msg.background || "")) {
       root.style.setProperty("--gap", msg.background);

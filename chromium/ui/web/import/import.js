@@ -34,10 +34,7 @@
 
   function look(msg) {
     const root = document.documentElement;
-    root.classList.toggle("private", Boolean(msg.private));
-    const colors = Array.isArray(msg.colors) ? msg.colors : [];
-    if (colors.length) root.style.setProperty("--accent", colors[colors.length - 1]);
-    else root.style.removeProperty("--accent");
+    BirchTheme.apply(msg);
   }
 
   function wash(colors) {
@@ -47,7 +44,6 @@
       const b = colors[colors.length - 1];
       root.style.setProperty("--wash-a", a + "33");
       root.style.setProperty("--wash-b", b + "1f");
-      root.style.setProperty("--accent", b);
     } else {
       root.style.removeProperty("--wash-a");
       root.style.removeProperty("--wash-b");

@@ -1,25 +1,11 @@
 /* The import card. The page fills an overlay the app places near the top of
    the window; the card is the whole page. */
 :root {
-  --card: #f9f8fc;
-  --card-line: rgba(40, 36, 70, 0.16);
-  --hover: rgba(110, 100, 220, 0.10);
-  --accent: #5a50d6;
-  --accent-text: #14131a;
-  --bad: #b3261e;
   --wash-a: transparent;
   --wash-b: transparent;
 }
-:root.private {
-  --card: #2d2a36;
-  --card-line: rgba(255, 255, 255, 0.16);
-  --hover: rgba(160, 150, 255, 0.16);
-  --accent: #a9a0ff;
-  --accent-text: #1d1b26;
-  --bad: #ff8a80;
-}
-html, body { background: var(--card); }
-body { border: 1px solid var(--card-line); }
+html, body { background: var(--surface); }
+body { border: 1px solid var(--surface-line); }
 [hidden] { display: none !important; }
 
 #card {
@@ -27,30 +13,30 @@ body { border: 1px solid var(--card-line); }
   overflow: hidden; background-image: linear-gradient(160deg, var(--wash-a), var(--wash-b) 70%);
 }
 #head { display: flex; align-items: center; gap: 8px; min-height: 30px; }
-#head h1 { flex: 1; margin: 0; font-size: 15px; font-weight: 650; }
-#head-icon { font-size: 18px; line-height: 1; }
+#head h1 { flex: 1; margin: 0; font-size: var(--font-lg); font-weight: 650; }
+#head-icon { font-size: var(--font-xl); line-height: 1; }
 #head-icon:empty { display: none; }
-.icon { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; }
+.icon { width: 28px; height: 28px; border-radius: var(--radius-md); display: grid; place-items: center; }
 .icon:hover { background: var(--hover); }
-.icon svg { width: 14px; height: 14px; fill: none; stroke: var(--text-soft); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.icon .ic { color: var(--text-soft); }
 
 #step { flex: 1; min-height: 0; margin-top: 10px; overflow-y: auto; }
 #step p { margin: 0 0 10px; color: var(--text-soft); }
-#note { margin: 8px 0 0; font-size: 12px; color: var(--text-soft); }
+#note { margin: 8px 0 0; font-size: var(--font-sm); color: var(--text-soft); }
 
 ul.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .row {
-  display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 10px;
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: var(--radius-lg);
   text-align: left; cursor: default;
 }
 .row:hover:not(:disabled) { background: var(--hover); }
 .row:disabled { opacity: 0.45; }
-.row .glyph { flex: none; width: 24px; text-align: center; font-size: 18px; }
+.row .glyph { flex: none; width: 24px; text-align: center; font-size: var(--font-xl); }
 .row .text { flex: 1; min-width: 0; }
 .row .name { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.row .sub { display: block; font-size: 12px; color: var(--text-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .sub { display: block; font-size: var(--font-sm); color: var(--text-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .box {
-  flex: none; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--text-soft);
+  flex: none; width: 18px; height: 18px; border-radius: var(--radius-sm); border: 1.5px solid var(--text-soft);
   display: grid; place-items: center;
 }
 .box svg { width: 12px; height: 12px; fill: none; stroke: var(--accent-text); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
@@ -58,7 +44,7 @@ ul.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction
 .row[aria-checked="true"] .box svg { opacity: 1; }
 
 #actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; min-height: 32px; }
-#actions button { height: 30px; padding: 0 14px; border-radius: 8px; font-weight: 600; }
+#actions button { height: 30px; padding: 0 14px; border-radius: var(--radius-md); font-weight: 600; }
 #actions button:hover:not(:disabled) { background: var(--hover); }
 #actions button.primary { background: var(--accent); color: var(--accent-text); }
 #actions button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
@@ -68,6 +54,6 @@ ul.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction
 .ring { width: 72px; height: 72px; }
 .ring circle { fill: none; stroke: var(--accent); stroke-width: 4; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; }
 .ring path { fill: none; stroke: var(--accent); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
-.done .summary { font-size: 15px; font-weight: 650; color: var(--text); margin: 6px 0 0; }
+.done .summary { font-size: var(--font-lg); font-weight: 650; color: var(--text); margin: 6px 0 0; }
 .done .detail { color: var(--text-soft); margin: 0; }
-.fail { color: var(--bad); padding-top: 6px; }
+.fail { color: var(--danger); padding-top: 6px; }

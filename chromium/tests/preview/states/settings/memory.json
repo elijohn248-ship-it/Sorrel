@@ -1,0 +1,20 @@
+[
+ {
+  "name": "settings.state",
+  "data": {
+   "section": "memory",
+   "private": false,
+   "colors": [
+    "#7c6cf0",
+    "#4fb6d6"
+   ],
+   "values": {},
+   "blocked": [],
+   "shortcuts": [],
+   "update": {},
+   "ubol": false,
+   "message": "",
+   "freed": ""
+  }
+ }
+]

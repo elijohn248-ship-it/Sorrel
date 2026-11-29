@@ -1,0 +1,16 @@
+[
+ {
+  "name": "import.state",
+  "data": {
+   "step": "pick",
+   "private": false,
+   "colors": [
+    "#7c6cf0",
+    "#4fb6d6"
+   ],
+   "sources": [],
+   "items": [],
+   "message": ""
+  }
+ }
+]

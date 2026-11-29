@@ -1,0 +1,37 @@
+[
+ {
+  "name": "switcher.show",
+  "data": {
+   "tabs": [
+    {
+     "id": "t1",
+     "title": "Welcome to Birch",
+     "host": "birch"
+    },
+    {
+     "id": "t2",
+     "title": "Example Domain page",
+     "host": "example.com"
+    },
+    {
+     "id": "t3",
+     "title": "A long title that is guaranteed to clip somewhere",
+     "host": "longsite.example.co.uk"
+    },
+    {
+     "id": "t4",
+     "title": "Rust Programming Language",
+     "host": "rust-lang.org"
+    }
+   ],
+   "selected": "t2",
+   "modifier": "Control",
+   "private": false,
+   "colors": [
+    "#7c6cf0",
+    "#4fb6d6"
+   ],
+   "background": "#ece9f7"
+  }
+ }
+]

@@ -1,0 +1,22 @@
+[
+ {
+  "name": "find.show",
+  "data": {
+   "private": false,
+   "colors": [
+    "#7c6cf0",
+    "#4fb6d6"
+   ],
+   "background": "#ece9f7",
+   "text": "example"
+  }
+ },
+ {
+  "name": "find.result",
+  "data": {
+   "active": 2,
+   "total": 7,
+   "label": "2 of 7"
+  }
+ }
+]

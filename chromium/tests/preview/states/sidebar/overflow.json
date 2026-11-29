@@ -1,0 +1,657 @@
+[
+ {
+  "name": "state",
+  "data": {
+   "space": {
+    "title": "Personal",
+    "private": false,
+    "colors": [
+     "#7c6cf0",
+     "#4fb6d6"
+    ],
+    "background": "#ece9f7"
+   },
+   "rows": [
+    {
+     "kind": "separator",
+     "id": "sep",
+     "target": "",
+     "title": "",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": []
+    },
+    {
+     "kind": "today",
+     "id": "o0",
+     "target": "o0",
+     "title": "Overflowing tab number 1",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site0.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o1",
+     "target": "o1",
+     "title": "Overflowing tab number 2",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site1.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o2",
+     "target": "o2",
+     "title": "Overflowing tab number 3",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site2.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o3",
+     "target": "o3",
+     "title": "Overflowing tab number 4",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site3.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o4",
+     "target": "o4",
+     "title": "Overflowing tab number 5",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site4.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o5",
+     "target": "o5",
+     "title": "Overflowing tab number 6",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site5.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o6",
+     "target": "o6",
+     "title": "Overflowing tab number 7",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site6.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o7",
+     "target": "o7",
+     "title": "Overflowing tab number 8",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site7.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o8",
+     "target": "o8",
+     "title": "Overflowing tab number 9",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site8.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o9",
+     "target": "o9",
+     "title": "Overflowing tab number 10",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site0.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o10",
+     "target": "o10",
+     "title": "Overflowing tab number 11",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site1.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o11",
+     "target": "o11",
+     "title": "Overflowing tab number 12",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site2.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o12",
+     "target": "o12",
+     "title": "Overflowing tab number 13",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site3.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o13",
+     "target": "o13",
+     "title": "Overflowing tab number 14",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site4.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o14",
+     "target": "o14",
+     "title": "Overflowing tab number 15",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site5.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o15",
+     "target": "o15",
+     "title": "Overflowing tab number 16",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site6.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o16",
+     "target": "o16",
+     "title": "Overflowing tab number 17",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site7.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o17",
+     "target": "o17",
+     "title": "Overflowing tab number 18",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site8.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o18",
+     "target": "o18",
+     "title": "Overflowing tab number 19",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site0.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o19",
+     "target": "o19",
+     "title": "Overflowing tab number 20",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site1.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o20",
+     "target": "o20",
+     "title": "Overflowing tab number 21",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site2.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o21",
+     "target": "o21",
+     "title": "Overflowing tab number 22",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site3.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o22",
+     "target": "o22",
+     "title": "Overflowing tab number 23",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site4.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o23",
+     "target": "o23",
+     "title": "Overflowing tab number 24",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site5.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o24",
+     "target": "o24",
+     "title": "Overflowing tab number 25",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site6.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o25",
+     "target": "o25",
+     "title": "Overflowing tab number 26",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site7.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o26",
+     "target": "o26",
+     "title": "Overflowing tab number 27",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site8.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o27",
+     "target": "o27",
+     "title": "Overflowing tab number 28",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site0.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o28",
+     "target": "o28",
+     "title": "Overflowing tab number 29",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site1.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o29",
+     "target": "o29",
+     "title": "Overflowing tab number 30",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site2.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o30",
+     "target": "o30",
+     "title": "Overflowing tab number 31",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site3.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o31",
+     "target": "o31",
+     "title": "Overflowing tab number 32",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site4.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o32",
+     "target": "o32",
+     "title": "Overflowing tab number 33",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site5.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o33",
+     "target": "o33",
+     "title": "Overflowing tab number 34",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site6.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o34",
+     "target": "o34",
+     "title": "Overflowing tab number 35",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site7.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o35",
+     "target": "o35",
+     "title": "Overflowing tab number 36",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site8.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o36",
+     "target": "o36",
+     "title": "Overflowing tab number 37",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site0.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o37",
+     "target": "o37",
+     "title": "Overflowing tab number 38",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site1.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o38",
+     "target": "o38",
+     "title": "Overflowing tab number 39",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site2.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "o39",
+     "target": "o39",
+     "title": "Overflowing tab number 40",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "site3.example.com"
+    }
+   ],
+   "selected": "o3",
+   "address": {
+    "text": "example.com",
+    "full": "https://example.com/docs",
+    "notSecure": false,
+    "bundled": false
+   },
+   "nav": {
+    "back": true,
+    "forward": false,
+    "reload": true,
+    "loading": false
+   },
+   "windowControls": true,
+   "spaces": [
+    {
+     "id": "s1",
+     "name": "Personal",
+     "icon": "🌿"
+    },
+    {
+     "id": "s2",
+     "name": "Work",
+     "icon": ""
+    },
+    {
+     "id": "s3",
+     "name": "Read",
+     "icon": "📚"
+    }
+   ],
+   "currentSpace": "s1",
+   "sidebarMode": "pinned",
+   "settings": {
+    "sidebarHoverEdgeWidth": 6,
+    "sidebarOvershootReach": 24,
+    "sidebarHideDelay": 0.6,
+    "sidebarAnimationDuration": 0.2,
+    "nativeHover": false
+   },
+   "theme": {
+    "colors": [
+     "#7c6cf0",
+     "#4fb6d6"
+    ],
+    "angle": -15,
+    "intensity": 0.5,
+    "grain": 0,
+    "brightness": 0,
+    "separateLogins": false,
+    "light": {
+     "stops": [
+      {
+       "r": 0.8862745098039215,
+       "g": 0.8627450980392157,
+       "b": 0.9686274509803922,
+       "a": 1
+      },
+      {
+       "r": 0.8392156862745098,
+       "g": 0.8862745098039215,
+       "b": 0.9647058823529412,
+       "a": 1
+      },
+      {
+       "r": 0.8156862745098039,
+       "g": 0.9254901960784314,
+       "b": 0.9529411764705882,
+       "a": 1
+      }
+     ],
+     "locations": [
+      0.0,
+      0.5,
+      1.0
+     ],
+     "grain": 0
+    },
+    "dark": {
+     "stops": [
+      {
+       "r": 0.20392156862745098,
+       "g": 0.1803921568627451,
+       "b": 0.32941176470588235,
+       "a": 1
+      },
+      {
+       "r": 0.17254901960784313,
+       "g": 0.20392156862745098,
+       "b": 0.3607843137254902,
+       "a": 1
+      },
+      {
+       "r": 0.14901960784313725,
+       "g": 0.24313725490196078,
+       "b": 0.33725490196078434,
+       "a": 1
+      }
+     ],
+     "locations": [
+      0.0,
+      0.5,
+      1.0
+     ],
+     "grain": 0
+    }
+   }
+  }
+ }
+]

@@ -1,0 +1,291 @@
+[
+ {
+  "name": "state",
+  "data": {
+   "space": {
+    "title": "Personal",
+    "private": false,
+    "colors": [
+     "#7c6cf0",
+     "#4fb6d6"
+    ],
+    "background": "#ece9f7"
+   },
+   "rows": [
+    {
+     "kind": "favorite",
+     "id": "f1",
+     "target": "f1",
+     "title": "Mail",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "mail.example.com"
+    },
+    {
+     "kind": "favorite",
+     "id": "f2",
+     "target": "f2",
+     "title": "Docs",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "docs.example.org"
+    },
+    {
+     "kind": "favorite",
+     "id": "f3",
+     "target": "f3",
+     "title": "Calendar",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "calendar.example.net"
+    },
+    {
+     "kind": "pinned",
+     "id": "p1",
+     "target": "p1",
+     "title": "Pinned Reference",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "reference.example.com"
+    },
+    {
+     "kind": "folder",
+     "id": "d1",
+     "target": "",
+     "title": "Research",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": true,
+     "section": "",
+     "panes": []
+    },
+    {
+     "kind": "pinned",
+     "id": "p2",
+     "target": "p2",
+     "title": "Paper one",
+     "depth": 1,
+     "parent": "d1",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "arxiv.org"
+    },
+    {
+     "kind": "pinned",
+     "id": "p3",
+     "target": "p3",
+     "title": "Paper two",
+     "depth": 1,
+     "parent": "d1",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "arxiv.org"
+    },
+    {
+     "kind": "folder",
+     "id": "d2",
+     "target": "",
+     "title": "Closed folder",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": []
+    },
+    {
+     "kind": "separator",
+     "id": "sep",
+     "target": "",
+     "title": "",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": []
+    },
+    {
+     "kind": "today",
+     "id": "t1",
+     "target": "t1",
+     "title": "Welcome to Birch",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": ""
+    },
+    {
+     "kind": "today",
+     "id": "t2",
+     "target": "t2",
+     "title": "Example Domain – documentation",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "example.com"
+    },
+    {
+     "kind": "today",
+     "id": "t3",
+     "target": "t3",
+     "title": "A very long tab title that should be truncated with an ellipsis at the end",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "longsite.example.co.uk"
+    },
+    {
+     "kind": "today",
+     "id": "t4",
+     "target": "t4",
+     "title": "Rust Programming Language",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "host": "rust-lang.org"
+    }
+   ],
+   "selected": "t2",
+   "address": {
+    "text": "example.com",
+    "full": "https://example.com/docs",
+    "notSecure": false,
+    "bundled": false
+   },
+   "nav": {
+    "back": true,
+    "forward": false,
+    "reload": true,
+    "loading": false
+   },
+   "windowControls": true,
+   "spaces": [
+    {
+     "id": "s1",
+     "name": "Personal",
+     "icon": "🌿"
+    },
+    {
+     "id": "s2",
+     "name": "Work",
+     "icon": ""
+    },
+    {
+     "id": "s3",
+     "name": "Read",
+     "icon": "📚"
+    }
+   ],
+   "currentSpace": "s1",
+   "sidebarMode": "pinned",
+   "settings": {
+    "sidebarHoverEdgeWidth": 6,
+    "sidebarOvershootReach": 24,
+    "sidebarHideDelay": 0.6,
+    "sidebarAnimationDuration": 0.2,
+    "nativeHover": false
+   },
+   "theme": {
+    "colors": [
+     "#7c6cf0",
+     "#4fb6d6"
+    ],
+    "angle": -15,
+    "intensity": 0.5,
+    "grain": 0,
+    "brightness": 0,
+    "separateLogins": false,
+    "light": {
+     "stops": [
+      {
+       "r": 0.8862745098039215,
+       "g": 0.8627450980392157,
+       "b": 0.9686274509803922,
+       "a": 1
+      },
+      {
+       "r": 0.8392156862745098,
+       "g": 0.8862745098039215,
+       "b": 0.9647058823529412,
+       "a": 1
+      },
+      {
+       "r": 0.8156862745098039,
+       "g": 0.9254901960784314,
+       "b": 0.9529411764705882,
+       "a": 1
+      }
+     ],
+     "locations": [
+      0.0,
+      0.5,
+      1.0
+     ],
+     "grain": 0
+    },
+    "dark": {
+     "stops": [
+      {
+       "r": 0.20392156862745098,
+       "g": 0.1803921568627451,
+       "b": 0.32941176470588235,
+       "a": 1
+      },
+      {
+       "r": 0.17254901960784313,
+       "g": 0.20392156862745098,
+       "b": 0.3607843137254902,
+       "a": 1
+      },
+      {
+       "r": 0.14901960784313725,
+       "g": 0.24313725490196078,
+       "b": 0.33725490196078434,
+       "a": 1
+      }
+     ],
+     "locations": [
+      0.0,
+      0.5,
+      1.0
+     ],
+     "grain": 0
+    }
+   }
+  }
+ }
+]

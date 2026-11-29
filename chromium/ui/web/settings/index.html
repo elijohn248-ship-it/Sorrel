@@ -8,6 +8,8 @@
 <link rel="stylesheet" href="settings.css">
 <script src="shared/motion.js" defer></script>
 <script src="shared/channel.js" defer></script>
+<script src="shared/theme.js" defer></script>
+<script src="shared/icons.js" defer></script>
 <script src="settings.js" defer></script>
 </head>
 <body>
@@ -17,7 +19,7 @@
   <header id="head">
     <h1 id="title">Settings</h1>
     <button id="close" type="button" class="icon" aria-label="Close" title="Close (Esc)">
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+      <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#close"/></svg></button>
   </header>
   <div id="body">
     <nav id="nav" role="tablist" aria-label="Settings sections">

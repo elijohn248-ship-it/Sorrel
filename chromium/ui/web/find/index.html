@@ -8,6 +8,8 @@
 <link rel="stylesheet" href="find.css">
 <script src="shared/motion.js" defer></script>
 <script src="shared/channel.js" defer></script>
+<script src="shared/theme.js" defer></script>
+<script src="shared/icons.js" defer></script>
 <script src="find.js" defer></script>
 </head>
 <body>
@@ -18,9 +20,9 @@
          placeholder="Find on page" aria-label="Find on page">
   <span id="count" role="status" aria-live="polite"></span>
   <button id="previous" type="button" title="Previous match (Shift+Enter)" aria-label="Previous match">
-    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 10 4-4 4 4"/></svg></button>
+    <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#chevron-up"/></svg></button>
   <button id="next" type="button" title="Next match (Enter)" aria-label="Next match">
-    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
+    <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#chevron-down"/></svg></button>
   <button id="done" type="button" title="Close (Esc)">Done</button>
 </section>
 </body>

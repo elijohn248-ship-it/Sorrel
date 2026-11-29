@@ -1,18 +1,13 @@
 /* A split view's divider: the gap between two panes, in the colour of the
    surround, with a small grip that shows on hover and while dragging. */
-:root {
-  --gap: #ece9f7;
-  --grip: rgba(40, 36, 70, 0.34);
-}
-:root.private { --grip: rgba(255, 255, 255, 0.4); }
-html, body { background: var(--gap); margin: 0; height: 100%; overflow: hidden; user-select: none; }
+html, body { background: var(--gap, var(--surround)); margin: 0; height: 100%; overflow: hidden; user-select: none; }
 #divider {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   cursor: col-resize; touch-action: none;
 }
 :root.stacked #divider { cursor: row-resize; }
 #grip {
-  width: 3px; height: 36px; border-radius: 2px; background: var(--grip); opacity: 0;
+  width: 3px; height: 36px; border-radius: var(--radius-xs); background: var(--grip); opacity: 0;
 }
 :root.stacked #grip { width: 36px; height: 3px; }
 #divider:hover #grip, #divider.dragging #grip { opacity: 1; }

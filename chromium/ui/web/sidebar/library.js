@@ -17,8 +17,10 @@
     if (text !== undefined) node.textContent = text;
     return node;
   };
+  // |text| is the label, or {icon: name} for a sprite icon.
   const button = (className, text, label) => {
-    const node = el("button", className, text);
+    const node = el("button", className, typeof text === "string" ? text : undefined);
+    if (text && text.icon) node.append(BirchIcons.icon(text.icon));
     node.type = "button";
     if (label) {
       node.title = label;
@@ -182,11 +184,11 @@
             item.dataset.shape = shape;
             for (const old of item.querySelectorAll(".lib-act")) old.remove();
             if (row.canOpen) {
-              const show = button("lib-act", "⌂", "Show " + row.name + " in the file manager");
+              const show = button("lib-act", { icon: "folder-open" }, "Show " + row.name + " in the file manager");
               show.addEventListener("click", () => Birch.send("download.show", { id: row.id }));
               item.append(show);
             }
-            const remove = button("lib-act", "×",
+            const remove = button("lib-act", { icon: "close-sm" },
               (row.state === "running" ? "Cancel and remove " : "Remove from list: ") + row.name);
             remove.addEventListener("click", () => Birch.send("download.remove", { id: row.id }));
             item.append(remove);

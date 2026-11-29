@@ -48,16 +48,14 @@
 
   function look(msg) {
     const root = document.documentElement;
-    root.classList.toggle("private", Boolean(msg.private));
+    BirchTheme.apply(msg);
     const colors = Array.isArray(msg.colors) ? msg.colors : [];
     if (colors.length) {
       root.style.setProperty("--wash-a", colors[0] + "33");
       root.style.setProperty("--wash-b", colors[colors.length - 1] + "1f");
-      root.style.setProperty("--accent", colors[colors.length - 1]);
     } else {
       root.style.removeProperty("--wash-a");
       root.style.removeProperty("--wash-b");
-      root.style.removeProperty("--accent");
     }
   }
 
@@ -204,7 +202,8 @@
       keys.setAttribute("aria-label", "Change the shortcut for " + r.title);
       keys.addEventListener("click", () => startRecording(r.id));
       li.appendChild(keys);
-      const remove = el("button", "mini", "×");
+      const remove = el("button", "mini");
+      remove.append(BirchIcons.icon("close-sm"));
       remove.type = "button";
       remove.dataset.clear = "";
       remove.title = "Remove the shortcut";

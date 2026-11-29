@@ -8,6 +8,8 @@
 <link rel="stylesheet" href="import.css">
 <script src="shared/motion.js" defer></script>
 <script src="shared/channel.js" defer></script>
+<script src="shared/theme.js" defer></script>
+<script src="shared/icons.js" defer></script>
 <script src="import.js" defer></script>
 </head>
 <body>
@@ -16,11 +18,11 @@
 <main id="card" hidden role="dialog" aria-modal="true" aria-labelledby="title">
   <header id="head">
     <button id="back" type="button" class="icon" aria-label="Back" title="Back" hidden>
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3-5 5 5 5"/></svg></button>
+      <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#back"/></svg></button>
     <span id="head-icon" aria-hidden="true"></span>
     <h1 id="title">Import from Another Browser</h1>
     <button id="close" type="button" class="icon" aria-label="Close" title="Close (Esc)">
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+      <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#close"/></svg></button>
   </header>
   <section id="step" aria-live="polite"></section>
   <p id="note"></p>

@@ -7,7 +7,7 @@ loads web content. Rules: CLAUDE.md ▸ Chromium edition ▸ UI host.
 
 | Folder | What | Owner |
 |---|---|---|
-| `shared/` | `base.css` (tokens, type), `motion.css` + `motion.js` (the three curves `settle` / `leave` / `glide`, Reduce Motion), `channel.js` (`Birch.send` / `Birch.on` over the native `birchUI`) | shared: change with care |
+| `shared/` | `base.css` (the one token set: surfaces, text, accent, type and radius scales, shadows, scrollbars, focus ring, monogram), `motion.css` + `motion.js` (the three curves `settle` / `leave` / `glide`, Reduce Motion), `channel.js` (`Birch.send` / `Birch.on` over the native `birchUI`), `theme.js` (`.dark`/`.private` for overlay pages), `icons.svg` + `icons.js` (the icon sprite and monogram helper) | shared: change with care |
 | `sidebar/` | the sidebar: space title, back/forward/reload, address box, tabs, + New Tab | agent 5 |
 | `commandbar/` | the Ctrl+T command bar | agent 6 |
 | `peek/`, `split/`, `library/` | `peek/`: the strip above a Peek preview, a mini window's page and a sign-in pop-up (one page, three modes); `split/`: one divider between two split-view panes (the gap and its grip); the Library lives in `sidebar/library.*` | agent 8 |
@@ -29,3 +29,30 @@ Only `.html .css .js .svg .png .woff2` files are built in. A new page
 folder needs a C++ `engine::UiPage::Create("<folder>", …)` caller in its
 `ui/<area>/` host; a new message needs a line in `core/ui_channel.cc` and a
 case in `tests/unit/ui_channel_tests.cc`.
+
+## Design rules (checked by `ui_lint` in the `motion` harness group)
+
+- `shared/base.css` is the only stylesheet with colour literals. Pages use its
+  tokens (`--surface`, `--hover`, `--selected`, `--chosen`, `--accent`,
+  `--danger`, `--focus-ring`, ...), the type scale (`--font-xs..xl`: 11, 12, 13,
+  15, 18 px) and the radius scale (`--radius-xs..xl`: 4, 6, 8, 10, 12 px).
+- Overlay pages call `BirchTheme.apply(msg)` from their show/state message, so
+  they go dark with the sidebar (private, dark-space or OS dark).
+- Icons come from `shared/icons.svg`: `<svg class="ic"><use href="shared/icons.svg#name"/></svg>`
+  in HTML, `BirchIcons.icon("name")` in JS. No text-glyph icons. A site's
+  leading icon is `BirchIcons.monogram(host, title)` (real favicons are not
+  fetched; that needs the owner's approval).
+- Scrollbars are thin (6 px thumb, no buttons, transparent track), set once in
+  `base.css`. Focus rings show on `:focus-visible` only.
+
+## Standalone preview (test-only)
+
+`chromium/tests/preview/` is not embedded (`tools/embed_ui.py` embeds only this
+folder). It serves the real pages with the exact CSP and a mock `birchUI` that
+replays `states/<page>/<state>.json`:
+
+    python3 -I chromium/tests/preview/serve.py --port 8765
+
+then open `http://127.0.0.1:8765/sidebar/index.html?state=overflow` (also
+`?dark=1`, `?private=1`). It is for iteration only: acceptance screenshots
+come from the CEF harness.

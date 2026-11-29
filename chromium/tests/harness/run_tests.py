@@ -958,6 +958,50 @@ def motion_lint():
     return problems, files
 
 
+def ui_lint():
+    """Static design lint of the HTML UI (Wave 3b): colour literals only in
+    shared/base.css; font sizes and radii from the token scales; no text-glyph
+    icons in HTML/JS (icons come from shared/icons.svg); every icon sprite
+    symbol referenced exists. Returns (problems, files)."""
+    web = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ui", "web")
+    glyphs = "\u00d7\u2212\u25a1\u22ef\u25eb\u25c8\u2315\u2197\u203a\u2302\u2022\u2715\u2716\u2630"
+    colour = re.compile(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|\b(?:white|black)\b(?!-)")
+    problems, files = [], 0
+    sprite = open(os.path.join(web, "shared", "icons.svg"), encoding="utf-8").read()
+    symbols = set(re.findall(r'<symbol id="([^"]+)"', sprite))
+    for folder, _, names in os.walk(web):
+        for name in sorted(names):
+            path = os.path.join(folder, name)
+            rel = os.path.relpath(path, web).replace(os.sep, "/")
+            if not name.endswith((".css", ".js", ".html")):
+                continue
+            files += 1
+            text = open(path, encoding="utf-8").read()
+            if name.endswith(".css"):
+                if rel == "shared/base.css":
+                    continue
+                code = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+                for m in colour.finditer(code):
+                    problems.append(f"{rel}: colour literal {m.group(0)}")
+                for m in re.finditer(r"font-size:\s*([^;}]+)", code):
+                    if not re.fullmatch(r"var\(--font-(xs|sm|md|lg|xl)\)|inherit|0", m.group(1).strip()):
+                        problems.append(f"{rel}: font-size {m.group(1).strip()} is not a token")
+                for m in re.finditer(r"border-radius:\s*([^;}]+)", code):
+                    for v in m.group(1).split():
+                        if not re.fullmatch(r"var\(--radius-(xs|sm|md|lg|xl)\)|0|50%|999px|inherit", v):
+                            problems.append(f"{rel}: border-radius {v} is not a token")
+            else:
+                for ch in glyphs:
+                    if ch in text or "&times;" in text:
+                        problems.append(f"{rel}: text-glyph icon {ch!r} (use shared/icons.svg)")
+                        break
+                if rel != "shared/icons.js":
+                    for sym in re.findall(r'icons\.svg#([a-z0-9-]+)', text):
+                        if sym not in symbols:
+                            problems.append(f"{rel}: icon '{sym}' is not in shared/icons.svg")
+    return problems, files
+
+
 def test_motion():
     """Motion (motion_hooks.cc, cx-peek-split-library): every animated piece
     uses the shared curves and durations (computed transition and animation
@@ -988,8 +1032,10 @@ def test_motion():
                              "BIRCH_HOSTMAP": "motiona.example,motionb.example"}, 360,
                   home=home, scratch=scratch)
     problems, files = motion_lint()
+    design, design_files = ui_lint()
+    problems += design
     ev = check_lines(run) + grep(run, "motion:", 14)
-    ev.append(f"lint: {files} UI files, {len(problems)} problems {problems[:6]}")
+    ev.append(f"lint: {files} motion + {design_files} design UI files, {len(problems)} problems {problems[:6]}")
     ev.append(f"screenshots: {[os.path.basename(p) for p in shots.values() if os.path.exists(p)]}")
     ev.append(f"exit={run['exit']} clean={run['clean_exit']}")
     record("motion (shared curves and durations, Reduce Motion, command bar spring, typing during animation, "

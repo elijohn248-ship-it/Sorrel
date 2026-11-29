@@ -1,4 +1,4 @@
-// Clear Browsing Data (the Mac's ⇧⌘⌫, here Ctrl+Shift+Delete or the ⋯ menu)
+// Clear Browsing Data (the Mac's ⇧⌘⌫, here Ctrl+Shift+Delete or the sidebar actions menu)
 // and Forget This Site. A small card in the sidebar: a time range, three
 // boxes, Clear. The app does the clearing and answers with one line of text
 // ("clear.result"), shown as text. The card sends only the range's name, the
@@ -171,7 +171,7 @@
     refresh();
   });
 
-  // The ⋯ menu's entry.
+  // The sidebar actions menu's entry.
   const clearEntry = el("button", "", "Clear Browsing Data…");
   clearEntry.id = "clear-data";
   clearEntry.type = "button";

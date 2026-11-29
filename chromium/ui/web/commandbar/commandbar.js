@@ -19,15 +19,10 @@
 
   function setColors(msg) {
     const root = document.documentElement;
-    root.classList.toggle("private", Boolean(msg.private));
-    if (Array.isArray(msg.colors) && msg.colors.length) {
-      root.style.setProperty("--accent", msg.colors[msg.colors.length - 1]);
-    } else {
-      root.style.removeProperty("--accent");
-    }
+    BirchTheme.apply(msg);
   }
 
-  const GLYPH = { tab: "", search: "⌕", bang: "!", address: "↗", url: "↗", command: "›" };
+  const ICON = { search: "search", bang: "bang", address: "arrow-up-right", url: "arrow-up-right", command: "command" };
 
   function renderRow(r) {
     const li = document.createElement("li");
@@ -55,7 +50,9 @@
 
   function fillRow(li, r) {
     const icon = li.querySelector(".icon");
-    icon.textContent = r.kind === "tab" ? (r.title || "?").trim().charAt(0).toUpperCase() : GLYPH[r.kind] || "";
+    icon.textContent = "";
+    if (r.kind === "tab") icon.append(BirchIcons.monogram(r.host, r.title));
+    else if (ICON[r.kind]) icon.append(BirchIcons.icon(ICON[r.kind]));
     li.querySelector(".title").textContent = r.title;
     li.querySelector(".subtitle").textContent = r.subtitle;
     li.querySelector(".hint").textContent = r.hint;
@@ -157,9 +154,8 @@
       const li = document.createElement("li");
       li.className = "tile" + (t.id === selectedTab ? " chosen" : "");
       li.dataset.id = t.id;
-      const av = document.createElement("span");
-      av.className = "avatar";
-      av.textContent = (t.title || t.host || "?").trim().charAt(0).toUpperCase();
+      const av = BirchIcons.monogram(t.host, t.title);
+      av.classList.add("avatar");
       const name = document.createElement("span");
       name.className = "name";
       name.textContent = t.title || t.host;
