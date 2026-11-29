@@ -180,6 +180,8 @@ class MainWindow : public CefWindowDelegate,
   void PeekClickOutsideForTest() { if (peek_) peek_->PressOutsideForTest(); }
   // Esc with a preview open closes it; false when none was open.
   bool HandleEscape();
+  // Sets asleep/loading/host on the selectable rows (the sidebar's row JSON).
+  void FillRowLiveState(std::vector<core::SidebarRow>* rows) const;
   // Split view (ui/split/split_window.cc, spec/split-view.md). The selected
   // tab is the focused pane; every pane of its split is on screen.
   // A split row (or a pane) selects its most recently used pane.

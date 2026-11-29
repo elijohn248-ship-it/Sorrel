@@ -371,7 +371,8 @@ std::string SidebarStateJson(const SidebarState& s) {
                     {"target", r.target_id},
                     {"title", r.title},
                     {"depth", r.depth}, {"parent",r.parent_id}, {"index",r.index},
-                    {"expanded",r.expanded}, {"section",r.section}, {"panes", r.panes}});
+                    {"expanded",r.expanded}, {"section",r.section}, {"panes", r.panes},
+                    {"asleep", r.asleep}, {"loading", r.loading}, {"host", r.host}});
   }
   Json colors = Json::array();
   for (const std::string& c : s.colors) {

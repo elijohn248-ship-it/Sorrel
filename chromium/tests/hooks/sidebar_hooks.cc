@@ -138,6 +138,19 @@ BIRCH_TEST_SCENARIO(sidebar) {
     Check("visible page stays live", Main()->PageFor(ids->pinned) != nullptr);
     Check("background tab releases its page", Main()->PageFor(ids->isolated) == nullptr);
     Check("sleeping tab keeps its sidebar item", Main()->store().FindItem(ids->isolated));
+    // N1: rows report the live state; the app, not the page, decides it.
+    std::vector<core::SidebarRow> rows = Main()->store().SidebarRows(Main()->session().current_space_id);
+    Main()->FillRowLiveState(&rows);
+    bool sel_host = false, live_ok = false, slept_ok = true;
+    for (const core::SidebarRow& r : rows) {
+      if (r.target_id.empty()) continue;
+      if (r.target_id == ids->pinned) live_ok = !r.asleep;
+      if (r.target_id == ids->isolated) slept_ok = r.asleep;
+      if (r.target_id == Main()->selected_id().value_or("") && !r.asleep && !r.host.empty()) sel_host = true;
+    }
+    Check("the live visible tab's row is awake", live_ok);
+    Check("a slept tab's row is asleep", slept_ok);
+    Check("the selected row has a display host", sel_host);
   });
 
   Do("open the shared favorite while on Lab",

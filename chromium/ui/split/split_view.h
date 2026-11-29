@@ -58,9 +58,12 @@ class SplitView {
   // (|stacked| false) or top to bottom, sharing the area by |fractions|
   // (one per pane, summing to 1), in cards of |color|; |surround| ("#RRGGBB")
   // is the gap's colour for the dividers.
+  // |focused| is the pane the address box and shortcuts act on; it gets a 2 px
+  // ring (black 45 % on light themes, white 85 % when |dark|), drawn by eight
+  // decorative overlay views, no browser views.
   void Show(const std::vector<CefRefPtr<CefView>>& panes, bool stacked,
             const std::vector<double>& fractions, cef_color_t color,
-            const std::string& surround);
+            const std::string& surround, size_t focused, bool dark);
   // Back to the single page card.
   void Hide();
   bool shown() const { return shown_; }
@@ -80,9 +83,12 @@ class SplitView {
   engine::UiPage* divider_page(size_t index) const;
   size_t divider_count() const { return dividers_.size(); }
   bool divider_visible(size_t index) const;
+  // Tests: how many ring pieces show (8 while a pane is focused, else 0).
+  int FocusRingVisibleForTest() const;
 
  private:
   class Divider;
+  class FocusRing;
   void Compute(const std::vector<double>& fractions);
   void EnsureCards(size_t count);
   void EnsureDividers(size_t count);
@@ -95,6 +101,7 @@ class SplitView {
   RoundedCard* outer_ = nullptr;
   std::vector<std::unique_ptr<RoundedCard>> cards_;
   std::vector<std::unique_ptr<Divider>> dividers_;
+  std::unique_ptr<FocusRing> ring_;
   std::vector<CefRect> rects_;
   bool shown_ = false, stacked_ = false, closing_ = false;
   std::string surround_;

@@ -624,6 +624,8 @@ void MainWindow::PageLoading(const std::string& id) {
   if (auto* page = PageFor(id); page && !page->IsLoading()) ctx_.store->Touch(id,core::NowSeconds());
   if (selected_id() == id) {
     Refresh();
+  } else {
+    ScheduleSidebarRebuild();  // a background tab's spinner; coalesced, no timer
   }
 }
 
@@ -661,6 +663,25 @@ void MainWindow::Refresh() {
   UpdateTitle();
 }
 
+void MainWindow::FillRowLiveState(std::vector<core::SidebarRow>* rows) const {
+  std::optional<std::string> sel = selected_id();
+  for (core::SidebarRow& row : *rows) {
+    if (row.target_id.empty()) continue;
+    std::string tab = row.target_id;
+    if (row.kind == core::SidebarRow::Kind::kSplit && sel &&
+        std::find(row.panes.begin(), row.panes.end(), *sel) != row.panes.end()) {
+      tab = *sel;
+    }
+    engine::Page* live = PageFor(tab);
+    row.asleep = live == nullptr;
+    row.loading = live && live->IsLoading();
+    core::AddressBox box = core::AddressBoxFor(UrlOf(tab));
+    if (!box.is_bundled) {
+      if (std::optional<std::string> h = core::SiteDisplay(box.host)) row.host = *h;
+    }
+  }
+}
+
 void MainWindow::PushSidebar() {
   if (!sidebar_ || destroyed_) {
     return;
@@ -682,6 +703,7 @@ void MainWindow::PushSidebar() {
   st.colors = space.theme.colors;
   st.background = ThemeSurround();
   st.rows = ctx_.store->SidebarRows(space.id);
+  FillRowLiveState(&st.rows);
   st.selected_id = sel.value_or(std::string());
   st.address = core::AddressBoxFor(url);
   st.full_url = url.value_or(std::string());
