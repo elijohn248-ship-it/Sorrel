@@ -45,6 +45,49 @@ std::string BlockerPin(const std::string& dir) {
   return pin;
 }
 
+// Copies the folders and files under |from| into the existing folder |to|,
+// leaving out _metadata/ (another build's index). Folders are made fresh and
+// every file is made owner-writable: the installed modes may be read-only, and
+// the copy must take Chromium's index and, later, be replaced. Any error, or
+// anything but a folder or a regular file, fails the whole copy.
+bool CopyTree(const fs::path& from, const fs::path& to) {
+  std::error_code ec;
+  fs::recursive_directory_iterator it(from, ec);
+  if (ec) return false;
+  for (const fs::recursive_directory_iterator end{}; it != end;) {
+    const fs::path rel = it->path().lexically_relative(from);
+    const fs::path target = to / rel;
+    const fs::file_status status = it->symlink_status(ec);
+    if (ec || rel.empty()) return false;
+    if (fs::is_directory(status)) {
+      if (it.depth() == 0 && rel == "_metadata") {
+        it.disable_recursion_pending();
+      } else if (!fs::create_directory(target, ec) || ec) {
+        return false;
+      }
+    } else if (fs::is_regular_file(status)) {
+      if (!fs::copy_file(it->path(), target, ec) || ec) return false;
+      fs::permissions(target, fs::perms::owner_read | fs::perms::owner_write,
+                      fs::perm_options::add, ec);
+      if (ec) return false;
+    } else {
+      return false;
+    }
+    it.increment(ec);
+    if (ec) return false;
+  }
+  return true;
+}
+
+// Puts |staging| where |dest| was.
+bool Replace(const fs::path& staging, const fs::path& dest) {
+  std::error_code ec;
+  fs::remove_all(dest, ec);
+  if (ec) return false;
+  fs::rename(staging, dest, ec);
+  return !ec;
+}
+
 // Chromium writes the indexed rulesets of an unpacked extension into the
 // extension's own folder (_metadata/), and the installed copy belongs to root
 // (/opt on Linux): loading it in place fails with "Internal error while parsing
@@ -60,28 +103,11 @@ std::string StageBlocker(const std::string& installed) {
     return dest;
   }
   const std::string staging = core::JoinPath(root, "ubol.staging");
-  std::error_code ec;
-  fs::remove_all(FsPath(staging), ec);
-  if (!core::MakeDirectories(staging)) return std::string();
-  fs::directory_iterator it(FsPath(installed), ec), end;
-  for (; !ec && it != end; it.increment(ec)) {
-    if (it->path().filename() == "_metadata") continue;  // indexed by another build
-    fs::copy(it->path(), FsPath(staging) / it->path().filename(),
-             fs::copy_options::recursive, ec);
-  }
-  // Copies keep the installed modes; the profile copy must stay writable for
-  // Chromium's index and for the next replacement.
-  fs::recursive_directory_iterator walk(FsPath(staging), ec), done;
-  for (; !ec && walk != done; walk.increment(ec)) {
-    fs::permissions(walk->path(), fs::perms::owner_write, fs::perm_options::add, ec);
-  }
-  if (!ec && BlockerPin(staging) != want) {
-    ec = std::make_error_code(std::errc::io_error);
-  }
-  if (!ec) fs::remove_all(FsPath(dest), ec);
-  if (!ec) fs::rename(FsPath(staging), FsPath(dest), ec);
-  if (ec) {
-    std::error_code ignored;
+  std::error_code ignored;
+  fs::remove_all(FsPath(staging), ignored);
+  const bool ok = core::MakeDirectories(staging) && CopyTree(FsPath(installed), FsPath(staging)) &&
+                  BlockerPin(staging) == want && Replace(FsPath(staging), FsPath(dest));
+  if (!ok) {
     fs::remove_all(FsPath(staging), ignored);
     return std::string();
   }
