@@ -27,6 +27,18 @@ fs::path FsPath(const std::string& utf8) {
   return fs::path(std::u8string(reinterpret_cast<const char8_t*>(utf8.data()), utf8.size()));
 }
 
+// |dir| as ubol_page.cc hashes it into the extension id (canonical). Chromium
+// hashes the path it is given, so it must be given this form: on Windows a
+// short 8.3 name (TEMP under C:\Users\RUNNER~1) would otherwise give the two
+// different ids. |dir| unchanged when it can't be resolved.
+std::string CanonicalUtf8(const std::string& dir) {
+  std::error_code ec;
+  const fs::path real = fs::canonical(FsPath(dir), ec);
+  if (ec) return dir;
+  const std::u8string text = real.u8string();
+  return std::string(text.begin(), text.end());
+}
+
 // <executable dir>/extensions/ubol, or "" when it isn't there.
 std::string InstalledBlockerDir() {
   std::string dir = core::JoinPath(
@@ -208,9 +220,9 @@ std::string BundledBlockerDir() {
     const std::string installed = InstalledBlockerDir();
     if (installed.empty()) return installed;
     const std::string staged = StageBlocker(installed);
-    if (!staged.empty()) return staged;
+    if (!staged.empty()) return CanonicalUtf8(staged);
     platform::Log("blocking: could not copy uBlock Origin Lite into the profile; loading it in place");
-    return installed;
+    return CanonicalUtf8(installed);
   }();
   return dir;
 }
