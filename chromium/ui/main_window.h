@@ -236,6 +236,10 @@ class MainWindow : public CefWindowDelegate,
   bool not_secure_shown() const { return sidebar_->not_secure_shown(); }
   // For tests: "sidebar=<w> content=<w>" from the laid-out views.
   std::string LayoutForTest() const;
+  // Test runs: native SetBounds calls on the sidebar overlay so far, and the
+  // top drag region (window coordinates) as "x,y wxh" (empty when none).
+  int SidebarBoundsSetsForTest() const { return sidebar_bounds_sets_; }
+  std::string DragRegionForTest() const { return drag_region_text_; }
   std::vector<std::string> sidebar_titles() const {
     return sidebar_->RowTitles();
   }
@@ -482,6 +486,8 @@ class MainWindow : public CefWindowDelegate,
   bool forget_busy_ = false, strip_refresh_pending_ = false;
   std::string sidebar_mode_ = "pinned";
   bool sidebar_watch_ = false, sidebar_hold_ = false;
+  int sidebar_bounds_sets_ = 0;
+  std::string drag_region_text_;
   std::string ask_tab_, ask_id_;  // the tab asking, the question showing
   bool ask_open_ = false;         // keeps a hidden sidebar out while it shows
   int64_t sidebar_outside_since_ = 0;

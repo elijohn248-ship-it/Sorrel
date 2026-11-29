@@ -38,12 +38,14 @@ void MainWindow::LayoutSidebar() {
   grip.bounds = CefRect(border, border, std::max(0, window_->GetBounds().width - 2 * border), top - border);
   grip.draggable = true;
   window_->SetDraggableRegions({grip});
+  drag_region_text_ = std::to_string(grip.bounds.x) + "," + std::to_string(grip.bounds.y) + " " +
+      std::to_string(grip.bounds.width) + "x" + std::to_string(grip.bounds.height);
 #else
   constexpr int top = 0;
 #endif
   const CefRect bounds(0, top, sidebar_mode_ == "hidden" ? edge : width,
                        std::max(1, window_->GetBounds().height - top));
-  if (sidebar_overlay_->GetBounds() != bounds) sidebar_overlay_->SetBounds(bounds);
+  if (sidebar_overlay_->GetBounds() != bounds) { sidebar_overlay_->SetBounds(bounds); ++sidebar_bounds_sets_; }
 }
 void MainWindow::SelectSpace(const std::string& id) {
   if (!ctx_.store->FindSpace(id) || destroyed_) return;
