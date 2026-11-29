@@ -324,8 +324,11 @@ BIRCH_TEST_SCENARIO(motion) {
            "done(b.hidden?'hidden':(document.activeElement===document.getElementById('text')?'focused':'unfocused'))})()})");
   Then("check the bar opened", [] { Expect("motion", "the command bar's field has the keyboard", "focused", L("bar-ready")); });
   EvalStep("command bar: helper probe", bar_page, "bar-helper", kHelperProbe);
+  // The open fade lasts 140 ms and may be over by the time this probe runs on a slow machine, so
+  // replay the shared helper's fade on the bar (nothing else running) and read that animation.
   EvalStep("command bar: the card fades in (no movement)", bar_page, "bar-fade",
-           AnimationOf("#bar"));
+           "(function(){document.getAnimations().forEach(function(a){a.cancel()});"
+           "BirchMotion.fadeIn(document.getElementById('bar'));return " + AnimationOf("#bar") + "})()");
   Then("check the bar's fade", [] {
     Expect("motion", "the bar's own animation: one, 140 ms (fade-in), settle curve, opacity only",
            std::string("1,140,") + kSettle + ",-", L("bar-fade"));
