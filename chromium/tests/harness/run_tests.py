@@ -1341,6 +1341,14 @@ def main():
     p.add_argument("--netlog-hold", type=int, default=75)
     A = p.parse_args()
     A.app = os.path.abspath(A.app)
+    if A.platform == "linux" and os.environ.get("BIRCH_TEST_WAYLAND") != "1":
+        # Chromium prefers Wayland whenever WAYLAND_DISPLAY is set, so a run
+        # under xvfb-run from a Wayland desktop would show its windows on
+        # the physical monitors. Keep every launch on the private X display.
+        # BIRCH_TEST_WAYLAND=1 is for a private headless Wayland session.
+        for key in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET"):
+            os.environ.pop(key, None)
+        os.environ["XDG_SESSION_TYPE"] = "x11"
     os.makedirs(A.out, exist_ok=True)
     WORK = tempfile.mkdtemp(prefix="birch-fixtures.")
     server = start_server(WORK)

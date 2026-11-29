@@ -33,6 +33,10 @@ Still to check by hand (owner): a clicked download starts without a prompt; the 
 
 ## Fixed
 
+### Linux test harness put GUI test windows on the Wayland desktop (fixed 2026-11-28, branch `cx-ui-polish`)
+
+Repro: on Zorin Wayland, run `run_tests.py` under `xvfb-run` from a desktop terminal. Expected: every test window stays on the private Xvfb display. Actual: Chromium preferred Wayland because `WAYLAND_DISPLAY` was inherited, so `BIRCH_SHOW=1` test windows could appear on the physical monitors. Every screenshot was black, and a direct read of the Xvfb framebuffer showed only the cursor. Root cause: neither the app nor the harness pinned the X11 backend, and CI never has Wayland variables. Fix: on Linux the harness removes `WAYLAND_DISPLAY`/`WAYLAND_SOCKET` and sets `XDG_SESSION_TYPE=x11` before any launch. `BIRCH_TEST_WAYLAND=1` keeps them for a private headless Wayland session. Verified: with `WAYLAND_DISPLAY=wayland-0` still set in the calling shell, `--only shell` passes and stock `scrot` captures the sidebar from Xvfb. **Editions:** Chromium Linux test harness only; the app is unchanged.
+
 ### Linux window dragging, hover layout and sidebar motion (2026-11-28)
 
 On Zorin Wayland the Linux sidebar occupied a native layout column. Revealing it moved the page from x=14 to x=250 and narrowed it from 878 to 642 pixels in a 900-pixel window. The only move grip was inside the sidebar. The Linux frame now reserves a 20-pixel top strip with a four-pixel resize border. The sidebar floats below the strip. Only a pinned sidebar reserves page width. Auto-hide slides use transform and opacity, with the shared reduced-motion behavior.
