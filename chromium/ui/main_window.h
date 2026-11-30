@@ -361,6 +361,9 @@ class MainWindow : public CefWindowDelegate,
   bool OnAccelerator(CefRefPtr<CefWindow> window, int command_id) override;
   void OnThemeChanged(CefRefPtr<CefView> view) override;
   CefSize GetPreferredSize(CefRefPtr<CefView> view) override;
+#if defined(__linux__)
+  void OnWindowBoundsChanged(CefRefPtr<CefWindow> window, const CefRect& new_bounds) override;
+#endif
   void OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& bounds) override;
 
  private:

@@ -13,6 +13,9 @@
 #include <string>
 #include <vector>
 
+#include <X11/Xlib.h>
+#include <X11/extensions/shape.h>
+
 #include "core/codec.h"
 #include "platform/platform.h"
 
@@ -169,6 +172,42 @@ int64_t LocalUtcOffsetSeconds() {
   struct tm local;
   if (!localtime_r(&now, &local)) return 0;
   return static_cast<int64_t>(local.tm_gmtoff);
+}
+
+void SetWindowCornerRadius(unsigned long window, int radius_px) {
+  if (window == 0) return;  // Wayland: no X11 window to shape
+  static Display* display = []() -> Display* {
+    const char* name = std::getenv("DISPLAY");
+    return name && name[0] == ':' ? XOpenDisplay(name) : nullptr;  // local only
+  }();
+  if (!display) return;
+  Window root;
+  int x, y;
+  unsigned w, h, border, depth;
+  if (!XGetGeometry(display, window, &root, &x, &y, &w, &h, &border, &depth)) return;
+  if (radius_px <= 0 || w < 4u * static_cast<unsigned>(radius_px) ||
+      h < 4u * static_cast<unsigned>(radius_px)) {
+    XShapeCombineMask(display, window, ShapeBounding, 0, 0, None, ShapeSet);
+    XFlush(display);
+    return;
+  }
+  const int r = radius_px, d = 2 * r;
+  Pixmap mask = XCreatePixmap(display, window, w, h, 1);
+  GC gc = XCreateGC(display, mask, 0, nullptr);
+  XSetForeground(display, gc, 0);
+  XFillRectangle(display, mask, gc, 0, 0, w, h);
+  XSetForeground(display, gc, 1);
+  XFillRectangle(display, mask, gc, r, 0, w - d, h);
+  XFillRectangle(display, mask, gc, 0, r, w, h - d);
+  const int iw = static_cast<int>(w), ih = static_cast<int>(h);
+  XFillArc(display, mask, gc, 0, 0, d, d, 0, 360 * 64);
+  XFillArc(display, mask, gc, iw - d - 1, 0, d, d, 0, 360 * 64);
+  XFillArc(display, mask, gc, 0, ih - d - 1, d, d, 0, 360 * 64);
+  XFillArc(display, mask, gc, iw - d - 1, ih - d - 1, d, d, 0, 360 * 64);
+  XShapeCombineMask(display, window, ShapeBounding, 0, 0, mask, ShapeSet);
+  XFreeGC(display, gc);
+  XFreePixmap(display, mask);
+  XFlush(display);
 }
 
 }  // namespace birch::platform

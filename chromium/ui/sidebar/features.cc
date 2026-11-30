@@ -5,6 +5,8 @@
 #include <chrono>
 #include "include/cef_task.h"
 #include "ui/sidebar/pointer.h"
+#include "include/views/cef_display.h"
+#include "platform/platform.h"
 #include "core/json.h"
 
 namespace birch::ui {
@@ -27,6 +29,36 @@ CefSize MainWindow::GetPreferredSize(CefRefPtr<CefView> view) {
     return CefSize(sidebar_mode_=="pinned" ? std::clamp(static_cast<int>(ctx_.store->state().sidebar_width),180,480):HoverInset(),1);
   return CefWindowDelegate::GetPreferredSize(view);
 }
+#if defined(__linux__)
+namespace {
+class CornerTask : public CefTask {
+ public:
+  CornerTask(unsigned long handle, int radius) : handle_(handle), radius_(radius) {}
+  void Execute() override { platform::SetWindowCornerRadius(handle_, radius_); }
+ private:
+  unsigned long handle_;
+  int radius_;
+  IMPLEMENT_REFCOUNTING(CornerTask);
+};
+}  // namespace
+// The frameless window's outer corners (Mac: 16 pt, concentric with the 12 px
+// card and the 4 px border). X11 only; see platform::SetWindowCornerRadius.
+void MainWindow::OnWindowBoundsChanged(CefRefPtr<CefWindow> window, const CefRect&) {
+  if (!window || destroyed_ || closing_window_) return;
+  const unsigned long handle = static_cast<unsigned long>(window->GetWindowHandle());
+  const bool square = window->IsMaximized() || window->IsFullscreen();
+  int radius = 0;
+  if (!square) {
+    CefRefPtr<CefDisplay> display = window->GetDisplay();
+    const double scale = display ? display->GetDeviceScaleFactor() : 1.0;
+    radius = static_cast<int>(std::lround(16 * scale));
+  }
+  // Chromium resets the window's shape as it applies new bounds, so apply it
+  // again once that has settled.
+  CefPostDelayedTask(TID_UI, new CornerTask(handle, radius), 120);
+  platform::SetWindowCornerRadius(handle, radius);
+}
+#endif
 void MainWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect&) {
   if (area_ && view->IsSame(area_)) LayoutPanes();
   if (window_ && view->IsSame(window_)) { LayoutSidebar(); PlaceBar(); }

@@ -71,6 +71,14 @@ bool ShowInFileManager(const std::string& path);
 // Seconds east of UTC for the person's time zone now (history grouping).
 int64_t LocalUtcOffsetSeconds();
 
+// Rounds the corners of a top-level window the toolkit gave square ones
+// (frameless Linux window on X11): |window| is the X11 window id from
+// CefWindow::GetWindowHandle, |radius_px| the corner radius in pixels, 0 to
+// square it again (maximized, fullscreen). Uses the X11 Shape extension, so
+// the corners are hard-edged (not anti-aliased). Does nothing on Windows and
+// on Wayland (no X11 window id), and never talks to a remote display.
+void SetWindowCornerRadius(unsigned long window, int radius_px);
+
 // A free file name in |dir| for |name| ("a.pdf", "a (1).pdf", …).
 std::string UniqueFilePath(const std::string& dir, const std::string& name);
 

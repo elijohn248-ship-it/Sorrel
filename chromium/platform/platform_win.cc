@@ -183,6 +183,8 @@ bool ShowInFileManager(const std::string& path) {
   return reinterpret_cast<INT_PTR>(r) > 32;
 }
 
+void SetWindowCornerRadius(unsigned long, int) {}  // Windows rounds its own windows
+
 int64_t LocalUtcOffsetSeconds() {
   TIME_ZONE_INFORMATION tz;
   DWORD kind = GetTimeZoneInformation(&tz);
