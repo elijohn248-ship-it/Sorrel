@@ -101,6 +101,9 @@ void MainWindow::LayoutSidebar() {
     sidebar_holder_->SetToBoxLayout(settings)->SetFlexForView(view, 1);
     sidebar_holder_->Layout();
   }
+  // Mid-slide only the sidebar moves (one view per step): the move area and
+  // the sensors are placed where it lands.
+  if (sidebar_sliding_) return;
   ApplyDragRegions();
   PlaceHoverSensor();
 }
@@ -112,7 +115,7 @@ void MainWindow::ApplyDragRegions() {
 #if defined(__linux__)
   if (!window_ || !sidebar_overlay_) return;
   std::vector<CefDraggableRegion> out;
-  if (sidebar_mode_ != "hidden") {
+  if (sidebar_mode_ != "hidden" && !sidebar_sliding_) {
     const CefRect view = sidebar_overlay_->GetBounds();
     const CefRect page = sidebar_->view() ? sidebar_->view()->GetBounds() : CefRect();
     for (const CefDraggableRegion& r : drag_regions_) {
@@ -145,9 +148,14 @@ void MainWindow::StartSidebarSlide(bool hide) {
   sidebar_hiding_ = hide;
   sidebar_sliding_ = true;
   sidebar_slide_width_ = from;
-  // 8 ms steps (positions come from the clock): every display refresh up to
-  // 120 Hz gets a fresh position instead of the 16 ms timer beating against it.
-  sidebar_tween_.Start(SidebarSlideMs(), hide ? motion::Curve::kLeave : motion::Curve::kSettle,
+  ApplyDragRegions();  // none while it moves
+  PlaceHoverSensor();  // a hide takes the exit sensors away; a reveal puts them where it lands
+  // The Mac's motion: leaving glides (eases in and out, so the last frames
+  // are small, not the biggest jumps before a hard stop), arriving settles
+  // over 1.3x the duration. 8 ms steps from the clock, so each display
+  // refresh up to 120 Hz gets a fresh position.
+  const int ms = hide ? SidebarSlideMs() : SidebarSlideMs() * 13 / 10;
+  sidebar_tween_.Start(ms, hide ? motion::Curve::kGlide : motion::Curve::kSettle,
     [this, from, to](double t) {
       sidebar_slide_width_ = static_cast<int>(std::lround(from + (to - from) * t));
       LayoutSidebar();
@@ -254,8 +262,7 @@ void MainWindow::PlaceHoverSensor() {
     bounds = CefRect(start, top, std::max(2, edge - start), height);
     show = at_edge = true;
   } else if (sidebar_mode_ == "peeking" && !sidebar_hiding_ && tolerance > 0) {
-    const int visible = sidebar_sliding_ ? sidebar_slide_width_ : width;
-    bounds = CefRect(visible, top, tolerance, height);
+    bounds = CefRect(width, top, tolerance, height);
     show = true;
   }
   bool replaced = false;
@@ -278,7 +285,7 @@ void MainWindow::PlaceHoverSensor() {
     if (!show) sensor_hovered_ = false;
   }
   if (!page_sensor_overlay_) return;
-  const int page_x = (sidebar_sliding_ ? sidebar_slide_width_ : width) + tolerance;
+  const int page_x = width + tolerance;
   const int page_width = window_->GetBounds().width - page_x;
   const bool page_show = sidebar_mode_ == "peeking" && !sidebar_hiding_ && !sidebar_hold_ &&
                          !ask_open_ && page_width > 0;
