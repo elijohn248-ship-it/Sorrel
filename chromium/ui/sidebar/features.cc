@@ -8,9 +8,23 @@
 #include "core/json.h"
 
 namespace birch::ui {
+namespace {
+// Hidden or revealing, with the native cursor poll available (it drives the
+// reveal, not the view): the sidebar view is only as wide as the card inset,
+// and the page card starts there, so the view never covers the card or its
+// rounded corners. Without the poll the HTML hover strip needs `edge`.
+int HoverInset() {
+#if defined(__linux__)
+  constexpr int inset = kLinuxBorder;
+#else
+  constexpr int inset = 8;
+#endif
+  return SidebarCursor().has_value() ? inset : 0;
+}
+}  // namespace
 CefSize MainWindow::GetPreferredSize(CefRefPtr<CefView> view) {
   if(sidebar_spacer_ && view->IsSame(sidebar_spacer_))
-    return CefSize(sidebar_mode_=="pinned" ? std::clamp(static_cast<int>(ctx_.store->state().sidebar_width),180,480):0,1);
+    return CefSize(sidebar_mode_=="pinned" ? std::clamp(static_cast<int>(ctx_.store->state().sidebar_width),180,480):HoverInset(),1);
   return CefWindowDelegate::GetPreferredSize(view);
 }
 void MainWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect&) {
@@ -25,7 +39,8 @@ void MainWindow::LayoutSidebar() {
   if (!window_ || !sidebar_spacer_ || !sidebar_overlay_) return;
   int width = std::clamp(static_cast<int>(ctx_.store->state().sidebar_width),180,480);
   int edge = std::clamp(static_cast<int>(ctx_.settings->sidebarHoverEdgeWidth),2,80);
-  int reserved = sidebar_mode_ == "pinned" ? width : 0;
+  int reserved = sidebar_mode_ == "pinned" ? width : HoverInset();
+  if (sidebar_mode_ == "hidden" && HoverInset()) edge = HoverInset();
   if (reserved) sidebar_spacer_->InvalidateLayout();
   sidebar_spacer_->SetVisible(reserved > 0);
 

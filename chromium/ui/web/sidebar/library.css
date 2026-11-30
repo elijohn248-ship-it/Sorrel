@@ -179,3 +179,4 @@
 #archive .dialog-actions { margin-top: 4px; }
 #archive .dialog-actions button { display: block; width: 100%; padding: 7px 10px; text-align: left; border-radius: var(--radius-sm); }
 #archive #archive-rows button { padding: 7px 10px; }
+#archive .library-tabs button { padding: 4px 10px; font-size: var(--font-sm); white-space: nowrap; }
