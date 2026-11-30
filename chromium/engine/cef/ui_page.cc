@@ -119,6 +119,7 @@ class UiPage::Client : public CefClient,
                        public CefResourceRequestHandler,
                        public CefContextMenuHandler,
                        public CefPermissionHandler,
+                       public CefDragHandler,
                        public CefDevToolsMessageObserver,
                        public CefBrowserViewDelegate {
  public:
@@ -135,6 +136,22 @@ class UiPage::Client : public CefClient,
   }
   CefRefPtr<CefPermissionHandler> GetPermissionHandler() override {
     return this;
+  }
+  CefRefPtr<CefDragHandler> GetDragHandler() override { return this; }
+
+  // CSS `-webkit-app-region` regions, from this UI browser's main frame on
+  // its own page only (same test as the channel's sender check).
+  void OnDraggableRegionsChanged(
+      CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+      const std::vector<CefDraggableRegion>& regions) override {
+    std::string scheme, host;
+    if (!observer_ || !browser || !browser_ || !browser->IsSame(browser_) ||
+        !frame || !frame->IsValid() || !frame->IsMain() ||
+        !SchemeHost(frame->GetURL().ToString(), &scheme, &host) ||
+        scheme != kUiScheme || host != page_) {
+      return;
+    }
+    observer_->OnUiDragRegions(regions);
   }
 
   // ---- the channel: browser-process checks -------------------------------------

@@ -42,11 +42,19 @@
 
 namespace birch::ui {
 
+// The page card's inset from the window edge, everywhere: the one visible
+// border. A hidden sidebar view is exactly this wide, so it never covers the card.
+#if defined(__linux__)
+inline constexpr int kCardBorder = 4;
+#else
+inline constexpr int kCardBorder = 8;
+#endif
+
 // Linux's frameless window: the visible border around the page card (also the
 // width of Chromium's own edge-resize zone, so the zone and the border are
 // the same strip) and the move strip above it (resize edge + a drag region).
 inline constexpr int kLinuxBorder = 4;
-inline constexpr int kLinuxTopStrip = 12;
+inline constexpr int kLinuxTopStrip = kLinuxBorder;  // one even border; the window is moved from the sidebar's header row
 
 class MainWindow;
 
@@ -254,6 +262,8 @@ class MainWindow : public CefWindowDelegate,
   void SetAutomaticUpdateChecks(bool enabled) override {if(!ctx_.is_private) ctx_.host->SetAutomaticUpdateChecks(enabled);}
   void CheckForUpdates() override {if(!ctx_.is_private) ctx_.host->CheckForUpdates();}
   void InstallUpdate() override {if(!ctx_.is_private) ctx_.host->InstallUpdate();}
+  void SidebarDragRegions(const std::vector<CefDraggableRegion>& regions) override { drag_regions_ = regions; ApplyDragRegions(); }
+  void ApplyDragRegions();
   void SidebarClosed() override;
   void SidebarAction(const core::ui_channel::Message& message) override;
   void AskAnswer(const core::ui_channel::Message& message) override;
@@ -495,6 +505,15 @@ class MainWindow : public CefWindowDelegate,
   bool forget_busy_ = false, strip_refresh_pending_ = false;
   std::string sidebar_mode_ = "pinned";
   bool sidebar_watch_ = false, sidebar_hold_ = false;
+  // The sidebar view slides natively (its width animates, so it is never
+  // wider than the panel it shows): current width while sliding, and whether
+  // a hide is under way (the mode stays "peeking" until it lands).
+  motion::Tween sidebar_tween_;
+  std::vector<CefDraggableRegion> drag_regions_;
+  bool sidebar_sliding_ = false, sidebar_hiding_ = false, sidebar_slide_done_ = false;
+  int sidebar_slide_width_ = 0;
+  void StartSidebarSlide(bool hide);
+  int SidebarSlideMs() const;
   std::string ask_tab_, ask_id_;  // the tab asking, the question showing
   bool ask_open_ = false;         // keeps a hidden sidebar out while it shows
   int64_t sidebar_outside_since_ = 0;

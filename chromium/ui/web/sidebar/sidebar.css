@@ -1,5 +1,10 @@
 /* The sidebar and its floating version both show the space's gradient. */
+html, body { overflow: hidden; }
+body { display: flex; justify-content: flex-end; }
+
 #sidebar-surface {
+  flex: none;
+  width: var(--sidebar-w, 250px);
   --sidebar-theme: var(--space-gradient, linear-gradient(165deg, var(--tint-a), var(--tint-b)));
   position: relative;
   isolation: isolate;
@@ -43,7 +48,10 @@ body[data-mode="pinned"] #grain {
 /* While hidden or revealing, this view is wider than the strip it shows: what
    the sliding sidebar does not cover is the surround colour, never the browser
    view's default near-white (which flashed over the page on every reveal). */
-body[data-mode="hidden"], body[data-mode="peeking"] { background: var(--surround); }
+body[data-mode="hidden"] { background: var(--surround); }
+/* Revealing: the view's renderer lags the native width by a frame or two, so the
+   sliver it has not painted yet is the sidebar's own gradient, not a foreign colour. */
+body[data-mode="peeking"] { background: var(--space-gradient, linear-gradient(165deg, var(--tint-a), var(--tint-b))); }
 body[data-mode="hidden"] #hover-strip { display: block; }
 body[data-mode="hidden"] #sidebar-surface { visibility: hidden; }
 
@@ -523,3 +531,8 @@ dialog h1 { font-size: var(--font-md); margin: 0 0 9px; }
 .site-menu .site-block, .site-menu .site-ubol { white-space: normal; overflow-wrap: anywhere; }
 .site-note { display: block; padding: 2px 10px 6px; color: var(--text-soft); line-height: 1.35; overflow-wrap: anywhere; font-size: var(--font-xs); }
 .site-note[hidden] { display: none; }
+
+/* The window's move area (frameless Linux window): the empty part of the control
+   row. Only this UI page's own regions count (see ui_page.cc); buttons stay clickable. */
+.chrome-row { -webkit-app-region: drag; }
+.chrome-row button { -webkit-app-region: no-drag; }

@@ -405,7 +405,7 @@ std::string SidebarStateJson(const SidebarState& s) {
 #endif
   out["spaces"] = spaces; out["currentSpace"] = s.current_space; out["sidebarMode"] = s.sidebar_mode;
   out["settings"] = {{"sidebarHoverEdgeWidth",s.reveal_width},{"sidebarOvershootReach",s.overshoot},
-    {"sidebarHideDelay",s.hide_delay},{"sidebarAnimationDuration",s.slide_speed},{"nativeHover",s.native_hover}};
+    {"sidebarHideDelay",s.hide_delay},{"sidebarAnimationDuration",s.slide_speed},{"nativeHover",s.native_hover},{"sidebarWidth",s.width}};
   out["theme"] = {{"colors",s.theme.colors},{"angle",s.theme.angle},{"intensity",s.theme.intensity},
     {"grain",GrainAmount(s.theme)},{"brightness",s.theme.brightness.value_or(0)},
     {"separateLogins",false}};

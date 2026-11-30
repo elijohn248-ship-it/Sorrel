@@ -43,6 +43,12 @@ class UiPageObserver {
   // The page's renderer ended; the page reloads itself (ui.ready follows).
   virtual void OnUiCrashed() {}
   virtual void OnUiClosed() {}
+  // The window-move area this page declares with CSS `-webkit-app-region`,
+  // in the page's own coordinates. Only a UI browser's main frame, on its own
+  // birch-ui:// page, ever reaches this; web pages' clients have no drag
+  // handler, so a site (or an extension page) can't make part of the window
+  // draggable. It carries no data and sends no message.
+  virtual void OnUiDragRegions(const std::vector<CefDraggableRegion>&) {}
 };
 
 struct UiPageStats {

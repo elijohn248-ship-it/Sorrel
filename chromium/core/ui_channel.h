@@ -147,6 +147,7 @@ struct SidebarState {
   std::string current_space, sidebar_mode = "pinned";
   Theme theme;
   bool native_hover = false;
+  int width = 250;  // the panel's width; the view may be narrower while it slides
   double reveal_width = 14, overshoot = 90, hide_delay = .12, slide_speed = .2;
   bool is_private = false;
   std::vector<std::string> colors;  // the space's "#RRGGBB" colours

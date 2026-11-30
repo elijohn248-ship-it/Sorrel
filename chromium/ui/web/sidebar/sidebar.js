@@ -20,6 +20,7 @@
   let dropIndicator = null;
   let hideTimer = 0;
   let pendingMode = "";
+  let hiddenAt = 0;
   let spaceDirection = 0;
 
   function action(action, { id = "", target = "", index = 0, text = "", extra = "", value = 0 } = {}) {
@@ -623,15 +624,8 @@
     const delay = clamp(state.settings?.sidebarHideDelay ?? 0.12, 0, 3) * 1000;
     hideTimer = setTimeout(() => {
       if (pointerInside || editors.some(editor => editor.open) || drag) return;
-      const ms = clamp(state.settings?.sidebarAnimationDuration ?? 0.2, 0, 1) * 1000;
-      if (!ms) return requestMode("hidden");
-      leavingSidebar = BirchMotion.animate(sidebar, [
-        { transform: "none", opacity: 1 },
-        { transform: "translateX(-100%)", opacity: 0 },
-      ], "leave", ms);
-      leavingSidebar.finished.then(() => {
-        if (!pointerInside && state?.sidebarMode === "peeking") requestMode("hidden");
-      }, () => {});
+      // The app slides the view away itself (its width animates), then hides it.
+      requestMode("hidden");
     }, delay);
   }
 
@@ -640,21 +634,14 @@
     const hidden = mode === "hidden";
     if (mode === pendingMode || mode !== state?.sidebarMode) pendingMode = "";
     if (mode !== state?.sidebarMode) cancelHide();
+    if (state?.sidebarMode === "peeking" && mode === "hidden") hiddenAt = performance.now();
     document.body.dataset.mode = mode;
+    document.documentElement.style.setProperty("--sidebar-w", `${clamp(next.settings?.sidebarWidth ?? 250, 180, 480)}px`);
     sidebar.inert = hidden;
     const title = mode === "peeking" ? "Pin Sidebar (Ctrl+S)" : "Enable Sidebar Auto-hide (Ctrl+S)";
     $("sidebar-mode").title = title;
     $("sidebar-mode").setAttribute("aria-label", title);
-    if (mode === "peeking" && state?.sidebarMode !== mode) {
-      const duration = clamp(next.settings?.sidebarAnimationDuration ?? 0.2, 0, 1) * 1000;
-      if (duration) {
-        const animation = BirchMotion.animate(sidebar, [
-          { transform: "translateX(-100%)", opacity: 0 },
-          { transform: "none", opacity: 1 },
-        ], "settle", duration);
-        animation.finished.then(() => animation.cancel?.(), () => {});
-      }
-    }
+    // Revealing: the app widens the view natively, so the panel needs no CSS slide.
   }
 
   $("space-title").addEventListener("click", openSpaceEditor);
@@ -673,10 +660,22 @@
   // Settings (the Sidebar section holds what used to be the Sidebar Settings dialog).
   $("open-settings").addEventListener("click", () => { menu.open = false; action("settings.open"); });
   $("sidebar-mode").addEventListener("click", () => requestMode(state?.sidebarMode === "peeking" ? "pinned" : "hidden"));
-  $("hover-strip").addEventListener("pointerenter", () => requestMode("peeking"));
+  // Wayland has no native cursor poll, so the thin strip reveals. A sidebar that
+  // has just hidden ignores it for 300 ms: the view shrinking under a pointer
+  // that is still at the edge must not reveal it again (an open/close loop).
+  const revealFromStrip = () => {
+    if (state?.sidebarMode === "hidden" && performance.now() - hiddenAt > 300) requestMode("peeking");
+  };
+  $("hover-strip").addEventListener("pointerenter", revealFromStrip);
+  $("hover-strip").addEventListener("pointermove", revealFromStrip);
   sidebarViewport.addEventListener("pointerenter", () => {
     pointerInside = true;
     cancelHide();
+    // Back over the panel while it is sliding away: ask the app to bring it back.
+    if (pendingMode === "hidden" && state?.sidebarMode === "peeking") {
+      pendingMode = "";
+      action("sidebar.mode", { text: "peeking" });
+    }
   });
   sidebarViewport.addEventListener("pointerleave", () => {
     pointerInside = false;

@@ -3,6 +3,7 @@
 #ifndef BIRCH_UI_WINDOW_ACTIONS_H_
 #define BIRCH_UI_WINDOW_ACTIONS_H_
 
+#include <vector>
 #include <string>
 #include "core/ui_channel.h"
 
@@ -15,6 +16,8 @@ class WindowActions {
   virtual void CheckForUpdates() {}
   virtual void InstallUpdate() {}
   virtual void SidebarClosed() {}
+  // The sidebar page's `-webkit-app-region` move area (page coordinates).
+  virtual void SidebarDragRegions(const std::vector<CefDraggableRegion>&) {}
   virtual void SidebarAction(const core::ui_channel::Message&) {}
   // The person answered the question the sidebar card is showing.
   virtual void AskAnswer(const core::ui_channel::Message&) {}

@@ -11,18 +11,12 @@
 
 namespace birch::ui {
 namespace {
-// Hidden or revealing, with the native cursor poll available (it drives the
-// reveal, not the view): the sidebar view is only as wide as the card inset,
-// and the page card starts there, so the view never covers the card or its
-// rounded corners. Without the poll the HTML hover strip needs `edge`.
-int HoverInset() {
-#if defined(__linux__)
-  constexpr int inset = kLinuxBorder;
-#else
-  constexpr int inset = 8;
-#endif
-  return SidebarCursor().has_value() ? inset : 0;
-}
+// Hidden: the sidebar view is exactly the card inset wide and the spacer
+// reserves the same strip, so the view never covers the page card or its
+// rounded corners and the border is even on every side. The native cursor
+// poll (X11, Windows) reveals from the screen edge; without it (Wayland) the
+// HTML hover strip inside this thin view does.
+constexpr int HoverInset() { return kCardBorder; }
 }  // namespace
 CefSize MainWindow::GetPreferredSize(CefRefPtr<CefView> view) {
   if(sidebar_spacer_ && view->IsSame(sidebar_spacer_))
@@ -78,27 +72,75 @@ void MainWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect&) {
 void MainWindow::LayoutSidebar() {
   if (!window_ || !sidebar_spacer_ || !sidebar_overlay_) return;
   int width = std::clamp(static_cast<int>(ctx_.store->state().sidebar_width),180,480);
-  int edge = std::clamp(static_cast<int>(ctx_.settings->sidebarHoverEdgeWidth),2,80);
   int reserved = sidebar_mode_ == "pinned" ? width : HoverInset();
-  if (sidebar_mode_ == "hidden" && HoverInset()) edge = HoverInset();
   if (reserved) sidebar_spacer_->InvalidateLayout();
   sidebar_spacer_->SetVisible(reserved > 0);
-
 #if defined(__linux__)
-  // The top gutter belongs to the frame. The first kLinuxBorder pixels remain
-  // available to the compositor for resizing.
-  constexpr int border = kLinuxBorder;
-  constexpr int top = kLinuxTopStrip;
-  CefDraggableRegion grip;
-  grip.bounds = CefRect(border, border, std::max(0, window_->GetBounds().width - 2 * border), top - border);
-  grip.draggable = true;
-  window_->SetDraggableRegions({grip});
+  constexpr int top = kLinuxTopStrip;  // the same thin border as the other sides
 #else
   constexpr int top = 0;
 #endif
-  const CefRect bounds(0, top, sidebar_mode_ == "hidden" ? edge : width,
-                       std::max(1, window_->GetBounds().height - top));
+  int view_width = sidebar_mode_ == "hidden" ? HoverInset() : width;
+  if (sidebar_sliding_) view_width = sidebar_slide_width_;
+  const CefRect bounds(0, top, view_width, std::max(1, window_->GetBounds().height - top));
   if (sidebar_overlay_->GetBounds() != bounds) sidebar_overlay_->SetBounds(bounds);
+  ApplyDragRegions();
+}
+// The window moves by the sidebar's header row (CSS app-region from the
+// sidebar page itself, see engine/ui_page.h). Hidden, there is no header on
+// screen: reveal the sidebar first to move the window.
+void MainWindow::ApplyDragRegions() {
+#if defined(__linux__)
+  if (!window_ || !sidebar_overlay_) return;
+  std::vector<CefDraggableRegion> out;
+  if (sidebar_mode_ != "hidden") {
+    const CefRect view = sidebar_overlay_->GetBounds();
+    for (const CefDraggableRegion& r : drag_regions_) {
+      CefDraggableRegion moved = r;
+      moved.bounds.x += view.x;
+      moved.bounds.y += view.y;
+      const int right = std::min(moved.bounds.x + moved.bounds.width, view.x + view.width);
+      moved.bounds.width = right - moved.bounds.x;
+      if (moved.bounds.width > 0) out.push_back(moved);
+    }
+  }
+  window_->SetDraggableRegions(out);
+#endif
+}
+int MainWindow::SidebarSlideMs() const {
+  if (motion::ReducedMotion()) return 0;
+  return static_cast<int>(std::clamp(ctx_.settings->sidebarAnimationDuration, 0.0, 1.0) * 1000);
+}
+// Hide or reveal by animating the view's own width, so what is not yet the
+// sidebar is never an opaque block over the page. A hide keeps the mode
+// "peeking" until it has landed.
+void MainWindow::StartSidebarSlide(bool hide) {
+  if (!sidebar_overlay_ || !window_) return;
+  const int width = std::clamp(static_cast<int>(ctx_.store->state().sidebar_width),180,480);
+  const int from = sidebar_sliding_ ? sidebar_slide_width_ : sidebar_overlay_->GetBounds().width;
+  const int to = hide ? HoverInset() : width;
+  sidebar_hiding_ = hide;
+  sidebar_sliding_ = true;
+  sidebar_slide_width_ = from;
+  sidebar_tween_.Start(SidebarSlideMs(), hide ? motion::Curve::kLeave : motion::Curve::kSettle,
+    [this, from, to](double t) {
+      sidebar_slide_width_ = static_cast<int>(std::lround(from + (to - from) * t));
+      LayoutSidebar();
+    },
+    [this, hide] {
+      sidebar_sliding_ = false;
+      sidebar_hiding_ = false;
+      if (hide) {
+        core::ui_channel::Message message;
+        message.action = "sidebar.mode";
+        message.text = "hidden";
+        sidebar_slide_done_ = true;
+        SidebarAction(message);
+        sidebar_slide_done_ = false;
+      } else {
+        LayoutSidebar();
+      }
+    });
 }
 void MainWindow::SelectSpace(const std::string& id) {
   if (!ctx_.store->FindSpace(id) || destroyed_) return;
@@ -241,6 +283,19 @@ void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
     ctx_.host->UpdateSidebarSettings(edge,reach,delay,speed);
   } else if (m.action == "sidebar.mode") {
     if (m.text!="pinned" && m.text!="hidden" && m.text!="peeking") return;
+    // Between hidden and peeking the view's width animates (see StartSidebarSlide).
+    if (m.text!="pinned" && (sidebar_mode_=="hidden" || sidebar_mode_=="peeking") &&
+        !sidebar_slide_done_ && SidebarSlideMs() > 0) {
+      if (m.text=="hidden") {
+        if (sidebar_mode_=="peeking" && !sidebar_hiding_) StartSidebarSlide(true);
+      } else if (sidebar_mode_=="hidden" || sidebar_hiding_) {
+        sidebar_mode_="peeking";
+        StartSidebarSlide(false);
+        WatchSidebar(); Refresh();
+      }
+      return;
+    }
+    sidebar_tween_.Cancel(); sidebar_sliding_=false; sidebar_hiding_=false;
     const bool was_collapsed=ctx_.store->state().sidebar_collapsed;
     const bool pinned_changed = (sidebar_mode_ == "pinned") != (m.text == "pinned");
     sidebar_mode_=m.text;

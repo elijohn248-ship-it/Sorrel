@@ -53,13 +53,8 @@ double NowDouble() {
   return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
 
-// The page card's inset from the window edge (Arc's look). Linux's frameless
-// window uses the thinner kLinuxBorder (main_window.h).
-#if defined(__linux__)
-constexpr int kCardInset = kLinuxBorder;
-#else
-constexpr int kCardInset = 8;
-#endif
+// The page card's inset from the window edge (Arc's look), see kCardBorder.
+constexpr int kCardInset = kCardBorder;
 
 }  // namespace
 
@@ -144,11 +139,7 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   frame_ = CefPanel::CreatePanel(this);
   CefBoxLayoutSettings inset;
   inset.horizontal = true;
-#if defined(__linux__)
-  inset.inside_border_insets = {kLinuxTopStrip, 0, kCardInset, kCardInset};
-#else
   inset.inside_border_insets = {kCardInset, 0, kCardInset, kCardInset};
-#endif
   CefRefPtr<CefBoxLayout> frame_layout = frame_->SetToBoxLayout(inset);
   rounded_card_ = std::make_unique<RoundedCard>();
   content_ = rounded_card_->view();
@@ -704,6 +695,7 @@ void MainWindow::PushSidebar() {
   st.spaces = ctx_.store->state().spaces; st.current_space = space.id;
   st.theme = space.theme; st.sidebar_mode = sidebar_mode_;
   st.native_hover = SidebarCursor().has_value();
+  st.width = std::clamp(static_cast<int>(ctx_.store->state().sidebar_width), 180, 480);
   st.reveal_width = ctx_.settings->sidebarHoverEdgeWidth;
   st.overshoot = ctx_.settings->sidebarOvershootReach;
   st.hide_delay = ctx_.settings->sidebarHideDelay;

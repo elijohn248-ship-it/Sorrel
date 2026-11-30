@@ -52,6 +52,7 @@ class SidebarHost : public engine::UiPageObserver {
   void OnUiMessage(const core::ui_channel::Message& message) override;
   void OnUiCrashed() override;
   void OnUiClosed() override { actions_->SidebarClosed(); }
+  void OnUiDragRegions(const std::vector<CefDraggableRegion>& r) override { actions_->SidebarDragRegions(r); }
 
  private:
   bool IsShownTab(const std::string& id) const;
