@@ -254,8 +254,8 @@
           main.addEventListener("keydown", (event) => {
             if (event.key === "Enter" || event.key === " ") { event.preventDefault(); main.click(); }
           });
-          const more = button("lib-act", "\u22ef", "More for " + (row.site || "this page"));
-          const remove = button("lib-act", "\u00d7", "Remove from history: " + (row.title || row.url));
+          const more = button("lib-act", {icon: "more"}, "More for " + (row.site || "this page"));
+          const remove = button("lib-act", {icon: "close-sm"}, "Remove from history: " + (row.title || row.url));
           remove.addEventListener("click", () => Birch.send("history.remove", { id: row.id }));
           item.append(main, more, remove);
           wrap.append(item);

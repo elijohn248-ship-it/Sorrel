@@ -112,23 +112,30 @@
   .bar.unknown .bar-fill { animation: none; width: 100%; opacity: 0.5; }
 }
 
-/* The Library button's ring in the footer. */
-#library-button { position: relative; }
+/* The Library button, as the Mac's: books while idle (12 pt, secondary
+   colour); while a download runs an accent arrow (9 pt, bold) inside a ring
+   of radius 8 and 1.6 stroke that fills in the accent colour. */
+#library-button { position: relative; color: var(--text-soft); }
+#library-button .lib-icon { width: 14px; height: 14px; grid-area: 1 / 1; }
+#library-button .lib-run { display: none; width: 10px; height: 10px; stroke-width: 2.2; color: var(--accent); }
+#library-button[data-running]:not([data-running="0"]) .lib-idle { display: none; }
+#library-button[data-running]:not([data-running="0"]) .lib-run { display: block; }
 #library-button .ring {
   position: absolute;
-  inset: 2px 4px;
-  width: auto;
-  height: auto;
+  inset: 2px;
+  width: 24px;
+  height: 24px;
   transform: rotate(-90deg);
   opacity: 0;
-  stroke-width: 2;
+  stroke-width: 1.6;
+  stroke-linecap: round;
   transition: opacity var(--fade-glide) var(--ease-glide);
   pointer-events: none;
 }
 #library-button[data-running]:not([data-running="0"]) .ring { opacity: 1; }
-.ring-track { stroke: var(--selected); }
+.ring-track { stroke: color-mix(in srgb, var(--text-soft) 25%, transparent); }
 .ring-fill {
-  stroke: var(--text);
+  stroke: var(--accent);
   stroke-dasharray: 100;
   stroke-dashoffset: calc(100 - var(--ring, 0));
   transition: stroke-dashoffset var(--move-glide) var(--ease-glide);
@@ -152,3 +159,23 @@
 .strip-row:hover { background: var(--hover); }
 .strip-row .lib-sub { display: flex; justify-content: space-between; gap: 6px; }
 .strip-row.finished .bar-fill { filter: none; background: currentColor; }
+
+/* The Library panel wears the menu component's surface (sidebar.css .menu,
+   the shield menu): same fill, border, radius, shadow, item padding and hover. */
+#archive {
+  padding: 4px;
+  background: color-mix(in srgb, var(--surround) 84%, var(--text) 16%);
+  border: 1px solid var(--selected);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+#archive::backdrop { background: transparent; }
+#archive h1 { margin: 0; padding: 6px 10px 4px; font-size: var(--font-sm); color: var(--text-soft); }
+#archive .library-tabs { margin: 0 0 4px; border-radius: var(--radius-sm); }
+#archive .lib-row, #archive .lib-main { border-radius: var(--radius-sm); }
+#archive .lib-main { padding: 7px 10px; }
+#archive .lib-empty, #archive .lib-message { margin: 6px 10px; }
+#archive .lib-group { margin: 8px 10px 2px; }
+#archive .dialog-actions { margin-top: 4px; }
+#archive .dialog-actions button { display: block; width: 100%; padding: 7px 10px; text-align: left; border-radius: var(--radius-sm); }
+#archive #archive-rows button { padding: 7px 10px; }

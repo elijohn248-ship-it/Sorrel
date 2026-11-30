@@ -23,8 +23,10 @@ class CornerDelegate : public CefButtonDelegate {
 
 CefRefPtr<CefImage> Corner(cef_color_t color, int corner) {
   auto image = CefImage::CreateImage();
-  for (int scale : {1, 2}) {
-    int side = kRadius * scale;
+  // Every common display scale gets its own bitmap, so the corners are
+  // never resampled (soft) at 125 %, 150 % or 300 %.
+  for (float scale : {1.0f, 1.25f, 1.5f, 2.0f, 3.0f}) {
+    int side = static_cast<int>(std::lround(kRadius * scale));
     std::vector<unsigned char> rgba(static_cast<size_t>(side * side * 4));
     for (int y = 0; y < side; ++y) {
       for (int x = 0; x < side; ++x) {
@@ -38,7 +40,7 @@ CefRefPtr<CefImage> Corner(cef_color_t color, int corner) {
         rgba[i + 3] = static_cast<unsigned char>(std::lround(255 * alpha));
       }
     }
-    image->AddBitmap(static_cast<float>(scale), side, side,
+    image->AddBitmap(scale, side, side,
                      CEF_COLOR_TYPE_RGBA_8888, CEF_ALPHA_TYPE_POSTMULTIPLIED,
                      rgba.data(), rgba.size());
   }

@@ -53,8 +53,13 @@ double NowDouble() {
   return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
 
-// The page card's inset from the window edge (Arc's look).
+// The page card's inset from the window edge (Arc's look). Linux's frameless
+// window uses the thinner kLinuxBorder (main_window.h).
+#if defined(__linux__)
+constexpr int kCardInset = kLinuxBorder;
+#else
 constexpr int kCardInset = 8;
+#endif
 
 }  // namespace
 
@@ -140,7 +145,7 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   CefBoxLayoutSettings inset;
   inset.horizontal = true;
 #if defined(__linux__)
-  inset.inside_border_insets = {20, 0, kCardInset, kCardInset};
+  inset.inside_border_insets = {kLinuxTopStrip, 0, kCardInset, kCardInset};
 #else
   inset.inside_border_insets = {kCardInset, 0, kCardInset, kCardInset};
 #endif
@@ -509,6 +514,10 @@ void MainWindow::EnsurePage(const std::string& item_id) {
   live.observer = std::make_unique<TabObserver>(this, item_id);
   live.page = engine::Page::Create(ProfileForTab(item_id), url, live.observer.get());
   area_->AddChildView(live.page->view());
+  const CefSize size = area_->GetSize();  // load at the page area's width
+  if (size.width > 0 && size.height > 0) {
+    live.page->view()->SetBounds(CefRect(0, 0, size.width, size.height));
+  }
   pages_[item_id] = std::move(live);
 }
 
@@ -877,6 +886,8 @@ std::string MainWindow::AdoptPage(std::unique_ptr<engine::Page> page,
   if (CefRefPtr<CefView> view = page->view()) {
     view->SetVisible(false);
     area_->AddChildView(view);
+    const CefSize size = area_->GetSize();  // load at the page area's width
+    if (size.width > 0 && size.height > 0) view->SetBounds(CefRect(0, 0, size.width, size.height));
   }
   live.page = std::move(page);
   pages_[id] = std::move(live);

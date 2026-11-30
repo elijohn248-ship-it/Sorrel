@@ -40,6 +40,10 @@ body[data-mode="pinned"] #grain {
   background: var(--surround);
 }
 
+/* While hidden or revealing, this view is wider than the strip it shows: what
+   the sliding sidebar does not cover is the surround colour, never the browser
+   view's default near-white (which flashed over the page on every reveal). */
+body[data-mode="hidden"], body[data-mode="peeking"] { background: var(--surround); }
 body[data-mode="hidden"] #hover-strip { display: block; }
 body[data-mode="hidden"] #sidebar-surface { visibility: hidden; }
 
@@ -506,7 +510,9 @@ dialog h1 { font-size: var(--font-md); margin: 0 0 9px; }
   place-items: center;
   color: var(--text-soft);
 }
-.shield:hover { background: var(--hover); color: var(--text); }
+.shield:hover, .ext-icon:hover { background: var(--hover); color: var(--text); }
+.ext-icon { width: 24px; height: 24px; border-radius: var(--radius-md); display: grid; place-items: center; color: var(--text-soft); }
+.ext-icon[hidden] { display: none; }
 .shield[data-off="true"] { color: var(--not-secure); }
 .site-menu {
   inset-block-start: calc(100% + 4px);

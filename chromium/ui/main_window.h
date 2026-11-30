@@ -42,6 +42,12 @@
 
 namespace birch::ui {
 
+// Linux's frameless window: the visible border around the page card (also the
+// width of Chromium's own edge-resize zone, so the zone and the border are
+// the same strip) and the move strip above it (resize edge + a drag region).
+inline constexpr int kLinuxBorder = 4;
+inline constexpr int kLinuxTopStrip = 12;
+
 class MainWindow;
 
 // Implemented by app/: what a window needs from the application.

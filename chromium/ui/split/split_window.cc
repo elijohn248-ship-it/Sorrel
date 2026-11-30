@@ -120,9 +120,19 @@ void MainWindow::LayoutPanes() {
     views.push_back(it->second.page->view());
   }
   const std::set<std::string> shown(panes.begin(), panes.end());
+  const CefSize area_size = area_->GetSize();
   for (auto& kv : pages_) {
     if (!shown.count(kv.first)) {
-      if (CefRefPtr<CefView> view = kv.second.page->view()) view->SetVisible(false);
+      if (CefRefPtr<CefView> view = kv.second.page->view()) {
+        view->SetVisible(false);
+        // A background page keeps the page area's size too: one that loads
+        // (or is adopted from a pop-up) while hidden would otherwise lay its
+        // site out at a stale width and show it squashed to the left.
+        if (area_size.width > 0 && area_size.height > 0 &&
+            view->GetBounds().width != area_size.width) {
+          view->SetBounds(CefRect(0, 0, area_size.width, area_size.height));
+        }
+      }
     }
   }
   const std::string surround = surround_.empty() ? ThemeSurround() : surround_;

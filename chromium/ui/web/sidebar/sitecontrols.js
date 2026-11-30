@@ -25,6 +25,18 @@
   shield.setAttribute("aria-haspopup", "menu");
   shield.setAttribute("aria-expanded", "false");
   shield.append(BirchIcons.icon("shield"));
+  // The installed extension's button, as the Mac shows switched-on extensions
+  // at the right end of the address box. Birch ships one, uBlock Origin Lite
+  // (the app says so with `ubol`), and a click opens its settings: no new
+  // message, no extension pop-up, nothing fetched (the sprite's puzzle piece
+  // stands in for its own icon, as the Mac does when an extension has none).
+  const ext = el("button", "ext-icon motion-glide");
+  ext.id = "site-ext-ubol";
+  ext.type = "button";
+  ext.hidden = true;
+  ext.title = "uBlock Origin Lite";
+  ext.setAttribute("aria-label", "uBlock Origin Lite: open its settings");
+  ext.append(BirchIcons.icon("puzzle"));
   const menu = el("div", "menu site-menu");
   menu.id = "site-menu";
   menu.setAttribute("role", "menu");
@@ -42,7 +54,7 @@
   ubol.setAttribute("role", "menuitem");
   ubol.hidden = true;
   menu.append(button, note, ubol);
-  row.append(shield, menu);
+  row.append(ext, shield, menu);
 
   let current = null;
 
@@ -67,6 +79,7 @@
     const show = Boolean(state.canToggle && state.id && state.site);
     row.hidden = !show;
     ubol.hidden = !(show && state.ubol);
+    ext.hidden = !(show && state.ubol);
     if (!show) {
       setOpen(false, false);
       return;
@@ -122,6 +135,10 @@
     // Turning blocking off sends enabled=false.
     Birch.send("siteblock.set", { id: current.id, enabled: Boolean(current.off) });
     setOpen(false, true);
+  });
+
+  ext.addEventListener("click", () => {
+    if (current && current.id) Birch.send("ubol.open", { id: current.id });
   });
 
   ubol.addEventListener("click", () => {

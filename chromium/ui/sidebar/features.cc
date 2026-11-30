@@ -30,10 +30,10 @@ void MainWindow::LayoutSidebar() {
   sidebar_spacer_->SetVisible(reserved > 0);
 
 #if defined(__linux__)
-  // The top gutter belongs to the frame. The first four pixels remain
+  // The top gutter belongs to the frame. The first kLinuxBorder pixels remain
   // available to the compositor for resizing.
-  constexpr int border = 4;
-  constexpr int top = 20;
+  constexpr int border = kLinuxBorder;
+  constexpr int top = kLinuxTopStrip;
   CefDraggableRegion grip;
   grip.bounds = CefRect(border, border, std::max(0, window_->GetBounds().width - 2 * border), top - border);
   grip.draggable = true;

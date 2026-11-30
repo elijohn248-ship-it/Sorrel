@@ -278,7 +278,7 @@ void CheckLayout(const std::string& label, bool require_overflow) {
 #if defined(__linux__)
     const auto sidebar = Main()->sidebar_page()->view()->GetBoundsInScreen();
     const auto client = ClientBounds();
-    constexpr int top = 20;
+    constexpr int top = ui::kLinuxTopStrip;
     Expect(kArea, label + " sidebar starts below the drag strip", BoundsText(CefRect(client.x,client.y+top,sidebar.width,client.height-top)), BoundsText(sidebar));
 #else
     constexpr int top = 0;
