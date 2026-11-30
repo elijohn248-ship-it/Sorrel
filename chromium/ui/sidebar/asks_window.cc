@@ -17,6 +17,7 @@ bool MainWindow::PageAsk(const std::string& tab_id,
   ask_tab_ = tab_id;
   ask_id_ = request.id;
   ask_open_ = true;
+  PlaceHoverSensor();  // the page is the ask's to click while it shows
   if (sidebar_mode_ == "hidden") {
     // The card is in the sidebar: bring it out (it stays while the card is
     // showing, then hides as usual).
@@ -42,6 +43,8 @@ void MainWindow::ClearAsk() {
   ask_id_.clear();
   ask_tab_.clear();
   ask_open_ = false;
+  PlaceHoverSensor();
+  UpdateSensorHide();
 }
 
 void MainWindow::AskAnswer(const core::ui_channel::Message& m) {

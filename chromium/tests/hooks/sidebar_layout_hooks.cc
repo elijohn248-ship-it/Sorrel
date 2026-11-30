@@ -643,6 +643,28 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
   Then("leave for the page", MoveToPage);
   CheckMode("hides again from just inside the border", "hidden");
 
+  // Auto-hide and the move area: pressing the header hands the pointer to the
+  // window, which the sidebar page sees as a leave still inside itself; that
+  // must not hide the sidebar (it did on Wayland, so the window could not be
+  // dragged). The page beyond the exit tolerance is sensed while revealed.
+  if (!ui::SidebarCursor().has_value()) {
+    Sleep(400);
+    Then("reveal for the move-area checks", reveal_at_edge);
+    CheckMode("revealed for the move-area checks", "peeking");
+    Then("leave onto the header's move area", [] { MovePointer(150, 20, true); });
+    Sleep(450);
+    CheckMode("a leave onto the move area keeps the sidebar out", "peeking");
+    Then("check the page sensor", [] {
+      const int width = std::clamp(static_cast<int>(Main()->store().state().sidebar_width), 180, 480);
+      const CefRect page = Main()->page_sensor_bounds();
+      platform::Log("sidebarlayout: page sensor " + BoundsText(page));
+      Expect(kArea, "revealed: the page beyond the exit tolerance is sensed", "yes",
+             YesNo(page.x > width && page.x + page.width == ClientBounds().width));
+      Main()->PageSensorChanged(true);
+    });
+    CheckMode("the pointer on the page hides the sidebar", "hidden");
+  }
+
   // Mid-slide: the sidebar page keeps its full width and only its visible
   // part changes (no per-frame relayout, no opaque block over the page).
   Sleep(400);

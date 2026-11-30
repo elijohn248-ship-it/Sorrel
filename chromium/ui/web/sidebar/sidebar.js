@@ -609,6 +609,7 @@
 
   const sidebarViewport = document.documentElement;
   let pointerInside = sidebarViewport.matches(":hover");
+  let overMoveArea = false;
 
   let leavingSidebar;
   function cancelHide() {
@@ -670,6 +671,7 @@
   $("hover-strip").addEventListener("pointermove", revealFromStrip);
   sidebarViewport.addEventListener("pointerenter", () => {
     pointerInside = true;
+    overMoveArea = false;
     updateHoverHold();
     cancelHide();
     // Back over the panel while it is sliding away: ask the app to bring it back.
@@ -678,8 +680,13 @@
       action("sidebar.mode", { text: "peeking" });
     }
   });
-  sidebarViewport.addEventListener("pointerleave", () => {
+  sidebarViewport.addEventListener("pointerleave", (event) => {
     pointerInside = false;
+    // A "leave" that is still inside this page went onto the window's move
+    // area (the header, handled by the window, not the page) or the resize
+    // border: the pointer is still over the sidebar.
+    overMoveArea = state?.sidebarMode !== "pinned" && event.clientX >= 0 && event.clientY >= 0 &&
+      event.clientX < window.innerWidth && event.clientY < window.innerHeight;
     updateHoverHold();
     scheduleHide();
   });
@@ -748,12 +755,12 @@
   });
 
   // Bit 1: a dialog or drag holds the sidebar out. Bit 2: the pointer is over
-  // this page (the app's only report of it on Wayland). Sent on change only.
-  let holdSent = -1;
+  // this page or its move area (the app's only report of it on Wayland).
+  // Sent on every pointer crossing: the app may learn the pointer left by
+  // another way (its exit strip), so a repeated value is not stale.
   function updateHoverHold() {
-    const value = Number(Boolean(drag) || editors.some((editor) => editor.open)) | (pointerInside ? 2 : 0);
-    if (value === holdSent) return;
-    holdSent = value;
+    const value = Number(Boolean(drag) || editors.some((editor) => editor.open)) |
+      (pointerInside || overMoveArea ? 2 : 0);
     action("sidebar.hold", { value });
   }
   const editorObserver = new MutationObserver(updateHoverHold);

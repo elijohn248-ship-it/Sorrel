@@ -37,14 +37,15 @@ void HoldForTest(double t);
 void ReleaseForTest();
 bool HeldForTest();
 
-// Steps |step(eased progress)| about every 16 ms on the UI thread for |ms|,
-// then |done|. Starting again or destroying cancels. Safe if the owner dies.
+// Steps |step(eased progress)| about every |frame_ms| (16) on the UI thread
+// for |ms|, then |done|. Starting again or destroying cancels. Safe if the
+// owner dies.
 class Tween {
  public:
   Tween();
   ~Tween();
   void Start(int ms, Curve curve, std::function<void(double)> step,
-             std::function<void()> done = nullptr);
+             std::function<void()> done = nullptr, int frame_ms = 16);
   void Cancel();
   bool running() const;
 

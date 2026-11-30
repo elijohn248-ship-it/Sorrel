@@ -145,6 +145,8 @@ void MainWindow::StartSidebarSlide(bool hide) {
   sidebar_hiding_ = hide;
   sidebar_sliding_ = true;
   sidebar_slide_width_ = from;
+  // 8 ms steps (positions come from the clock): every display refresh up to
+  // 120 Hz gets a fresh position instead of the 16 ms timer beating against it.
   sidebar_tween_.Start(SidebarSlideMs(), hide ? motion::Curve::kLeave : motion::Curve::kSettle,
     [this, from, to](double t) {
       sidebar_slide_width_ = static_cast<int>(std::lround(from + (to - from) * t));
@@ -164,7 +166,7 @@ void MainWindow::StartSidebarSlide(bool hide) {
         LayoutSidebar();
         UpdateSensorHide();
       }
-    });
+    }, 8);
 }
 
 namespace {
@@ -176,14 +178,17 @@ int64_t SteadyMs() {
 // view CEF tells about the pointer (its hovered state). It paints nothing.
 class HoverSensorDelegate : public CefButtonDelegate {
  public:
-  HoverSensorDelegate(MainWindow* window, std::shared_ptr<bool> alive)
-      : window_(window), alive_(std::move(alive)) {}
+  HoverSensorDelegate(MainWindow* window, std::shared_ptr<bool> alive, bool page)
+      : window_(window), alive_(std::move(alive)), page_(page) {}
   void OnButtonPressed(CefRefPtr<CefButton>) override {
     if (*alive_) window_->HoverSensorPressed();
   }
   void OnButtonStateChanged(CefRefPtr<CefButton> button) override {
-    if (*alive_) window_->HoverSensorChanged(button->GetState() == CEF_BUTTON_STATE_HOVERED ||
-                                              button->GetState() == CEF_BUTTON_STATE_PRESSED);
+    if (!*alive_) return;
+    const bool hovered = button->GetState() == CEF_BUTTON_STATE_HOVERED ||
+                         button->GetState() == CEF_BUTTON_STATE_PRESSED;
+    if (page_) window_->PageSensorChanged(hovered);
+    else window_->HoverSensorChanged(hovered);
   }
   void OnThemeChanged(CefRefPtr<CefView> view) override {
     view->SetBackgroundColor(CefColorSetARGB(0, 0, 0, 0));
@@ -191,6 +196,7 @@ class HoverSensorDelegate : public CefButtonDelegate {
  private:
   MainWindow* window_;
   std::shared_ptr<bool> alive_;
+  bool page_;
   IMPLEMENT_REFCOUNTING(HoverSensorDelegate);
 };
 class HideTask : public CefTask {
@@ -208,16 +214,20 @@ class HideTask : public CefTask {
 void MainWindow::CreateHoverSensor() {
   if (!window_ || SidebarCursor().has_value()) return;
   sensor_alive_ = std::make_shared<bool>(true);
-  CefRefPtr<CefLabelButton> button =
-      CefLabelButton::CreateLabelButton(new HoverSensorDelegate(this, sensor_alive_), "");
-  button->SetFocusable(false);
-  button->SetInkDropEnabled(false);
-  button->SetInsets(CefInsets(0, 0, 0, 0));
-  button->SetBackgroundColor(CefColorSetARGB(0, 0, 0, 0));
-  button->SetAccessibleName("");
-  hover_sensor_ = button;
-  hover_sensor_overlay_ = window_->AddOverlayView(hover_sensor_, CEF_DOCKING_MODE_CUSTOM, false);
-  hover_sensor_overlay_->SetVisible(false);
+  auto make = [this](bool page, CefRefPtr<CefButton>* button, CefRefPtr<CefOverlayController>* overlay) {
+    CefRefPtr<CefLabelButton> b =
+        CefLabelButton::CreateLabelButton(new HoverSensorDelegate(this, sensor_alive_, page), "");
+    b->SetFocusable(false);
+    b->SetInkDropEnabled(false);
+    b->SetInsets(CefInsets(0, 0, 0, 0));
+    b->SetBackgroundColor(CefColorSetARGB(0, 0, 0, 0));
+    b->SetAccessibleName("");
+    *button = b;
+    *overlay = window_->AddOverlayView(b, CEF_DOCKING_MODE_CUSTOM, false);
+    (*overlay)->SetVisible(false);
+  };
+  make(false, &hover_sensor_, &hover_sensor_overlay_);
+  make(true, &page_sensor_, &page_sensor_overlay_);
 }
 // Hidden: from the inside of the resize zone to the hover edge width (the
 // HTML strip under the resize zone never gets the pointer). Revealed: the
@@ -267,6 +277,26 @@ void MainWindow::PlaceHoverSensor() {
     hover_sensor_overlay_->SetVisible(show);
     if (!show) sensor_hovered_ = false;
   }
+  if (!page_sensor_overlay_) return;
+  const int page_x = (sidebar_sliding_ ? sidebar_slide_width_ : width) + tolerance;
+  const int page_width = window_->GetBounds().width - page_x;
+  const bool page_show = sidebar_mode_ == "peeking" && !sidebar_hiding_ && !sidebar_hold_ &&
+                         !ask_open_ && page_width > 0;
+  if (page_show) {
+    const CefRect page(page_x, top, page_width, height);
+    if (page_sensor_overlay_->GetBounds() != page) page_sensor_overlay_->SetBounds(page);
+  }
+  if (page_sensor_overlay_->IsVisible() != page_show) {
+    page_sensor_->SetVisible(page_show);
+    page_sensor_overlay_->SetVisible(page_show);
+  }
+}
+// On the page beyond the exit tolerance: out of the sidebar, whatever the
+// sidebar page last said.
+void MainWindow::PageSensorChanged(bool hovered) {
+  if (destroyed_ || closing_window_ || !hovered) return;
+  sidebar_pointer_in_ = false;
+  UpdateSensorHide();
 }
 void MainWindow::HoverSensorChanged(bool hovered) {
   if (destroyed_ || closing_window_ || hovered == sensor_hovered_) return;
@@ -274,6 +304,9 @@ void MainWindow::HoverSensorChanged(bool hovered) {
   if (hovered && sidebar_mode_ == "hidden" && sensor_at_edge_) {
     const bool allowed = ctx_.settings->sidebarHoverWhenInactive || (window_ && window_->IsActive());
     if (allowed && SteadyMs() - sensor_placed_ms_ >= 300) {
+      // The pointer is at the edge, so under the sidebar that slides out
+      // over it; Wayland tells the page only once the pointer moves again.
+      sidebar_pointer_in_ = true;
       core::ui_channel::Message message;
       message.action = "sidebar.mode";
       message.text = "peeking";
@@ -281,11 +314,15 @@ void MainWindow::HoverSensorChanged(bool hovered) {
     }
     return;
   }
+  // On the exit strip beside the sidebar: the pointer is not over the
+  // sidebar, whatever the page last said (it may have gone there from the
+  // move area, which the page cannot see).
+  if (hovered && !sensor_at_edge_) sidebar_pointer_in_ = false;
   UpdateSensorHide();
 }
 // A click beside the revealed sidebar is meant for the page: get out of the way.
 void MainWindow::HoverSensorPressed() {
-  if (sidebar_mode_ != "peeking" || sensor_at_edge_ || sidebar_hold_ || ask_open_) return;
+  if (sidebar_mode_ != "peeking" || sidebar_hold_ || ask_open_) return;
   core::ui_channel::Message message;
   message.action = "sidebar.mode";
   message.text = "hidden";
@@ -453,6 +490,7 @@ void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
     }
     sidebar_pointer_in_ = pointer_in;
     sidebar_outside_since_=0;
+    PlaceHoverSensor();
     UpdateSensorHide();
     return;
   } else if (m.action == "sidebar.settings") {

@@ -363,9 +363,11 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
       sidebar_holder_->RemoveAllChildViews();
       sidebar_holder_ = nullptr;
     }
-    if (hover_sensor_overlay_) {
-      hover_sensor_overlay_->Destroy();
-      hover_sensor_overlay_ = nullptr;
+    for (auto* overlay : {&hover_sensor_overlay_, &page_sensor_overlay_}) {
+      if (*overlay) {
+        (*overlay)->Destroy();
+        *overlay = nullptr;
+      }
     }
     if (sensor_alive_) *sensor_alive_ = false;
     sidebar_->page()->CloseDetached();
@@ -425,6 +427,7 @@ void MainWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
   destroyed_ = true;
   sidebar_overlay_ = nullptr; sidebar_spacer_ = nullptr; bar_overlay_ = nullptr;
   sidebar_holder_ = nullptr; hover_sensor_overlay_ = nullptr; hover_sensor_ = nullptr;
+  page_sensor_overlay_ = nullptr; page_sensor_ = nullptr;
   if (sensor_alive_) *sensor_alive_ = false;
   split_.reset();
   rounded_card_.reset();

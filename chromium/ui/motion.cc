@@ -26,8 +26,8 @@ class StepTask : public CefTask {
   IMPLEMENT_REFCOUNTING(StepTask);
 };
 
-void PostFrame(std::function<void()> fn) {
-  CefPostDelayedTask(TID_UI, new StepTask(std::move(fn)), kFrameMs);
+void PostFrame(std::function<void()> fn, int frame_ms = kFrameMs) {
+  CefPostDelayedTask(TID_UI, new StepTask(std::move(fn)), frame_ms);
 }
 
 double Now() {
@@ -124,7 +124,7 @@ void Tween::Cancel() {
 bool Tween::running() const { return state_->active; }
 
 void Tween::Start(int ms, Curve curve, std::function<void(double)> step,
-                  std::function<void()> done) {
+                  std::function<void()> done, int frame_ms) {
   Cancel();
   State& s = *state_;
   s.ms = std::max(1, ms);
@@ -136,9 +136,10 @@ void Tween::Start(int ms, Curve curve, std::function<void(double)> step,
   s.step(Ease(curve, 0));
   auto state = state_;
   const int generation = s.generation;
+  const int interval = std::clamp(frame_ms, 4, kFrameMs);
   struct Loop {
-    static void Go(std::shared_ptr<State> state, int generation) {
-      PostFrame([state, generation] {
+    static void Go(std::shared_ptr<State> state, int generation, int interval) {
+      PostFrame([state, generation, interval] {
         if (!state->alive || state->generation != generation || !state->active) return;
         double t = (Now() - state->start) * 1000.0 / state->ms;
         const bool held = g_hold >= 0;
@@ -153,11 +154,11 @@ void Tween::Start(int ms, Curve curve, std::function<void(double)> step,
           return;
         }
         state->step(Ease(state->curve, t));
-        Go(state, generation);
-      });
+        Go(state, generation, interval);
+      }, interval);
     }
   };
-  Loop::Go(state, generation);
+  Loop::Go(state, generation, interval);
 }
 
 // ---- Spring ---------------------------------------------------------------------------

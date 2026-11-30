@@ -246,6 +246,9 @@ class MainWindow : public CefWindowDelegate,
   CefRect hover_sensor_bounds() const {
     return hover_sensor_overlay_ && hover_sensor_overlay_->IsVisible() ? hover_sensor_overlay_->GetBounds() : CefRect();
   }
+  CefRect page_sensor_bounds() const {
+    return page_sensor_overlay_ && page_sensor_overlay_->IsVisible() ? page_sensor_overlay_->GetBounds() : CefRect();
+  }
   CefRect sidebar_overlay_bounds() const {
     return sidebar_overlay_ ? sidebar_overlay_->GetBounds() : CefRect();
   }
@@ -530,6 +533,12 @@ class MainWindow : public CefWindowDelegate,
   // the revealed sidebar. The app then decides reveal and hide itself.
   CefRefPtr<CefButton> hover_sensor_;
   CefRefPtr<CefOverlayController> hover_sensor_overlay_;
+  // Revealed (Wayland): the page beyond the exit tolerance. The pointer on it
+  // is outside the sidebar for certain, however fast it got there (a flick
+  // can skip the narrow tolerance strip, and the page cannot see the pointer
+  // on its move area). Gone once the sidebar hides, or while it is held.
+  CefRefPtr<CefButton> page_sensor_;
+  CefRefPtr<CefOverlayController> page_sensor_overlay_;
   std::shared_ptr<bool> sensor_alive_;
   bool sensor_hovered_ = false, sensor_at_edge_ = false, sidebar_pointer_in_ = false;
   int64_t sensor_placed_ms_ = 0;
@@ -541,6 +550,7 @@ class MainWindow : public CefWindowDelegate,
  public:
   void HoverSensorChanged(bool hovered);
   void HoverSensorPressed();
+  void PageSensorChanged(bool hovered);
  private:
   std::string ask_tab_, ask_id_;  // the tab asking, the question showing
   bool ask_open_ = false;         // keeps a hidden sidebar out while it shows
