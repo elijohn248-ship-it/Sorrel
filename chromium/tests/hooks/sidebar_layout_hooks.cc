@@ -2,6 +2,7 @@
 #include "tests/hooks/hooks.h"
 
 #include <algorithm>
+#include <cmath>
 #include <array>
 #include <cstdlib>
 #include <string>
@@ -19,6 +20,8 @@
 #elif defined(__linux__)
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
+#include <X11/Xutil.h>
+#include <X11/extensions/shape.h>
 #endif
 
 namespace birch::tests {
@@ -45,6 +48,30 @@ Display* OpenLocalX11Display() {
   const char* name = std::getenv("DISPLAY");
   return name && name[0] == ':' ? XOpenDisplay(name) : nullptr;
 }
+
+#if defined(__linux__)
+// Whether window pixel (x, y) is inside the X11 bounding shape of the main
+// window (an unshaped window reports one rectangle covering itself).
+// "none" when there is no X11 window (Wayland).
+std::string ShapeHas(int x, int y) {
+  const auto handle = static_cast<Window>(Main()->cef_window()->GetWindowHandle());
+  Display* display = OpenLocalX11Display();
+  if (!display || !handle) {
+    if (display) XCloseDisplay(display);
+    return "none";
+  }
+  int count = 0, ordering = 0;
+  XRectangle* rects = XShapeGetRectangles(display, handle, ShapeBounding, &count, &ordering);
+  bool inside = false;
+  for (int i = 0; i < count && rects; ++i) {
+    if (x >= rects[i].x && x < rects[i].x + rects[i].width &&
+        y >= rects[i].y && y < rects[i].y + rects[i].height) inside = true;
+  }
+  if (rects) XFree(rects);
+  XCloseDisplay(display);
+  return inside ? "in" : "out";
+}
+#endif
 
 CefRect ToDisplayPixels(CefRefPtr<CefDisplay> display, const CefRect& bounds) {
   CefPoint origin(bounds.x, bounds.y);
@@ -399,6 +426,12 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
                  bounds.height > windowed_bounds->height));
   });
   Sleep(350);
+#if defined(__linux__)
+  Then("maximized window corners are square", [has_x11_frame] {
+    if (!*has_x11_frame) return;
+    Expect(kArea, "maximized: corner pixel inside the window shape", "in", ShapeHas(0, 0));
+  });
+#endif
   CheckMode("pinned sidebar stays pinned when maximized", "pinned");
   CheckLayout("maximized", false);
   Then("mark the maximized screenshot", [] {
@@ -416,6 +449,23 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
               bounds.height == windowed_bounds->height;
      },
      5000);
+#if defined(__linux__)
+  Sleep(300);  // past the 120 ms corner pass
+  Then("restored window corners are rounded", [has_x11_frame] {
+    if (!*has_x11_frame) return;
+    CefRefPtr<CefDisplay> display = Main()->cef_window()->GetDisplay();
+    const double scale = display ? display->GetDeviceScaleFactor() : 1.0;
+    const int r = static_cast<int>(std::lround(16 * scale));
+    const int w = static_cast<int>(std::lround(ClientBounds().width * scale));
+    const int h = static_cast<int>(std::lround(ClientBounds().height * scale));
+    Expect(kArea, "restored: outer corner pixels cut away (radius " + std::to_string(r) + ")",
+           "out|out|out|out", ShapeHas(1, 1) + "|" + ShapeHas(w - 2, 1) + "|" +
+                              ShapeHas(1, h - 2) + "|" + ShapeHas(w - 2, h - 2));
+    Expect(kArea, "restored: edges and arc interior kept", "in|in|in|in",
+           ShapeHas(r, 1) + "|" + ShapeHas(1, r) + "|" + ShapeHas(r / 3 + 1, r / 3 + 1) + "|" +
+           ShapeHas(w / 2, h / 2));
+  });
+#endif
   Then("verify size restored from maximized", [windowed_bounds] {
     Expect(kArea, "restored client size after maximizing", SizeText(*windowed_bounds),
            SizeText(ClientBounds()));
@@ -564,6 +614,58 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
   CheckMode("edge can reveal the sidebar again", "peeking");
   Then("return to the selected page", MoveToPage);
   CheckMode("sidebar dismisses when pointer returns to the page", "hidden");
+
+  // The 4 px border is Chromium's resize zone and never passes the pointer to
+  // the sidebar's own strip: something just inside it must reveal.
+  Then("check the hidden reveal zone", [] {
+    const CefRect sensor = Main()->hover_sensor_bounds();
+    platform::Log("sidebarlayout: hover sensor " + BoundsText(sensor));
+    Expect(kArea, "hidden reveal zone reaches past the 4 px resize border", "yes",
+           YesNo(ui::SidebarCursor().has_value() ||
+                 (sensor.x == ui::kLinuxBorder && sensor.width >= 2)));
+  });
+  // Edge reveal again after a hide, just inside the border (Wayland: the
+  // sensor's own hover change, past its 300 ms re-arm; X11: real pointer).
+  auto reveal_at_edge = [] {
+    if (ui::SidebarCursor().has_value()) {
+      Expect(kArea, "move the pointer just inside the resize border", "yes",
+             YesNo(MovePointer(ui::kLinuxBorder + 2, ClientBounds().height / 2)));
+    } else {
+      Main()->HoverSensorChanged(false);
+      Main()->HoverSensorChanged(true);
+      // ...and on into the sidebar, which holds it out (the page's pointer bit).
+      MovePointer(100, ClientBounds().height / 2);
+    }
+  };
+  Sleep(400);
+  Then("enter the edge again after the hide", reveal_at_edge);
+  CheckMode("edge reveals again after a hide, just inside the resize border", "peeking");
+  Then("leave for the page", MoveToPage);
+  CheckMode("hides again from just inside the border", "hidden");
+
+  // Mid-slide: the sidebar page keeps its full width and only its visible
+  // part changes (no per-frame relayout, no opaque block over the page).
+  Sleep(400);
+  Then("hold slides halfway", [] { ui::motion::HoldForTest(0.5); });
+  Then("reveal with the slide held", reveal_at_edge);
+  Sleep(300);
+  Then("check the held slide", [] {
+    const int width = std::clamp(static_cast<int>(Main()->store().state().sidebar_width), 180, 480);
+    const CefRect visible = Main()->sidebar_overlay_bounds();
+    const CefRect page = Main()->sidebar_page()->view()->GetBounds();
+    platform::Log("sidebarlayout: mid-slide visible " + BoundsText(visible) + ", page " + BoundsText(page));
+    Expect(kArea, "mid-slide sidebar page keeps its full width", std::to_string(width),
+           std::to_string(page.width));
+    Expect(kArea, "mid-slide only part of the sidebar shows", "yes",
+           YesNo(visible.width > ui::kCardBorder && visible.width < width &&
+                 page.x + page.width == visible.width));
+    platform::Log("sidebarlayout: midslide screenshot");
+  });
+  Sleep(3500);
+  Then("release the held slide", [] { ui::motion::ReleaseForTest(); });
+  CheckMode("held reveal lands", "peeking");
+  Then("leave the held reveal", MoveToPage);
+  CheckMode("sidebar hides after the held reveal", "hidden");
 
 #if defined(__linux__)
   // The delayed corner pass must not touch a window that is already gone (an

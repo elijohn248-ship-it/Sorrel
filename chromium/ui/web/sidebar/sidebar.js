@@ -670,6 +670,7 @@
   $("hover-strip").addEventListener("pointermove", revealFromStrip);
   sidebarViewport.addEventListener("pointerenter", () => {
     pointerInside = true;
+    updateHoverHold();
     cancelHide();
     // Back over the panel while it is sliding away: ask the app to bring it back.
     if (pendingMode === "hidden" && state?.sidebarMode === "peeking") {
@@ -679,6 +680,7 @@
   });
   sidebarViewport.addEventListener("pointerleave", () => {
     pointerInside = false;
+    updateHoverHold();
     scheduleHide();
   });
   document.addEventListener("pointerdown", (event) => { if (!menu.contains(event.target)) menu.open = false; });
@@ -745,8 +747,14 @@
     else if (!archive.open) archive.showModal();
   });
 
+  // Bit 1: a dialog or drag holds the sidebar out. Bit 2: the pointer is over
+  // this page (the app's only report of it on Wayland). Sent on change only.
+  let holdSent = -1;
   function updateHoverHold() {
-    action("sidebar.hold", { value: Number(Boolean(drag) || editors.some((editor) => editor.open)) });
+    const value = Number(Boolean(drag) || editors.some((editor) => editor.open)) | (pointerInside ? 2 : 0);
+    if (value === holdSent) return;
+    holdSent = value;
+    action("sidebar.hold", { value });
   }
   const editorObserver = new MutationObserver(updateHoverHold);
   for (const editor of editors) editorObserver.observe(editor, { attributes: true, attributeFilter: ["open"] });

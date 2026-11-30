@@ -38,3 +38,4 @@ Chromium Library Archive now supports the Mac’s individual restore and remove 
 
 The Linux caption strip and floating sidebar repair the Chromium frameless host. The Mac already floats its hover sidebar. The Chromium web animation follows the shared motion and reduced-motion settings.
 - Chromium catch-up (Wave 3b native): row sleeping/loading state fields and the split focus ring match existing Mac behaviour; no Mac/iOS rows owed. Divergence: the ring has no unfocused 0.5 px hairline (Mac draws one).
+- Chromium Linux drag/hover round (2026-11-30): the move area and the Wayland hover sensor are specific to the frameless Linux window; the Mac already moves by its background and reveals on hover. The non-resizing slide is shared Chromium code. No Mac/iOS rows owed.

@@ -154,8 +154,13 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window_->AddChildView(sidebar_spacer_);
   window_->AddChildView(frame_);
   layout->SetFlexForView(frame_, 1);
-  sidebar_overlay_ = window_->AddOverlayView(sidebar_->view(), CEF_DOCKING_MODE_CUSTOM, true);
+  // The sidebar browser keeps its full width inside a holder that shows only
+  // its visible part while it slides; see LayoutSidebar.
+  sidebar_holder_ = CefPanel::CreatePanel(nullptr);
+  sidebar_holder_->AddChildView(sidebar_->view());
+  sidebar_overlay_ = window_->AddOverlayView(sidebar_holder_, CEF_DOCKING_MODE_CUSTOM, true);
   sidebar_overlay_->SetVisible(true);
+  CreateHoverSensor();
   bar_ = std::make_unique<CommandBarHost>(this, ctx_.is_private);
   bar_overlay_ = window_->AddOverlayView(bar_->view(), CEF_DOCKING_MODE_CUSTOM, true);
   bar_overlay_->SetVisible(false);
@@ -353,6 +358,16 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
       sidebar_overlay_->Destroy();
       sidebar_overlay_ = nullptr;
     }
+    // ...and so must the holder that kept the browser view inside it.
+    if (sidebar_holder_) {
+      sidebar_holder_->RemoveAllChildViews();
+      sidebar_holder_ = nullptr;
+    }
+    if (hover_sensor_overlay_) {
+      hover_sensor_overlay_->Destroy();
+      hover_sensor_overlay_ = nullptr;
+    }
+    if (sensor_alive_) *sensor_alive_ = false;
     sidebar_->page()->CloseDetached();
     if (bar_overlay_) {
       bar_overlay_->Destroy();
@@ -409,6 +424,8 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
 void MainWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
   destroyed_ = true;
   sidebar_overlay_ = nullptr; sidebar_spacer_ = nullptr; bar_overlay_ = nullptr;
+  sidebar_holder_ = nullptr; hover_sensor_overlay_ = nullptr; hover_sensor_ = nullptr;
+  if (sensor_alive_) *sensor_alive_ = false;
   split_.reset();
   rounded_card_.reset();
   find_.reset();
@@ -694,7 +711,9 @@ void MainWindow::PushSidebar() {
   st.space_title = space_title();
   st.spaces = ctx_.store->state().spaces; st.current_space = space.id;
   st.theme = space.theme; st.sidebar_mode = sidebar_mode_;
-  st.native_hover = SidebarCursor().has_value();
+  // The app decides reveal and hide itself: from the global cursor (X11,
+  // Windows) or from its hover sensor and the page's pointer bit (Wayland).
+  st.native_hover = SidebarCursor().has_value() || UsesHoverSensor();
   st.width = std::clamp(static_cast<int>(ctx_.store->state().sidebar_width), 180, 480);
   st.reveal_width = ctx_.settings->sidebarHoverEdgeWidth;
   st.overshoot = ctx_.settings->sidebarOvershootReach;

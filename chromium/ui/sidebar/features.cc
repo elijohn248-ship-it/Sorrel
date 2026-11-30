@@ -4,6 +4,8 @@
 #include <cmath>
 #include <chrono>
 #include "include/cef_task.h"
+#include "include/views/cef_box_layout.h"
+#include "include/views/cef_label_button.h"
 #include "ui/sidebar/pointer.h"
 #include "include/views/cef_display.h"
 #include "platform/platform.h"
@@ -80,27 +82,47 @@ void MainWindow::LayoutSidebar() {
 #else
   constexpr int top = 0;
 #endif
-  int view_width = sidebar_mode_ == "hidden" ? HoverInset() : width;
-  if (sidebar_sliding_) view_width = sidebar_slide_width_;
-  const CefRect bounds(0, top, view_width, std::max(1, window_->GetBounds().height - top));
+  int visible = sidebar_mode_ == "hidden" ? HoverInset() : width;
+  if (sidebar_sliding_) visible = sidebar_slide_width_;
+  visible = std::clamp(visible, 1, width);
+  const int height = std::max(1, window_->GetBounds().height - top);
+  const CefRect bounds(0, top, visible, height);
   if (sidebar_overlay_->GetBounds() != bounds) sidebar_overlay_->SetBounds(bounds);
+  // The browser keeps its full width and only moves, so sliding never
+  // resizes (relays out) the sidebar page; the holder clips the rest. A
+  // panel always has a layout, so the layout itself does the shift: a
+  // negative left inset puts the full-width page's right edge at the
+  // holder's right edge.
+  CefRefPtr<CefView> view = sidebar_->view();
+  if (sidebar_holder_ && view && (view->GetBounds().width != width || view->GetBounds().x != visible - width)) {
+    CefBoxLayoutSettings settings;
+    settings.horizontal = true;
+    settings.inside_border_insets = {0, visible - width, 0, 0};
+    sidebar_holder_->SetToBoxLayout(settings)->SetFlexForView(view, 1);
+    sidebar_holder_->Layout();
+  }
   ApplyDragRegions();
+  PlaceHoverSensor();
 }
-// The window moves by the sidebar's header row (CSS app-region from the
-// sidebar page itself, see engine/ui_page.h). Hidden, there is no header on
-// screen: reveal the sidebar first to move the window.
+// The window moves by the sidebar's header and padding (CSS app-region from
+// the sidebar page itself, see engine/ui_page.h). Hidden, there is no header
+// on screen: reveal the sidebar first to move the window. The 4 px border is
+// Chromium's resize zone, which always wins over a move area.
 void MainWindow::ApplyDragRegions() {
 #if defined(__linux__)
   if (!window_ || !sidebar_overlay_) return;
   std::vector<CefDraggableRegion> out;
   if (sidebar_mode_ != "hidden") {
     const CefRect view = sidebar_overlay_->GetBounds();
+    const CefRect page = sidebar_->view() ? sidebar_->view()->GetBounds() : CefRect();
     for (const CefDraggableRegion& r : drag_regions_) {
       CefDraggableRegion moved = r;
-      moved.bounds.x += view.x;
-      moved.bounds.y += view.y;
+      moved.bounds.x += view.x + page.x;
+      moved.bounds.y += view.y + page.y;
+      const int left = std::max(moved.bounds.x, view.x);
       const int right = std::min(moved.bounds.x + moved.bounds.width, view.x + view.width);
-      moved.bounds.width = right - moved.bounds.x;
+      moved.bounds.x = left;
+      moved.bounds.width = right - left;
       if (moved.bounds.width > 0) out.push_back(moved);
     }
   }
@@ -111,8 +133,9 @@ int MainWindow::SidebarSlideMs() const {
   if (motion::ReducedMotion()) return 0;
   return static_cast<int>(std::clamp(ctx_.settings->sidebarAnimationDuration, 0.0, 1.0) * 1000);
 }
-// Hide or reveal by animating the view's own width, so what is not yet the
-// sidebar is never an opaque block over the page. A hide keeps the mode
+// Hide or reveal by sliding the full-width sidebar under its clipping holder:
+// what shows is always the sidebar's own right edge, never an opaque block
+// over the page, and the page is never resized. A hide keeps the mode
 // "peeking" until it has landed.
 void MainWindow::StartSidebarSlide(bool hide) {
   if (!sidebar_overlay_ || !window_) return;
@@ -139,8 +162,153 @@ void MainWindow::StartSidebarSlide(bool hide) {
         sidebar_slide_done_ = false;
       } else {
         LayoutSidebar();
+        UpdateSensorHide();
       }
     });
+}
+
+namespace {
+int64_t SteadyMs() {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(
+             std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+// The sensor is an empty, transparent, unfocusable button: the only native
+// view CEF tells about the pointer (its hovered state). It paints nothing.
+class HoverSensorDelegate : public CefButtonDelegate {
+ public:
+  HoverSensorDelegate(MainWindow* window, std::shared_ptr<bool> alive)
+      : window_(window), alive_(std::move(alive)) {}
+  void OnButtonPressed(CefRefPtr<CefButton>) override {
+    if (*alive_) window_->HoverSensorPressed();
+  }
+  void OnButtonStateChanged(CefRefPtr<CefButton> button) override {
+    if (*alive_) window_->HoverSensorChanged(button->GetState() == CEF_BUTTON_STATE_HOVERED ||
+                                              button->GetState() == CEF_BUTTON_STATE_PRESSED);
+  }
+  void OnThemeChanged(CefRefPtr<CefView> view) override {
+    view->SetBackgroundColor(CefColorSetARGB(0, 0, 0, 0));
+  }
+ private:
+  MainWindow* window_;
+  std::shared_ptr<bool> alive_;
+  IMPLEMENT_REFCOUNTING(HoverSensorDelegate);
+};
+class HideTask : public CefTask {
+ public:
+  explicit HideTask(std::function<void()> fn) : fn_(std::move(fn)) {}
+  void Execute() override { fn_(); }
+ private:
+  std::function<void()> fn_;
+  IMPLEMENT_REFCOUNTING(HideTask);
+};
+}  // namespace
+
+// Only where there is no global cursor (native Wayland): X11 and Windows
+// keep their pointer poll, which also reaches past the window edge.
+void MainWindow::CreateHoverSensor() {
+  if (!window_ || SidebarCursor().has_value()) return;
+  sensor_alive_ = std::make_shared<bool>(true);
+  CefRefPtr<CefLabelButton> button =
+      CefLabelButton::CreateLabelButton(new HoverSensorDelegate(this, sensor_alive_), "");
+  button->SetFocusable(false);
+  button->SetInkDropEnabled(false);
+  button->SetInsets(CefInsets(0, 0, 0, 0));
+  button->SetBackgroundColor(CefColorSetARGB(0, 0, 0, 0));
+  button->SetAccessibleName("");
+  hover_sensor_ = button;
+  hover_sensor_overlay_ = window_->AddOverlayView(hover_sensor_, CEF_DOCKING_MODE_CUSTOM, false);
+  hover_sensor_overlay_->SetVisible(false);
+}
+// Hidden: from the inside of the resize zone to the hover edge width (the
+// HTML strip under the resize zone never gets the pointer). Revealed: the
+// exit tolerance beside the sidebar. Pinned or sliding away: nowhere.
+void MainWindow::PlaceHoverSensor() {
+  if (!hover_sensor_overlay_ || !window_) return;
+  const auto& settings = *ctx_.settings;
+  const int width = std::clamp(static_cast<int>(ctx_.store->state().sidebar_width),180,480);
+  const int edge = std::clamp(static_cast<int>(settings.sidebarHoverEdgeWidth), 2, 80);
+  const int tolerance = std::clamp(static_cast<int>(settings.sidebarExitTolerance), 0, 120);
+  const bool maximized = window_->IsMaximized() || window_->IsFullscreen();
+  // Maximized and fullscreen windows have no resize zone: the sidebar's own
+  // strip gets the pointer there, but the sensor still widens the edge.
+  const int start = maximized ? 0 : kLinuxBorder;
+#if defined(__linux__)
+  constexpr int top = kLinuxTopStrip;
+#else
+  constexpr int top = 0;
+#endif
+  const int height = std::max(1, window_->GetBounds().height - top);
+  bool show = false, at_edge = false;
+  CefRect bounds;
+  if (sidebar_mode_ == "hidden" && !sidebar_sliding_) {
+    bounds = CefRect(start, top, std::max(2, edge - start), height);
+    show = at_edge = true;
+  } else if (sidebar_mode_ == "peeking" && !sidebar_hiding_ && tolerance > 0) {
+    const int visible = sidebar_sliding_ ? sidebar_slide_width_ : width;
+    bounds = CefRect(visible, top, tolerance, height);
+    show = true;
+  }
+  bool replaced = false;
+  if (at_edge != sensor_at_edge_) {
+    // A newly placed strip may land under a resting pointer: that is not a
+    // reveal (no open/close loop), only a fresh entry is. Its hovered state
+    // from the old place no longer means anything either.
+    sensor_at_edge_ = at_edge;
+    sensor_placed_ms_ = SteadyMs();
+    sensor_hovered_ = false;
+    replaced = true;
+  }
+  if (show && hover_sensor_overlay_->GetBounds() != bounds) hover_sensor_overlay_->SetBounds(bounds);
+  if (hover_sensor_overlay_->IsVisible() != show || (show && replaced)) {
+    // The button's own visibility too, so Views recomputes its hovered state
+    // where it lands instead of keeping a stale one.
+    if (replaced) hover_sensor_->SetVisible(false);
+    hover_sensor_->SetVisible(show);
+    hover_sensor_overlay_->SetVisible(show);
+    if (!show) sensor_hovered_ = false;
+  }
+}
+void MainWindow::HoverSensorChanged(bool hovered) {
+  if (destroyed_ || closing_window_ || hovered == sensor_hovered_) return;
+  sensor_hovered_ = hovered;
+  if (hovered && sidebar_mode_ == "hidden" && sensor_at_edge_) {
+    const bool allowed = ctx_.settings->sidebarHoverWhenInactive || (window_ && window_->IsActive());
+    if (allowed && SteadyMs() - sensor_placed_ms_ >= 300) {
+      core::ui_channel::Message message;
+      message.action = "sidebar.mode";
+      message.text = "peeking";
+      SidebarAction(message);
+    }
+    return;
+  }
+  UpdateSensorHide();
+}
+// A click beside the revealed sidebar is meant for the page: get out of the way.
+void MainWindow::HoverSensorPressed() {
+  if (sidebar_mode_ != "peeking" || sensor_at_edge_ || sidebar_hold_ || ask_open_) return;
+  core::ui_channel::Message message;
+  message.action = "sidebar.mode";
+  message.text = "hidden";
+  SidebarAction(message);
+}
+// Wayland's hide: the pointer is in when the sidebar page says so (its
+// pointer bit) or it is on the tolerance strip. Out for sidebarHideDelay ->
+// slide away. One delayed task at most, none while idle.
+void MainWindow::UpdateSensorHide() {
+  if (!UsesHoverSensor()) return;
+  ++hide_generation_;
+  if (sidebar_mode_ != "peeking" || sidebar_hiding_) return;
+  if (sidebar_pointer_in_ || sensor_hovered_ || sidebar_hold_ || ask_open_) return;
+  const int generation = hide_generation_;
+  const int64_t delay = static_cast<int64_t>(std::clamp(ctx_.settings->sidebarHideDelay, 0.0, 3.0) * 1000);
+  CefPostDelayedTask(TID_UI, new HideTask([self = CefRefPtr<MainWindow>(this), generation] {
+    if (self->destroyed_ || self->closing_window_ || generation != self->hide_generation_) return;
+    if (self->sidebar_mode_ != "peeking") return;
+    core::ui_channel::Message message;
+    message.action = "sidebar.mode";
+    message.text = "hidden";
+    self->SidebarAction(message);
+  }), delay);
 }
 void MainWindow::SelectSpace(const std::string& id) {
   if (!ctx_.store->FindSpace(id) || destroyed_) return;
@@ -269,8 +437,24 @@ void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
   } else if (m.action == "tabs.sleepNow") {
     MaintainTabs(false,true);
   } else if (m.action == "sidebar.hold") {
-    sidebar_hold_ = m.value == 1;
-    sidebar_outside_since_=0;return;
+    // Bit 1: a dialog or drag holds the sidebar out. Bit 2: the pointer is
+    // over the sidebar page (Wayland's only report of it; X11 and Windows
+    // use the global cursor instead).
+    const int bits = static_cast<int>(m.value);
+    sidebar_hold_ = (bits & 1) != 0;
+    const bool pointer_in = (bits & 2) != 0;
+    if (UsesHoverSensor() && pointer_in && !sidebar_pointer_in_ && sidebar_hiding_) {
+      // Back over the sidebar while it slides away: bring it back.
+      sidebar_pointer_in_ = true;
+      core::ui_channel::Message reveal;
+      reveal.action = "sidebar.mode";
+      reveal.text = "peeking";
+      SidebarAction(reveal);
+    }
+    sidebar_pointer_in_ = pointer_in;
+    sidebar_outside_since_=0;
+    UpdateSensorHide();
+    return;
   } else if (m.action == "sidebar.settings") {
     if(ctx_.is_private) return;
     core::Json values;
@@ -303,6 +487,7 @@ void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
     LayoutSidebar();
     if (pinned_changed) window_->Layout();
     WatchSidebar();Refresh();
+    UpdateSensorHide();
     if(was_collapsed!=ctx_.store->state().sidebar_collapsed) ctx_.host->StoreChanged(this);
     return;
   }
@@ -338,6 +523,8 @@ class HoverTask : public CefTask {
 }
 void MainWindow::WatchSidebar() {
   if(sidebar_watch_ || !window_ || closing_window_ || destroyed_ || sidebar_mode_=="pinned") return;
+  static const bool has_cursor = SidebarCursor().has_value();
+  if(!has_cursor) return;  // Wayland: the hover sensor and the page's pointer bit instead
   sidebar_watch_=true;
   CefPostDelayedTask(TID_UI,new HoverTask([self=CefRefPtr<MainWindow>(this)] {
     self->sidebar_watch_=false;

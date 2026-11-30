@@ -241,6 +241,14 @@ class MainWindow : public CefWindowDelegate,
   bool new_tab_mode() const { return command_bar_mode() == "new"; }
   // "Private", or the current space's icon and name.
   std::string space_title() const;
+  // For tests: where the Wayland hover sensor is (empty when not shown or not
+  // used) and the sidebar overlay's visible bounds.
+  CefRect hover_sensor_bounds() const {
+    return hover_sensor_overlay_ && hover_sensor_overlay_->IsVisible() ? hover_sensor_overlay_->GetBounds() : CefRect();
+  }
+  CefRect sidebar_overlay_bounds() const {
+    return sidebar_overlay_ ? sidebar_overlay_->GetBounds() : CefRect();
+  }
   // The HTML sidebar's page (tests drive and read it through DevTools).
   engine::UiPage* sidebar_page() const {
     return sidebar_ ? sidebar_->page() : nullptr;
@@ -461,6 +469,7 @@ class MainWindow : public CefWindowDelegate,
   std::unique_ptr<SidebarHost> sidebar_;
   CefRefPtr<CefPanel> sidebar_spacer_;
   CefRefPtr<CefOverlayController> sidebar_overlay_;
+  CefRefPtr<CefPanel> sidebar_holder_;  // the overlay's view; clips the full-width sidebar while it slides
   std::unique_ptr<PeekHost> peek_;
   std::string peek_source_;
   std::unique_ptr<FindBar> find_;
@@ -505,15 +514,34 @@ class MainWindow : public CefWindowDelegate,
   bool forget_busy_ = false, strip_refresh_pending_ = false;
   std::string sidebar_mode_ = "pinned";
   bool sidebar_watch_ = false, sidebar_hold_ = false;
-  // The sidebar view slides natively (its width animates, so it is never
-  // wider than the panel it shows): current width while sliding, and whether
-  // a hide is under way (the mode stays "peeking" until it lands).
+  // The sidebar view slides natively: it keeps its full width and moves, so
+  // only the visible part is on screen and the UI browser is never resized
+  // mid-slide. Visible width while sliding, and whether a hide is under way
+  // (the mode stays "peeking" until it lands).
   motion::Tween sidebar_tween_;
   std::vector<CefDraggableRegion> drag_regions_;
   bool sidebar_sliding_ = false, sidebar_hiding_ = false, sidebar_slide_done_ = false;
   int sidebar_slide_width_ = 0;
   void StartSidebarSlide(bool hide);
   int SidebarSlideMs() const;
+  // Without a global cursor (native Wayland) a transparent native strip senses
+  // the pointer: just inside the window's 4 px resize zone while hidden (that
+  // zone never passes events to an overlay), and as the exit tolerance beside
+  // the revealed sidebar. The app then decides reveal and hide itself.
+  CefRefPtr<CefButton> hover_sensor_;
+  CefRefPtr<CefOverlayController> hover_sensor_overlay_;
+  std::shared_ptr<bool> sensor_alive_;
+  bool sensor_hovered_ = false, sensor_at_edge_ = false, sidebar_pointer_in_ = false;
+  int64_t sensor_placed_ms_ = 0;
+  int hide_generation_ = 0;
+  void CreateHoverSensor();
+  bool UsesHoverSensor() const { return static_cast<bool>(hover_sensor_overlay_); }
+  void PlaceHoverSensor();
+  void UpdateSensorHide();
+ public:
+  void HoverSensorChanged(bool hovered);
+  void HoverSensorPressed();
+ private:
   std::string ask_tab_, ask_id_;  // the tab asking, the question showing
   bool ask_open_ = false;         // keeps a hidden sidebar out while it shows
   int64_t sidebar_outside_since_ = 0;

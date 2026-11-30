@@ -532,7 +532,11 @@ dialog h1 { font-size: var(--font-md); margin: 0 0 9px; }
 .site-note { display: block; padding: 2px 10px 6px; color: var(--text-soft); line-height: 1.35; overflow-wrap: anywhere; font-size: var(--font-xs); }
 .site-note[hidden] { display: none; }
 
-/* The window's move area (frameless Linux window): the empty part of the control
-   row. Only this UI page's own regions count (see ui_page.cc); buttons stay clickable. */
-.chrome-row { -webkit-app-region: drag; }
-.chrome-row button { -webkit-app-region: no-drag; }
+/* The window's move area (frameless Linux window), like the Mac's movable
+   background: the header band and the sidebar's own padding. Every control,
+   list, menu and dialog stays a normal target. Only this UI page's own
+   regions count (see ui_page.cc). The window's 4 px border resizes. */
+#sidebar-surface, .top, .chrome-row { -webkit-app-region: drag; }
+#sidebar-surface > :not(.top):not(#grain),
+.top button, .top .address, .top input,
+body > :not(#sidebar-surface), dialog, details, .menu { -webkit-app-region: no-drag; }
