@@ -10,6 +10,7 @@
 #include "include/views/cef_display.h"
 
 #include "platform/platform.h"
+#include "app/shell.h"
 #include "ui/main_window.h"
 #include "ui/sidebar/pointer.h"
 
@@ -563,6 +564,42 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
   CheckMode("edge can reveal the sidebar again", "peeking");
   Then("return to the selected page", MoveToPage);
   CheckMode("sidebar dismisses when pointer returns to the page", "hidden");
+
+#if defined(__linux__)
+  // The delayed corner pass must not touch a window that is already gone (an
+  // X BadWindow would end the whole browser): resize a second window and
+  // close it straight away, several times.
+  auto spare = std::make_shared<CefRefPtr<ui::MainWindow>>();
+  auto dead_id = std::make_shared<unsigned long>(0);
+  Do("open a second window",
+     [spare] { *spare = CefRefPtr<ui::MainWindow>(app::Shell::Get().OpenPrivate()); },
+     [spare] { return *spare && (*spare)->cef_window() && !(*spare)->destroyed(); }, 15000);
+  Sleep(400);
+  for (int round = 0; round < 3; ++round) {
+    Then("resize the second window and close it at once", [spare, dead_id, round] {
+      if (!*spare) return;
+      *dead_id = static_cast<unsigned long>((*spare)->cef_window()->GetWindowHandle());
+      (*spare)->cef_window()->SetSize(CefSize(700 + 40 * round, 500));
+      (*spare)->Close();
+    });
+    Do("second window gone", [] {}, [spare] { return !*spare || (*spare)->destroyed(); }, 15000);
+    Sleep(300);  // past the 120 ms corner pass
+    Then("shape a window id that no longer exists", [dead_id] {
+      // The very request a late corner pass would make; with Xlib's default
+      // error handler this ends the browser (BadWindow).
+      platform::SetWindowCornerRadius(*dead_id, 16);
+    });
+    if (round < 2) {
+      Do("open another window",
+         [spare] { *spare = CefRefPtr<ui::MainWindow>(app::Shell::Get().OpenPrivate()); },
+         [spare] { return *spare && (*spare)->cef_window() && !(*spare)->destroyed(); }, 15000);
+    }
+  }
+  Then("the browser survived and the first window is intact", [] {
+    Expect(kArea, "main window still alive after resize-then-close", "yes",
+           YesNo(Main() && !Main()->destroyed() && Main()->cef_window()));
+  });
+#endif
 }
 
 }  // namespace birch::tests

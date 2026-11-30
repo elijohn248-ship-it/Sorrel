@@ -363,6 +363,8 @@ class MainWindow : public CefWindowDelegate,
   CefSize GetPreferredSize(CefRefPtr<CefView> view) override;
 #if defined(__linux__)
   void OnWindowBoundsChanged(CefRefPtr<CefWindow> window, const CefRect& new_bounds) override;
+  // Rounds the window's corners; |delayed_pass| is the posted re-application.
+  void ApplyCorners(bool delayed_pass);
 #endif
   void OnLayoutChanged(CefRefPtr<CefView> view, const CefRect& bounds) override;
 
@@ -500,6 +502,7 @@ class MainWindow : public CefWindowDelegate,
   std::vector<Live> closing_;
   bool rebuild_pending_ = false;
   bool closing_window_ = false;
+  bool corner_pending_ = false;
   bool destroyed_ = false;
   IMPLEMENT_REFCOUNTING(MainWindow);
 };

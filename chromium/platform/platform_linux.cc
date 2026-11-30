@@ -174,6 +174,12 @@ int64_t LocalUtcOffsetSeconds() {
   return static_cast<int64_t>(local.tm_gmtoff);
 }
 
+namespace {
+// The window can be gone by the time a request reaches the X server; the
+// default Xlib handler would exit the whole browser on BadWindow.
+int IgnoreXError(Display*, XErrorEvent*) { return 0; }
+}  // namespace
+
 void SetWindowCornerRadius(unsigned long window, int radius_px) {
   if (window == 0) return;  // Wayland: no X11 window to shape
   static Display* display = []() -> Display* {
@@ -181,14 +187,19 @@ void SetWindowCornerRadius(unsigned long window, int radius_px) {
     return name && name[0] == ':' ? XOpenDisplay(name) : nullptr;  // local only
   }();
   if (!display) return;
+  auto previous = XSetErrorHandler(IgnoreXError);
   Window root;
   int x, y;
   unsigned w, h, border, depth;
-  if (!XGetGeometry(display, window, &root, &x, &y, &w, &h, &border, &depth)) return;
+  if (!XGetGeometry(display, window, &root, &x, &y, &w, &h, &border, &depth)) {
+    XSetErrorHandler(previous);
+    return;
+  }
   if (radius_px <= 0 || w < 4u * static_cast<unsigned>(radius_px) ||
       h < 4u * static_cast<unsigned>(radius_px)) {
     XShapeCombineMask(display, window, ShapeBounding, 0, 0, None, ShapeSet);
-    XFlush(display);
+    XSync(display, False);
+    XSetErrorHandler(previous);
     return;
   }
   const int r = radius_px, d = 2 * r;
@@ -207,7 +218,8 @@ void SetWindowCornerRadius(unsigned long window, int radius_px) {
   XShapeCombineMask(display, window, ShapeBounding, 0, 0, mask, ShapeSet);
   XFreeGC(display, gc);
   XFreePixmap(display, mask);
-  XFlush(display);
+  XSync(display, False);  // errors for a vanished window land here, ignored
+  XSetErrorHandler(previous);
 }
 
 }  // namespace birch::platform
