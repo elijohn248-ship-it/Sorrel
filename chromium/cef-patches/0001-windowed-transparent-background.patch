@@ -1,0 +1,23 @@
+diff --git a/libcef/browser/context.cc b/libcef/browser/context.cc
+index b6833a7..00aef5e 100644
+--- a/libcef/browser/context.cc
++++ b/libcef/browser/context.cc
+@@ -456,6 +456,18 @@ SkColor CefContext::GetBackgroundColor(
+                                   ? false
+                                   : !!settings_.windowless_rendering_enabled);
+ 
++  // Birch patch (chromium/cef-patches/0001): a windowed browser opts in to a
++  // transparent background with a fully transparent color that has a
++  // non-zero RGB part in its own CefBrowserSettings. Zero (the default) and
++  // every other value behave exactly as before, and CefSettings never opts
++  // in, so browsers that do not ask stay opaque.
++  if (browser_settings && !is_windowless &&
++      CefColorGetA(browser_settings->background_color) ==
++          SK_AlphaTRANSPARENT &&
++      (browser_settings->background_color & 0x00FFFFFF) != 0) {
++    return SK_ColorTRANSPARENT;
++  }
++
+   // Default to opaque white if no acceptable color values are found.
+   SkColor sk_color = SK_ColorWHITE;
+ 
