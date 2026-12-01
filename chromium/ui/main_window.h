@@ -525,7 +525,15 @@ class MainWindow : public CefWindowDelegate,
   std::vector<CefDraggableRegion> drag_regions_;
   bool sidebar_sliding_ = false, sidebar_hiding_ = false, sidebar_slide_done_ = false;
   int sidebar_slide_width_ = 0;
+  // Patched CEF (a see-through sidebar page, engine::UiPage::transparent()):
+  // the page moves its own surface on its compositor instead; natively the
+  // view is only widened for the slide and narrowed once hidden. The
+  // generation drops a landing that a newer slide or mode change replaced.
+  bool sidebar_compositor_ = false;
+  int sidebar_slide_generation_ = 0;
   void StartSidebarSlide(bool hide);
+  void LandSidebarSlide(bool hide);
+  void LandCompositorSlideLater(int generation, bool hide, int ms);
   int SidebarSlideMs() const;
   // Without a global cursor (native Wayland) a transparent native strip senses
   // the pointer: just inside the window's 4 px resize zone while hidden (that

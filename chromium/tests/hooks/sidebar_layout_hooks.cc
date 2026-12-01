@@ -633,12 +633,20 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
     } else {
       Main()->HoverSensorChanged(false);
       Main()->HoverSensorChanged(true);
-      // ...and on into the sidebar, which holds it out (the page's pointer bit).
-      MovePointer(100, ClientBounds().height / 2);
     }
+  };
+  // Wayland: ...and on into the sidebar, which holds it out (the page's
+  // pointer bit). A step later, as a real pointer would: a synthetic move in
+  // the same task as the reveal can reach the view before the widened
+  // overlay is composited (the compositor slide widens it once, at the
+  // start) and miss the page's hit-test region.
+  auto into_sidebar = [] {
+    if (!ui::SidebarCursor().has_value()) MovePointer(100, ClientBounds().height / 2);
   };
   Sleep(400);
   Then("enter the edge again after the hide", reveal_at_edge);
+  Sleep(50);
+  Then("on into the sidebar", into_sidebar);
   CheckMode("edge reveals again after a hide, just inside the resize border", "peeking");
   Then("leave for the page", MoveToPage);
   CheckMode("hides again from just inside the border", "hidden");
@@ -650,6 +658,8 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
   if (!ui::SidebarCursor().has_value()) {
     Sleep(400);
     Then("reveal for the move-area checks", reveal_at_edge);
+    Sleep(50);
+    Then("on into the sidebar", into_sidebar);
     CheckMode("revealed for the move-area checks", "peeking");
     Then("leave onto the header's move area", [] { MovePointer(150, 20, true); });
     Sleep(450);
@@ -670,6 +680,8 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
   Sleep(400);
   Then("hold slides halfway", [] { ui::motion::HoldForTest(0.5); });
   Then("reveal with the slide held", reveal_at_edge);
+  Sleep(50);
+  Then("on into the sidebar", into_sidebar);
   Sleep(300);
   Then("check the held slide", [] {
     const int width = std::clamp(static_cast<int>(Main()->store().state().sidebar_width), 180, 480);
@@ -678,10 +690,29 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
     platform::Log("sidebarlayout: mid-slide visible " + BoundsText(visible) + ", page " + BoundsText(page));
     Expect(kArea, "mid-slide sidebar page keeps its full width", std::to_string(width),
            std::to_string(page.width));
-    Expect(kArea, "mid-slide only part of the sidebar shows", "yes",
-           YesNo(visible.width > ui::kCardBorder && visible.width < width &&
-                 page.x + page.width == visible.width));
+    const bool compositor = Main()->sidebar_page()->transparent();
+    platform::Log(std::string("sidebarlayout: compositor slide ") + YesNo(compositor));
+    if (compositor) {
+      // Patched CEF: the see-through view is widened for the slide and never
+      // moves; the page moves its own surface (checked below).
+      Expect(kArea, "mid-slide see-through view is full width and unmoved", "yes",
+             YesNo(visible.width == width && page.x == 0));
+    } else {
+      Expect(kArea, "mid-slide only part of the sidebar shows", "yes",
+             YesNo(visible.width > ui::kCardBorder && visible.width < width &&
+                   page.x + page.width == visible.width));
+    }
     platform::Log("sidebarlayout: midslide screenshot");
+  });
+  SidebarEvalStep("read the held surface", [] { return Main(); }, "held-surface",
+                  "(() => { const b = document.body.classList;"
+                  " if (!b.contains('compositor')) return 'native';"
+                  " const r = document.getElementById('sidebar-surface').getBoundingClientRect();"
+                  " return b.contains('sliding') && r.right > 4 && r.right < innerWidth - 1"
+                  " ? 'part-way' : 'at ' + Math.round(r.right); })()");
+  Then("check the held surface", [] {
+    Expect(kArea, "mid-slide surface is part way (compositor) or the view moves (native)",
+           Main()->sidebar_page()->transparent() ? "part-way" : "native", Value("held-surface"));
   });
   Sleep(3500);
   Then("release the held slide", [] { ui::motion::ReleaseForTest(); });

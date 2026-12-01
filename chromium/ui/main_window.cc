@@ -10,6 +10,7 @@
 #include "include/cef_task.h"
 #include "include/views/cef_box_layout.h"
 #include "include/views/cef_fill_layout.h"
+#include "include/views/cef_panel_delegate.h"
 
 #include "core/codec.h"
 #include "core/json.h"
@@ -55,6 +56,17 @@ double NowDouble() {
 
 // The page card's inset from the window edge (Arc's look), see kCardBorder.
 constexpr int kCardInset = kCardBorder;
+
+// The holder of a see-through sidebar must be see-through too; CEF puts an
+// opaque default back on theme changes.
+class ClearPanelDelegate : public CefPanelDelegate {
+ public:
+  void OnThemeChanged(CefRefPtr<CefView> view) override {
+    view->SetBackgroundColor(CefColorSetARGB(0, 0, 0, 0));
+  }
+ private:
+  IMPLEMENT_REFCOUNTING(ClearPanelDelegate);
+};
 
 }  // namespace
 
@@ -156,7 +168,9 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   layout->SetFlexForView(frame_, 1);
   // The sidebar browser keeps its full width inside a holder that shows only
   // its visible part while it slides; see LayoutSidebar.
-  sidebar_holder_ = CefPanel::CreatePanel(nullptr);
+  sidebar_compositor_ = sidebar_->page()->transparent();
+  sidebar_holder_ = CefPanel::CreatePanel(sidebar_compositor_ ? new ClearPanelDelegate() : nullptr);
+  if (sidebar_compositor_) sidebar_holder_->SetBackgroundColor(CefColorSetARGB(0, 0, 0, 0));
   sidebar_holder_->AddChildView(sidebar_->view());
   sidebar_overlay_ = window_->AddOverlayView(sidebar_holder_, CEF_DOCKING_MODE_CUSTOM, true);
   sidebar_overlay_->SetVisible(true);

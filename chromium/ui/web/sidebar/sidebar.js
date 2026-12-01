@@ -612,6 +612,7 @@
   let overMoveArea = false;
 
   let leavingSidebar;
+  const slide = { compositor: false, anim: null, hiding: false };  // see "sidebar.slide"
   function cancelHide() {
     clearTimeout(hideTimer);
     leavingSidebar?.cancel?.();
@@ -636,6 +637,7 @@
     if (mode === pendingMode || mode !== state?.sidebarMode) pendingMode = "";
     if (mode !== state?.sidebarMode) cancelHide();
     if (state?.sidebarMode === "peeking" && mode === "hidden") hiddenAt = performance.now();
+    if (mode !== "peeking") endSlide();
     document.body.dataset.mode = mode;
     document.documentElement.style.setProperty("--sidebar-w", `${clamp(next.settings?.sidebarWidth ?? 250, 180, 480)}px`);
     sidebar.inert = hidden;
@@ -669,7 +671,58 @@
   };
   $("hover-strip").addEventListener("pointerenter", revealFromStrip);
   $("hover-strip").addEventListener("pointermove", revealFromStrip);
-  sidebarViewport.addEventListener("pointerenter", () => {
+  // Patched CEF: the app widens this see-through view for a slide, and the
+  // surface moves here on the compositor (BirchMotion: glide away, settle in
+  // over 1.3x, the curves and times the app sends). The app narrows the view
+  // again once it has landed.
+  function surfaceX() {
+    const t = getComputedStyle(sidebar).transform;
+    return t && t !== "none" ? new DOMMatrixReadOnly(t).m41 : null;
+  }
+  function endSlide() {
+    slide.anim?.cancel?.();
+    slide.anim = null;
+    slide.hiding = false;
+    document.body.classList.remove("sliding");
+  }
+  Birch.on("sidebar.motion", (msg) => {
+    slide.compositor = msg?.compositor === true;
+    document.body.classList.toggle("compositor", slide.compositor);
+  });
+  Birch.on("sidebar.slide", (msg) => {
+    if (!slide.compositor || !msg || typeof msg !== "object") return;
+    if (msg.end) {
+      // A reveal rests in place; a hide stays where it ended until the
+      // "hidden" state arrives right after (applyMode), so no frame shows
+      // the surface back in place at full width.
+      if (msg.cancel || !slide.hiding) endSlide();
+      else slide.anim?.finish?.();
+      return;
+    }
+    const hide = msg.hide === true;
+    const ms = clamp(Number(msg.ms) || 1, 1, 2000);
+    const hiddenX = 4 - sidebar.offsetWidth;  // its right edge in the strip
+    const from = (slide.anim && surfaceX()) ?? (hide ? 0 : hiddenX);
+    slide.anim?.cancel?.();
+    slide.hiding = hide;
+    document.body.classList.add("sliding");
+    slide.anim = BirchMotion.animate(sidebar, [
+      { transform: `translateX(${from}px)` },
+      { transform: `translateX(${hide ? hiddenX : 0}px)` },
+    ], hide ? "glide" : "settle", ms);
+    if (typeof msg.hold === "number" && slide.anim.pause) {
+      // Test runs: the app holds its slides part way for a screenshot.
+      slide.anim.pause();
+      slide.anim.currentTime = ms * clamp(msg.hold, 0, 1);
+    }
+  });
+  // Sliding away, the see-through rest of the view is the page beneath: the
+  // pointer there is not back over the sidebar.
+  const overPassThrough = (event) => slide.hiding && document.body.classList.contains("sliding") &&
+    event.clientX >= sidebar.getBoundingClientRect().right;
+
+  sidebarViewport.addEventListener("pointerenter", (event) => {
+    if (overPassThrough(event)) return;
     pointerInside = true;
     overMoveArea = false;
     updateHoverHold();

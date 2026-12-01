@@ -96,6 +96,7 @@ void HoldForTest(double t) {
 }
 void ReleaseForTest() { g_hold = -1; }
 bool HeldForTest() { return g_hold >= 0; }
+double HeldAtForTest() { return g_hold; }
 
 // ---- Tween ---------------------------------------------------------------------------
 

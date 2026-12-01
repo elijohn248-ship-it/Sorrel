@@ -55,6 +55,24 @@ body[data-mode="peeking"] { background: var(--space-gradient, linear-gradient(16
 body[data-mode="hidden"] #hover-strip { display: block; }
 body[data-mode="hidden"] #sidebar-surface { visibility: hidden; }
 
+/* Patched CEF (body.compositor, see chromium/cef-patches): the view is
+   see-through and never moves. Hidden, only its first 4 px show (the strip,
+   ui::kCardBorder); the app widens it for a slide, and the surface moves on
+   the page's own compositor (sidebar.js), in step with the display. */
+body.compositor[data-mode="hidden"] { background: transparent; }
+body.compositor #hover-strip { right: auto; width: 4px; z-index: 1; }
+/* Its own layer, painted even while hidden (parked with its right edge under
+   the strip, clipped by the 4 px view): a slide's first frames then move a
+   layer already drawn instead of waiting for it to paint. */
+body.compositor #sidebar-surface { will-change: transform; }
+body.compositor[data-mode="hidden"] #sidebar-surface {
+  visibility: visible;
+  transform: translateX(calc(4px - 100%));
+}
+body.compositor.sliding { background: transparent; }
+body.compositor.sliding #hover-strip { display: none; }
+body.compositor.sliding #sidebar-surface { visibility: visible; }
+
 .top {
   flex: none;
   display: flex;

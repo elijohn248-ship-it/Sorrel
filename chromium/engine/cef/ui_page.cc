@@ -7,8 +7,10 @@
 #include <map>
 #include <mutex>
 #include <set>
+#include <string_view>
 
 #include "include/cef_client.h"
+#include "include/cef_version.h"
 #include "include/cef_devtools_message_observer.h"
 #include "include/cef_parser.h"
 #include "include/cef_request_context_handler.h"
@@ -22,6 +24,12 @@
 namespace birch::engine {
 
 namespace {
+
+// A CEF built from chromium/cef-patches (see its README) carries
+// "-birch-transparent-ui" in its version: its windowed browsers may ask for a
+// see-through background. Stock CEF never does.
+constexpr bool kCefTransparentUi =
+    std::string_view(CEF_VERSION).find("-birch-transparent-ui") != std::string_view::npos;
 
 UiPageStats g_ui_stats;
 
@@ -394,6 +402,10 @@ class UiPage::Client : public CefClient,
                         CefRefPtr<CefBrowser>) override {
     view->SetPreferAccelerators(true);  // Ctrl+T etc. work from the sidebar
   }
+  void OnThemeChanged(CefRefPtr<CefView> view) override {
+    // CEF puts its default (opaque) background back on theme changes.
+    if (transparent_) view->SetBackgroundColor(CefColorSetARGB(0, 0, 0, 0));
+  }
   CefSize GetPreferredSize(CefRefPtr<CefView>) override {
     // CEF ignores an empty preferred size (either dimension zero), falling
     // back to the browser's width and squeezing the page card out of view.
@@ -409,6 +421,7 @@ class UiPage::Client : public CefClient,
   CefRefPtr<CefRegistration> devtools_;
   bool closing_detached_ = false;
   bool ready_ = false, closed_ = false;
+  bool transparent_ = false;  // the patched CEF honoured a see-through background
   std::map<int, DevToolsCallback> pending_;
   int next_message_id_ = 1000;
   std::chrono::steady_clock::time_point crash_window_;
@@ -420,21 +433,39 @@ class UiPage::Client : public CefClient,
 
 std::unique_ptr<UiPage> UiPage::Create(const std::string& page,
                                        UiPageObserver* observer, int width,
-                                       bool dark) {
+                                       bool dark, bool transparent) {
   std::unique_ptr<UiPage> ui(new UiPage());
   ui->client_ = new Client(page, observer, width);
   CefBrowserSettings settings;
   // No flash of white before the page draws.
-  settings.background_color =
-      dark ? CefColorSetARGB(255, 0x26, 0x23, 0x2E)
-           : CefColorSetARGB(255, 0xF7, 0xF5, 0xFA);
+  const cef_color_t opaque = dark ? CefColorSetARGB(255, 0x26, 0x23, 0x2E)
+                                  : CefColorSetARGB(255, 0xF7, 0xF5, 0xFA);
+  // See-through: the same colour with alpha 0 (a non-zero RGB part is what
+  // chromium/cef-patches/0001 reads as "transparent"; stock CEF would ignore
+  // it and fall back to white, so it is only asked of a patched CEF).
+  const bool see_through = transparent && kCefTransparentUi;
+  settings.background_color = see_through ? (opaque & 0x00FFFFFFu) : opaque;
   settings.javascript_access_clipboard = STATE_DISABLED;
   settings.javascript_dom_paste = STATE_DISABLED;
   CefRefPtr<CefDictionaryValue> extra = CefDictionaryValue::Create();
   extra->SetString(kUiExtraInfoKey, page);
   ui->client_->view_ = CefBrowserView::CreateBrowserView(
       ui->client_, PageUrl(page), settings, extra, UiContext(), ui->client_);
+  if (see_through) {
+    // CEF sets the view's background from the settings synchronously: a
+    // see-through one means the patch is really there. Otherwise stay as
+    // before (opaque) and let the caller use its stock fallback.
+    if (CefColorGetA(ui->client_->view_->GetBackgroundColor()) == 0) {
+      ui->client_->transparent_ = true;
+    } else {
+      ui->client_->view_->SetBackgroundColor(opaque);
+    }
+  }
   return ui;
+}
+
+bool UiPage::transparent() const {
+  return client_->transparent_;
 }
 
 UiPage::~UiPage() {

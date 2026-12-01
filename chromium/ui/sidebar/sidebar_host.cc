@@ -8,7 +8,9 @@ namespace uc = core::ui_channel;
 
 SidebarHost::SidebarHost(WindowActions* actions, int width, bool is_private)
     : actions_(actions),
-      page_(engine::UiPage::Create("sidebar", this, width, is_private)),
+      // See-through where CEF allows it, so the slide can run in the page's
+      // compositor (see MainWindow::StartSidebarSlide).
+      page_(engine::UiPage::Create("sidebar", this, width, is_private, true)),
       asks_(page_.get()),
       site_controls_(page_.get()) {
   state_.is_private = is_private;
@@ -83,6 +85,8 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
       actions_->SidebarAction(m);
       break;
     case uc::Kind::kUiReady:
+      // Before the first state: the page lays out its hidden strip for it.
+      if (page_->transparent()) page_->Send("sidebar.motion", "{\"compositor\":true}");
       page_->Send("update.state",update_status_);
       page_->Send("state", uc::SidebarStateJson(state_));
       asks_.Resend();

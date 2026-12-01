@@ -83,7 +83,8 @@ void MainWindow::LayoutSidebar() {
   constexpr int top = 0;
 #endif
   int visible = sidebar_mode_ == "hidden" ? HoverInset() : width;
-  if (sidebar_sliding_) visible = sidebar_slide_width_;
+  // Compositor slide: the view is full width (see-through) while it moves.
+  if (sidebar_sliding_) visible = sidebar_compositor_ ? width : sidebar_slide_width_;
   visible = std::clamp(visible, 1, width);
   const int height = std::max(1, window_->GetBounds().height - top);
   const CefRect bounds(0, top, visible, height);
@@ -92,12 +93,14 @@ void MainWindow::LayoutSidebar() {
   // resizes (relays out) the sidebar page; the holder clips the rest. A
   // panel always has a layout, so the layout itself does the shift: a
   // negative left inset puts the full-width page's right edge at the
-  // holder's right edge.
+  // holder's right edge. A see-through page (compositor slide) never moves:
+  // only the overlay's width changes, and the page draws what shows.
   CefRefPtr<CefView> view = sidebar_->view();
-  if (sidebar_holder_ && view && (view->GetBounds().width != width || view->GetBounds().x != visible - width)) {
+  const int page_x = sidebar_compositor_ ? 0 : visible - width;
+  if (sidebar_holder_ && view && (view->GetBounds().width != width || view->GetBounds().x != page_x)) {
     CefBoxLayoutSettings settings;
     settings.horizontal = true;
-    settings.inside_border_insets = {0, visible - width, 0, 0};
+    settings.inside_border_insets = {0, page_x, 0, 0};
     sidebar_holder_->SetToBoxLayout(settings)->SetFlexForView(view, 1);
     sidebar_holder_->Layout();
   }
@@ -150,6 +153,21 @@ void MainWindow::StartSidebarSlide(bool hide) {
   sidebar_slide_width_ = from;
   ApplyDragRegions();  // none while it moves
   PlaceHoverSensor();  // a hide takes the exit sensors away; a reveal puts them where it lands
+  if (sidebar_compositor_) {
+    // Patched CEF: the page moves its surface with a CSS transform on its
+    // own compositor, in step with the display. Natively the view is made
+    // full width (see-through) for the slide, told first so it never shows
+    // a frame of its resting look at that width, and narrowed once landed.
+    sidebar_tween_.Cancel();
+    const int ms = hide ? SidebarSlideMs() : SidebarSlideMs() * 13 / 10;
+    std::string json = std::string("{\"hide\":") + (hide ? "true" : "false") +
+                       ",\"ms\":" + std::to_string(ms);
+    if (motion::HeldForTest()) json += ",\"hold\":" + std::to_string(motion::HeldAtForTest());
+    sidebar_->page()->Send("sidebar.slide", json + "}");
+    LayoutSidebar();
+    LandCompositorSlideLater(++sidebar_slide_generation_, hide, ms);
+    return;
+  }
   // The Mac's motion: leaving glides (eases in and out, so the last frames
   // are small, not the biggest jumps before a hard stop), arriving settles
   // over 1.3x the duration. 8 ms steps from the clock, so each display
@@ -160,21 +178,22 @@ void MainWindow::StartSidebarSlide(bool hide) {
       sidebar_slide_width_ = static_cast<int>(std::lround(from + (to - from) * t));
       LayoutSidebar();
     },
-    [this, hide] {
-      sidebar_sliding_ = false;
-      sidebar_hiding_ = false;
-      if (hide) {
-        core::ui_channel::Message message;
-        message.action = "sidebar.mode";
-        message.text = "hidden";
-        sidebar_slide_done_ = true;
-        SidebarAction(message);
-        sidebar_slide_done_ = false;
-      } else {
-        LayoutSidebar();
-        UpdateSensorHide();
-      }
-    }, 8);
+    [this, hide] { LandSidebarSlide(hide); }, 8);
+}
+void MainWindow::LandSidebarSlide(bool hide) {
+  sidebar_sliding_ = false;
+  sidebar_hiding_ = false;
+  if (hide) {
+    core::ui_channel::Message message;
+    message.action = "sidebar.mode";
+    message.text = "hidden";
+    sidebar_slide_done_ = true;
+    SidebarAction(message);
+    sidebar_slide_done_ = false;
+  } else {
+    LayoutSidebar();
+    UpdateSensorHide();
+  }
 }
 
 namespace {
@@ -216,6 +235,23 @@ class HideTask : public CefTask {
   IMPLEMENT_REFCOUNTING(HideTask);
 };
 }  // namespace
+
+// One landing per compositor slide, a little after the page's animation ends
+// (its renderer starts a frame or two after this), so narrowing the view
+// never clips a surface still moving. Held slides (tests) wait for release.
+void MainWindow::LandCompositorSlideLater(int generation, bool hide, int ms) {
+  constexpr int kRendererLagMs = 50;
+  CefPostDelayedTask(TID_UI, new HideTask([self = CefRefPtr<MainWindow>(this), generation, hide] {
+    if (self->destroyed_ || self->closing_window_ || generation != self->sidebar_slide_generation_ ||
+        !self->sidebar_sliding_) return;
+    if (motion::HeldForTest()) {
+      self->LandCompositorSlideLater(generation, hide, 0);
+      return;
+    }
+    self->sidebar_->page()->Send("sidebar.slide", "{\"end\":true}");
+    self->LandSidebarSlide(hide);
+  }), ms + kRendererLagMs);
+}
 
 // Only where there is no global cursor (native Wayland): X11 and Windows
 // keep their pointer poll, which also reaches past the window edge.
@@ -307,6 +343,15 @@ void MainWindow::PageSensorChanged(bool hovered) {
 }
 void MainWindow::HoverSensorChanged(bool hovered) {
   if (destroyed_ || closing_window_ || hovered == sensor_hovered_) return;
+  // The button just moved from the edge to the exit strip keeps the hover it
+  // had at the edge (Views recomputes it from the old pointer position): a
+  // stale "hovered" with the pointer still at the edge, under the sidebar.
+  // Ignore it; real pointer motion corrects Views, and a real entry later is
+  // a fresh change. The native slide hid this, because moving the view made
+  // Chromium re-send the pointer position; the compositor slide moves
+  // nothing natively, so the stale hover held the sidebar out (or let it
+  // hide under the pointer).
+  if (hovered && !sensor_at_edge_ && SteadyMs() - sensor_placed_ms_ < 300) return;
   sensor_hovered_ = hovered;
   if (hovered && sidebar_mode_ == "hidden" && sensor_at_edge_) {
     const bool allowed = ctx_.settings->sidebarHoverWhenInactive || (window_ && window_->IsActive());
@@ -524,6 +569,8 @@ void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
       }
       return;
     }
+    if (sidebar_compositor_ && sidebar_sliding_) sidebar_->page()->Send("sidebar.slide", "{\"end\":true,\"cancel\":true}");
+    ++sidebar_slide_generation_;
     sidebar_tween_.Cancel(); sidebar_sliding_=false; sidebar_hiding_=false;
     const bool was_collapsed=ctx_.store->state().sidebar_collapsed;
     const bool pinned_changed = (sidebar_mode_ == "pinned") != (m.text == "pinned");

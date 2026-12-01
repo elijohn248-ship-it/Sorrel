@@ -36,6 +36,8 @@ void ForceReducedForTest(int value);
 void HoldForTest(double t);
 void ReleaseForTest();
 bool HeldForTest();
+// The held progress (0..1), or -1 when nothing is held.
+double HeldAtForTest();
 
 // Steps |step(eased progress)| about every |frame_ms| (16) on the UI thread
 // for |ms|, then |done|. Starting again or destroying cancels. Safe if the

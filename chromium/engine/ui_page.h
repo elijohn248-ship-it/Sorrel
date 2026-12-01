@@ -67,12 +67,17 @@ class UiPage {
  public:
   // |page| is a folder of chromium/ui/web/ ("sidebar"). |width| is the
   // preferred width of its view (0 = whatever the layout gives it).
+  // |transparent| asks for a see-through page background (the page paints
+  // its own colours); only a CEF built with chromium/cef-patches honours it.
   static std::unique_ptr<UiPage> Create(const std::string& page,
                                         UiPageObserver* observer, int width,
-                                        bool dark);
+                                        bool dark, bool transparent = false);
   ~UiPage();
 
   CefRefPtr<CefView> view() const;
+  // The see-through request was honoured (patched CEF). False on stock CEF:
+  // the view is opaque exactly as without the request.
+  bool transparent() const;
   const std::string& page() const;
   // The page said ui.ready and has not crashed since.
   bool ready() const;
