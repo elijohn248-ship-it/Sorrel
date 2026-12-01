@@ -88,7 +88,7 @@ void MainWindow::LayoutSidebar() {
   visible = std::clamp(visible, 1, width);
   const int height = std::max(1, window_->GetBounds().height - top);
   const CefRect bounds(0, top, visible, height);
-  if (sidebar_overlay_->GetBounds() != bounds) sidebar_overlay_->SetBounds(bounds);
+  if (sidebar_overlay_->GetBounds() != bounds) { sidebar_overlay_->SetBounds(bounds); ++sidebar_bounds_sets_; }
   // The browser keeps its full width and only moves, so sliding never
   // resizes (relays out) the sidebar page; the holder clips the rest. A
   // panel always has a layout, so the layout itself does the shift: a

@@ -548,6 +548,8 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
         if (document.body.dataset.mode !== 'peeking') return;
         observer.disconnect();
         let first, last;
+        window.hoverTransform = document.getAnimations().some(a =>
+          a.effect && a.effect.getKeyframes().some(k => k.transform && k.transform !== 'none'));
         function sample(t) {
           if (last !== undefined) window.hoverIntervals.push(t - last);
           first ??= t;
@@ -561,6 +563,12 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
     })()
   )JS");
   auto hidden_page = std::make_shared<CefRect>();
+  auto sets_before = std::make_shared<int>();
+  // (The 20 px top move strip this once checked was replaced by the sidebar
+  // header's move area; see "drag" checks above.)
+  Then("record native sidebar resizes", [sets_before] {
+    *sets_before = Main()->SidebarBoundsSetsForTest();
+  });
   Then("measure the hidden page", [hidden_page] {
     *hidden_page = SelectedPage(Main())->view()->GetBoundsInScreen();
   });
@@ -581,11 +589,25 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
     (() => {
       const intervals = window.hoverIntervals.slice().sort((a,b) => a-b);
       return intervals.length + ' samples, median ms ' +
-        (intervals[Math.floor(intervals.length/2)] ?? 0).toFixed(1);
+        (intervals[Math.floor(intervals.length/2)] ?? 0).toFixed(1) +
+        ', max ms ' + (intervals[intervals.length-1] ?? 0).toFixed(1) +
+        ', transform ' + window.hoverTransform;
     })()
   )JS");
-  Then("report reveal frame cadence", [] {
+  Then("report reveal frame cadence", [sets_before] {
     platform::Log("sidebarlayout: reveal " + Value("frame-intervals"));
+    const auto v = Value("frame-intervals");
+    const auto pos = v.find("max ms ");
+    const double worst = pos == std::string::npos ? 1e9 : std::atof(v.c_str() + pos + 7);
+    Expect(kArea, "no reveal frame longer than 50 ms", "yes", YesNo(worst <= 50.0));
+    if (Main()->sidebar_page()->transparent()) {
+      // Patched CEF: the page moves itself (a transform), and the native
+      // overlay is resized once for the whole reveal, never per frame.
+      Expect(kArea, "compositor reveal is a transform animation", "yes",
+             YesNo(v.find("transform true") != std::string::npos));
+      Expect(kArea, "native sidebar overlay resized at most once for the reveal", "yes",
+             YesNo(Main()->SidebarBoundsSetsForTest() - *sets_before <= 1));
+    }
   });
   Then("measure the revealed page", [hidden_page] {
     const auto revealed = SelectedPage(Main())->view()->GetBoundsInScreen();

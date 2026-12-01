@@ -263,6 +263,8 @@ class MainWindow : public CefWindowDelegate,
   bool not_secure_shown() const { return sidebar_->not_secure_shown(); }
   // For tests: "sidebar=<w> content=<w>" from the laid-out views.
   std::string LayoutForTest() const;
+  // Test runs: native SetBounds calls on the sidebar overlay so far.
+  int SidebarBoundsSetsForTest() const { return sidebar_bounds_sets_; }
   std::vector<std::string> sidebar_titles() const {
     return sidebar_->RowTitles();
   }
@@ -535,6 +537,7 @@ class MainWindow : public CefWindowDelegate,
   void LandSidebarSlide(bool hide);
   void LandCompositorSlideLater(int generation, bool hide, int ms);
   int SidebarSlideMs() const;
+  int sidebar_bounds_sets_ = 0;  // test runs read it: native resizes of the overlay
   // Without a global cursor (native Wayland) a transparent native strip senses
   // the pointer: just inside the window's 4 px resize zone while hidden (that
   // zone never passes events to an overlay), and as the exit tolerance beside
