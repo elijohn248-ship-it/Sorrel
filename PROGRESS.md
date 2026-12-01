@@ -4,6 +4,7 @@ Snapshot from supplied documentation (latest recorded publication 2026-11-26). V
 
 ## Current Chromium baseline (2026-11-30)
 - **`cx-baseline`** (worktree `../birch-baseline`, local, not pushed, not merged to `main`): `cx-cef-slide` (which already contains `cx-ui-fixes`, `cx-ui-polish-integration`, `cx-ui-polish*`, `cx-privacy-extensions`, `codex/linux-frameless-sidebar`, `codex/zorin-sidebar-layout`, `site-permissions`) merged with `main` (this documentation restructure), `cx-peek-split-library` @ `81e3889` and `origin/cx-commandbar` @ `89a48fc`. Not merged: `origin/chromium-cef-proto`, `origin/chromium-qt-proto` (wave-1 prototypes, superseded). Branch-era progress and bug entries: `docs/agent-reference/archive/branches-2026-11-30/`.
+- Verified at `e8a58f3` (2026-11-30, private Xvfb+Openbox and headless GNOME Wayland): zero Birch warnings against stock and patched CEF; unit checks spec 756, ui-channel 424, sidebar-store 60, commandbar 30, import 157; every harness group (35 runs) passes on both builds, 1055 checks stock / 1057 patched, incl. channel isolation, private, download, perm, TLS, NetLog (+ control), sandbox; Wayland `sidebarlayout` 83/83 stock, 85/85 patched, `wlpeekdrag` 3/3 drags, `wlrepro` identical to c39e649. CI not run (needs owner approval to push).
 - Latest work on it: compositor sidebar slide with the patched CEF (`chromium/cef-patches/`, BUGS.md ▸ Open). Stock CEF remains the default build.
 
 ## Verified Chromium baseline (git ancestry checked 2026-11-28; CI not re-verifiable here, `gh` unauthenticated)
