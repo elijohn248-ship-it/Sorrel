@@ -843,6 +843,104 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
 
+        if env["SORREL_POPUPTEST"] != nil {
+            // New tabs from links and buttons. Fixture: the SORREL_OPEN page has one element per case id.
+            // SORREL_POPUPCASES = id=expected[+action],… with expected open|notice|none and action open|allow
+            // (presses that button on the "pop-up blocked" notice). Each case gets a real mouse click on the web
+            // view. Logs `popup:` expected/got. Can't check: sign-ins, real mouse feel, the notice's look.
+            let cases = (env["SORREL_POPUPCASES"] ?? "").split(separator: ",").map { c -> (String, String, String?) in
+                let parts = c.split(separator: "=", maxSplits: 1).map(String.init)
+                let rest = (parts.count > 1 ? parts[1] : "").split(separator: "+").map(String.init)
+                return (parts[0], rest.first ?? "", rest.count > 1 ? rest[1] : nil)
+            }
+            let m = self.main!
+            func click(_ id: String, in webView: WKWebView, done: @escaping () -> Void) {
+                let js = "var r=document.getElementById(id).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]"
+                webView.callAsyncJavaScript(js, arguments: ["id": id], in: nil, in: .page) { result in
+                    guard case .success(let v) = result, let xy = v as? [Double], xy.count == 2, let w = webView.window else {
+                        log("popup: \(id) no element"); done(); return
+                    }
+                    let y = webView.isFlipped ? xy[1] : webView.bounds.height - xy[1]
+                    let p = webView.convert(NSPoint(x: xy[0], y: y), to: nil)
+                    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                        if let e = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                      windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                            type == .leftMouseDown ? webView.mouseDown(with: e) : webView.mouseUp(with: e)
+                        }
+                    }
+                    done()
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                guard let fixture = self.store.selected, let fixtureHost = fixture.page?.webView.url?.host else {
+                    log("popup: no fixture tab"); return
+                }
+                log("popup: engine decides expected=true got=\(Engine.decidesPopups)")
+                // SORREL_POPUPPRIVATE=1: afterwards, a delayed pop-up in a private window, opened from its notice,
+                // must stay private (a private window sharing the source's throwaway store, no sidebar tab).
+                func privateStep() {
+                    guard env["SORREL_POPUPPRIVATE"] != nil, let url = fixture.page?.webView.url else { log("popup: done"); return }
+                    Settings.current.popupAllowedSites = []
+                    let mini = MiniWindowController.present(url: url, isPrivate: true)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                        let wv = mini.page.webView, tabs = self.store.currentSpace.today.count, minis = MiniWindowController.all.count
+                        click("open-after-1500", in: wv) {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
+                                guard let notice = PopupNotice.current(on: wv) else { log("popup: private notice expected=true got=false"); log("popup: done"); return }
+                                log("popup: private notice expected=true got=true")
+                                notice.openTapped()
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                                    let opened = MiniWindowController.all.last
+                                    log("popup: private opens private window expected=true got=\(MiniWindowController.all.count == minis + 1 && opened?.isPrivate == true && opened?.page.webView.url?.query == "case=open-after-1500")")
+                                    log("popup: private same throwaway store expected=true got=\(opened?.page.webView.configuration.websiteDataStore === wv.configuration.websiteDataStore && !wv.configuration.websiteDataStore.isPersistent)")
+                                    log("popup: private no sidebar tab expected=true got=\(self.store.currentSpace.today.count == tabs)")
+                                    MiniWindowController.all.forEach { $0.close() }
+                                    log("popup: done")
+                                }
+                            }
+                        }
+                    }
+                }
+                func step(_ i: Int) {
+                    guard i < cases.count else { privateStep(); return }
+                    let (id, expected, action) = cases[i]
+                    if m.peek != nil { m.dismissPeek(animated: false) }
+                    self.store.select(fixture)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        guard let wv = fixture.page?.webView else { log("popup: fixture page gone"); return }
+                        let tabs = self.store.currentSpace.today.count
+                        click(id, in: wv) {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
+                                let notice = PopupNotice.current(on: wv)
+                                let opened = self.store.currentSpace.today.count > tabs || m.peek != nil
+                                let got = opened ? "open" : notice != nil ? "notice" : "none"
+                                log("popup: \(id) expected=\(expected) got=\(got)")
+                                guard let notice, let action else { notice?.dismiss(); step(i + 1); return }
+                                log("popup: \(id) names site expected=true got=\(notice.message.hasSuffix(fixtureHost))")
+                                // A real click at the notice's middle must reach the notice, not the page under it.
+                                let mid = wv.convert(NSPoint(x: notice.frame.midX, y: notice.frame.midY), to: wv.superview)
+                                let hit = wv.superview?.hitTest(mid)
+                                log("popup: \(id) notice takes clicks expected=true got=\(hit.map { $0 === notice || $0.isDescendant(of: notice) } ?? false)")
+                                let count = self.store.currentSpace.today.count
+                                action == "allow" ? notice.allowTapped() : notice.openTapped()
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                                    let tab = self.store.selected
+                                    log("popup: \(id) \(action) opens tab expected=true got=\(self.store.currentSpace.today.count == count + 1 && tab?.page?.webView.url?.query == "case=\(id)")")
+                                    log("popup: \(id) \(action) same logins expected=true got=\(tab?.page?.webView.configuration.websiteDataStore === wv.configuration.websiteDataStore)")
+                                    log("popup: \(id) \(action) notice gone expected=true got=\(PopupNotice.current(on: wv) == nil)")
+                                    if action == "allow" {
+                                        log("popup: \(id) site remembered expected=true got=\(Settings.current.popupAllowedSites == [fixtureHost])")
+                                    }
+                                    step(i + 1)
+                                }
+                            }
+                        }
+                    }
+                }
+                step(0)
+            }
+        }
+
         if env["SORREL_DOCKMENUTEST"] != nil {
             // Exercise the Dock delegate and real menu action without showing the Dock menu.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {

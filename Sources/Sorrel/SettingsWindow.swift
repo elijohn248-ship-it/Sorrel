@@ -338,6 +338,12 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
                 },
                 note("Separate sites with commas."),
             ])),
+            ("Pop-ups allowed on:", column([
+                field(s.popupAllowedSites.joined(separator: ", "), placeholder: "example.com") { [weak self] text in
+                    self?.mutate { $0.popupAllowedSites = Self.splitList(text) }
+                },
+                note("Pages on these sites may open new tabs a moment after your click (for example after loading). Elsewhere Birch blocks those and offers to open them."),
+            ])),
             ("Links:", checkbox("Remove tracking codes from links (utm_…, fbclid, gclid)", s.stripTrackingParameters) { [weak self] on in
                 self?.mutate { $0.stripTrackingParameters = on }
             }),

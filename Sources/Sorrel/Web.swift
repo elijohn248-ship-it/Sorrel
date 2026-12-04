@@ -397,7 +397,9 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         c.applicationNameForUserAgent = "Version/\(Self.safariVersion) Safari/605.1.15"
         c.preferences.isElementFullscreenEnabled = true
         c.preferences.setValue(true, forKey: "developerExtrasEnabled")
-        c.preferences.javaScriptCanOpenWindowsAutomatically = false
+        // WebKit drops a window a page opens long after the click without telling anyone. When Birch can tell clicked
+        // windows apart (`clickOpenedWindow`), it gets every request and blocks those itself, with a notice.
+        c.preferences.javaScriptCanOpenWindowsAutomatically = Self.decidesPopups
         c.upgradeKnownHostsToHTTPS = true
         c.allowsAirPlayForMediaPlayback = true
         return c
@@ -842,10 +844,54 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             onPeek?(url, source)
             return nil
         }
+        if Self.decidesPopups, !Self.clickOpenedWindow(navigationAction) {
+            // Opened without a recent click: often a site that waited on its server first (UWorld's account and
+            // class links), sometimes an ad. Blocked as WebKit would, but the person is told and can open it.
+            let host = navigationAction.sourceFrame.securityOrigin.host
+            if !Site.host(host, isIn: Settings.current.popupAllowedSites) {
+                if let source, webView.window != nil { blockedPopup(navigationAction.request, host: host, from: source) }
+                return nil
+            }
+        }
         let newPage = makePage(profileID: source?.profileID, configuration: configuration,
                                isPrivate: source?.isPrivate ?? false)
         onNewPage?(newPage, source)
         return newPage.webView
+    }
+
+    /// Whether WebKit's `_isUserInitiated` can be read. If a later WebKit drops it, Birch leaves pop-up blocking
+    /// to WebKit as before (silent), rather than guessing.
+    static let decidesPopups = WKNavigationAction.instancesRespond(to: NSSelectorFromString("_isUserInitiated"))
+
+    /// WebKit's own answer to "did a click (or key press) allow this window?": true within its gesture rules
+    /// (the click itself, short timers, a quick fetch), false once that has run out (measured: 1.5 s later).
+    static func clickOpenedWindow(_ action: WKNavigationAction) -> Bool {
+        let sel = NSSelectorFromString("_isUserInitiated")
+        guard action.responds(to: sel) else { return false }
+        typealias Getter = @convention(c) (AnyObject, Selector) -> Bool
+        return unsafeBitCast(action.method(for: sel), to: Getter.self)(action, sel)
+    }
+
+    /// A blocked pop-up on a page that is on screen: a notice over the page offers to open it (in a tab beside the
+    /// source, with the source's logins: a copy of its configuration) or to allow the site from now on.
+    private func blockedPopup(_ request: URLRequest, host: String, from source: Page) {
+        let url = request.url
+        let opensSomething = url.map { !["", "about"].contains(($0.scheme ?? "").lowercased()) } ?? false
+        let shown = Site.display(host).flatMap { $0.isEmpty ? nil : $0 } ?? "this page"
+        let open: () -> Void = { [weak self, weak source] in
+            guard let self, let source, opensSomething,
+                  let cfg = source.webView.configuration.copy() as? WKWebViewConfiguration else { return }
+            let newPage = self.makePage(profileID: source.profileID, configuration: cfg, isPrivate: source.isPrivate)
+            self.onNewPage?(newPage, source)
+            newPage.webView.load(request)
+        }
+        PopupNotice.show(on: source.webView, site: shown, canOpen: opensSomething, open: open) {
+            if !host.isEmpty, !Site.host(host, isIn: Settings.current.popupAllowedSites) {
+                Settings.current.popupAllowedSites.append(host.lowercased())
+                Settings.current.save()
+            }
+            open()
+        }
     }
 
     func webViewDidClose(_ webView: WKWebView) {
