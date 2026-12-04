@@ -490,6 +490,12 @@ private final class URLPill: NSView {
     let label = NSTextField(labelWithString: "")
     var onClick: (() -> Void)?
     var onCopy: (() -> Void)?
+    /// The menu for the blocked-pop-up icon, and the right-click menu (pop-up permission for the page's site).
+    var popupMenu: (() -> NSMenu?)?
+    var siteMenu: (() -> NSMenu?)?
+    /// Shown while the selected page has pop-ups Birch blocked; its menu opens them or allows the site.
+    private(set) var popupButton: IconButton!
+    private var popupWidth: NSLayoutConstraint!
     /// Switched-on extensions, shown at the right end of the address box.
     private let extensionStack = NSStackView()
     private var extensionButtons: [ExtensionIconButton] = []
@@ -524,6 +530,12 @@ private final class URLPill: NSView {
         copyButton = IconButton(symbol: "link", size: 12) { [weak self] in self?.onCopy?() }
         copyButton.isHidden = true
         addSubview(copyButton)
+        popupButton = IconButton(symbol: "rectangle.on.rectangle.slash", size: 12) { [weak self] in self?.showPopupMenu() }
+        popupButton.contentTintColor = .controlAccentColor
+        popupButton.isHidden = true
+        popupButton.setAccessibilityLabel("Blocked pop-ups")
+        addSubview(popupButton)
+        popupWidth = popupButton.widthAnchor.constraint(equalToConstant: 0)
         extensionStack.orientation = .horizontal
         extensionStack.spacing = 0
         extensionStack.translatesAutoresizingMaskIntoConstraints = false
@@ -537,7 +549,11 @@ private final class URLPill: NSView {
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
             extensionStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -5),
             extensionStack.centerYAnchor.constraint(equalTo: centerYAnchor),
-            copyButton.trailingAnchor.constraint(equalTo: extensionStack.leadingAnchor, constant: -1),
+            copyButton.trailingAnchor.constraint(equalTo: popupButton.leadingAnchor, constant: -1),
+            popupButton.trailingAnchor.constraint(equalTo: extensionStack.leadingAnchor, constant: -1),
+            popupButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            popupButton.heightAnchor.constraint(equalToConstant: 24),
+            popupWidth,
             copyButton.centerYAnchor.constraint(equalTo: centerYAnchor),
             copyButton.widthAnchor.constraint(equalToConstant: 24),
             copyButton.heightAnchor.constraint(equalToConstant: 24),
@@ -565,6 +581,27 @@ private final class URLPill: NSView {
     func refreshExtensionStates(only id: String? = nil) {
         for b in extensionButtons where id == nil || b.entryID == id { b.refresh() }
     }
+
+    /// `count` pop-ups blocked on the selected page: 0 hides the icon (it takes no room then).
+    func setBlockedPopups(_ count: Int, site: String?) {
+        let show = count > 0
+        if show == !popupButton.isHidden { if show { popupButton.toolTip = Self.popupTip(count, site) }; return }
+        popupButton.toolTip = show ? Self.popupTip(count, site) : nil
+        popupWidth.constant = show ? 24 : 0
+        popupButton.fade(in: show)
+        if show, !Motion.reduced { popupButton.layer?.popIn(scale: 0.6, rise: 0, duration: 0.3) }
+    }
+
+    private static func popupTip(_ count: Int, _ site: String?) -> String {
+        (count == 1 ? "Pop-up blocked" : "\(count) pop-ups blocked") + (site.map { " on \($0)" } ?? "")
+    }
+
+    func showPopupMenu() {
+        guard let menu = popupMenu?() else { return }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: popupButton.bounds.height + 4), in: popupButton)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? { siteMenu?() }
 
     /// `insecure`: the page came over plain http://. An open lock goes in front of the host so that is never hidden.
     func set(_ text: String?, canCopy: Bool, insecure: Bool = false) {
@@ -1286,6 +1323,8 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
 
         pill.onClick = { Commands.shared.run("tab.editURL") }
         pill.onCopy = { Commands.shared.run("tab.copyURL") }
+        pill.popupMenu = { [weak self] in self?.blockedPopupMenu() }
+        pill.siteMenu = { [weak self] in self?.sitePopupMenu() }
         extensionsChanged()
         favorites.heightConstraint = favorites.heightAnchor.constraint(equalToConstant: 0)
         favorites.onClick = { [weak self] in self?.store.select($0) }
@@ -1581,6 +1620,68 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
                      canCopy: item?.url?.hasPrefix("http") ?? false,
                      insecure: item?.host != nil && item?.url?.lowercased().hasPrefix("http://") == true)
         }
+        let blocked = item?.page?.blockedPopups ?? []
+        pill.setBlockedPopups(blocked.count, site: Site.display(blocked.last?.host))
+    }
+
+    // MARK: Pop-ups (address box)
+
+    /// For tests: whether the blocked-pop-up icon shows in the address box, and its tooltip.
+    var popupIconShown: Bool { !pill.popupButton.isHidden }
+    var popupIconTip: String? { pill.popupButton.toolTip }
+
+    /// The blocked-pop-up icon's menu: open what was blocked, or let the site that asked open pop-ups from now on.
+    func blockedPopupMenu() -> NSMenu? {
+        guard let page = store.selected?.page, !page.blockedPopups.isEmpty else { return nil }
+        let menu = NSMenu()
+        let count = page.blockedPopups.count
+        let header = NSMenuItem(title: count == 1 ? "Birch blocked a pop-up" : "Birch blocked \(count) pop-ups",
+                                action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+        for entry in page.blockedPopups.reversed().prefix(5) {
+            let shown = entry.request.url.flatMap { Site.display($0.host) ?? $0.absoluteString } ?? "page"
+            menu.addItem(ActionMenuItem("Open \(shown)") { [weak page] in
+                guard let page else { return }
+                Engine.shared.openBlockedPopup(entry.request, from: page)
+            })
+        }
+        if count > 1 {
+            menu.addItem(ActionMenuItem("Open All \(count)") { [weak page] in
+                guard let page else { return }
+                Engine.shared.openBlockedPopups(from: page)
+            })
+        }
+        let hosts = Array(Set(page.blockedPopups.map(\.host).filter { !$0.isEmpty })).sorted()
+        if !hosts.isEmpty { menu.addItem(.separator()) }
+        for host in hosts {
+            menu.addItem(ActionMenuItem("Always Allow Pop-ups on \(Site.display(host) ?? host)") { [weak page] in
+                Engine.shared.allowPopups(on: host)
+                guard let page else { return }
+                let waiting = page.blockedPopups.filter { $0.host == host }.map(\.request)
+                waiting.forEach { Engine.shared.openBlockedPopup($0, from: page) }
+            })
+        }
+        return menu
+    }
+
+    /// Right-click on the address box: pop-up permission for the selected page's site, blocked pop-ups or not.
+    func sitePopupMenu() -> NSMenu? {
+        guard let item = store.selected, let host = item.host, !host.isEmpty,
+              item.url?.lowercased().hasPrefix("http") == true else { return nil }
+        let menu = NSMenu()
+        let allowed = Engine.shared.popupsAllowed(on: host)
+        let toggle = ActionMenuItem("Allow Pop-ups on \(Site.display(host) ?? host)", checked: allowed) {
+            if allowed { Engine.shared.blockPopups(on: host) } else { Engine.shared.allowPopups(on: host) }
+        }
+        menu.addItem(toggle)
+        if let page = item.page, !page.blockedPopups.isEmpty {
+            menu.addItem(ActionMenuItem("Open Blocked Pop-ups") { [weak page] in
+                guard let page else { return }
+                Engine.shared.openBlockedPopups(from: page)
+            })
+        }
+        return menu
     }
 
     // MARK: Outline data

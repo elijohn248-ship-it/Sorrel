@@ -1,6 +1,5 @@
 import AppKit
 import WebKit
-import CoreLocation
 import ScreenTime
 
 final class SorrelWebView: WKWebView {
@@ -117,6 +116,9 @@ final class Page: NSObject {
     /// Native playback state, including media whose tab is muted. Keeps background music awake.
     var mediaIsPlaying = false
     var favicon: NSImage?
+    /// Pop-ups this page asked for and Birch blocked (no recent click), newest last; the address box offers to
+    /// open them or allow the site. Memory only; cleared when the page navigates.
+    var blockedPopups: [(request: URLRequest, host: String)] = []
     private var observations: [NSKeyValueObservation] = []
 
     init(webView: SorrelWebView, profileID: UUID?) {
@@ -385,6 +387,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
 
     func makeConfiguration(profileID: UUID?, isPrivate: Bool = false) -> WKWebViewConfiguration {
         let c = WKWebViewConfiguration()
+        GeolocationProvider.shared.install(for: c)
         if isPrivate {
             c.websiteDataStore = .nonPersistent()
         } else {
@@ -618,8 +621,9 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         internalLoads[id] = nil
         // Anything other than the not-secure warning itself ends its offer to continue.
         if let offer = insecureOffers[id], webView.url?.absoluteString != offer.absoluteString { insecureOffers[id] = nil }
-        // A new page starts with a clean slate for dialogs.
+        // A new page starts with a clean slate for dialogs and blocked pop-ups.
         dialogCounts[id] = nil
+        if let p = page(webView), !p.blockedPopups.isEmpty { p.blockedPopups = []; p.changed() }
         silencedPages.remove(id)
         if let tried = upgrades[id], webView.url?.scheme == "https", webView.url?.host == tried.host { upgrades[id] = nil }
         // Each site remembers its own zoom level.
@@ -872,26 +876,70 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         return unsafeBitCast(action.method(for: sel), to: Getter.self)(action, sel)
     }
 
-    /// A blocked pop-up on a page that is on screen: a notice over the page offers to open it (in a tab beside the
-    /// source, with the source's logins: a copy of its configuration) or to allow the site from now on.
+    /// A blocked pop-up on a page that is on screen: the address box offers it (`Page.blockedPopups`), and a notice
+    /// over the page offers to open it (in a tab beside the source, with the source's logins: a copy of its
+    /// configuration) or to allow the site from now on.
     private func blockedPopup(_ request: URLRequest, host: String, from source: Page) {
-        let url = request.url
-        let opensSomething = url.map { !["", "about"].contains(($0.scheme ?? "").lowercased()) } ?? false
+        let opensSomething = Self.popupOpensSomething(request)
+        if opensSomething {
+            source.blockedPopups.append((request, host))
+            if source.blockedPopups.count > 10 { source.blockedPopups.removeFirst() }
+            source.changed()
+        }
         let shown = Site.display(host).flatMap { $0.isEmpty ? nil : $0 } ?? "this page"
         let open: () -> Void = { [weak self, weak source] in
-            guard let self, let source, opensSomething,
-                  let cfg = source.webView.configuration.copy() as? WKWebViewConfiguration else { return }
-            let newPage = self.makePage(profileID: source.profileID, configuration: cfg, isPrivate: source.isPrivate)
-            self.onNewPage?(newPage, source)
-            newPage.webView.load(request)
+            guard let self, let source, opensSomething else { return }
+            self.openBlockedPopup(request, from: source)
         }
-        PopupNotice.show(on: source.webView, site: shown, canOpen: opensSomething, open: open) {
-            if !host.isEmpty, !Site.host(host, isIn: Settings.current.popupAllowedSites) {
-                Settings.current.popupAllowedSites.append(host.lowercased())
-                Settings.current.save()
-            }
+        PopupNotice.show(on: source.webView, site: shown, canOpen: opensSomething, open: open) { [weak self] in
+            self?.allowPopups(on: host)
             open()
         }
+    }
+
+    /// False for a blank window the page meant to fill in itself: there is nothing to open later.
+    private static func popupOpensSomething(_ request: URLRequest) -> Bool {
+        request.url.map { !["", "about"].contains(($0.scheme ?? "").lowercased()) } ?? false
+    }
+
+    /// Opens a pop-up Birch blocked, as a tab beside its source with a copy of the source's configuration (same
+    /// logins; a private page's stays private). Taken off the source's blocked list.
+    func openBlockedPopup(_ request: URLRequest, from source: Page) {
+        if let i = source.blockedPopups.firstIndex(where: { $0.request == request }) {
+            source.blockedPopups.remove(at: i)
+            source.changed()
+        }
+        guard let cfg = source.webView.configuration.copy() as? WKWebViewConfiguration else { return }
+        let newPage = makePage(profileID: source.profileID, configuration: cfg, isPrivate: source.isPrivate)
+        onNewPage?(newPage, source)
+        newPage.webView.load(request)
+    }
+
+    /// Opens every pop-up `source` blocked, oldest first.
+    func openBlockedPopups(from source: Page) {
+        source.blockedPopups.map(\.request).forEach { openBlockedPopup($0, from: source) }
+    }
+
+    /// Whether pages on `host` may open windows without a fresh click (Settings ▸ Privacy ▸ Pop-ups allowed on).
+    func popupsAllowed(on host: String?) -> Bool {
+        Site.host(host, isIn: Settings.current.popupAllowedSites)
+    }
+
+    /// Lets pages on `host` (and its subdomains) open pop-ups from now on.
+    func allowPopups(on host: String) {
+        let h = host.lowercased()
+        guard !h.isEmpty, !popupsAllowed(on: h) else { return }
+        Settings.current.popupAllowedSites.append(h)
+        Settings.current.save()
+    }
+
+    /// Blocks pop-ups on `host` again: removes every allow-list entry that covers it (the site itself or a
+    /// parent domain written in the list, or the bare brand name).
+    func blockPopups(on host: String) {
+        let h = host.lowercased()
+        guard !h.isEmpty else { return }
+        Settings.current.popupAllowedSites.removeAll { Site.host(h, isIn: [$0]) }
+        Settings.current.save()
     }
 
     func webViewDidClose(_ webView: WKWebView) {
@@ -1011,10 +1059,13 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     // was silently refused. Off unless the person says yes: a hidden tab, a closed window or no answer all mean no.
     // Nothing is remembered: WebKit keeps a yes only for the page that asked, so a reload or the next visit asks
     // again. Same behaviour in private windows.
+    // This one answers with a three-way WKPermissionDecision (prompt 0, grant 1, deny 2), not a Bool. It was typed
+    // Bool until 2026-12-04: "Allow" (1) happened to mean grant, but "Don't Allow" (0) meant "prompt" (WebKit's own
+    // alert) and could carry stray high bits, leaving the page hanging. Always answer grant or deny explicitly.
     @objc(_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:)
     func locationRequest(_ webView: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo,
-                         decisionHandler: @escaping (Bool) -> Void) {
-        askForLocation(webView, asker: origin.host, decisionHandler)
+                         decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        askForLocation(webView, asker: origin.host) { decisionHandler($0 ? .grant : .deny) }
     }
 
     /// Older WebKit spelling of the same question; WebKit uses the one above when both exist.
@@ -1028,6 +1079,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     /// Test runs: the last location question and what to answer it (never shows a sheet).
     private(set) var lastLocationPrompt: String?
     var debugLocationAnswer: Bool?
+    private(set) var debugLocationAsks = 0
 
     private func askForLocation(_ webView: WKWebView, asker: String, _ decisionHandler: @escaping (Bool) -> Void) {
         let id = ObjectIdentifier(webView)
@@ -1037,6 +1089,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         let top = webView.url?.host ?? asker
         let message = "Allow \(site) to use your location?"
         if isQuietTest {
+            debugLocationAsks += 1
             lastLocationPrompt = message
             decisionHandler(debugLocationAnswer ?? false)
             return
@@ -1052,18 +1105,13 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             let granted = response == .alertSecondButtonReturn
             let waiting = self?.locationAsks.removeValue(forKey: id) ?? [decisionHandler]
             waiting.forEach { $0(granted) }
-            if granted { self?.warnIfMacLocationOff() }
         }
     }
 
-    /// A yes in Sorrel does nothing if macOS itself keeps Location Services from Sorrel; say where to change it.
-    private func warnIfMacLocationOff() {
-        switch CLLocationManager().authorizationStatus {
-        case .denied, .restricted:
-            onToast?("Location is off for Birch in System Settings ▸ Privacy & Security ▸ Location Services")
-        default:
-            break
-        }
+    /// A yes in Birch does nothing if macOS itself keeps Location Services from Birch; say where to change it.
+    /// Told by `GeolocationProvider` when a page that was allowed starts asking for positions.
+    func warnMacLocationOff() {
+        onToast?("Location is off for Birch in System Settings ▸ Privacy & Security ▸ Location Services")
     }
 
     // MARK: Downloads

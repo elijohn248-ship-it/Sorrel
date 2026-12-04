@@ -16,7 +16,7 @@ The iPhone/iPad app keeps the same list for its own changes in `~/birch-mobile/d
 
 | Date | Change (branch / commit) | Still needed by | Why not done yet / what's left |
 |---|---|---|---|
-| | _none_ | | |
+| 2026-12-04 | Blocked pop-ups: notice over the page plus an address-box icon (Open / Always Allow) and a right-click "Allow Pop-ups on <site>" toggle; `popupAllowedSites` setting (`location-popups`) | Chromium, iOS | One edition per session. Chromium blocks gesture-less pop-ups with no way to allow them; iOS has its own pop-up handling in `WebTab.swift`. Location fixes in the same branch are Mac only (WebKit-on-Mac provider gap and a Mac-only delegate). |
 
 Prompt 5 (`cx-spaces-sidebar`, 2026-11-25) ports existing Mac space/sidebar behavior. Its overlay shutdown, address focus, engine storage and native cursor fixes are specific to CEF/HTML UI; they create no owed change in Mac or iOS. Shared spec behavior was preserved.
 

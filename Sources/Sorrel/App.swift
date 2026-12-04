@@ -915,6 +915,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                 let opened = self.store.currentSpace.today.count > tabs || m.peek != nil
                                 let got = opened ? "open" : notice != nil ? "notice" : "none"
                                 log("popup: \(id) expected=\(expected) got=\(got)")
+                                if let notice, action == "bar" || action == "nav" {
+                                    // The address box: the icon, its menu, the right-click toggle, and the icon going
+                                    // away once the page navigates.
+                                    notice.dismiss()
+                                    let sb = m.sidebar
+                                    log("popup: \(id) bar icon shown expected=true got=\(sb.popupIconShown)")
+                                    log("popup: \(id) bar tip names site expected=true got=\(sb.popupIconTip?.hasSuffix(fixtureHost) ?? false)")
+                                    if action == "nav" {
+                                        wv.reload()
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                                            log("popup: \(id) bar icon gone after reload expected=true got=\(!sb.popupIconShown)")
+                                            step(i + 1)
+                                        }
+                                        return
+                                    }
+                                    let menu = sb.blockedPopupMenu()
+                                    let titles = menu?.items.map(\.title) ?? []
+                                    log("popup: \(id) bar menu offers open expected=true got=\(titles.contains { $0.hasPrefix("Open localhost") })")
+                                    let allowAt = titles.firstIndex(of: "Always Allow Pop-ups on \(fixtureHost)")
+                                    log("popup: \(id) bar menu offers allow expected=true got=\(allowAt != nil)")
+                                    let site = sb.sitePopupMenu()
+                                    log("popup: \(id) right-click toggle off expected=true got=\(site?.items.first?.title == "Allow Pop-ups on \(fixtureHost)" && site?.items.first?.state == .off)")
+                                    let count = self.store.currentSpace.today.count
+                                    if let allowAt { menu?.performActionForItem(at: allowAt) }
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                                        let tab = self.store.selected
+                                        log("popup: \(id) bar allow opens tab expected=true got=\(self.store.currentSpace.today.count == count + 1 && tab?.page?.webView.url?.query == "case=\(id)")")
+                                        log("popup: \(id) bar site remembered expected=true got=\(Settings.current.popupAllowedSites == [fixtureHost])")
+                                        self.store.select(fixture)
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                                            log("popup: \(id) bar icon gone once opened expected=true got=\(!sb.popupIconShown)")
+                                            let toggle = sb.sitePopupMenu()
+                                            log("popup: \(id) right-click toggle on expected=true got=\(toggle?.items.first?.state == .on)")
+                                            toggle?.performActionForItem(at: 0)
+                                            log("popup: \(id) right-click blocks again expected=true got=\(Settings.current.popupAllowedSites.isEmpty)")
+                                            step(i + 1)
+                                        }
+                                    }
+                                    return
+                                }
                                 guard let notice, let action else { notice?.dismiss(); step(i + 1); return }
                                 log("popup: \(id) names site expected=true got=\(notice.message.hasSuffix(fixtureHost))")
                                 // A real click at the notice's middle must reach the notice, not the page under it.
@@ -2058,6 +2098,61 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // Space swipe: two-finger swipes and click-and-hold scrubs on the space icons (SpaceSwipe.swift).
             let sidebar = self.main.sidebar
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { sidebar.debugSwipeTest(shots: env["SORREL_SWIPESHOTS"], log: log) }
+        }
+        if env["SORREL_GEOPROVIDERTEST"] != nil {
+            // Website location end to end, without macOS's own prompt: the tab is made to count as on screen (test
+            // windows are otherwise hidden, and WebKit holds a hidden page's question), Birch's question is answered
+            // by the test, and positions come from SORREL_FAKE_LOCATION=<lat>,<lon> instead of CoreLocation. Quiet
+            // test runs never start CoreLocation. Logs `geoprov:` expected/got.
+            var failures = 0
+            func check(_ what: String, _ expected: String, _ got: String) {
+                let ok = got.hasPrefix(expected)
+                if !ok { failures += 1 }
+                log("geoprov: \(what) expected=\(expected) got=\(got) -> \(ok ? "PASS" : "FAIL")")
+            }
+            let page = """
+                <script>
+                document.title = 'waiting';
+                navigator.geolocation.getCurrentPosition(
+                  p => document.title = 'position ' + p.coords.latitude.toFixed(4) + ',' + p.coords.longitude.toFixed(4),
+                  e => document.title = 'error ' + e.code, {timeout: 6000});
+                </script>
+                """
+            func load(answer: Bool, then: @escaping (String) -> Void) {
+                Engine.shared.debugLocationAnswer = answer
+                let tab = self.store.newTab(url: "about:blank")
+                let wv = Engine.shared.ensurePage(for: tab).webView
+                let setter = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+                if wv.responds(to: setter), let m = wv.method(for: setter) {
+                    typealias SetBool = @convention(c) (AnyObject, Selector, Bool) -> Void
+                    unsafeBitCast(m, to: SetBool.self)(wv, setter, false)
+                }
+                wv.isHidden = true; wv.isHidden = false   // makes WebKit re-read its visibility
+                wv.loadHTMLString(page, baseURL: URL(string: "https://example.org/")!)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+                    wv.evaluateJavaScript("document.visibilityState + '|' + document.title") { r, e in
+                        then("\(r ?? e?.localizedDescription ?? "nil")")
+                    }
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                let fake = env["SORREL_FAKE_LOCATION"] ?? ""
+                let want = fake.split(separator: ",").compactMap { Double($0) }
+                let wantText = want.count == 2 ? String(format: "position %.4f,%.4f", want[0], want[1]) : "error 2"
+                load(answer: true) { got in
+                    let parts = got.split(separator: "|", maxSplits: 1).map(String.init)
+                    check("page visible", "visible", parts.first ?? "")
+                    check("allowed: page gets a position", wantText, parts.last ?? "")
+                    check("asked first", "Allow example.org", Engine.shared.lastLocationPrompt ?? "none")
+                    load(answer: false) { got in
+                        check("refused: permission denied", "error 1", got.split(separator: "|").last.map(String.init) ?? "")
+                        check("provider installed", "true", "\(GeolocationProvider.shared.isInstalled)")
+                        check("provider started only after a yes", "1", "\(GeolocationProvider.shared.starts)")
+                        log("geoprov: summary failed=\(failures)")
+                        NSApp.terminate(nil)
+                    }
+                }
+            }
         }
         if env["SORREL_GEOTEST"] != nil {
             // Website location. Checks what a background test can: Sorrel answers WebKit's location questions,

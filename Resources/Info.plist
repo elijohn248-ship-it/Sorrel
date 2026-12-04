@@ -66,6 +66,8 @@
 	<true/>
 	<key>NSLocationUsageDescription</key>
 	<string>A website you are visiting wants to use your location.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>A website you are visiting wants to use your location.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>A website you are visiting wants to use your microphone.</string>
 	<key>NSPrincipalClass</key>

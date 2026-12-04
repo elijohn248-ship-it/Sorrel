@@ -27,6 +27,29 @@ Still to check by hand (owner): a clicked download starts without a prompt; the 
 
 ## Fixed
 
+### Websites allowed to use location never get a position (fixed 2026-12-04, branch `location-popups`)
+- **Repro:** a page (Top Hat attendance; isolated: `navigator.geolocation.getCurrentPosition`) asks for location, click Allow in Birch's sheet.
+- **Expected:** the page gets the Mac's position (after macOS asks once whether Birch may use location).
+- **Actual:** nothing: the page waits, then times out (error 3). On the owner's Mac (2026-12-03) `locationd` logged only a registration with no location request from Birch.
+- **Cause / fix:** on the Mac, WebKit builds its CoreLocation provider only on iOS (`WebGeolocationManagerProxy::providerStartUpdating`, `#if PLATFORM(IOS_FAMILY)`); Safari supplies its own, so in any other app an allowed page has no position source. Birch now installs one through WebKit's exported C API (`WKGeolocationManagerSetProvider`, looked up at run time; `Geolocation.swift`) and feeds it from a `CLLocationManager`, which runs only between WebKit's start and stop for a page the person allowed. Info.plist gains `NSLocationWhenInUseUsageDescription` (owner approved 2026-12-04), without which macOS ignores the authorization request. If macOS keeps location from Birch the page gets "position unavailable" and a toast points to System Settings.
+- **Verified:** reproduced first (`SORREL_GEOPROVIDERTEST`: allowed page got error 3). After: 6/6 checks with a fake position (`SORREL_FAKE_LOCATION`; tests never start CoreLocation), and with none the page gets error 2 instead of hanging. **Not verified:** the real CoreLocation path, macOS's own "Allow Birch to use your location" prompt, and Top Hat. `locationd` also logged "Launch Services does not know the client" for Birch on 2026-12-03 (14 stale registrations of `app.sorrel.browser` from old worktree builds); if location still fails, that is the next suspect.
+- **Editions:** Mac only (the iOS edition gets WebKit's built-in provider; Chromium refuses location for now).
+
+### "Don't Allow" for location wasn't sent to WebKit as a refusal (fixed 2026-12-04, branch `location-popups`)
+- **Repro:** a page asks for location; choose Don't Allow.
+- **Expected:** the page is told permission was denied (error 1).
+- **Actual:** in tests the page hung with no answer, and once got a position after an earlier yes for the same site.
+- **Cause / fix:** `_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:` answers with a `WKPermissionDecision` (0 prompt, 1 grant, 2 deny), but Birch called it as a Bool block. Allow (1) happened to mean grant; Don't Allow (0) meant "prompt" (WebKit's own alert) and could carry stray high bits that matched nothing. Now it always sends `.grant` or `.deny`.
+- **Verified:** `SORREL_GEOPROVIDERTEST` refused case gives error 1 and the provider starts only for the allowed page.
+- **Editions:** Mac only (only the Mac implements this delegate; iOS's media prompts already use `WKPermissionDecision`).
+
+### No address-bar option to allow pop-ups on a site (fixed 2026-12-04, branch `location-popups`)
+- **Repro:** a site opens a new tab long after the click (UWorld's account/class links); nothing offers to allow it from the address box.
+- **Expected:** like Safari, the address box shows that a pop-up was blocked and can allow the site.
+- **Cause / fix:** the `popup-links` work (below, not merged until now) only showed a 15 s notice over the page. Each page now keeps the pop-ups it blocked (memory only, cleared when it navigates); the address box shows a blocked-pop-up icon whose menu opens each one ("Open All" for several) or "Always Allow Pop-ups on <site>" (allows and opens). Right-clicking the address box toggles "Allow Pop-ups on <site>" any time, which also removes the site again.
+- **Verified:** `tools/popup-test.sh` 47/47 (the 32 earlier checks plus icon, tooltip, menu, allow opening the right tab with the same logins, site remembered, right-click toggle on/off, icon gone after the pop-up opens and after a reload). **Not verified:** the icon's look and real clicks on it, UWorld itself.
+- **Editions:** Mac now; Chromium and iOS owed (PARITY.md).
+
 - **Chromium space colours look washed out (2026-11-26):** Repro: compare a two-colour theme in pinned and floating sidebars. Expected: retain the chosen gradient and grain. Actual: an extra CSS overlay flattened the rightmost 60% of the sidebar, with a matching grain fade. Reproduced by the new computed-style check on both OSes in CI 45938538472 (`false|false`). Fixed by limiting the pinned seam to 8 px and removing it from the floating sidebar. Verified in [CI 45939654353](https://github.com/elijohn248-ship-it/Sorrel/actions/runs/45939654353): both builds and all sidebar/theme/restore/security checks pass. **Editions:** Chromium only (HTML rendering; theme math/spec unchanged).
 
 - **Linux sidebar starts open instead of hiding (2026-11-26):** Owner clarified it stays open from launch without selecting Hide. The initial state is pinned by design; Ctrl+S enables the existing saved auto-hide mode. Clarified the button tooltip and accessible label to “Enable Sidebar Auto-hide (Ctrl+S)”; no saved preference or default changed. Baseline real-pointer tests verify reveal, dismissal and dialog hold on Windows and Ubuntu. **Editions:** Chromium only (HTML control wording).

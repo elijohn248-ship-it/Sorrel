@@ -7,7 +7,7 @@ W=${0:A:h:h}; F=$W/tools/popup-fixture; PORT=${1:-8790}
 S=$(mktemp -d /private/tmp/sorrel-test.XXXXXX); mkdir "$S/p1"
 (cd "$F" && exec python3 -I "$F/server.py" $PORT) 2> "$S/srv.log" & SRV=$!
 sleep 0.5
-CASES=a-blank=open,open-sync=open,open-noopener=open,open-microtask=open,open-timeout-300=open,open-fetch=open,blank-then-assign=open,form-post=open,iframe-xorigin=open,iframe-xorigin-a=open,iframe-sandboxed=none,iframe-sandboxed-popups=open,open-after-1500=notice+open,open-fetch-slow=notice+allow,open-after-1500=open,iframe-xorigin-delayed=notice
+CASES=open-after-1500=notice+nav,open-after-1500=notice+bar,a-blank=open,open-sync=open,open-noopener=open,open-microtask=open,open-timeout-300=open,open-fetch=open,blank-then-assign=open,form-post=open,iframe-xorigin=open,iframe-xorigin-a=open,iframe-sandboxed=none,iframe-sandboxed-popups=open,open-after-1500=notice+open,open-fetch-slow=notice+allow,open-after-1500=open,iframe-xorigin-delayed=notice
 SORREL_HOME="$S/p1" SORREL_SNAPSHOT="$S/shot.png" SORREL_DELAY=90 SORREL_OPEN="http://127.0.0.1:$PORT/index.html" \
 SORREL_POPUPTEST=1 SORREL_POPUPPRIVATE=1 SORREL_POPUPCASES=$CASES "$W/build/SorrelTest.app/Contents/MacOS/Sorrel" 2>&1 \
   | grep -E '^popup:' > "$S/popup.log"
