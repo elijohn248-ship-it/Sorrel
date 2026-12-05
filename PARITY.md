@@ -34,8 +34,28 @@ The Zorin sidebar fix (`codex/zorin-sidebar-layout`, 2026-11-27) distinguishes W
 
 Linux frameless caption controls are specific to the Linux Chromium window. Hard reload and reopen closed tab bring the existing Mac commands to the shared Chromium edition. Linux verified locally. Windows runtime verification remains pending.
 
-Chromium Library Archive now supports the Mac’s individual restore and remove operations. Library History, Downloads and bulk archive clearing remain open in Chromium.
+Chromium Library supports History, Downloads, and individual Archive restore and remove. The follow-up below records the remaining difference in bulk clearing.
 
 The Linux caption strip and floating sidebar repair the Chromium frameless host. The Mac already floats its hover sidebar. The Chromium web animation follows the shared motion and reduced-motion settings.
 - Chromium catch-up (Wave 3b native): row sleeping/loading state fields and the split focus ring match existing Mac behaviour; no Mac/iOS rows owed. Divergence: the ring has no unfocused 0.5 px hairline (Mac draws one).
 - Chromium Linux drag/hover round (2026-11-30): the move area and the Wayland hover sensor are specific to the frameless Linux window; the Mac already moves by its background and reveals on hover. The non-resizing slide is shared Chromium code. No Mac/iOS rows owed.
+
+## Chromium desktop UX follow-up (2026-12-04)
+
+The Mac reference pass on `cx-macos-ui-match` ports existing desktop interactions. The CEF overlay layout, sidebar renderers and native Windows/Linux window controls are edition-specific.
+
+| Surface | Remaining difference and reason |
+|---|---|
+| Window materials | Chromium uses the existing CEF windowed overlay surfaces for Settings, the command bar and Peek. They are opaque and retain native window chrome where applicable. The Mac uses AppKit vibrancy and rounded material. |
+| Private window | Chromium keeps the standard private browser frame and sidebar. The Mac gallery shows a compact private window. Matching it requires a separate private-window layout and new focus, download and session-lifecycle checks. |
+| Space gestures and appearance | Horizontal wheel swipes move the visible Space and settle at the end of the wheel stream. CEF's DOM wheel events expose neither gesture phase nor a momentum flag. Matching the Mac's predictive two-Space rendering, velocity-based release, and footer scrubbing needs a native gesture path and safe adjacent-Space preview state. The editor uses native color inputs and installed emoji fonts. |
+| Split view | Existing split commands, active-pane ring and divider drag remain available. Sidebar-to-pane edge drop targets need drag routing between separate CEF views and scoped target validation. The Mac's inactive-pane hairline and hover pane controls need additional native layout over the hosted page. |
+| Mini windows and Peek | The mini address editor uses the same resolver as the main window and the mini keeps its native caption. Open in Birch targets the main window's current Space when its login profile matches. A Space chooser needs a host-owned destination list and a validated selection action. Peek link modes and exclusions are honored from saved settings; exposing those options in Settings needs approval to expand the typed settings channel. |
+| Library | Archive opens the existing all-time History clearing flow. That selection clears page history and the downloads list along with Archive. An archive-only bulk action needs a separately approved operation. Downloads use a bundled file icon and the existing progress and file-manager actions. File-specific thumbnails and drag-out need platform file integration. |
+| Sidebar media player | CEF can mute a browser and Birch monitors media for the sleep policy. The pinned CEF API and existing approved UI channel do not provide the Mac player's session metadata, play/pause, or seeking controls. Those need a separately scoped engine and UI contract. |
+| Sleeping tabs | Waking a tab reloads its saved URL. Chromium closes the live browser when a tab sleeps. The engine has no snapshot/replay path for the closed browser's back/forward list and page scroll position. |
+| Browser import | The Chromium import picker handles supported bookmarks and Arc structure. Browser history needs a separate read-only SQLite import and an explicit deduplication and persistence path. |
+| Settings detail | The section navigation is in place. The Mac's live storage measurements and per-site storage controls need Chromium reporting and management contracts. Extensions and website permissions retain the baseline controls and decisions. |
+| Site icons | Chromium keeps local monograms. Real favicons need an approved fetch and cache policy, including redirect handling, third-party icon origins and private-window isolation. |
+| Page commands and platform work | Page zoom/reset, printing, Picture in Picture, clipboard/hand-off commands and OS integrations still need Chromium handlers and native verification. Windows caption, DPI and focus behavior need a Windows run. Native Wayland window corners retain their recorded platform limitation. |
+| Separate security and release scope | The baseline refuses camera, microphone, location and notification requests. Bundled blocking and the baseline extension flows remain in place. General extension installation or updates, changes to blocking, new network requests, and production installer and updater work are separate decisions with their own review. |
