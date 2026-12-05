@@ -75,6 +75,7 @@ class WindowHost {
   virtual bool UpdateInstalling() const = 0;
   virtual std::string UpdateStatus() const = 0;
   virtual void OpenNormalWindow() = 0;
+  virtual void OpenBlankMiniWindow(MainWindow* source) = 0;
   // The Settings window (ui/settings/): each returns "" once the change is
   // saved (settings.json) and applied everywhere, else a sentence saying why not.
   virtual std::string ChangeSettingBool(const std::string& name, bool value) = 0;
@@ -164,6 +165,7 @@ class MainWindow : public CefWindowDelegate,
   // The storage context of the current space (what a mini window opened
   // from another app uses).
   std::shared_ptr<engine::Profile> CurrentProfile() const;
+  static std::string ResolveAddress(const std::string& text, const std::string& search_url);
   // The current space's colours (a mini window's strip uses them).
   std::vector<std::string> SpaceColors() const {
     return ctx_.is_private ? std::vector<std::string>()

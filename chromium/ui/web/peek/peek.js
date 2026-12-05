@@ -12,6 +12,7 @@
   const split = document.getElementById("split");
   const expand = document.getElementById("expand");
   const miniExpand = document.getElementById("mini-expand");
+  const address = document.getElementById("mini-address");
   let mode = "peek";
   let shown = false;
 
@@ -28,6 +29,9 @@
     split.hidden = !(mode === "peek" && msg.split);
     expand.hidden = mode !== "peek";
     miniExpand.hidden = mode !== "mini";
+    address.hidden = mode !== "mini";
+    address.placeholder = host.textContent || "Search or enter address";
+    address.title = host.title || "Search or enter address (Ctrl+L)";
     // A sign-in pop-up's strip only shows where it is: the window's own
     // close button (and the page's window.close()) end it.
     document.getElementById("close").hidden = mode !== "peek";
@@ -52,6 +56,23 @@
   expand.addEventListener("click", () => Birch.send("peek.expand", {}));
   split.addEventListener("click", () => Birch.send("peek.split", {}));
   miniExpand.addEventListener("click", () => Birch.send("mini.expand", {}));
+  Birch.on("address.focus", (msg) => {
+    if (mode !== "mini") return;
+    address.value = msg?.full || "";
+    address.focus();
+    address.select();
+  });
+  address.addEventListener("blur", () => { address.value = ""; });
+  address.addEventListener("keydown", (e) => {
+    if (e.isComposing || mode !== "mini") return;
+    if (e.key === "Enter" || e.key === "Escape") {
+      e.preventDefault();
+      const text = address.value.trim();
+      address.value = "";
+      Birch.send(e.key === "Enter" && text ? "address.submit" : "address.cancel",
+                 e.key === "Enter" && text ? { text } : {});
+    }
+  });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && mode === "peek") Birch.send("peek.close", {});
   });

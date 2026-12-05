@@ -153,7 +153,7 @@ const std::set<std::string>& Supported() {
                                "sidebar.toggle", "mini.expand", "split.add", "split.separate", "split.removeTab",
                                "split.focusNext", "split.focusPrevious", "split.rotate", "split.swap", "split.peek", "library.archive", "library.open", "library.downloads", "history.show", "archive.now", "tabs.sleepNow", "config.reload",
                                "find.show", "find.next", "find.previous", "import.browser",
-                               "settings.open", "settings.storage"};
+                               "settings.open", "settings.storage", "data.clearRecent", "mini.new", "space.new"};
     for (int i = 1; i <= 9; ++i) {
       s.insert("tab.select." + std::to_string(i));
       s.insert("space." + std::to_string(i));
@@ -174,6 +174,10 @@ void Leaves(const core::Item& item, std::vector<const core::Item*>* out) {
 }  // namespace
 
 core::Bangs& MainWindow::BangsTable() { return BangTable(); }
+
+std::string MainWindow::ResolveAddress(const std::string& text, const std::string& search_url) {
+  return core::Destination(text, search_url, &BangTable());
+}
 
 // ---- shortcuts ---------------------------------------------------------------------------
 
@@ -388,7 +392,12 @@ core::SuggestInput MainWindow::BarSuggestInput(const std::string& text) {
   });
   in.recent = recent;
   for (const core::CommandInfo& c : core::AllCommands()) {
-    if (!Supported().count(c.id) || (ctx_.is_private && (std::string_view(c.id) == "library.archive" || std::string_view(c.id) == "history.show" || std::string_view(c.id) == "import.browser" || std::string_view(c.id) == "settings.open" || std::string_view(c.id) == "settings.storage"))) continue;
+    const std::string_view id = c.id;
+    if (!Supported().count(c.id) ||
+        (ctx_.is_private && (id == "library.archive" || id == "history.show" ||
+                            id == "import.browser" || id == "settings.open" ||
+                            id == "settings.storage" || id == "data.clearRecent" ||
+                            id == "mini.new" || id == "space.new"))) continue;
     std::string hint = Keys().DisplayAll(c.id, core::StrokeStyle::kPc);
     size_t gap = hint.find("   ");
     in.commands.push_back({c.id, c.title, gap == std::string::npos ? hint : hint.substr(0, gap)});

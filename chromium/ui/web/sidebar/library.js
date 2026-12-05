@@ -153,10 +153,14 @@
         make: () => {
           const item = el("div", "lib-row");
           item.setAttribute("role", "listitem");
+          item.classList.add("download-row");
+          const fileIcon = el("span", "download-icon");
+          fileIcon.setAttribute("aria-hidden", "true");
+          fileIcon.append(BirchIcons.icon("document"));
           const main = button("lib-main");
           main.append(el("span", "lib-title"), el("span", "lib-sub"));
           main.addEventListener("click", () => Birch.send("download.open", { id: row.id }));
-          item.append(main);
+          item.append(fileIcon, main);
           return item;
         },
         update: (item) => {

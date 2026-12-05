@@ -22,10 +22,26 @@ button {
 button:hover, button:focus-visible { background: var(--hover); }
 button:focus:not(:focus-visible) { outline: 0; }
 #mini-expand { font-weight: 600; background: var(--chosen); }
+[data-mode="mini"] #host { display: none; }
+[data-mode="mini"] #title { flex: 0 1 36%; }
+#mini-address {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+}
+#mini-address::placeholder { color: var(--text-soft); }
 [data-mode="peek"] #bar {
   flex-direction: column;
   padding: 2px 0 8px;
   border: 0;
+  background: var(--peek-rail);
+  color: var(--peek-text);
 }
 [data-mode="peek"] button {
   width: 30px;
@@ -34,9 +50,10 @@ button:focus:not(:focus-visible) { outline: 0; }
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: var(--field);
+  background: var(--peek-controls);
 }
-[data-mode="peek"] button:hover { background: var(--chosen); }
+[data-mode="peek"] button:hover { background: var(--peek-controls-hover); }
+[data-mode="peek"] button:focus-visible { outline-color: var(--peek-text); }
 [data-mode="peek"] #host {
   writing-mode: vertical-rl;
   min-height: 0;

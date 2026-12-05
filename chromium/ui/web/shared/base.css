@@ -24,6 +24,10 @@
   /* Overlay cards (command bar, find, Peek, Settings, Import): the Mac's
      popover material over windowBackgroundColor, a neutral grey. */
   --surface: #f4f4f6;
+  --peek-rail: #454351;
+  --peek-controls: rgba(0, 0, 0, 0.35);
+  --peek-controls-hover: rgba(0, 0, 0, 0.55);
+  --peek-text: #f5f5f7;
   --surface-line: rgba(0, 0, 0, 0.14);
   --field: rgba(0, 0, 0, 0.05);
   /* A chosen row: the accent at 22 % (the Mac's ResultRowView). */

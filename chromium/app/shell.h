@@ -86,6 +86,8 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
     state["automatic"]=settings_.checkForUpdates;return state.dump();
   }
   void OpenPrivateWindow() override { OpenPrivate(); }
+  void OpenBlankMiniWindow(ui::MainWindow* source) override;
+  std::string MiniDestination(const std::string& text) const override;
   void OpenPrivateWindowWith(const std::string& url) override { OpenPrivate(url); }
   std::set<std::string> ProtectedTabs(bool archive = true) const override;
   bool FocusExistingTab(ui::MainWindow* source,const std::string& id) override;
@@ -103,6 +105,7 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   void WindowDestroyed(ui::MainWindow* window) override;
 
  private:
+  ui::MiniWindow* CreateMini(ui::MainWindow* source, const std::string& url);
   void ScheduleUpdateCheck(int64_t delay_ms);
   void SchedulePrune(int64_t delay_ms);
   std::string SaveSettingsChange();

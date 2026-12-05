@@ -26,6 +26,7 @@ class FnTask : public CefTask {
   IMPLEMENT_REFCOUNTING(FnTask);
 };
 constexpr int kExpandAccelerator = 1;
+constexpr int kAddressAccelerator = 2;
 constexpr int kFindBase = 10;  // FindBar::kAcceleratorCount ids
 constexpr int kStripHeight = 44;
 }  // namespace
@@ -103,7 +104,7 @@ void MiniWindow::ShowExpansionBlocked() {
   PushState();
 }
 
-void MiniWindow::PushState() {
+void MiniWindow::PushState(bool opening) {
   if (!page_ || !strip_) return;
   uc::PeekState state;
   state.mode = "mini";
@@ -115,13 +116,32 @@ void MiniWindow::PushState() {
   state.secure = !box.not_secure_lock;
   state.loading = page_->page->IsLoading();
   state.colors = colors_;
-  if (strip_->ready()) strip_->Send("peek.show", uc::PeekStateJson(state));
+  if (strip_->ready()) strip_->Send(opening ? "peek.show" : "peek.state", uc::PeekStateJson(state));
+}
+
+void MiniWindow::FocusAddress() {
+  if (!strip_ || !strip_->ready() || closing_) return;
+  const std::string url = CurrentUrl();
+  strip_->Focus();
+  strip_->Send("address.focus", uc::FocusAddressJson(false, url == "about:blank" ? "" : url));
 }
 
 void MiniWindow::OnUiMessage(const uc::Message& m) {
   switch (m.kind) {
     case uc::Kind::kUiReady:
-      PushState();
+      PushState(true);
+      if (url_ == "about:blank" && CurrentUrl() == url_) FocusAddress();
+      break;
+    case uc::Kind::kAddressSubmit:
+      if (page_ && !closing_ && !core::TrimSpaces(m.text).empty()) {
+        expansion_blocked_ = false;
+        url_ = host_->MiniDestination(m.text);
+        page_->page->Load(url_);
+        page_->page->Focus();
+      }
+      break;
+    case uc::Kind::kAddressCancel:
+      if (page_ && !closing_) page_->page->Focus();
       break;
     case uc::Kind::kMiniExpand:
       Expand();
@@ -179,12 +199,13 @@ void MiniWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   root_->AddChildView(page_->page->view());
   window_->AddChildView(root_);
   window_->SetAccelerator(kExpandAccelerator, 'O', false, true, false, true);
+  window_->SetAccelerator(kAddressAccelerator, 'L', false, true, false, true);
   find_ = std::make_unique<FindBar>(this, false);
   find_->Attach(window_);
   FindBar::RegisterAccelerators(window_, kFindBase);
   window_->Show();
   Lay();
-  page_->page->Focus();
+  if (url_ != "about:blank") page_->page->Focus();
 }
 
 void MiniWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
@@ -228,6 +249,10 @@ cef_runtime_style_t MiniWindow::GetWindowRuntimeStyle() {
 }
 
 bool MiniWindow::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
+  if (command_id == kAddressAccelerator) {
+    FocusAddress();
+    return true;
+  }
   if (command_id >= kFindBase && command_id < kFindBase + FindBar::kAcceleratorCount) {
     return find_ && !closing_ && find_->HandleAccelerator(command_id, kFindBase);
   }

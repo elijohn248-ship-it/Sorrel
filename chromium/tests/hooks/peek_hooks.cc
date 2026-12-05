@@ -515,6 +515,40 @@ BIRCH_TEST_SCENARIO(peek) {
     Expect("peek", "...showing its address", H("mini-a.example") + "/page1.html", Committed(TabPage(M())));
     Expect("peek", "...and that mini window is gone (one left)", "1", std::to_string(app::Shell::Get().mini_windows().size()));
   });
+  Then("open a blank mini window from the browser", [] {
+    Expect("peek", "the New Mini Window command runs", "yes", YesNo(M()->RunCommand("mini.new")));
+  });
+  const auto blank_strip = []() -> engine::UiPage* {
+    const auto minis = app::Shell::Get().mini_windows();
+    return minis.size() == 2 ? minis.back()->strip() : nullptr;
+  };
+  UiEvalStep("type in the blank mini window", blank_strip, "mini-address",
+             "new Promise(done=>{let attempts=0;(function run(){"
+             "const input=document.getElementById('mini-address');"
+             "if(input?.hidden!==false&&++attempts<50){setTimeout(run,100);return}"
+             "if(!input||input.hidden){done('missing');return}"
+             "const ready=document.activeElement===input&&input.value==='';"
+             "input.value='" + hist + "';"
+             "input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));"
+             "done(ready?'focused':'unfocused');})()})");
+  Do("the typed address loads in the mini window", [] {}, [hist] {
+    const auto minis = app::Shell::Get().mini_windows();
+    return minis.size() == 2 && Settled(minis.back()->page()) && Committed(minis.back()->page()) == hist;
+  }, 30000);
+  Then("another login profile cannot take the live page", [] {
+    Expect("peek", "a blank mini opens with the address input focused", "focused", Value("mini-address"));
+    const auto minis = app::Shell::Get().mini_windows();
+    if (minis.size() != 2) return;
+    const std::string original = M()->session().current_space_id;
+    const std::string isolated = M()->store().AddSpace("Different login");
+    M()->store().SetSeparateLogins(isolated, true);
+    M()->SelectSpace(isolated);
+    auto* page = minis.back()->page();
+    minis.back()->Expand();
+    Expect("peek", "the mini page stays open across a login profile boundary", "yes",
+           YesNo(page && minis.back()->page() == page && !M()->CurrentProfile()->live_pages().count(page)));
+    M()->SelectSpace(original);
+  });
   Sleep(1000);
 }
 

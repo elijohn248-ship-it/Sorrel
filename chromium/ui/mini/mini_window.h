@@ -6,7 +6,7 @@
 //
 // Rules: the page is a normal engine::Page in the current space's storage
 // context with the whole navigation policy of a tab; no sidebar, never saved
-// or restored; the strip's message ("mini.expand") carries nothing.
+// or restored. Typed addresses go through the shared browser address resolver.
 //
 // Owner: wave-3 agent 8 (cx-peek-split-library).
 #ifndef BIRCH_UI_MINI_MINI_WINDOW_H_
@@ -35,6 +35,7 @@ class MiniHost {
   // "Open in Birch": the host takes the live page into a normal window.
   virtual void MiniOpenInBirch(MiniWindow* window) = 0;
   virtual void MiniDestroyed(MiniWindow* window) = 0;
+  virtual std::string MiniDestination(const std::string& text) const = 0;
   // The page finished loading something real (history).
   virtual void MiniLoaded(const std::string& url, const std::string& title) = 0;
 };
@@ -94,7 +95,8 @@ class MiniWindow : public CefWindowDelegate, public engine::UiPageObserver, publ
     std::unique_ptr<engine::Page> page;
   };
 
-  void PushState();
+  void PushState(bool opening = false);
+  void FocusAddress();
   void Lay();
   // A piece finished closing while the window is closing: try again.
   void RetryClose();
@@ -110,7 +112,6 @@ class MiniWindow : public CefWindowDelegate, public engine::UiPageObserver, publ
   std::string url_;
   bool destroyed_ = false;
   bool closing_ = false;
-  bool strip_ready_ = false;
   bool expansion_blocked_ = false;
   IMPLEMENT_REFCOUNTING(MiniWindow);
 };

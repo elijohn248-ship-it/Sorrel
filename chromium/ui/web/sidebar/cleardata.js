@@ -143,6 +143,18 @@
     Birch.send("clear.forget", { id: state.id });
   });
   cancel.addEventListener("click", close);
+  document.getElementById("archive-clear-data").addEventListener("click", () => {
+    if (!state?.canClear) return;
+    // The existing history option includes archived tabs. The same review
+    // and confirmation screen still discloses all three history lists.
+    document.getElementById("archive").close();
+    range.value = "all";
+    history.input.checked = true;
+    siteData.input.checked = false;
+    cache.input.checked = false;
+    open();
+    range.focus();
+  });
   for (const control of [history.input, siteData.input, cache.input, range]) {
     control.addEventListener("change", disarm);
   }

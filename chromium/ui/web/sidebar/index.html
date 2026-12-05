@@ -89,7 +89,12 @@
 </footer>
 </div>
 <dialog id="archive" aria-labelledby="archive-title">
-  <h1 id="archive-title">Library</h1>
+  <div class="library-header">
+    <h1 id="archive-title">Library</h1>
+    <button id="close-archive" type="button" title="Close Library (Esc)" aria-label="Close Library">
+      <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#close"/></svg>
+    </button>
+  </div>
   <div class="library-tabs" role="tablist" aria-label="Library sections">
     <button id="lib-tab-downloads" role="tab" type="button" data-section="downloads" aria-selected="false">Downloads</button>
     <button id="lib-tab-history" role="tab" type="button" data-section="history" aria-selected="false">History</button>
@@ -105,10 +110,10 @@
     <p id="history-message" class="lib-message" role="status"></p>
   </section>
   <section id="lib-archive" class="lib-section" hidden>
+    <button id="archive-clear-data" type="button">Clear Browsing Data…</button>
     <p id="archive-message" role="status"></p>
     <ul id="archive-rows"></ul>
   </section>
-  <div class="dialog-actions"><button id="close-archive" autofocus>Done</button></div>
 </dialog>
 <dialog id="test-update" aria-labelledby="update-title">
   <h1 id="update-title">Linux Test Updates</h1>

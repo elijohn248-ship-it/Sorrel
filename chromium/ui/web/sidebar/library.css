@@ -160,23 +160,46 @@
 .strip-row .lib-sub { display: flex; justify-content: space-between; gap: 6px; }
 .strip-row.finished .bar-fill { filter: none; background: currentColor; }
 
-/* The Library panel wears the menu component's surface (sidebar.css .menu,
-   the shield menu): same fill, border, radius, shadow, item padding and hover. */
+/* The Library occupies the sidebar between the browser controls and footer. */
 #archive {
-  padding: 4px;
-  background: color-mix(in srgb, var(--surround) 84%, var(--text) 16%);
+  inset: 46px 0 42px;
+  height: auto;
+  max-height: none;
+  max-width: none;
+  margin: 0 auto;
+  padding: 8px 6px;
+  background: var(--surround);
   border: 1px solid var(--selected);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
 }
+#archive[open] { display: flex; flex-direction: column; }
 #archive::backdrop { background: transparent; }
-#archive h1 { margin: 0; padding: 6px 10px 4px; font-size: var(--font-sm); color: var(--text-soft); }
+.library-header { display: flex; align-items: center; justify-content: space-between; padding-inline: 4px; }
+#archive h1 { margin: 0; font-size: var(--font-md); }
+#close-archive { width: 26px; height: 26px; display: grid; place-items: center; border-radius: var(--radius-md); }
+#close-archive:hover, #archive-clear-data:hover { background: var(--hover); }
+#archive-clear-data { align-self: flex-end; padding: 4px 6px; border-radius: var(--radius-sm); font-size: var(--font-xs); }
 #archive .library-tabs { margin: 0 0 4px; border-radius: var(--radius-sm); }
+#archive .lib-section:not([hidden]) { display: flex; flex-direction: column; min-height: 0; }
+#archive .lib-rows, #archive #archive-rows { max-height: none; min-height: 0; }
 #archive .lib-row, #archive .lib-main { border-radius: var(--radius-sm); }
 #archive .lib-main { padding: 7px 10px; }
 #archive .lib-empty, #archive .lib-message { margin: 6px 10px; }
 #archive .lib-group { margin: 8px 10px 2px; }
-#archive .dialog-actions { margin-top: 4px; }
-#archive .dialog-actions button { display: block; width: 100%; padding: 7px 10px; text-align: left; border-radius: var(--radius-sm); }
 #archive #archive-rows button { padding: 7px 10px; }
-#archive .library-tabs button { padding: 4px 10px; font-size: var(--font-sm); white-space: nowrap; }
+#archive .library-tabs button { padding: 4px 2px; font-size: var(--font-xs); white-space: nowrap; }
+.download-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 30px;
+  margin-inline-start: 4px;
+  border-radius: var(--radius-xs);
+  background: var(--field);
+  color: var(--text-soft);
+}
+#archive .download-row .lib-main { padding-inline: 4px; }
+.download-row[data-state="running"] .lib-main:disabled { opacity: 1; }
+.download-row[data-state="missing"] .download-icon { opacity: 0.55; }

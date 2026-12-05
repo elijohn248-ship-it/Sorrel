@@ -26,6 +26,7 @@
 #include "app/clear_data.h"
 #include "app/library_data.h"
 #include "app/shell.h"
+#include "core/archive_history.h"
 #include "core/codec.h"
 #include "core/downloads.h"
 #include "core/history.h"
@@ -379,6 +380,7 @@ BIRCH_TEST_SCENARIO(library) {
   Then("check the progress", [] {
     Expect("library", "ring, strip and Library row show the running download", "ring+strip+row",
            Value("dl-progress"));
+    platform::Log("library: downloads screenshot");
   });
   Do("the slow download finishes", [] {},
      [] { return DownloadIs("library-slow.pdf", false, core::DownloadRecord::State::kDone); }, 25000);
@@ -501,11 +503,39 @@ BIRCH_TEST_SCENARIO(library) {
     Expect("library", "4 weeks also removes the 10-day page, not the 40-day one", "00001", Present(ranged));
     Expect("library", "history.json keeps the 40-day page", "yes", YesNo(SavedHistory(ranged[4]) != "absent"));
   });
-  ClearStep("clear all time", core::ClearRange::kAll);
+  const std::string archive_path = core::JoinPath(platform::ProfileDir(), "archive.json");
+  Then("seed the archive and open it", [archive_path, page1] {
+    core::WriteFileAtomic(archive_path, core::EncodeArchive({
+        {page1, "Archived page", M()->session().current_space_id, core::NowSeconds()}}));
+    M()->RunCommand("library.archive");
+  });
+  SidebarClickStep("open Clear Browsing Data from the Archive", M, "archive-clear", "#archive-clear-data");
+  SidebarEvalStep("review the archive clear choices", M, "archive-choices",
+                  "[document.getElementById('clear-card').hidden,"
+                  "document.getElementById('clear-range').value,"
+                  "document.getElementById('clear-history').checked,"
+                  "document.getElementById('clear-site-data').checked,"
+                  "document.getElementById('clear-cache').checked].join('|')");
+  Then("verify that no records were removed before confirmation", [ranged] {
+    Expect("library", "the archive uses the existing all-time History selection",
+           "false|all|true|false|false", Value("archive-choices"));
+    Expect("library", "opening the form keeps browsing history", "00001", Present(ranged));
+  });
+  SidebarClickStep("confirm the existing clear-history operation", M, "archive-confirm", "#clear-run");
+  Do("the clear finishes", [] {}, [] {
+    return app::library::History().Count() == 0;
+  }, 10000);
   Then("check all time", [ranged] {
     Expect("library", "all time removes everything", "00000", Present(ranged));
     Expect("library", "history is empty", "0", std::to_string(app::library::History().Count()));
     Expect("library", "history.json is empty", "0", std::to_string(SavedHistoryCount()));
+  });
+  Then("the archive was cleared as well", [archive_path] {
+    std::string contents, error;
+    std::vector<core::ArchivedTab> entries;
+    Expect("library", "all-time History clearing also empties the archive", "yes",
+           YesNo(core::ReadFileUtf8Path(archive_path, &contents) &&
+                 core::DecodeArchive(contents, &entries, &error) && entries.empty()));
   });
 
   // ---- a last normal visit and download, for the harness to read from outside after quit --------

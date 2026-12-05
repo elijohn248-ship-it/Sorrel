@@ -105,7 +105,7 @@ const Keybindings::Defaults& Keybindings::MacDefaults() {
 //                       mapping; both work, neither is taken by a web page)
 //   find.*              Ctrl+F / Ctrl+G / Ctrl+Shift+G, and F3 / Shift+F3 as in other PC browsers
 //   folder.new          Ctrl+Shift+F, downloads Ctrl+J, history Ctrl+H
-//   mini.new            none (no mini windows in this edition yet)
+//   mini.new            available in the command bar or a custom keybinding
 //   config.reload / theme.edit  none: Ctrl+K chords would swallow Ctrl+K in
 //                       web pages. Chords still work if added to keybindings.json.
 // Ctrl+Tab and Ctrl+Shift+Tab stay as on the Mac (tab recency).

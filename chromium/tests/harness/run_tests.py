@@ -622,12 +622,15 @@ def test_library():
     before = len(server_requests())
     scratch, home = new_home()
     downloads = os.path.join(scratch, "Downloads")
+    shot = os.path.join(A.out, f"library-downloads-{A.platform}.png")
     run = run_app("library", {"BIRCH_TEST": "library", "BIRCH_PERSIST": "1",
-                              "BIRCH_DOWNLOADS": downloads}, 420, home=home, scratch=scratch)
+                              "BIRCH_DOWNLOADS": downloads}, 420, home=home, scratch=scratch,
+                  marker="library: downloads screenshot", during=lambda _p: screenshot(shot))
     files = sorted(os.listdir(downloads)) if os.path.isdir(downloads) else []
     reqs = server_requests()[before:]
     private_seen = [r for r in reqs if r["host"] in ("privvisit.birch.test", "privdl.birch.test")]
     ev = check_lines(run) + grep(run, "library:", 40)
+    ev.append(f"Library screenshot: {shot}" if run["during"] else "Library screenshot unavailable")
     hist_ok = dl_ok = False
     try:
         with open(os.path.join(home, "history.json"), encoding="utf-8") as f:

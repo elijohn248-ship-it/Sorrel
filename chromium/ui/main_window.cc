@@ -260,6 +260,14 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
   }
   if (id == "window.new") {
     if(!ctx_.is_private) ctx_.host->OpenNormalWindow();
+  } else if (id == "mini.new") {
+    if (ctx_.is_private) return false;
+    ctx_.host->OpenBlankMiniWindow(this);
+  } else if (id == "space.new") {
+    if (ctx_.is_private) return false;
+    core::ui_channel::Message new_space;
+    new_space.action = "space.create";
+    SidebarAction(new_space);
   } else if (id == "space.next" || id == "space.previous") {
     const auto& spaces=ctx_.store->state().spaces;
     for(size_t i=0;i<spaces.size();++i) if(spaces[i].id==ctx_.session.current_space_id) {
@@ -834,8 +842,7 @@ void MainWindow::Reload(bool ignore_cache) {
 }
 
 void MainWindow::SubmitAddress(const std::string& text, bool in_new_tab) {
-  LoadAddress(core::Destination(text, ctx_.settings->searchEngineURL, &BangsTable()),
-              in_new_tab);
+  LoadAddress(ResolveAddress(text, ctx_.settings->searchEngineURL), in_new_tab);
 }
 
 void MainWindow::LoadAddress(const std::string& url, bool in_new_tab) {

@@ -20,7 +20,9 @@
   <button id="split" type="button" hidden title="Open beside this tab in a split view" aria-label="Open in split view"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#split"/></svg></button>
   <span id="lock" class="lock" aria-hidden="true"></span>
   <span id="host" class="host"></span>
-  <span id="title" class="title"></span>
+  <input id="mini-address" type="text" hidden aria-label="Search or enter address" autocomplete="off"
+         spellcheck="false" maxlength="4096" placeholder="Search or enter address">
+  <span id="title" class="title" aria-live="polite"></span>
   <span id="spinner" class="spinner" hidden aria-label="Loading"></span>
   <button id="mini-expand" type="button" hidden title="Move into the sidebar (Ctrl+O)" aria-label="Open in Birch">Open in Birch</button>
 </header>

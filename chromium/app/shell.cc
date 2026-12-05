@@ -454,17 +454,30 @@ void Shell::OpenLinks(const std::vector<std::string>& links) {
 
 ui::MiniWindow* Shell::OpenMini(const std::string& url) {
   if (quitting_ || !core::peek::LaunchLink(url)) return nullptr;
-  ui::MainWindow* main = main_window();
+  return CreateMini(main_window(), url);
+}
+
+void Shell::OpenBlankMiniWindow(ui::MainWindow* source) {
+  if (quitting_ || !source || source->is_private()) return;
+  CreateMini(source, "about:blank");
+}
+
+std::string Shell::MiniDestination(const std::string& text) const {
+  return ui::MainWindow::ResolveAddress(text, settings_.searchEngineURL);
+}
+
+ui::MiniWindow* Shell::CreateMini(ui::MainWindow* source, const std::string& url) {
   std::vector<std::string> colors;
   std::shared_ptr<engine::Profile> profile = engine::Profile::Normal();
-  if (main) {
-    profile = main->CurrentProfile();
-    colors = main->SpaceColors();
+  if (source) {
+    profile = source->CurrentProfile();
+    colors = source->SpaceColors();
   }
   CefRefPtr<ui::MiniWindow> window =
       new ui::MiniWindow(this, profile, url, colors, minis_opened_++);
   minis_.push_back(window);
-  platform::Log("mini: opened a link from another app");
+  platform::Log(url == "about:blank" ? "mini: opened a blank window"
+                                    : "mini: opened a link from another app");
   window->Open();
   return window.get();
 }
