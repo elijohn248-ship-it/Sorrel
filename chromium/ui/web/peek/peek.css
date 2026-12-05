@@ -60,4 +60,32 @@ button:focus:not(:focus-visible) { outline: 0; }
 [data-mode="peek"] #host,
 [data-mode="peek"] #lock { display: none; }
 [data-mode="peek"] #title { display: none; }
+/* A private window's strip (the Mac's private window): caption buttons at
+   the start, the address centred over the whole strip, the Private badge at
+   the end; the strip moves the window. */
+[data-mode="private"] #bar {
+  position: relative; justify-content: space-between; padding: 0 10px; gap: 6px;
+  border: 0; background: var(--surround); -webkit-app-region: drag;
+}
+[data-mode="private"] #bar > * { -webkit-app-region: no-drag; }
+[data-mode="private"] #host, [data-mode="private"] #lock, [data-mode="private"] #title { display: none; }
+#captions { display: flex; gap: 2px; }
+#captions button { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; color: var(--text-soft); }
+#captions [data-command="window.close"]:hover { background: var(--danger-strong); color: var(--accent-text); }
+[data-mode="private"] #mini-address {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(56%, 420px); flex: none; text-align: center; font-weight: 600;
+  background: transparent;
+  transition: background-color var(--fade-glide) var(--ease-glide);
+}
+[data-mode="private"] #mini-address::placeholder { color: var(--text); }
+[data-mode="private"] #mini-address:hover { background: var(--hover); }
+[data-mode="private"] #mini-address:focus { text-align: left; font-weight: 400; background: var(--field); }
+[data-mode="private"] #mini-address:focus::placeholder { color: var(--text-soft); }
+.private-badge {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px;
+  border-radius: var(--radius-sm); box-shadow: inset 0 0 0 1px var(--surface-line);
+  font-size: var(--font-sm); color: var(--text-soft);
+}
+.private-badge .ic { width: 14px; height: 14px; }
 [hidden] { display: none !important; }

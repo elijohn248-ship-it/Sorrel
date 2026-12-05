@@ -147,6 +147,9 @@ ui::MainWindow* Shell::OpenPrivate(const std::string& url) {
   core::AppState state;
   state.current_space_id = space.id;
   state.spaces.push_back(space);
+  // Like the Mac's private window, the page fills the window under its strip;
+  // the sidebar (its tabs and site controls) still reveals from the edge.
+  state.sidebar_collapsed = true;
   private_stores_.push_back(std::make_unique<core::Store>(state));
   ui::WindowContext ctx;
   ctx.store = private_stores_.back().get();

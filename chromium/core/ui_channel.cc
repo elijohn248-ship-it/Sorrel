@@ -491,7 +491,8 @@ std::string SplitStateJson(const SplitState& s) {
 }
 
 std::string PeekStateJson(const PeekState& s) {
-  return Dump({{"mode", s.mode == "mini" ? "mini" : s.mode == "popup" ? "popup" : "peek"},
+  const std::string mode = s.mode == "mini" || s.mode == "popup" || s.mode == "private" ? s.mode : "peek";
+  return Dump({{"mode", mode}, {"windowControls", s.mode == "private" && s.window_controls},
                {"host", s.host},
                {"title", s.title}, {"secure", s.secure}, {"loading", s.loading},
                {"split", s.split}, {"private", s.is_private},

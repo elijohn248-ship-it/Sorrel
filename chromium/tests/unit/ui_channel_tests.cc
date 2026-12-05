@@ -446,6 +446,14 @@ int main() {
     ps.mode = "popup";
     ok = birch::core::ParseJson(uc::PeekStateJson(ps), &parsed);
     Check("a sign-in pop-up's strip has its own mode", "popup", ok ? parsed["mode"].get<std::string>() : "x");
+    ps.window_controls = true;
+    ok = birch::core::ParseJson(uc::PeekStateJson(ps), &parsed);
+    Check("caption buttons belong to a private window's strip only", "no",
+          ok && parsed["windowControls"] == true ? "yes" : "no");
+    ps.mode = "private";
+    ok = birch::core::ParseJson(uc::PeekStateJson(ps), &parsed);
+    Check("a private window's strip has its own mode", "private|yes",
+          ok ? parsed["mode"].get<std::string>() + "|" + (parsed["windowControls"] == true ? "yes" : "no") : "x");
   }
   {
     uc::SplitState ss;

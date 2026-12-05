@@ -29,6 +29,7 @@
 #include "core/archive_history.h"
 #include "core/bangs.h"
 #include "core/tab_recency.h"
+#include "ui/private/private_strip.h"
 #include "ui/commandbar/commandbar_host.h"
 #include "ui/find/find_bar.h"
 #include "ui/import/import_card.h"
@@ -132,6 +133,7 @@ class MainWindow : public CefWindowDelegate,
   const core::WindowSession& session() const { return ctx_.session; }
   core::Store& store() { return *ctx_.store; }
   std::optional<std::string> selected_id() const;
+  bool HasSelectedTab() const { return selected_id().has_value(); }
 
   // Runs a command by its Mac command id (spec/keybindings.md); false when
   // this window has no such command yet. |physical| = a real shortcut with
@@ -481,6 +483,10 @@ class MainWindow : public CefWindowDelegate,
   std::unique_ptr<PeekHost> peek_;
   std::string peek_source_;
   std::unique_ptr<FindBar> find_;
+  // Private windows only: the Mac private window's top strip.
+  std::unique_ptr<PrivateStrip> private_strip_;
+  void PlacePrivateStrip();
+  void PushPrivateStrip();
   std::string find_split_;  // the split (or "") the bar opened in
   std::unique_ptr<ImportCard> import_;  // normal windows only
   std::unique_ptr<SettingsCard> settings_;  // normal windows only

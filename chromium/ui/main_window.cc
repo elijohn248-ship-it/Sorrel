@@ -151,7 +151,9 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   frame_ = CefPanel::CreatePanel(this);
   CefBoxLayoutSettings inset;
   inset.horizontal = true;
-  inset.inside_border_insets = {kCardInset, 0, kCardInset, kCardInset};
+  // A private window keeps a strip along its top for the address and its
+  // Private badge (ui/private/private_strip.h), as the Mac's does.
+  inset.inside_border_insets = {ctx_.is_private ? kPrivateStripHeight : kCardInset, 0, kCardInset, kCardInset};
   CefRefPtr<CefBoxLayout> frame_layout = frame_->SetToBoxLayout(inset);
   rounded_card_ = std::make_unique<RoundedCard>();
   content_ = rounded_card_->view();
@@ -180,6 +182,10 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   bar_overlay_->SetVisible(false);
   find_ = std::make_unique<FindBar>(this, ctx_.is_private);
   find_->Attach(window_);
+  if (ctx_.is_private) {
+    private_strip_ = std::make_unique<PrivateStrip>(this);
+    private_strip_->Attach(window_);
+  }
   if (!ctx_.is_private) {
     import_ = std::make_unique<ImportCard>(this);
     import_->Attach(window_);
@@ -221,7 +227,31 @@ void MainWindow::SetIcon() {
 }
 
 CefRect MainWindow::GetInitialBounds(CefRefPtr<CefWindow>) {
+  // A private window opens compact, as the Mac's private window does.
+  if (ctx_.is_private) return CefRect(160, 90, 560, 720);
   return CefRect(80, 60, 1280, 840);
+}
+
+void MainWindow::PlacePrivateStrip() {
+  if (!private_strip_ || !window_ || !frame_) return;
+  const CefRect frame = frame_->GetBounds();
+  private_strip_->Place(CefRect(frame.x, frame.y, frame.width, kPrivateStripHeight));
+  ApplyDragRegions();
+}
+
+void MainWindow::PushPrivateStrip() {
+  if (!private_strip_) return;
+  std::optional<std::string> sel = selected_id();
+  engine::Page* page = sel ? PageFor(*sel) : nullptr;
+  std::optional<std::string> url = sel ? UrlOf(*sel) : std::nullopt;
+  const core::AddressBox box = core::AddressBoxFor(url);
+  core::ui_channel::PeekState st;
+  st.host = box.text.value_or(std::string());
+  st.title = page ? page->title() : std::string();
+  st.secure = !box.not_secure_lock;
+  st.loading = page && page->IsLoading();
+  st.background = ThemeSurround();
+  private_strip_->Update(std::move(st));
 }
 
 cef_show_state_t MainWindow::GetInitialShowState(CefRefPtr<CefWindow>) {
@@ -353,7 +383,9 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
       CloseTab(*sel);
     }
   } else if (id == "tab.editURL") {
-    OpenCommandBar(true);
+    // A private window edits its address in its own strip, where it shows.
+    if (private_strip_ && private_strip_->ready() && HasSelectedTab()) private_strip_->FocusAddress(AddressForEditing());
+    else OpenCommandBar(true);
   } else if (id == "tab.reload" || id == "tab.hardReload") {
     Reload(id == "tab.hardReload");
   } else if (id == "nav.back") {
@@ -454,6 +486,7 @@ void MainWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
   split_.reset();
   rounded_card_.reset();
   find_.reset();
+  private_strip_.reset();
   import_.reset();
   settings_.reset();
   peek_.reset();
@@ -757,6 +790,7 @@ void MainWindow::PushSidebar() {
   st.can_reload = url.has_value();
   st.loading = page && page->IsLoading();
   sidebar_->Update(std::move(st));
+  PushPrivateStrip();
   PushSiteControls();
   ApplySurroundColor();
 }

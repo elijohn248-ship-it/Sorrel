@@ -15,6 +15,11 @@
 <body>
 <!-- The controls beside a preview, or above a mini window's page. -->
 <header id="bar">
+  <div id="captions" role="group" aria-label="Window controls" hidden>
+    <button type="button" data-command="window.close" aria-label="Close window" title="Close window"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#close"/></svg></button>
+    <button type="button" data-command="window.minimize" aria-label="Minimize window" title="Minimize"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#minimize"/></svg></button>
+    <button type="button" data-command="window.maximize" aria-label="Maximize or restore window" title="Maximize or restore"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#maximize"/></svg></button>
+  </div>
   <button id="close" type="button" title="Close (Esc)" aria-label="Close preview"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#close"/></svg></button>
   <button id="expand" type="button" title="Open as a tab (Ctrl+O)" aria-label="Open as a tab"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#arrow-up-right"/></svg></button>
   <button id="split" type="button" hidden title="Open beside this tab in a split view" aria-label="Open in split view"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#split"/></svg></button>
@@ -24,6 +29,7 @@
          spellcheck="false" maxlength="4096" placeholder="Search or enter address">
   <span id="title" class="title" aria-live="polite"></span>
   <span id="spinner" class="spinner" hidden aria-label="Loading"></span>
+  <span id="private-badge" class="private-badge" hidden><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#eye-off"/></svg>Private</span>
   <button id="mini-expand" type="button" hidden title="Move into the sidebar (Ctrl+O)" aria-label="Open in Birch">Open in Birch</button>
 </header>
 </body>

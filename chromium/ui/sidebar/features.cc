@@ -66,6 +66,7 @@ void MainWindow::OnWindowBoundsChanged(CefRefPtr<CefWindow>, const CefRect&) {
 void MainWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect&) {
   if (area_ && view->IsSame(area_)) LayoutPanes();
   if (window_ && view->IsSame(window_)) { LayoutSidebar(); PlaceBar(); }
+  if (private_strip_ && ((window_ && view->IsSame(window_)) || (frame_ && view->IsSame(frame_)))) PlacePrivateStrip();
   if (peek_open() && window_ && (view->IsSame(window_) || (frame_ && view->IsSame(frame_)))) PlacePeek();
   if (find_) find_->Place();
   if (import_) import_->Place();
@@ -131,6 +132,9 @@ void MainWindow::ApplyDragRegions() {
       moved.bounds.width = right - left;
       if (moved.bounds.width > 0) out.push_back(moved);
     }
+  }
+  if (private_strip_) {
+    for (const CefDraggableRegion& r : private_strip_->DragRegions()) out.push_back(r);
   }
   window_->SetDraggableRegions(out);
 #endif

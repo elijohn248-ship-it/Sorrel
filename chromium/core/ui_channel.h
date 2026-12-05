@@ -202,6 +202,8 @@ std::string SplitStateJson(const SplitState& state);
 struct PeekState {
   std::string mode = "peek", host, title;
   bool secure = true, loading = false, split = false, is_private = false;
+  // "private" mode only: the strip draws the Linux caption buttons.
+  bool window_controls = false;
   std::vector<std::string> colors;
   std::string background;
 };
