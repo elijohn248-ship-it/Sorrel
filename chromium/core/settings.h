@@ -56,7 +56,10 @@ using StringListMap = std::map<std::string, StringList>;
   X(Double, sidebarHideDelay, 0.12)                                            \
   X(Double, sidebarExitTolerance, 14)                                          \
   X(Double, sidebarAnimationDuration, 0.2)                                     \
-  X(Bool, sidebarHoverWhenInactive, true)
+  X(Bool, sidebarHoverWhenInactive, true)                                     \
+  X(StringList, popupAllowedSites, {})                                        \
+  X(Double, defaultPageZoom, 1)                                               \
+  X(Double, minimumFontSize, 0)
 
 namespace settings_types {
 using String = std::string;

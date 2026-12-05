@@ -48,7 +48,7 @@ const std::vector<CommandInfo>& AllCommands() {
     {"sidebar.toggle", "Hide or Show Sidebar"},
     {"video.pictureInPicture", "Picture in Picture"},
     {"find.show", "Find on Page"},
-    {"find.next", "Find Next"},        // added on the Mac after spec 2.0.0
+    {"find.next", "Find Next"},
     {"find.previous", "Find Previous"},
     {"view.zoomIn", "Zoom In"},
     {"view.zoomOut", "Zoom Out"},

@@ -38,7 +38,7 @@
 namespace birch::core {
 namespace {
 
-constexpr const char kSpecMajor[] = "2.";
+constexpr const char kSpecMajor[] = "3.";
 
 int g_total_pass = 0, g_total_fail = 0, g_total_info = 0;
 

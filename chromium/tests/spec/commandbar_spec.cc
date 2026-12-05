@@ -203,10 +203,6 @@ std::vector<CaseOut> RunKeybindings(const Json& doc) {
     if (in.contains("launch")) {
       Json file;
       ParseJson(kb.DefaultsFileText(), &file);
-      // The Mac added find.next / find.previous (Cmd+G) after spec 2.0.0; the
-      // fixture predates them (PARITY.md: regenerate on the Mac).
-      file.erase("cmd+g");
-      file.erase("cmd+shift+g");
       got["file"] = file;
       got["user_file_created"] = Keybindings::kEmptyUserFile;
     } else if (in.contains("stroke") && !in.contains("command")) {
@@ -242,7 +238,6 @@ std::vector<CaseOut> RunKeybindings(const Json& doc) {
   }
   Json mine = Json::array();
   for (const CommandInfo& c : AllCommands()) {
-    if (std::string(c.id) == "find.next" || std::string(c.id) == "find.previous") continue;  // newer than the fixture
     mine.push_back({{"id", c.id}, {"title", c.title}});
   }
   out.push_back({"command ids and titles", ids, mine, false, ""});
