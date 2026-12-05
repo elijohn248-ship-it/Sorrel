@@ -34,7 +34,7 @@ CefRect ClientBounds() {
   return Main()->cef_window()->GetClientAreaBoundsInScreen();
 }
 
-#if defined(__linux__)
+// Used on every OS (the checks below the Linux-only part use them too).
 std::string SizeText(const CefRect& bounds) {
   return std::to_string(bounds.width) + "x" + std::to_string(bounds.height);
 }
@@ -44,6 +44,7 @@ std::string BoundsText(const CefRect& bounds) {
          SizeText(bounds);
 }
 
+#if defined(__linux__)
 Display* OpenLocalX11Display() {
   const char* name = std::getenv("DISPLAY");
   return name && name[0] == ':' ? XOpenDisplay(name) : nullptr;
