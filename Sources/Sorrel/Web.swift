@@ -119,6 +119,14 @@ final class Page: NSObject {
     /// Pop-ups this page asked for and Birch blocked (no recent click), newest last; the address box offers to
     /// open them or allow the site. Memory only; cleared when the page navigates.
     var blockedPopups: [(request: URLRequest, host: String)] = []
+    /// Sites (the page or a frame on it) that asked for a blank window it meant to fill in itself, blocked the same
+    /// way: nothing to open later, but the site panel offers to allow them. Memory only; cleared on navigation.
+    var blockedBlankHosts: [String] = []
+    /// How this page's last location question was answered (`Engine.askForLocation`). Only what WebKit itself
+    /// still holds: a yes lasts until the page reloads or navigates, when this goes back to `.none`. Never saved,
+    /// never used to answer: Birch asks every time.
+    enum LocationStatus: Equatable { case none, allowed, denied }
+    var locationStatus: LocationStatus = .none
     private var observations: [NSKeyValueObservation] = []
 
     init(webView: SorrelWebView, profileID: UUID?) {
@@ -154,6 +162,7 @@ final class Page: NSObject {
             Extensions.shared.tabChanged(item)
         }
         onChange?(self)
+        SitePanel.pageChanged(self)
     }
 
     func teardown() {
@@ -623,7 +632,12 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         if let offer = insecureOffers[id], webView.url?.absoluteString != offer.absoluteString { insecureOffers[id] = nil }
         // A new page starts with a clean slate for dialogs and blocked pop-ups.
         dialogCounts[id] = nil
-        if let p = page(webView), !p.blockedPopups.isEmpty { p.blockedPopups = []; p.changed() }
+        if let p = page(webView), !p.blockedPopups.isEmpty || !p.blockedBlankHosts.isEmpty || p.locationStatus != .none {
+            p.blockedPopups = []
+            p.blockedBlankHosts = []
+            p.locationStatus = .none
+            p.changed()
+        }
         silencedPages.remove(id)
         if let tried = upgrades[id], webView.url?.scheme == "https", webView.url?.host == tried.host { upgrades[id] = nil }
         // Each site remembers its own zoom level.
@@ -876,25 +890,19 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         return unsafeBitCast(action.method(for: sel), to: Getter.self)(action, sel)
     }
 
-    /// A blocked pop-up on a page that is on screen: the address box offers it (`Page.blockedPopups`), and a notice
-    /// over the page offers to open it (in a tab beside the source, with the source's logins: a copy of its
-    /// configuration) or to allow the site from now on.
+    /// A blocked pop-up on a page that is on screen: the address box shows its site button, and the site panel
+    /// drops out of it by itself, offering to open it (in a tab beside the source, with the source's logins: a
+    /// copy of its configuration) or to allow the site from now on (SitePanel.swift).
     private func blockedPopup(_ request: URLRequest, host: String, from source: Page) {
-        let opensSomething = Self.popupOpensSomething(request)
-        if opensSomething {
+        if Self.popupOpensSomething(request) {
             source.blockedPopups.append((request, host))
             if source.blockedPopups.count > 10 { source.blockedPopups.removeFirst() }
-            source.changed()
+        } else {
+            source.blockedBlankHosts.append(host)
+            if source.blockedBlankHosts.count > 10 { source.blockedBlankHosts.removeFirst() }
         }
-        let shown = Site.display(host).flatMap { $0.isEmpty ? nil : $0 } ?? "this page"
-        let open: () -> Void = { [weak self, weak source] in
-            guard let self, let source, opensSomething else { return }
-            self.openBlockedPopup(request, from: source)
-        }
-        PopupNotice.show(on: source.webView, site: shown, canOpen: opensSomething, open: open) { [weak self] in
-            self?.allowPopups(on: host)
-            open()
-        }
+        source.changed()
+        SitePanel.present(for: source, byItself: true)
     }
 
     /// False for a blank window the page meant to fill in itself: there is nothing to open later.
@@ -1092,6 +1100,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             debugLocationAsks += 1
             lastLocationPrompt = message
             decisionHandler(debugLocationAnswer ?? false)
+            noteLocationAnswer(debugLocationAnswer ?? false, in: webView)
             return
         }
         let alert = NSAlert()
@@ -1105,7 +1114,16 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             let granted = response == .alertSecondButtonReturn
             let waiting = self?.locationAsks.removeValue(forKey: id) ?? [decisionHandler]
             waiting.forEach { $0(granted) }
+            self?.noteLocationAnswer(granted, in: webView)
         }
+    }
+
+    /// The site panel shows how the page's question was answered, for as long as WebKit keeps that answer
+    /// (until the page reloads or navigates). Nothing else reads it.
+    private func noteLocationAnswer(_ granted: Bool, in webView: WKWebView) {
+        guard let p = page(webView) else { return }
+        p.locationStatus = granted ? .allowed : .denied
+        p.changed()
     }
 
     /// A yes in Birch does nothing if macOS itself keeps Location Services from Birch; say where to change it.

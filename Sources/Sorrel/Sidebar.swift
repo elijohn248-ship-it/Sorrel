@@ -486,16 +486,40 @@ private final class ExtensionIconButton: NSButton {
     override var mouseDownCanMoveWindow: Bool { false }
 }
 
+/// What the address box's site button says about the selected page.
+enum SiteButtonState: Equatable {
+    case none, quiet, location
+    case blocked(Int, String?)
+
+    var isAlert: Bool { self != .none && self != .quiet }
+    func sameKind(as other: SiteButtonState) -> Bool {
+        switch (self, other) {
+        case (.blocked, .blocked), (.location, .location): return true
+        default: return self == other
+        }
+    }
+
+    static func of(_ page: Page?) -> SiteButtonState {
+        guard let page, let info = SiteInfo.of(page) else { return .none }
+        if info.blockedCount > 0 {
+            let host = page.blockedPopups.last?.host ?? page.blockedBlankHosts.last
+            return .blocked(info.blockedCount, Site.display(host))
+        }
+        return info.location == .allowed ? .location : .quiet
+    }
+}
+
 private final class URLPill: NSView {
     let label = NSTextField(labelWithString: "")
     var onClick: (() -> Void)?
     var onCopy: (() -> Void)?
-    /// The menu for the blocked-pop-up icon, and the right-click menu (pop-up permission for the page's site).
-    var popupMenu: (() -> NSMenu?)?
-    var siteMenu: (() -> NSMenu?)?
-    /// Shown while the selected page has pop-ups Birch blocked; its menu opens them or allows the site.
-    private(set) var popupButton: IconButton!
-    private var popupWidth: NSLayoutConstraint!
+    /// The site button was clicked, or the address box right-clicked: open the site panel (SitePanel.swift).
+    var onSitePanel: (() -> Void)?
+    /// Opens the site panel. On websites it shows while the pointer is on the address box; it stays, in colour,
+    /// while the page has blocked pop-ups or may use the location (`SiteButtonState`).
+    private(set) var siteButton: IconButton!
+    private var siteWidth: NSLayoutConstraint!
+    private(set) var siteState: SiteButtonState = .none
     /// Switched-on extensions, shown at the right end of the address box.
     private let extensionStack = NSStackView()
     private var extensionButtons: [ExtensionIconButton] = []
@@ -530,12 +554,11 @@ private final class URLPill: NSView {
         copyButton = IconButton(symbol: "link", size: 12) { [weak self] in self?.onCopy?() }
         copyButton.isHidden = true
         addSubview(copyButton)
-        popupButton = IconButton(symbol: "rectangle.on.rectangle.slash", size: 12) { [weak self] in self?.showPopupMenu() }
-        popupButton.contentTintColor = .controlAccentColor
-        popupButton.isHidden = true
-        popupButton.setAccessibilityLabel("Blocked pop-ups")
-        addSubview(popupButton)
-        popupWidth = popupButton.widthAnchor.constraint(equalToConstant: 0)
+        siteButton = IconButton(symbol: "slider.horizontal.3", size: 12) { [weak self] in self?.onSitePanel?() }
+        siteButton.isHidden = true
+        siteButton.setAccessibilityLabel("Site settings")
+        addSubview(siteButton)
+        siteWidth = siteButton.widthAnchor.constraint(equalToConstant: 0)
         extensionStack.orientation = .horizontal
         extensionStack.spacing = 0
         extensionStack.translatesAutoresizingMaskIntoConstraints = false
@@ -549,11 +572,11 @@ private final class URLPill: NSView {
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
             extensionStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -5),
             extensionStack.centerYAnchor.constraint(equalTo: centerYAnchor),
-            copyButton.trailingAnchor.constraint(equalTo: popupButton.leadingAnchor, constant: -1),
-            popupButton.trailingAnchor.constraint(equalTo: extensionStack.leadingAnchor, constant: -1),
-            popupButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            popupButton.heightAnchor.constraint(equalToConstant: 24),
-            popupWidth,
+            copyButton.trailingAnchor.constraint(equalTo: siteButton.leadingAnchor, constant: -1),
+            siteButton.trailingAnchor.constraint(equalTo: extensionStack.leadingAnchor, constant: -1),
+            siteButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            siteButton.heightAnchor.constraint(equalToConstant: 24),
+            siteWidth,
             copyButton.centerYAnchor.constraint(equalTo: centerYAnchor),
             copyButton.widthAnchor.constraint(equalToConstant: 24),
             copyButton.heightAnchor.constraint(equalToConstant: 24),
@@ -582,26 +605,34 @@ private final class URLPill: NSView {
         for b in extensionButtons where id == nil || b.entryID == id { b.refresh() }
     }
 
-    /// `count` pop-ups blocked on the selected page: 0 hides the icon (it takes no room then).
-    func setBlockedPopups(_ count: Int, site: String?) {
-        let show = count > 0
-        if show == !popupButton.isHidden { if show { popupButton.toolTip = Self.popupTip(count, site) }; return }
-        popupButton.toolTip = show ? Self.popupTip(count, site) : nil
-        popupWidth.constant = show ? 24 : 0
-        popupButton.fade(in: show)
-        if show, !Motion.reduced { popupButton.layer?.popIn(scale: 0.6, rise: 0, duration: 0.3) }
+    /// What the site button shows for the selected page. `.none` (not a website) takes no room; `.quiet` shows
+    /// only while the pointer is on the address box; the others stay, in colour, with a little pop as they arrive.
+    func setSiteState(_ new: SiteButtonState) {
+        let old = siteState
+        siteState = new
+        siteWidth.constant = new == .none ? 0 : 24
+        switch new {
+        case .none, .quiet:
+            siteButton.image = symbol("slider.horizontal.3", size: 12)
+            siteButton.contentTintColor = .secondaryLabelColor
+            siteButton.toolTip = new == .none ? nil : "Site settings"
+        case .blocked(let count, let site):
+            siteButton.image = symbol("rectangle.on.rectangle.slash", size: 12)
+            siteButton.contentTintColor = .controlAccentColor
+            siteButton.toolTip = (count == 1 ? "Pop-up blocked" : "\(count) pop-ups blocked") + (site.map { " on \($0)" } ?? "")
+        case .location:
+            siteButton.image = symbol("location.fill", size: 11)
+            siteButton.contentTintColor = .controlAccentColor
+            siteButton.toolTip = "This page may use your location until you leave or reload"
+        }
+        let show = new.isAlert || (new == .quiet && hovered)
+        let wasAlert = old.isAlert && old.sameKind(as: new)
+        if show == !siteButton.isHidden { return }
+        siteButton.fade(in: show)
+        if show, new.isAlert, !wasAlert, !Motion.reduced { siteButton.layer?.popIn(scale: 0.6, rise: 0, duration: 0.3) }
     }
 
-    private static func popupTip(_ count: Int, _ site: String?) -> String {
-        (count == 1 ? "Pop-up blocked" : "\(count) pop-ups blocked") + (site.map { " on \($0)" } ?? "")
-    }
-
-    func showPopupMenu() {
-        guard let menu = popupMenu?() else { return }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: popupButton.bounds.height + 4), in: popupButton)
-    }
-
-    override func menu(for event: NSEvent) -> NSMenu? { siteMenu?() }
+    override func rightMouseDown(with event: NSEvent) { onSitePanel?() }
 
     /// `insecure`: the page came over plain http://. An open lock goes in front of the host so that is never hidden.
     func set(_ text: String?, canCopy: Bool, insecure: Bool = false) {
@@ -629,11 +660,13 @@ private final class URLPill: NSView {
     override func mouseEntered(with event: NSEvent) {
         hovered = true
         copyButton.fade(in: canCopy)
+        if siteState == .quiet { siteButton.fade(in: true) }
     }
 
     override func mouseExited(with event: NSEvent) {
         hovered = false
         copyButton.fade(in: false)
+        if siteState == .quiet { siteButton.fade(in: false) }
     }
 
     override func updateLayer() {
@@ -1323,8 +1356,10 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
 
         pill.onClick = { Commands.shared.run("tab.editURL") }
         pill.onCopy = { Commands.shared.run("tab.copyURL") }
-        pill.popupMenu = { [weak self] in self?.blockedPopupMenu() }
-        pill.siteMenu = { [weak self] in self?.sitePopupMenu() }
+        pill.onSitePanel = { [weak self] in
+            guard let page = self?.store.selected?.page else { return }
+            SitePanel.toggle(for: page)
+        }
         extensionsChanged()
         favorites.heightConstraint = favorites.heightAnchor.constraint(equalToConstant: 0)
         favorites.onClick = { [weak self] in self?.store.select($0) }
@@ -1620,68 +1655,28 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
                      canCopy: item?.url?.hasPrefix("http") ?? false,
                      insecure: item?.host != nil && item?.url?.lowercased().hasPrefix("http://") == true)
         }
-        let blocked = item?.page?.blockedPopups ?? []
-        pill.setBlockedPopups(blocked.count, site: Site.display(blocked.last?.host))
+        pill.setSiteState(SiteButtonState.of(item?.page))
     }
 
-    // MARK: Pop-ups (address box)
+    // MARK: Site button and panel (address box)
 
-    /// For tests: whether the blocked-pop-up icon shows in the address box, and its tooltip.
-    var popupIconShown: Bool { !pill.popupButton.isHidden }
-    var popupIconTip: String? { pill.popupButton.toolTip }
-
-    /// The blocked-pop-up icon's menu: open what was blocked, or let the site that asked open pop-ups from now on.
-    func blockedPopupMenu() -> NSMenu? {
-        guard let page = store.selected?.page, !page.blockedPopups.isEmpty else { return nil }
-        let menu = NSMenu()
-        let count = page.blockedPopups.count
-        let header = NSMenuItem(title: count == 1 ? "Birch blocked a pop-up" : "Birch blocked \(count) pop-ups",
-                                action: nil, keyEquivalent: "")
-        header.isEnabled = false
-        menu.addItem(header)
-        for entry in page.blockedPopups.reversed().prefix(5) {
-            let shown = entry.request.url.flatMap { Site.display($0.host) ?? $0.absoluteString } ?? "page"
-            menu.addItem(ActionMenuItem("Open \(shown)") { [weak page] in
-                guard let page else { return }
-                Engine.shared.openBlockedPopup(entry.request, from: page)
-            })
-        }
-        if count > 1 {
-            menu.addItem(ActionMenuItem("Open All \(count)") { [weak page] in
-                guard let page else { return }
-                Engine.shared.openBlockedPopups(from: page)
-            })
-        }
-        let hosts = Array(Set(page.blockedPopups.map(\.host).filter { !$0.isEmpty })).sorted()
-        if !hosts.isEmpty { menu.addItem(.separator()) }
-        for host in hosts {
-            menu.addItem(ActionMenuItem("Always Allow Pop-ups on \(Site.display(host) ?? host)") { [weak page] in
-                Engine.shared.allowPopups(on: host)
-                guard let page else { return }
-                let waiting = page.blockedPopups.filter { $0.host == host }.map(\.request)
-                waiting.forEach { Engine.shared.openBlockedPopup($0, from: page) }
-            })
-        }
-        return menu
+    /// Where the site panel hangs from: the address box, growing out of its site button.
+    var sitePanelAnchor: SitePanelAnchor {
+        SitePanelAnchor(view: pill, rect: pill.bounds, origin: pill.siteButton)
     }
 
-    /// Right-click on the address box: pop-up permission for the selected page's site, blocked pop-ups or not.
-    func sitePopupMenu() -> NSMenu? {
-        guard let item = store.selected, let host = item.host, !host.isEmpty,
-              item.url?.lowercased().hasPrefix("http") == true else { return nil }
-        let menu = NSMenu()
-        let allowed = Engine.shared.popupsAllowed(on: host)
-        let toggle = ActionMenuItem("Allow Pop-ups on \(Site.display(host) ?? host)", checked: allowed) {
-            if allowed { Engine.shared.blockPopups(on: host) } else { Engine.shared.allowPopups(on: host) }
-        }
-        menu.addItem(toggle)
-        if let page = item.page, !page.blockedPopups.isEmpty {
-            menu.addItem(ActionMenuItem("Open Blocked Pop-ups") { [weak page] in
-                guard let page else { return }
-                Engine.shared.openBlockedPopups(from: page)
-            })
-        }
-        return menu
+    /// For tests: whether the site button shows for blocked pop-ups, its tooltip, and its state.
+    var popupIconShown: Bool { if case .blocked = pill.siteState { return !pill.siteButton.isHidden }; return false }
+    var popupIconTip: String? { pill.siteButton.toolTip }
+    var siteButtonState: SiteButtonState { pill.siteState }
+    var siteButtonView: NSView { pill.siteButton }
+    func debugClickSiteButton() { pill.siteButton.performClick(nil) }
+    func debugRightClickAddress() {
+        guard let w = window, let e = NSEvent.mouseEvent(with: .rightMouseDown, location: pill.convert(NSPoint(x: 20, y: pill.bounds.midY), to: nil),
+                                                        modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                        windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        else { return }
+        pill.rightMouseDown(with: e)
     }
 
     // MARK: Outline data

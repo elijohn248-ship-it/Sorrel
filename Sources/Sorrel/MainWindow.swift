@@ -522,6 +522,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     @objc private func selectionChanged(_ note: Notification) {
         if let source = note.object as? Store, source !== store { return }
         dismissPeek(refocus: false)   // a preview belongs to the tab it was opened from
+        // The site panel belongs to the page it describes.
+        if let panel = SitePanel.current(in: window), panel.page !== store.selected?.page { panel.close() }
         showSelected()
     }
     @objc private func themeChanged(_ note: Notification) {
@@ -641,12 +643,26 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     /// with the sidebar hidden there is no box to edit in, so the centered bar is used.
     func editAddress() {
         let editMode: CommandBar.Mode = store.selected == nil ? .newTab : .editCurrent
+        SitePanel.current(in: window)?.close()
         if mode == .hidden {
             commandBar.present(editMode)
         } else {
             root.layoutSubtreeIfNeeded()
             commandBar.present(editMode, anchor: sidebar.addressAnchor)
         }
+    }
+
+    /// Where the site panel comes from: the address box when it shows `page` (the focused tab, sidebar on
+    /// screen); nil means the page's own top-left corner (sidebar hidden, another split pane, Peek).
+    func sitePanelAnchor(for page: Page) -> SitePanelAnchor? {
+        guard mode != .hidden, store.selected?.page === page, peek == nil else { return nil }
+        root.layoutSubtreeIfNeeded()
+        return sidebar.sitePanelAnchor
+    }
+
+    /// The space's own colour for the panel's buttons, as the find bar and download bars use.
+    var sitePanelTint: NSColor? {
+        store.currentSpace.theme.progressColors(dark: sidebar.isDarkAppearance).first
     }
 
     /// Where an extension's pop-up attaches: the sidebar's extensions button, or the page corner if the sidebar is hidden.
@@ -743,6 +759,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private func setMode(_ new: SidebarMode, animated: Bool = true) {
         guard new != mode else { return }
         mode = new
+        // Hiding the sidebar takes the address box away; a panel hanging from it goes too.
+        if new == .hidden, let panel = SitePanel.current(in: window), panel.isAnchored(in: sidebar) { panel.close() }
         peekTimer?.invalidate()
         peekTimer = nil
         outsideSince = nil
@@ -864,7 +882,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         peekTimer = Timer.scheduledTimer(withTimeInterval: 0.04, repeats: true) { [weak self] _ in
             guard let self, self.mode == .peeking else { return }
             if self.isInSidebarZone(self.cursor) || self.sidebar.wantsToStayOpen || self.commandBar.isAnchoredOpen
-                || Extensions.shared.isPopupOpen {
+                || Extensions.shared.isPopupOpen || SitePanel.current(in: self.window) != nil {
                 self.outsideSince = nil
                 return
             }

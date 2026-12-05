@@ -13,6 +13,8 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSTextFi
     private let address = NSTextField()
     private let expandButton = NSButton(title: "", target: nil, action: nil)
     private var spaceChooser: IconButton!
+    /// Opens the site panel; shows while the page has blocked pop-ups or may use the location.
+    private var siteButton: IconButton!
     private var expanded = false
     /// Find on page (⌘F), along the bottom of the page as in the main window.
     let findBar = FindBar()
@@ -94,7 +96,15 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSTextFi
             self?.showSpaceMenu()
         }
 
-        for v in [background, card, address, expandButton, spaceChooser!] as [NSView] {
+        siteButton = IconButton(symbol: "rectangle.on.rectangle.slash", size: 12) { [weak self] in
+            guard let self else { return }
+            SitePanel.toggle(for: self.page)
+        }
+        siteButton.contentTintColor = .controlAccentColor
+        siteButton.isHidden = true
+        siteButton.setAccessibilityLabel("Site settings")
+
+        for v in [background, card, address, expandButton, spaceChooser!, siteButton!] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(v)
         }
@@ -124,7 +134,11 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSTextFi
 
             address.centerYAnchor.constraint(equalTo: spaceChooser.centerYAnchor),
             address.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 84),
-            address.trailingAnchor.constraint(equalTo: expandButton.leadingAnchor, constant: -12),
+            address.trailingAnchor.constraint(equalTo: siteButton.leadingAnchor, constant: -6),
+            siteButton.trailingAnchor.constraint(equalTo: expandButton.leadingAnchor, constant: -6),
+            siteButton.centerYAnchor.constraint(equalTo: spaceChooser.centerYAnchor),
+            siteButton.widthAnchor.constraint(equalToConstant: 24),
+            siteButton.heightAnchor.constraint(equalToConstant: 22),
         ])
     }
 
@@ -156,6 +170,26 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         if address.currentEditor() == nil {
             address.stringValue = Site.display(page.webView.url?.host) ?? ""
         }
+        let state = SiteButtonState.of(page)
+        switch state {
+        case .blocked(let count, _):
+            siteButton.image = symbol("rectangle.on.rectangle.slash", size: 12)
+            siteButton.toolTip = count == 1 ? "Pop-up blocked" : "\(count) pop-ups blocked"
+        case .location:
+            siteButton.image = symbol("location.fill", size: 11)
+            siteButton.toolTip = "This page may use your location until you leave or reload"
+        default: break
+        }
+        if state.isAlert == siteButton.isHidden {
+            siteButton.fade(in: state.isAlert)
+            if state.isAlert, !Motion.reduced { siteButton.layer?.popIn(scale: 0.6, rise: 0, duration: 0.3) }
+        }
+    }
+
+    /// The site panel hangs centred below the address, growing out of the site button.
+    var sitePanelAnchor: SitePanelAnchor {
+        window?.contentView?.layoutSubtreeIfNeeded()
+        return SitePanelAnchor(view: address, rect: address.bounds, origin: siteButton.isHidden ? nil : siteButton, align: .center)
     }
 
     private func showSpaceMenu() {
