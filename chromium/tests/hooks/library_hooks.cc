@@ -512,15 +512,18 @@ BIRCH_TEST_SCENARIO(library) {
   SidebarClickStep("open Clear Browsing Data from the Archive", M, "archive-clear", "#archive-clear-data");
   SidebarEvalStep("review the archive clear choices", M, "archive-choices",
                   "[document.getElementById('clear-card').hidden,"
-                  "document.getElementById('clear-range').value,"
                   "document.getElementById('clear-history').checked,"
                   "document.getElementById('clear-site-data').checked,"
                   "document.getElementById('clear-cache').checked].join('|')");
   Then("verify that no records were removed before confirmation", [ranged] {
-    Expect("library", "the archive uses the existing all-time History selection",
-           "false|all|true|false|false", Value("archive-choices"));
+    // Only History starts ticked; the range is never preset to all time.
+    Expect("library", "the archive ticks only the existing History choice",
+           "false|true|false|false", Value("archive-choices"));
     Expect("library", "opening the form keeps browsing history", "00001", Present(ranged));
   });
+  SidebarEvalStep("choose all time on purpose", M, "archive-range",
+                  "(()=>{const r=document.getElementById('clear-range');r.value='all';"
+                  "r.dispatchEvent(new Event('change',{bubbles:true}));return r.value;})()");
   SidebarClickStep("confirm the existing clear-history operation", M, "archive-confirm", "#clear-run");
   Do("the clear finishes", [] {}, [] {
     return app::library::History().Count() == 0;

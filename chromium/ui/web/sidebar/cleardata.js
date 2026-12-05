@@ -96,8 +96,10 @@
 
   function open(archive = false) {
     if (!state || !state.canClear || working) return;
+    // From Archive: only History (which holds the archived tabs) starts
+    // ticked. The time range is left as it is: an all-time wipe of every
+    // page visited is never the default, the person picks it on purpose.
     if (archive || fromArchive) {
-      range.value = archive ? "all" : "hour";
       history.input.checked = true;
       siteData.input.checked = false;
       cache.input.checked = !archive;

@@ -21,6 +21,16 @@
     BirchTheme.apply(msg);
     mode = msg.mode === "mini" ? "mini" : msg.mode === "popup" ? "popup" : "peek";
     document.body.dataset.mode = mode;
+    // The rail sits on the dimmed sheet around the card: paint it the colour
+    // the sheet has there (PeekHost::CornerColor at full dim: the surround
+    // darkened to 0.6, at 0xDB over an assumed light page), so the buttons
+    // float on the dim as the Mac's do instead of on a strip of their own.
+    const surround = /^#([0-9a-f]{6})$/i.exec(String(msg.background || ""));
+    if (surround) {
+      const v = parseInt(surround[1], 16), a = 0xDB / 255;
+      const part = (shift) => Math.round(((v >> shift) & 0xFF) * 0.6 * a + 0xB0 * (1 - a));
+      root.style.setProperty("--peek-rail", `rgb(${part(16)}, ${part(8)}, ${part(0)})`);
+    }
     host.textContent = String(msg.host || "");
     host.title = msg.secure === false ? "Not secure · " + host.textContent : host.textContent;
     title.textContent = String(msg.title || "");

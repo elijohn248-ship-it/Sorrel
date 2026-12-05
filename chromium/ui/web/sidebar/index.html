@@ -20,6 +20,7 @@
 <script src="library.js" defer></script>
 <script src="split.js" defer></script>
 <script src="emoji-catalog.js" defer></script>
+<script src="theme-look.js" defer></script>
 <script src="sidebar.js" defer></script>
 </head>
 <body>
@@ -130,9 +131,14 @@
   </div>
 </dialog>
 <dialog id="space-editor" aria-labelledby="space-editor-title">
-  <h1 id="space-editor-title">Customize Space</h1>
-  <label class="field">Name <input id="space-name" maxlength="96" type="text" autocomplete="off" autofocus></label>
-  <label class="field">Emoji <input id="space-emoji" maxlength="24" type="text" autocomplete="off"></label>
+  <!-- The Mac's Customize Space (ThemeEditor.swift): one column of captioned
+       sections; every change applies to the Space at once. -->
+  <h1 id="space-editor-title" class="visually-hidden">Customize Space</h1>
+  <h2 class="caption" id="identity-heading">Icon and Name</h2>
+  <div class="identity">
+    <button id="icon-well" type="button" aria-label="Choose an icon" title="Choose an icon" aria-controls="emoji-browser" aria-expanded="false"></button>
+    <input id="space-name" maxlength="96" type="text" autocomplete="off" spellcheck="false" placeholder="Space name" aria-labelledby="identity-heading">
+  </div>
   <div class="space-choices emoji-choices" id="space-emoji-choices" data-columns="6" role="group" aria-label="Suggested emoji"></div>
   <button id="all-emoji" type="button" aria-expanded="false" aria-controls="emoji-browser">All Emoji</button>
   <div id="emoji-browser" hidden>
@@ -142,26 +148,37 @@
     <p id="emoji-empty" role="status" hidden>No matching emoji</p>
     <button id="emoji-more" type="button" hidden>Show more emoji</button>
   </div>
-  <h2 class="space-choice-heading" id="preset-heading">Presets</h2>
+  <h2 class="caption" id="preset-heading">Presets</h2>
   <div class="space-choices preset-choices" id="space-presets" data-columns="5" role="group" aria-labelledby="preset-heading"></div>
-  <label class="field">Colors
-    <select id="color-count" aria-label="Number of colors">
-      <option value="1">One</option><option value="2">Two</option><option value="3">Three</option>
-    </select>
-  </label>
-  <div class="color-pickers">
-    <input id="color-1" type="color" aria-label="First color">
-    <input id="color-2" type="color" aria-label="Second color">
-    <input id="color-3" type="color" aria-label="Third color">
+  <h2 class="caption" id="colors-heading">Colors</h2>
+  <div class="color-row">
+    <canvas id="color-wheel" width="136" height="136" tabindex="0" role="slider" aria-labelledby="colors-heading"
+            aria-description="Drag a dot to change a color. The first dot turns the others with it. Arrow keys turn the first color."
+            title="Drag a dot to change a color. The first dot turns the others with it."></canvas>
+    <div class="color-side">
+      <div id="color-wells" class="color-wells">
+        <input id="color-1" type="color" aria-label="First color">
+        <input id="color-2" type="color" aria-label="Second color">
+        <input id="color-3" type="color" aria-label="Third color">
+      </div>
+      <div class="color-count">
+        <button id="color-add" type="button" class="round" aria-label="Add a color" title="Add a color"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#plus"/></svg></button>
+        <button id="color-remove" type="button" class="round" aria-label="Remove the last color" title="Remove the last color"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#minimize"/></svg></button>
+      </div>
+    </div>
   </div>
-  <label class="field">Angle <input id="space-angle" type="range" min="0" max="360" step="1"></label>
-  <label class="field">Intensity <input id="space-intensity" type="range" min="0" max="1" step="0.01"></label>
-  <label class="field">Brightness <input id="space-brightness" type="range" min="0" max="1" step="0.01"></label>
-  <label class="field">Grain <input id="space-grain" type="range" min="0" max="1" step="0.01"></label>
-  <label class="field separate-logins">Separate logins <input id="space-logins" type="checkbox"></label>
+  <label class="caption slider-label" for="space-angle">Direction</label>
+  <input id="space-angle" class="wide" type="range" min="0" max="360" step="1">
+  <label class="caption slider-label" for="space-intensity">Strength</label>
+  <input id="space-intensity" class="wide" type="range" min="0.1" max="1" step="0.01">
+  <label class="caption slider-label" for="space-brightness">Brightness</label>
+  <input id="space-brightness" class="wide" type="range" min="0" max="1" step="0.01"
+         title="Move right for brighter, more vivid colors, including in dark mode. Move left for the soft look.">
+  <label class="caption slider-label" for="space-grain">Grain</label>
+  <input id="space-grain" class="wide" type="range" min="0" max="1" step="0.01">
+  <label class="separate-logins"><input id="space-logins" type="checkbox"> Separate logins for this Space</label>
   <div class="dialog-actions">
-    <button id="cancel-space" class="motion-glide">Cancel</button>
-    <button id="save-space" class="primary motion-glide">Save</button>
+    <button id="save-space" class="primary motion-glide">Done</button>
   </div>
 </dialog>
 <dialog id="folder-editor" aria-labelledby="folder-editor-title">

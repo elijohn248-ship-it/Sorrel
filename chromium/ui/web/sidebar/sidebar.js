@@ -465,21 +465,24 @@
     }
     const from = swipeOffset;
     swipeOffset = 0;
+    if (!from) {
+      tabsEl.style.removeProperty("--swipe-offset");
+      return;
+    }
+    // Back to this space: the rows settle home (a transition on their
+    // `translate`, which the finger set directly while it moved).
+    tabsEl.classList.add("swipe-return");
     tabsEl.style.removeProperty("--swipe-offset");
-    if (!from) return;
-    swipeReturn = BirchMotion.animate(tabsEl, [
-      { transform: `translateX(${from}px)` },
-      { transform: "none" },
-    ], "settle");
-    const animation = swipeReturn;
-    animation.finished.then(() => animation.cancel?.(), () => {});
+    clearTimeout(swipeReturn);
+    swipeReturn = setTimeout(() => tabsEl.classList.remove("swipe-return"), BirchMotion.durations.settle);
   }
 
   tabsEl.addEventListener("wheel", (event) => {
     if ((state?.spaces?.length || 0) < 2 || drag || event.deltaMode !== 0 || event.ctrlKey || event.shiftKey) return;
     if (!swipeReset && Math.abs(event.deltaX) <= Math.abs(event.deltaY) * 1.4) return;
     event.preventDefault();
-    swipeReturn?.cancel?.();
+    clearTimeout(swipeReturn);
+    tabsEl.classList.remove("swipe-return");
     clearTimeout(swipeReset);
     swipeReset = setTimeout(finishSwipe, 150);
     swipeDelta = clamp(swipeDelta + event.deltaX, -tabsEl.clientWidth, tabsEl.clientWidth);
@@ -602,13 +605,16 @@
   const spaceEditor = $("space-editor");
   const folderEditor = $("folder-editor");
   const editors = [...document.querySelectorAll("dialog")];
-  const colorCount = $("color-count");
   const colorInputs = [$("color-1"), $("color-2"), $("color-3")];
-  const emojiInput = $("space-emoji");
+  const iconWell = $("icon-well");
+  const wheel = $("color-wheel");
+  const Look = window.BirchThemeLook;
   let editingSpace = "";
   let folderSpace = "";
+  // What the editor shows and sends: the Space's name, icon and theme.
+  let draft = null;
 
-  // Palette values match core::Theme::Presets; applying one uses space.edit.
+  // Palette values match core::Theme::Presets (the Mac's Theme.presets).
   const presets = [
     ["Lavender and sky", ["#8978F9", "#6CBAD9"], 315, 0.8],
     ["Mint", ["#34E895"], 300, 0.8],
@@ -621,12 +627,21 @@
     ["Midnight", ["#2B3A67", "#51407A"], 315, 0.95],
     ["Pearl", ["#F2EAE4", "#E2F1F1"], 315, 1],
   ];
-  const suggestedEmoji = [
-    ["🏠", "Home"], ["💼", "Briefcase"], ["🎓", "Graduation cap"], ["📚", "Books"], ["🩺", "Stethoscope"], ["🧬", "DNA"],
-    ["🧪", "Test tube"], ["💊", "Pill"], ["🏥", "Hospital"], ["🧠", "Brain"], ["❤️", "Heart"], ["🦷", "Tooth"],
-    ["🔬", "Microscope"], ["📖", "Open book"], ["✏️", "Pencil"], ["📝", "Memo"], ["🗂", "Dividers"], ["📁", "Folder"],
-    ["📌", "Pin"], ["📅", "Calendar"], ["⏰", "Alarm clock"], ["💡", "Light bulb"], ["🔍", "Magnifier"], ["⚙️", "Gear"],
-  ];
+  // The Mac editor's icon list (ThemeEditor.emojis), named from the catalog.
+  const catalog = window.BirchEmojiCatalog || [];
+  // Bare and fully qualified spellings both find the catalog's own (fully
+  // qualified) form, which every emoji font draws in colour.
+  const emojiForms = new Map();
+  for (const [, emoji, name] of catalog) {
+    const bare = emoji.replace(/\ufe0f/g, "");
+    emojiForms.set(emoji, [emoji, name]);
+    if (!emojiForms.has(bare)) emojiForms.set(bare, [emoji, name]);
+  }
+  const suggestedEmoji = Array.from((
+    "🏠💼🎓📚🩺🧬🧪💊🏥🧠❤️🦷🔬📖✏️📝🗂📁📌📅⏰💡🔍⚙️🛠💻🖥⌨️📱🎧🎵🎬🎮📷🎨✈️🚗🗺🌍🏝⛰🏃🏋️⚽️🏀🎾🍎☕️" +
+    "🍕🛒💰💳📈🏦🧾✉️💬📣🔒🔑⭐️✨🔥🌙☀️🌈⚡️🌊🌱🌸🍀🐶🐱🦊🐼🦉🐙😀😎🤓🥳🤔😴👋👍🙌💪🧘🎉🎁🏆🚀🧭🧳🔔🧩♻️🟥🟧🟨🟩🟦🟪⚫️⚪️")
+      .matchAll(/\p{Extended_Pictographic}(?:\ufe0f|\u200d\p{Extended_Pictographic})*\ufe0f?/gu),
+    ([emoji]) => emojiForms.get(emoji) || emojiForms.get(emoji.replace(/\ufe0f/g, "")) || [emoji, emoji]);
 
   for (const group of spaceEditor.querySelectorAll("[data-columns]")) {
     group.addEventListener("focusin", (event) => {
@@ -658,30 +673,61 @@
     return buttons;
   }
 
+  // ---- live changes ----
+  // Every change applies at once, as on the Mac: one space.edit at most every
+  // 80 ms while a control moves, and a last one when it settles.
+  let commitTimer = 0;
+  let commitDue = false;
+  let lastCommit = 0;
+  function commit(now = false) {
+    if (!draft || !editingSpace) return;
+    commitDue = true;
+    const wait = now ? 0 : Math.max(0, 80 - (performance.now() - lastCommit));
+    clearTimeout(commitTimer);
+    commitTimer = setTimeout(() => {
+      if (!commitDue || !draft) return;
+      commitDue = false;
+      lastCommit = performance.now();
+      const space = state?.spaces?.find((candidate) => candidate.id === editingSpace);
+      const text = draft.name.trim() || space?.name || "Space";
+      action("space.edit", { id: editingSpace, text, extra: JSON.stringify({
+        icon: draft.icon,
+        colors: draft.colors,
+        angle: draft.angle,
+        intensity: draft.intensity,
+        brightness: draft.brightness,
+        grain: draft.grain,
+        separateLogins: draft.separateLogins,
+      }) });
+    }, wait);
+  }
+
+  // ---- icon ----
   function chooseEmoji([emoji]) {
-    emojiInput.value = emoji;
-    markEmojiChoice();
+    draft.icon = emoji;
+    showIcon();
+    commit(true);
+  }
+  function showIcon() {
+    iconWell.textContent = draft?.icon || "";
+    if (!draft?.icon) iconWell.append(BirchIcons.icon("birch"));
+    for (const button of spaceEditor.querySelectorAll(".emoji-choices button")) {
+      button.setAttribute("aria-pressed", String(button.textContent === draft?.icon));
+    }
   }
   function renderEmojiChoices(group, choices, pick) {
     const buttons = addChoices(group, choices, ([, name]) => name, pick);
     buttons.forEach((button, index) => { button.textContent = choices[index][0]; });
-    markEmojiChoice();
+    showIcon();
     return buttons;
   }
-  function markEmojiChoice() {
-    for (const button of spaceEditor.querySelectorAll(".emoji-choices button")) {
-      button.setAttribute("aria-pressed", String(button.textContent === emojiInput.value));
-    }
-  }
   renderEmojiChoices($("space-emoji-choices"), suggestedEmoji, chooseEmoji);
-  emojiInput.addEventListener("input", markEmojiChoice);
 
   const emojiBrowser = $("emoji-browser");
   const allEmoji = $("all-emoji");
   const emojiSearch = $("emoji-search");
   const emojiGroup = $("emoji-group");
   const emojiResults = $("emoji-results");
-  const catalog = window.BirchEmojiCatalog || [];
   for (const group of ["", ...new Set(catalog.map(([group]) => group))]) {
     emojiGroup.add(new Option(group || "All categories", group));
   }
@@ -713,40 +759,251 @@
   function setEmojiBrowser(open) {
     emojiBrowser.hidden = !open;
     allEmoji.setAttribute("aria-expanded", String(open));
+    iconWell.setAttribute("aria-expanded", String(open));
     if (open) {
       filterEmoji();
+      BirchMotion.enter(emojiBrowser);
       emojiSearch.focus();
     }
   }
   allEmoji.addEventListener("click", () => setEmojiBrowser(emojiBrowser.hidden));
+  iconWell.addEventListener("click", () => setEmojiBrowser(emojiBrowser.hidden));
   emojiSearch.addEventListener("input", filterEmoji);
   emojiGroup.addEventListener("change", filterEmoji);
   $("emoji-more").addEventListener("click", () => showMoreEmoji(true));
-
-  const presetButtons = addChoices($("space-presets"), presets, ([name]) => name,
-    ([, colors, angle, intensity, grain = 0.35]) => fillThemeControls({ colors, angle, intensity, grain }));
-  presetButtons.forEach((button, index) => {
-    const [, colors, angle] = presets[index];
-    const stops = colors.length === 1 ? [colors[0], colors[0]] : colors;
-    button.style.setProperty("--swatch", `linear-gradient(${90 - angle}deg, ${stops.join(", ")})`);
+  $("space-name").addEventListener("input", () => {
+    if (!draft) return;
+    draft.name = $("space-name").value;
+    if (draft.name.trim()) commit();
   });
 
-  function updateColorCount() {
-    colorInputs.forEach((input, index) => { input.hidden = index >= Number(colorCount.value); });
-  }
-
-  function fillThemeControls(theme) {
-    const colors = theme.colors || [];
-    colorCount.value = String(clamp(colors.length, 1, 3));
-    colorInputs.forEach((input, index) => {
-      input.value = hexToRgb(colors[index]) ? colors[index] : ["#8978f9", "#6cbad9", "#34e895"][index];
+  // ---- presets: swatches drawn in the soft palette spaces use ----
+  const presetButtons = addChoices($("space-presets"), presets, ([name]) => name,
+    ([, colors, angle, intensity, grain = 0.35]) => {
+      // A preset keeps the Space's brightness, as on the Mac.
+      Object.assign(draft, { colors: colors.map((c) => c.toLowerCase()), angle, intensity, grain });
+      fillThemeControls();
+      commit(true);
     });
-    updateColorCount();
-    const angle = theme.angle ?? 315;
-    $("space-angle").value = String(((angle % 360) + 360) % 360);
-    $("space-intensity").value = String(theme.intensity ?? 0.8);
-    $("space-brightness").value = String(theme.brightness ?? 0);
-    $("space-grain").value = String(theme.grain ?? 0.35);
+  function paintPresets() {
+    const dark = darkMode.matches;
+    presetButtons.forEach((button, index) => {
+      const [, colors, angle, intensity] = presets[index];
+      button.style.setProperty("--swatch", Look.gradient({ colors, angle, intensity, brightness: draft?.brightness ?? 0 }, dark));
+    });
+  }
+  paintPresets();
+
+  // ---- the colour wheel (ThemeLook.swift ColorWheel) ----
+  const wheelSize = 136;
+  const wheelRadius = wheelSize / 2 - 6;
+  let wheelImage = null;
+  let wheelImageBrightness = -1;
+  let wheelDrag = null;   // { index, lastHue, dx, dy }
+  function paintWheelImage() {
+    const ratio = Math.max(1, Math.round(window.devicePixelRatio || 1));
+    const brightness = draft?.brightness ?? 0;
+    if (wheelImage && wheelImageBrightness === brightness && wheelImage.width === wheelSize * ratio) return;
+    const px = Math.round(wheelRadius * 2 * ratio);
+    const canvas = document.createElement("canvas");
+    canvas.width = px;
+    canvas.height = px;
+    const ctx = canvas.getContext("2d");
+    const data = ctx.createImageData(px, px);
+    const r = px / 2;
+    for (let j = 0; j < px; j++) {
+      for (let i = 0; i < px; i++) {
+        const dx = i + 0.5 - r, dy = r - (j + 0.5);
+        const d = Math.hypot(dx, dy);
+        if (d > r + 1) continue;
+        let h = Math.atan2(dy, dx) / (2 * Math.PI);
+        if (h < 0) h += 1;
+        const raw = Look.hsvToRgb(h, Math.min(1, d / r), 1);
+        const [cr, cg, cb] = Look.fromLab(Look.softLab(raw, 1, false, brightness));
+        const edge = Math.max(0, Math.min(1, r + 0.5 - d));
+        const k = (i + j * px) * 4;
+        data.data[k] = cr; data.data[k + 1] = cg; data.data[k + 2] = cb;
+        data.data[k + 3] = Math.round(255 * edge);
+      }
+    }
+    ctx.putImageData(data, 0, 0);
+    wheelImage = canvas;
+    wheelImageBrightness = brightness;
+  }
+  function dotPoint(hex) {
+    const { h, s } = Look.hexToHsv(hex);
+    const angle = h * 2 * Math.PI;
+    return { x: wheelSize / 2 + Math.cos(angle) * s * wheelRadius, y: wheelSize / 2 - Math.sin(angle) * s * wheelRadius };
+  }
+  function drawWheel() {
+    if (!draft) return;
+    paintWheelImage();
+    const ratio = Math.max(1, Math.round(window.devicePixelRatio || 1));
+    if (wheel.width !== wheelSize * ratio) {
+      wheel.width = wheelSize * ratio;
+      wheel.height = wheelSize * ratio;
+    }
+    const ctx = wheel.getContext("2d");
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, wheelSize, wheelSize);
+    ctx.drawImage(wheelImage, 6, 6, wheelRadius * 2, wheelRadius * 2);
+    const style = getComputedStyle(wheel);
+    ctx.strokeStyle = style.getPropertyValue("--wheel-rim");
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(wheelSize / 2, wheelSize / 2, wheelRadius - 0.5, 0, 2 * Math.PI);
+    ctx.stroke();
+    const points = draft.colors.map(dotPoint);
+    if (points.length > 1) {
+      // Lines from the first dot to the others, as Arc draws its harmony.
+      ctx.strokeStyle = style.getPropertyValue("--wheel-line");
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (const p of points.slice(1)) { ctx.moveTo(points[0].x, points[0].y); ctx.lineTo(p.x, p.y); }
+      ctx.stroke();
+    }
+    for (let i = points.length - 1; i >= 0; i--) {
+      const size = i === 0 ? 20 : 15;
+      const p = points[i];
+      ctx.save();
+      ctx.shadowColor = style.getPropertyValue("--wheel-shadow");
+      ctx.shadowBlur = 3;
+      ctx.shadowOffsetY = 1;
+      ctx.fillStyle = style.getPropertyValue("--wheel-knob");
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, size / 2, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.restore();
+      const [r, g, b] = Look.soften(draft.colors[i], 1, false, draft.brightness);
+      ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, size / 2 - 2.5, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+    wheel.setAttribute("aria-valuetext", draft.colors.join(", "));
+  }
+  function wheelPoint(event) {
+    const box = wheel.getBoundingClientRect();
+    return { x: (event.clientX - box.left) * (wheelSize / box.width), y: (event.clientY - box.top) * (wheelSize / box.height) };
+  }
+  // Drag dot `index` to hue/saturation at p. The first dot turns the others
+  // with it; a dot keeps its colour's brightness.
+  function moveDot(index, p) {
+    const dx = p.x - wheelSize / 2, dy = wheelSize / 2 - p.y;
+    let h = Math.atan2(dy, dx) / (2 * Math.PI);
+    if (h < 0) h += 1;
+    const s = Math.min(1, Math.hypot(dx, dy) / wheelRadius);
+    const keep = Look.hexToHsv(draft.colors[index]).v;
+    const next = draft.colors.slice();
+    next[index] = Look.hsvToHex(h, s, Math.max(keep, 0.05));
+    if (index === 0) {
+      const delta = h - wheelDrag.lastHue;
+      for (let k = 1; k < next.length; k++) {
+        const o = Look.hexToHsv(draft.colors[k]);
+        next[k] = Look.hsvToHex(((o.h + delta) % 1 + 1) % 1, o.s, o.v);
+      }
+    }
+    wheelDrag.lastHue = h;
+    draft.colors = next;
+    showWells();
+    drawWheel();
+    commit();
+  }
+  wheel.addEventListener("pointerdown", (event) => {
+    if (!draft || event.button !== 0) return;
+    const p = wheelPoint(event);
+    const hits = draft.colors.map((c, i) => { const q = dotPoint(c); return [i, Math.hypot(q.x - p.x, q.y - p.y)]; })
+      .filter(([, d]) => d <= 12).sort((x, y) => x[1] - y[1]);
+    const index = hits.length ? hits[0][0] : 0;
+    const dot = dotPoint(draft.colors[index]);
+    wheelDrag = { index, lastHue: Look.hexToHsv(draft.colors[index]).h,
+      dx: hits.length ? dot.x - p.x : 0, dy: hits.length ? dot.y - p.y : 0 };
+    wheel.setPointerCapture(event.pointerId);
+    if (!hits.length) moveDot(0, p);
+  });
+  wheel.addEventListener("pointermove", (event) => {
+    if (!wheelDrag) return;
+    const p = wheelPoint(event);
+    moveDot(wheelDrag.index, { x: p.x + wheelDrag.dx, y: p.y + wheelDrag.dy });
+  });
+  const endWheelDrag = () => { if (wheelDrag) { wheelDrag = null; commit(true); } };
+  wheel.addEventListener("pointerup", endWheelDrag);
+  wheel.addEventListener("pointercancel", endWheelDrag);
+  wheel.addEventListener("keydown", (event) => {
+    const turn = { ArrowLeft: -1 / 72, ArrowDown: -1 / 72, ArrowRight: 1 / 72, ArrowUp: 1 / 72 }[event.key];
+    if (!draft || !turn) return;
+    event.preventDefault();
+    draft.colors = draft.colors.map((c) => {
+      const o = Look.hexToHsv(c);
+      return Look.hsvToHex(((o.h + turn) % 1 + 1) % 1, o.s, o.v);
+    });
+    showWells();
+    drawWheel();
+    commit();
+  });
+  darkMode.addEventListener("change", () => { if (spaceEditor.open) paintPresets(); });
+
+  // ---- colour wells and the number of colours ----
+  function showWells() {
+    colorInputs.forEach((input, index) => {
+      input.hidden = index >= draft.colors.length;
+      if (index < draft.colors.length) input.value = draft.colors[index];
+    });
+    $("color-add").disabled = draft.colors.length >= 3;
+    $("color-remove").disabled = draft.colors.length <= 1;
+  }
+  colorInputs.forEach((input, index) => {
+    input.addEventListener("input", () => {
+      if (!draft || index >= draft.colors.length) return;
+      draft.colors[index] = input.value;
+      drawWheel();
+      commit();
+    });
+  });
+  // A new colour starts opposite the first (a second) or a third of the way
+  // round (a third), with the first's vividness and brightness.
+  $("color-add").addEventListener("click", () => {
+    if (!draft || draft.colors.length >= 3) return;
+    const first = Look.hexToHsv(draft.colors[0] || "#7c9cff");
+    const turn = draft.colors.length === 1 ? 0.5 : 1 / 3;
+    draft.colors.push(Look.hsvToHex((first.h + turn) % 1, Math.max(first.s, 0.25), first.v));
+    showWells();
+    drawWheel();
+    commit(true);
+  });
+  $("color-remove").addEventListener("click", () => {
+    if (!draft || draft.colors.length <= 1) return;
+    draft.colors.pop();
+    showWells();
+    drawWheel();
+    commit(true);
+  });
+
+  // ---- sliders ----
+  for (const [id, key] of [["space-angle", "angle"], ["space-intensity", "intensity"],
+                           ["space-brightness", "brightness"], ["space-grain", "grain"]]) {
+    $(id).addEventListener("input", () => {
+      if (!draft) return;
+      draft[key] = $(id).valueAsNumber;
+      if (key === "brightness") { paintPresets(); drawWheel(); }
+      commit();
+    });
+    $(id).addEventListener("change", () => commit(true));
+  }
+  $("space-logins").addEventListener("change", () => {
+    if (!draft) return;
+    draft.separateLogins = $("space-logins").checked;
+    commit(true);
+  });
+
+  function fillThemeControls() {
+    showWells();
+    $("space-angle").value = String(((draft.angle % 360) + 360) % 360);
+    $("space-intensity").value = String(draft.intensity);
+    $("space-brightness").value = String(draft.brightness);
+    $("space-grain").value = String(draft.grain);
+    paintPresets();
+    drawWheel();
   }
 
   function openSpaceEditor() {
@@ -754,36 +1011,36 @@
     if (!space || state.space?.private || spaceEditor.open) return;
     const theme = state.theme || {};
     editingSpace = space.id;
+    const colors = (theme.colors || []).filter((c) => Look.hexRgb(c)).slice(0, 3);
+    draft = {
+      name: space.name,
+      icon: space.icon || "",
+      colors: colors.length ? colors.map((c) => c.toLowerCase()) : ["#8978f9", "#6cbad9"],
+      angle: theme.angle ?? 315,
+      intensity: theme.intensity ?? 0.8,
+      brightness: theme.brightness ?? 0,
+      grain: theme.grain ?? 0.35,
+      separateLogins: Boolean(theme.separateLogins),
+    };
     $("space-name").value = space.name;
-    emojiInput.value = space.icon || "";
     setEmojiBrowser(false);
     emojiSearch.value = "";
     emojiGroup.value = "";
-    markEmojiChoice();
-    fillThemeControls(theme);
-    $("space-logins").checked = Boolean(theme.separateLogins);
+    showIcon();
+    fillThemeControls();
+    $("space-logins").checked = draft.separateLogins;
     spaceEditor.showModal();
     BirchMotion.enter(spaceEditor);
   }
 
+  // Done: the changes are already applied; send any that are still waiting.
   function saveSpace() {
-    const text = $("space-name").value.trim();
-    if (!text) {
-      $("space-name").focus();
-      return;
-    }
-    const extra = JSON.stringify({
-      icon: emojiInput.value.trim(),
-      colors: colorInputs.slice(0, Number(colorCount.value)).map((input) => input.value),
-      angle: $("space-angle").valueAsNumber,
-      intensity: $("space-intensity").valueAsNumber,
-      brightness: $("space-brightness").valueAsNumber,
-      grain: $("space-grain").valueAsNumber,
-      separateLogins: $("space-logins").checked,
-    });
-    action("space.edit", { id: editingSpace, text, extra });
+    if (commitDue) commit(true);
     spaceEditor.close();
   }
+  spaceEditor.addEventListener("close", () => {
+    if (commitDue) commit(true);
+  });
 
   function saveFolder() {
     const text = $("folder-name").value.trim();
@@ -944,8 +1201,6 @@
       menu.querySelector("summary").focus();
     }
   });
-  colorCount.addEventListener("change", updateColorCount);
-  $("cancel-space").addEventListener("click", () => spaceEditor.close());
   $("cancel-folder").addEventListener("click", () => folderEditor.close());
   $("save-space").addEventListener("click", saveSpace);
   $("save-folder").addEventListener("click", saveFolder);
@@ -1095,8 +1350,12 @@
       swipeDelta = 0;
       tabsEl.scrollTop = 0;
       tabsEl.style.removeProperty("--swipe-offset");
-      swipeReturn?.cancel?.();
-      BirchMotion.slide(ghost, tabsEl, spaceDirection, swipeOffset).then(() => ghost.remove());
+      clearTimeout(swipeReturn);
+      tabsEl.classList.remove("swipe-return");
+      // Favorites belong to every space: they hold still while the space's
+      // own rows (its name, pinned and open tabs) slide, as on the Mac.
+      const rows = [...tabsEl.children].filter((li) => !li.classList.contains("favorite") && !li.classList.contains("leaving"));
+      BirchMotion.slide(ghost, rows, spaceDirection, swipeOffset, tabsEl.clientWidth).then(() => ghost.remove());
       swipeOffset = 0;
     }
     if (currentSpaceChanged) spaceDirection = 0;

@@ -260,7 +260,15 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
   overflow-x: hidden;
   overscroll-behavior: contain;
 }
-#tabs { transform: translateX(var(--swipe-offset, 0px)); }
+/* A swipe moves the space's own rows with the finger; favorites stay. */
+#tabs > li:not(.favorite) { translate: var(--swipe-offset, 0px) 0; }
+#tabs.swipe-return > li:not(.favorite) {
+  transition:
+    translate var(--move-settle) var(--ease-settle),
+    background-color var(--fade-glide) var(--ease-glide),
+    transform var(--move-glide) var(--ease-glide);
+}
+.page-ghost li.favorite { visibility: hidden; }
 
 .tabs li {
   --depth: 0;
@@ -550,64 +558,161 @@ dialog h1 { font-size: var(--font-md); margin: 0 0 9px; }
   color: var(--text);
   padding: 4px 6px;
 }
-.space-choice-heading {
-  margin: 12px 0 4px;
-  font-size: var(--font-xs);
-  color: var(--text-soft);
-}
-.space-choices {
-  display: grid;
-  gap: 4px;
-}
-.space-choices button {
-  min-width: 0;
-  min-height: 26px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-}
-.space-choices button:hover { border-color: var(--selected); background-color: var(--hover); }
-.space-choices button[aria-pressed="true"] { border-color: var(--focus-ring); }
-.emoji-choices {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  max-height: 118px;
-  overflow: auto;
-}
-.emoji-choices button { font-size: var(--font-lg); }
-#all-emoji, #emoji-more {
-  min-height: 24px;
-  padding: 0 6px;
-  margin-top: 4px;
-  border-radius: var(--radius-sm);
-  background: var(--field);
-}
-#emoji-browser { margin-top: 6px; }
-#emoji-search, #emoji-group {
-  width: 100%;
-  margin-bottom: 4px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  padding: 4px 6px;
-  background: var(--field);
-  color: var(--text);
-  font: inherit;
-}
-#emoji-empty { margin: 4px; color: var(--text-soft); }
-.preset-choices {
-  grid-template-columns: repeat(5, 1fr);
-  justify-items: center;
-  margin-bottom: 8px;
-}
-.preset-choices button {
-  width: 26px;
-  border-radius: 50%;
-  background-image: var(--swatch);
-}
 .color-pickers, .dialog-actions {
   display: flex;
   justify-content: flex-end;
   gap: 6px;
 }
-.color-pickers input { width: 24px; height: 24px; padding: 0; border: 0; }
+
+/* Customize Space (ThemeEditor.swift): 16 px padding, 11 px semibold
+   captions, a 38 x 30 icon well beside the name, 28 px emoji cells (four rows
+   showing), 30 px preset swatches in rows of five, a 136 px colour wheel with
+   40 x 26 colour wells, and 190 px sliders. Every change applies at once. */
+#space-editor {
+  width: calc(100% - 12px);
+  max-width: 236px;
+  padding: 14px 16px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+#space-editor .caption {
+  display: block;
+  margin: 12px 0 6px;
+  font-size: var(--font-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-soft);
+}
+#space-editor .caption:first-of-type { margin-top: 0; }
+.identity { display: flex; align-items: center; gap: 8px; }
+#icon-well {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 30px;
+  border-radius: var(--radius-md);
+  background: var(--hover);
+  font-size: var(--font-xl);
+  line-height: 1;
+}
+#icon-well:hover { background: var(--pill); }
+#icon-well:active { background: var(--selected); }
+#space-name {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--pill-focus);
+  color: var(--text);
+  font: inherit;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.space-choices { display: grid; gap: 0; }
+.space-choices button {
+  min-width: 0;
+  height: 28px;
+  border-radius: var(--radius-sm);
+}
+.space-choices button:hover { background-color: var(--hover); }
+.space-choices button[aria-pressed="true"] { background-color: var(--selected); }
+.emoji-choices {
+  grid-template-columns: repeat(6, 28px);
+  max-height: 112px;
+  margin-top: 8px;
+  overflow-y: auto;
+}
+.emoji-choices button { font-size: var(--font-lg); line-height: 1; }
+#all-emoji, #emoji-more {
+  height: 20px;
+  padding: 0 7px;
+  margin-top: 4px;
+  border-radius: var(--radius-xs);
+  font-size: var(--font-xs);
+  font-weight: 500;
+  background: var(--hover);
+}
+#all-emoji:hover, #emoji-more:hover { background: var(--pill); }
+#all-emoji[aria-expanded="true"] { background: var(--selected); }
+#emoji-browser { margin-top: 6px; }
+#emoji-search, #emoji-group {
+  width: 100%;
+  height: 24px;
+  margin-bottom: 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: 0 7px;
+  background: var(--pill-focus);
+  color: var(--text);
+  font: inherit;
+}
+#emoji-results { max-height: 168px; }
+#emoji-empty { margin: 4px; color: var(--text-soft); }
+.preset-choices {
+  grid-template-columns: repeat(5, 30px);
+  gap: 8px;
+}
+.preset-choices button {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background-image: var(--swatch);
+  box-shadow: inset 0 0 0 1px var(--hover);
+  transition:
+    transform var(--move-glide) var(--ease-glide),
+    box-shadow var(--fade-glide) var(--ease-glide);
+}
+.preset-choices button:hover { transform: scale(1.08); background-color: transparent; }
+.preset-choices button:active { transform: scale(0.94); }
+.color-row { display: flex; align-items: center; gap: 10px; }
+#color-wheel {
+  --wheel-rim: var(--wheel-rim-color);
+  width: 136px;
+  height: 136px;
+  flex: none;
+  border-radius: 50%;
+  touch-action: none;
+  cursor: crosshair;
+}
+.color-side { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.color-wells { display: flex; flex-direction: column; gap: 6px; }
+.color-wells input {
+  width: 40px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: default;
+}
+.color-wells input::-webkit-color-swatch-wrapper { padding: 0; }
+.color-wells input::-webkit-color-swatch { border: 0; border-radius: var(--radius-sm); box-shadow: inset 0 0 0 1px var(--hover); }
+.color-count { display: flex; gap: 6px; }
+.color-count .round {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+  color: var(--text-soft);
+}
+.color-count .round .ic { width: 11px; height: 11px; stroke-width: 2; }
+.color-count .round:hover:not(:disabled) { color: var(--text); }
+.color-count .round:disabled { opacity: 0.35; }
+input.wide { display: block; width: 100%; margin: 0; }
+.separate-logins {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: var(--font-sm);
+}
 .dialog-actions { margin-top: 10px; }
 .dialog-actions button { padding: 5px 10px; border-radius: var(--radius-sm); }
 .dialog-actions button:hover { background: var(--hover); }

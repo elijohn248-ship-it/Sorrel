@@ -38,7 +38,8 @@ button:focus:not(:focus-visible) { outline: 0; }
 #mini-address::placeholder { color: var(--text-soft); }
 [data-mode="peek"] #bar {
   flex-direction: column;
-  padding: 2px 0 8px;
+  gap: 6px;
+  padding: 0 0 8px;
   border: 0;
   background: var(--peek-rail);
   color: var(--peek-text);
@@ -54,12 +55,9 @@ button:focus:not(:focus-visible) { outline: 0; }
 }
 [data-mode="peek"] button:hover { background: var(--peek-controls-hover); }
 [data-mode="peek"] button:focus-visible { outline-color: var(--peek-text); }
-[data-mode="peek"] #host {
-  writing-mode: vertical-rl;
-  min-height: 0;
-  flex: 0 1 auto;
-  max-width: none;
-}
-[data-mode="peek"] #lock { margin-top: 4px; }
+/* The Mac shows only the three buttons beside a preview; the address is in
+   the buttons' tooltips and the page itself. */
+[data-mode="peek"] #host,
+[data-mode="peek"] #lock { display: none; }
 [data-mode="peek"] #title { display: none; }
 [hidden] { display: none !important; }

@@ -87,18 +87,22 @@
   // One page replaces another sideways (spaces): the old one leaves toward
   // -direction while the new one arrives from +direction, on the spring.
   // Reduce Motion: a crossfade.
-  function slide(outgoing, incoming, direction, offset = 0) {
+  // `incoming` is one element or a list (the rows of a page whose other
+  // rows hold still); `width` is the page's width in px when it is a list.
+  function slide(outgoing, incoming, direction, offset = 0, width = 0) {
     const d = direction < 0 ? -1 : 1;
+    const travel = (sign) => (width ? `${sign * width}px` : `${sign * 100}%`);
     const out = animate(outgoing, [
       { opacity: 1, transform: `translateX(${offset}px)` },
-      { opacity: 0, transform: `translateX(${-d * 100}%)` },
+      { opacity: 0, transform: `translateX(${travel(-d)})` },
     ], "spring");
-    const into = animate(incoming, [
-      { opacity: 0.4, transform: `translateX(calc(${d * 100}% + ${offset}px))` },
+    const list = Array.isArray(incoming) ? incoming : [incoming];
+    const into = list.map((el) => animate(el, [
+      { opacity: 0.4, transform: `translateX(calc(${travel(d)} + ${offset}px))` },
       { opacity: 1, transform: "none" },
-    ], "spring");
-    return Promise.all([out.finished, into.finished]).then(() => {
-      into.cancel?.();
+    ], "spring"));
+    return Promise.all([out.finished, ...into.map((a) => a.finished)]).then(() => {
+      for (const a of into) a.cancel?.();
     }, () => {});
   }
 
