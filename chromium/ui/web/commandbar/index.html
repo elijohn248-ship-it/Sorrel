@@ -18,7 +18,7 @@
   <div class="field">
     <svg class="ic glass" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#search"/></svg>
     <input id="text" type="text" spellcheck="false" autocomplete="off"
-           placeholder="Search or enter address" aria-label="Search or enter address"
+           placeholder="Search, enter an address, or type !bang" aria-label="Search or enter address"
            role="combobox" aria-expanded="false" aria-controls="results">
   </div>
   <ul id="results" role="listbox" aria-label="Suggestions"></ul>
@@ -26,6 +26,7 @@
 <!-- Ctrl+Tab: the tabs in recently used order while Control is held -->
 <section id="switcher" hidden aria-label="Switch tabs">
   <ul id="tiles"></ul>
+  <p id="switch-caption" aria-live="polite"></p>
 </section>
 </body>
 </html>

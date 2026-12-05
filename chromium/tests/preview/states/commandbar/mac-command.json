@@ -1,0 +1,57 @@
+[
+ {
+  "name": "bar.show",
+  "data": {
+   "mode": "new",
+   "text": "split",
+   "private": false,
+   "colors": [
+    "#443f72",
+    "#394a67"
+   ]
+  }
+ },
+ {
+  "name": "bar.results",
+  "data": {
+   "text": "split",
+   "results": [
+    {
+     "key": "s",
+     "kind": "search",
+     "title": "split",
+     "subtitle": "Search DuckDuckGo",
+     "hint": ""
+    },
+    {
+     "key": "c0",
+     "kind": "command",
+     "title": "New Split View…",
+     "subtitle": "Command",
+     "hint": "⌥⌘\\"
+    },
+    {
+     "key": "c1",
+     "kind": "command",
+     "title": "Separate Split View",
+     "subtitle": "Command",
+     "hint": ""
+    },
+    {
+     "key": "c2",
+     "kind": "command",
+     "title": "Remove Tab from Split View",
+     "subtitle": "Command",
+     "hint": ""
+    },
+    {
+     "key": "c3",
+     "kind": "command",
+     "title": "Focus Next Split Pane",
+     "subtitle": "Command",
+     "hint": ""
+    }
+   ]
+  }
+ }
+]

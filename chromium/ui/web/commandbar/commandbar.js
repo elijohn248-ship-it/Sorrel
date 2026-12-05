@@ -97,16 +97,20 @@
     }
     rows = list;
     chosen = previousKey ? list.findIndex((r) => r.key === previousKey) : -1;
+    // The Mac keeps the first row chosen (Return runs it) unless the person
+    // has arrowed to another. Typing clears the choice until the answer for
+    // the new text arrives, so Return in between submits the text itself.
+    if (chosen < 0 && list.length) chosen = 0;
     paintChosen();
     text.setAttribute("aria-expanded", list.length ? "true" : "false");
   }
 
   function paintChosen() {
-    let i = 0;
     for (const li of results.children) {
-      if (li.dataset.key && li.dataset.key === (rows[chosen] || {}).key) li.classList.add("chosen");
-      else li.classList.remove("chosen");
-      i++;
+      const selected = Boolean(li.dataset.key && li.dataset.key === rows[chosen]?.key);
+      li.classList.toggle("chosen", selected);
+      li.setAttribute("aria-selected", String(selected));
+      if (selected) li.scrollIntoView({ block: "nearest" });
     }
   }
 
@@ -168,6 +172,11 @@
     }
     const on = tiles.querySelector(".chosen");
     if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest", inline: "center" });
+    // The Mac's caption: the chosen tab's title and its place in the order.
+    const index = switcherTabs.findIndex((t) => t.id === selectedTab);
+    const current = switcherTabs[index];
+    document.getElementById("switch-caption").textContent = current
+      ? `${current.title || current.host}  \u00b7  ${index + 1} of ${switcherTabs.length}` : "";
   }
 
   document.addEventListener("keyup", (e) => {
@@ -187,6 +196,8 @@
   Birch.on("bar.show", (msg) => {
     mode = msg.mode === "edit" ? "edit" : "new";
     setColors(msg);
+    document.body.classList.toggle("edit", mode === "edit");
+    text.placeholder = mode === "edit" ? "Search or enter address" : "Search, enter an address, or type !bang";
     switcher.hidden = true;
     bar.hidden = false;
     // The card's top edge never moves: it fades in (typing is not held up).

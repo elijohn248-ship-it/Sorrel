@@ -68,6 +68,8 @@
     for (const b of document.querySelectorAll("#nav button")) {
       b.setAttribute("aria-selected", String(b.dataset.section === name));
       b.tabIndex = b.dataset.section === name ? 0 : -1;
+      // The window takes the section's name, as the Mac's Settings window does.
+      if (b.dataset.section === name) $("title").textContent = b.textContent;
     }
     for (const p of document.querySelectorAll(".pane")) {
       const on = p.dataset.section === name;
@@ -334,7 +336,9 @@
     if (opening) {
       showSection(msg.section || "general", false);
       BirchMotion.enter(card);
-      document.querySelector('#nav button[aria-selected="true"]').focus();
+      // Focus the window, not a control: the Mac shows no ring until the
+      // keyboard moves (Tab reaches the section tabs first).
+      card.focus({ preventScroll: true });
     }
   });
 
@@ -353,9 +357,10 @@
   }
   $("nav").addEventListener("keydown", (e) => {
     const i = SECTIONS.indexOf(section);
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    if (["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft"].includes(e.key)) {
       e.preventDefault();
-      const next = SECTIONS[(i + (e.key === "ArrowDown" ? 1 : SECTIONS.length - 1)) % SECTIONS.length];
+      const forward = e.key === "ArrowDown" || e.key === "ArrowRight";
+      const next = SECTIONS[(i + (forward ? 1 : SECTIONS.length - 1)) % SECTIONS.length];
       showSection(next, true);
       document.querySelector('#nav button[data-section="' + next + '"]').focus();
     }

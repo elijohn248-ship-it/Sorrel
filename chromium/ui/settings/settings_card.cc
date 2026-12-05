@@ -24,8 +24,8 @@ class FnTask : public CefTask {
 };
 
 constexpr int kLeaveMs = 160;  // how long the card's "leave" runs before the overlay hides
-constexpr int kCardWidth = 760;
-constexpr int kCardMaxHeight = 580;
+constexpr int kCardWidth = 660;  // the Mac Settings window's proportions
+constexpr int kCardMaxHeight = 540;
 
 }  // namespace
 

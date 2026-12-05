@@ -6,15 +6,21 @@
   --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-leave: cubic-bezier(0.4, 0, 1, 1);
   --ease-glide: cubic-bezier(0.4, 0, 0.2, 1);
+  /* A critically damped spring (no bounce), the Mac's SpacePager landing
+     (period 0.42 s), sampled over --move-page. For whole-page moves. */
+  --ease-spring: linear(0, 0.048, 0.155, 0.282, 0.407, 0.521, 0.619, 0.701, 0.768, 0.821, 0.863, 0.896, 0.921, 0.941, 0.956, 0.967, 0.975, 0.982, 0.986, 0.99, 0.993, 0.995, 0.996, 0.997, 1);
 
   /* Movement (transform, size, position). */
   --move-settle: 220ms;
   --move-leave: 140ms;
   --move-glide: 180ms;
+  --move-page: 560ms;
   /* Fades (opacity, colour). */
   --fade-in: 140ms;
   --fade-out: 120ms;
   --fade-glide: 160ms;
+  /* A space's colours crossfading into the next space's. */
+  --fade-theme: 420ms;
   /* One turn of a loading spinner (only while a row is loading). */
   --spin: 800ms;
 }
@@ -24,6 +30,7 @@
     --move-settle: 0ms;
     --move-leave: 0ms;
     --move-glide: 0ms;
+    --move-page: 0ms;
   }
 }
 

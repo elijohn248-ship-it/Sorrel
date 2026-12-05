@@ -182,7 +182,28 @@
     li.dataset.key = rowKey(row);
     if (row.kind === "section") {
       li.className = "section";
-      li.textContent = row.title;
+      // The Mac draws no section titles: Favorites and Pinned show only while
+      // a drag needs a place to drop, Today is a hairline with Clear.
+      if (row.id === "today") {
+        li.classList.add("divider");
+        const line = document.createElement("span");
+        line.className = "line";
+        line.setAttribute("aria-hidden", "true");
+        const clear = document.createElement("button");
+        clear.type = "button";
+        clear.className = "clear-today";
+        clear.textContent = "Clear";
+        clear.title = "Close all unpinned tabs";
+        clear.addEventListener("click", clearToday);
+        li.append(line, clear);
+      } else {
+        li.textContent = row.title;
+      }
+      return li;
+    }
+    if (row.kind === "heading") {
+      li.className = "heading-row";
+      li.append($("space-heading"));
       return li;
     }
     if (row.kind === "new-tab") {
@@ -259,7 +280,23 @@
     }
     if (section === "favorites") result.push(pinned);
     if (section !== "today") result.push(today, newTab);
+    // The space's name sits under the favorites (shared by every space) and
+    // above its own pinned tabs, as on the Mac.
+    result.splice(result.indexOf(pinned), 0, { kind: "heading", id: "space-heading" });
+    today.empty = !result.some((row) => row.section === "today" && row.target);
     return result;
+  }
+
+  // Clear: close every unpinned tab in this space (the Mac's clearToday), one
+  // tab.close each, the same message as a row's close button.
+  function clearToday() {
+    let today = false;
+    for (const row of state?.rows || []) {
+      if (row.kind === "separator") today = true;
+      if (today && (row.kind === "today" || row.kind === "split") && row.target) {
+        Birch.send("tab.close", { id: row.kind === "split" ? row.id : row.target });
+      }
+    }
   }
 
   // The 16 px leading slot: a monogram for a site (a Birch mark for a bundled
@@ -322,6 +359,7 @@
       updateIcon(li, row);
       if (row.kind === "folder") {
         li.querySelector("button").setAttribute("aria-expanded", String(Boolean(row.expanded)));
+        li.classList.toggle("expanded", Boolean(row.expanded));
       }
       // A split row is selected while any of its panes is.
       const onRow = Boolean(row.target) &&
@@ -819,6 +857,40 @@
   const editorObserver = new MutationObserver(updateHoverHold);
   for (const editor of editors) editorObserver.observe(editor, { attributes: true, attributeFilter: ["open"] });
 
+  // ---- space switching -------------------------------------------------------------------
+
+  // A still copy of the tab list where it stands, for the outgoing half of a
+  // space slide (the Mac's SpacePager). Inert, unnamed, never read by tests
+  // (it is not inside #tabs).
+  function pageGhost() {
+    const ghost = tabsEl.cloneNode(true);
+    ghost.removeAttribute("id");
+    for (const el of ghost.querySelectorAll("[id]")) el.removeAttribute("id");
+    ghost.classList.add("page-ghost");
+    ghost.inert = true;
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.style.setProperty("--ghost-top", `${tabsEl.offsetTop}px`);
+    ghost.style.setProperty("--ghost-left", `${tabsEl.offsetLeft}px`);
+    ghost.style.setProperty("--ghost-width", `${tabsEl.offsetWidth}px`);
+    ghost.style.setProperty("--ghost-height", `${tabsEl.offsetHeight}px`);
+    tabsEl.after(ghost);
+    ghost.scrollTop = tabsEl.scrollTop;
+    return ghost;
+  }
+
+  // The old space's colours over the new ones, fading out: the Mac blends the
+  // two themes while the page moves.
+  function themeGhost() {
+    const surface = $("sidebar-surface");
+    const veil = document.createElement("div");
+    veil.className = "theme-ghost";
+    veil.setAttribute("aria-hidden", "true");
+    veil.style.setProperty("--ghost-theme", getComputedStyle(surface).backgroundImage);
+    surface.prepend(veil);
+    BirchMotion.animate(veil, [{ opacity: 1 }, { opacity: 0 }], "glide", BirchMotion.fades.theme)
+      .finished.then(() => veil.remove(), () => veil.remove());
+  }
+
   // ---- state from the app ---------------------------------------------------------------
 
   Birch.on("state", (next) => {
@@ -829,10 +901,23 @@
       const position = (id) => next.spaces?.findIndex((space) => space.id === id) ?? 0;
       spaceDirection = Math.sign(position(next.currentSpace) - position(state.currentSpace));
     }
+    // Switching spaces: the old page and the old colours stay for the slide.
+    const sliding = Boolean(currentSpaceChanged && spaceDirection);
+    const ghost = sliding ? pageGhost() : null;
+    if (currentSpaceChanged) themeGhost();
     applyColours(next.space || {}, next.theme);
     $("window-controls").hidden = !next.windowControls;
     applyMode(next);
-    $("space-title").textContent = String((next.space && next.space.title) || "");
+    const current = (next.spaces || []).find((space) => space.id === next.currentSpace);
+    const emoji = document.createElement("span");
+    emoji.className = "space-emoji";
+    emoji.setAttribute("aria-hidden", "true");
+    if (current?.icon) emoji.textContent = current.icon;
+    else emoji.append(BirchIcons.icon("birch"));
+    const name = document.createElement("span");
+    name.className = "space-name";
+    name.textContent = current?.name || next.space?.title || "";
+    $("space-title").replaceChildren(...(next.space?.private ? [name] : [emoji, name]));
     $("space-title").disabled = Boolean(next.space?.private) || !next.currentSpace;
     $("new-space").disabled = Boolean(next.space?.private);
     $("new-folder").disabled = Boolean(next.space?.private);
@@ -848,13 +933,9 @@
     $("reload").disabled = !next.nav.reload;
     notSecure.hidden = !next.address.notSecure;
     renderRows(Array.isArray(next.rows) ? next.rows : [], next.selected || "");
-    if (currentSpaceChanged && spaceDirection) {
-      const animation = BirchMotion.animate(tabsEl, [
-        { transform: `translateX(${16 * spaceDirection}px)`, opacity: 0.35 },
-        { transform: "none", opacity: 1 },
-      ], "settle");
-      animation.finished.then(() => animation.cancel?.(), () => {});
+    if (sliding) {
       tabsEl.scrollTop = 0;
+      BirchMotion.slide(ghost, tabsEl, spaceDirection).then(() => ghost.remove());
     }
     if (currentSpaceChanged) spaceDirection = 0;
     state = next;

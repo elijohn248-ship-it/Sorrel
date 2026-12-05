@@ -346,6 +346,17 @@ BIRCH_TEST_SCENARIO(sidebarrestore) {
           Main()->session().SelectedIn(home.id) == home.today.front().id);
   });
   SidebarMatchesStep("sidebar", "restored session", Main);
+  SidebarClickStep("clear ordinary tabs in the current space", Main, "clear-today",
+                   "#tabs .clear-today");
+  Then("check the scope of Clear", [] {
+    const auto& state = Main()->store().state();
+    const auto& lab = Main()->store().CurrentSpace(Main()->session());
+    Check("Clear closes the current space's ordinary tabs", lab.today.empty());
+    Check("Clear preserves pinned tabs and shared favorites",
+          !lab.pinned.empty() && state.favorites.size() == 1);
+    Check("Clear preserves ordinary tabs in another space",
+          state.spaces.size() == 2 && state.spaces[1].today.size() == 1);
+  });
 }
 
 }  // namespace birch::tests

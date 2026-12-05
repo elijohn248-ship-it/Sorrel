@@ -164,33 +164,33 @@ BIRCH_TEST_SCENARIO(commandbar) {
   });
 
   // ---- the centred bar (Ctrl+T) ------------------------------------------------------------------
+  auto bar_top = std::make_shared<int>();
   Then("tab.new opens the command bar", [] { M()->RunCommand("tab.new"); });
   BarEval("empty bar lists recent tabs", "recent",
           WaitFor("document.querySelectorAll('#results .row').length>=4", "document.querySelectorAll('#results .row').length"));
-  Then("check the bar", [ids] {
+  Then("check the bar", [bar_top] {
     Expect("commandbar", "mode", "new", M()->command_bar_mode());
     Expect("commandbar", "empty bar offers the other four tabs", "4", Value("recent"));
     CefRect b = M()->BarBounds();
     CefRect w = M()->cef_window()->GetBounds();
-    int reserved = std::clamp(static_cast<int>(M()->store().state().sidebar_width), 180, 480);
-    int left = b.x - reserved, right = (w.width - reserved) - (left + b.width);
-    Check("bar is centred over the page area", std::abs(left - right) <= 2 && b.y > 0 &&
+    Check("bar is centred in the window", std::abs(2 * b.x + b.width - w.width) <= 2 && b.y > 0 &&
           b.y + b.height < w.height);
-    (void)ids;
+    *bar_top = b.y;
   });
   BarEval("type a custom bang", "bangtyped", Type("!tt hello world"));
   BarEval("bang row", "bangrow", WaitFor("document.querySelector('#results .row .title')&&"
           "document.querySelector('#results .row .title').textContent.indexOf('hello world')>=0",
           "document.querySelector('#results .row .title').textContent"));
-  Then("the bang row", [] {
+  Then("the bang row", [bar_top] {
     Expect("commandbar", "first row is the bang", "Search Test Search for \xE2\x80\x9C" "hello world\xE2\x80\x9D",
            Value("bangrow"));
+    Check("the field stays anchored as the result count changes", M()->BarBounds().y == *bar_top);
   });
   Then("marker for the bar screenshot", [] { platform::Log("commandbar: bar screenshot"); });
   Sleep(3500);
   auto tabs_before = std::make_shared<size_t>();
   Then("count tabs", [tabs_before] { *tabs_before = M()->sidebar_titles().size(); });
-  BarEval("Return with no row chosen", "enter", Key("Enter"));
+  BarEval("Return accepts the first result", "enter", Key("Enter"));
   const std::string bang_url = Site("a") + "/page1.html?q=hello+world";
   Do("the bang opens a new tab with the query", [] {}, [bang_url] {
        return Settled(SelectedPage(M())) && SelectedPage(M())->committed_url() == bang_url;
@@ -208,9 +208,9 @@ BIRCH_TEST_SCENARIO(commandbar) {
   BarEval("rows for a host", "hostrows",
           WaitFor("[].some.call(document.querySelectorAll('#results .row .hint'),function(e){return e.textContent==='Switch to Tab'})",
                   "[].findIndex.call(document.querySelectorAll('#results .row'),function(r){return r.querySelector('.hint').textContent==='Switch to Tab'})"));
-  BarEval("arrow and Return", "pickkeys", "(function(){var rows=[].map.call(document.querySelectorAll('#results .row'),"
-          "function(r){return r.querySelector('.hint').textContent});var at=rows.indexOf('Switch to Tab');"
-          "var i=document.getElementById('text');for(var k=0;k<=at;k++)i.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));"
+  BarEval("arrow and Return", "pickkeys", "(function(){var rows=[...document.querySelectorAll('#results .row[data-key]')];"
+          "var at=rows.findIndex(r=>r.querySelector('.hint').textContent==='Switch to Tab');"
+          "var i=document.getElementById('text');for(var k=0;k<at;k++)i.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));"
           "i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return at})()");
   Do("the picked tab is selected", [] {}, [ids] { return M()->selected_id() == ids->t2; }, 8000);
   Then("picked", [ids] {
@@ -227,9 +227,9 @@ BIRCH_TEST_SCENARIO(commandbar) {
   Then("the command row", [] {
     Expect("commandbar", "a command is listed with its Ctrl shortcut", "Reload Page|Ctrl+R", Value("cmdrow"));
   });
-  BarEval("pick the command", "cmdpick", "(function(){var rows=[].map.call(document.querySelectorAll('#results .row'),"
-          "function(r){return r.querySelector('.subtitle').textContent});var at=rows.indexOf('Command');"
-          "var i=document.getElementById('text');for(var k=0;k<=at;k++)i.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));"
+  BarEval("pick the command", "cmdpick", "(function(){var rows=[...document.querySelectorAll('#results .row[data-key]')];"
+          "var at=rows.findIndex(r=>r.querySelector('.title').textContent==='Reload Page');"
+          "var i=document.getElementById('text');for(var k=0;k<at;k++)i.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));"
           "i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));return at})()");
   Do("the command ran", [] {}, [] { return M()->last_command() == "tab.reload"; }, 6000);
   Then("command ran", [] {

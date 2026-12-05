@@ -252,23 +252,38 @@ CefRect MainWindow::BarBounds() const {
   const int width = std::clamp(static_cast<int>(ctx_.store->state().sidebar_width), 180, 480);
   const int reserved = sidebar_mode_ == "pinned" ? width : 0;
 #endif
-  const int page_w = std::max(200, w_all - reserved);
   const int rows = static_cast<int>(bar_->row_count());
+  constexpr int kNewFieldHeight = 50;
+  constexpr int kNewRowHeight = 40;
+  constexpr int kNewResultsPadding = 6;
+  constexpr int kVisibleRows = 8;
+  constexpr int kVerticalMargin = 24;
   switch (bar_->mode()) {
+    // The Mac's metrics (CommandBar.swift): centred, a 50 px field and 40 px
+    // rows, up to 660 wide; in place, the address box's 34 px field and rows.
     case CommandBarHost::Mode::kNew: {
-      int w = std::clamp(page_w - 48, 320, 640);
-      int h = 56 + (rows ? rows * 40 + 10 : 0);
-      return CefRect(reserved + (page_w - w) / 2, std::max(40, h_all / 6), w, h);
+      const int w = std::clamp(w_all - 60, 1, 660);
+      const int full = kNewFieldHeight + kVisibleRows * kNewRowHeight +
+                       kNewResultsPadding;
+      // Keep the field in one place as results arrive. On short windows move
+      // it up so the full list can fit, then let the list scroll if needed.
+      const int top = std::max(kVerticalMargin, std::min(
+          (h_all - kNewFieldHeight) / 2, h_all - kVerticalMargin - full));
+      const int desired = kNewFieldHeight + (rows ?
+          std::min(rows, kVisibleRows) * kNewRowHeight + kNewResultsPadding : 0);
+      const int available = std::max(kNewFieldHeight, h_all - top - kVerticalMargin);
+      return CefRect((w_all - w) / 2, top, w, std::min(desired, available));
     }
     case CommandBarHost::Mode::kEdit: {
       int w = std::clamp(std::max(reserved - 16, 420), 320, std::max(320, w_all - 16));
-      int h = 56 + (rows ? rows * 40 + 10 : 0);
+      int h = 34 + (rows ? rows * 34 + 8 : 0);
       return CefRect(8, 46, w, h);
     }
     case CommandBarHost::Mode::kSwitcher: {
+      // TabSwitcher.swift: 112 px per tile plus the caption under them.
       int n = static_cast<int>(bar_switcher_count_);
-      int w = std::clamp(n * 156 + 24, 200, std::max(200, page_w - 48));
-      return CefRect(reserved + (page_w - w) / 2, std::max(20, h_all / 2 - 58), w, 116);
+      int w = std::min(std::max(240, n * 112 + 28), std::clamp(w_all - 48, 1, 872));
+      return CefRect((w_all - w) / 2, std::max(20, h_all / 2 - 76), w, 152);
     }
     case CommandBarHost::Mode::kHidden:
       break;

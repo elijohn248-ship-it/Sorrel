@@ -1,0 +1,487 @@
+[
+ {
+  "name": "state",
+  "data": {
+   "space": {
+    "title": "Home",
+    "private": false,
+    "colors": [
+     "#5b4fa8",
+     "#3d5a78"
+    ],
+    "background": "#3b4a68"
+   },
+   "rows": [
+    {
+     "kind": "favorite",
+     "id": "f0",
+     "target": "f0",
+     "title": "Mail",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "asleep": false,
+     "loading": false,
+     "host": "mail.example.com"
+    },
+    {
+     "kind": "favorite",
+     "id": "f1",
+     "target": "f1",
+     "title": "Calendar",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "asleep": false,
+     "loading": false,
+     "host": "calendar.example.net"
+    },
+    {
+     "kind": "favorite",
+     "id": "f2",
+     "target": "f2",
+     "title": "Notes",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "asleep": false,
+     "loading": false,
+     "host": "notes.example.org"
+    },
+    {
+     "kind": "favorite",
+     "id": "f3",
+     "target": "f3",
+     "title": "Bookmarks",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "asleep": false,
+     "loading": false,
+     "host": "bookmarks.example.com"
+    },
+    {
+     "kind": "pinned",
+     "id": "p1",
+     "target": "p1",
+     "title": "Documentation",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "asleep": false,
+     "loading": false,
+     "host": "docs.example.com"
+    },
+    {
+     "kind": "folder",
+     "id": "d1",
+     "target": "",
+     "title": "Design references",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": true,
+     "section": "",
+     "panes": [],
+     "asleep": false,
+     "loading": false,
+     "host": ""
+    },
+    {
+     "kind": "pinned",
+     "id": "p2",
+     "target": "p2",
+     "title": "Typography",
+     "depth": 1,
+     "parent": "d1",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "asleep": false,
+     "loading": false,
+     "host": "type.example.com"
+    },
+    {
+     "kind": "pinned",
+     "id": "p3",
+     "target": "p3",
+     "title": "Colours and motion",
+     "depth": 1,
+     "parent": "d1",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "asleep": false,
+     "loading": false,
+     "host": "motion.example.com"
+    },
+    {
+     "kind": "separator",
+     "id": "",
+     "target": "",
+     "title": "",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "asleep": false,
+     "loading": false,
+     "host": ""
+    },
+    {
+     "kind": "today",
+     "id": "t1",
+     "target": "t1",
+     "title": "Welcome to Birch",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "asleep": false,
+     "loading": false,
+     "host": ""
+    },
+    {
+     "kind": "today",
+     "id": "t2",
+     "target": "t2",
+     "title": "Reading list",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "asleep": false,
+     "loading": false,
+     "host": "reading.example.com"
+    },
+    {
+     "kind": "today",
+     "id": "t3",
+     "target": "t3",
+     "title": "Project notes",
+     "depth": 0,
+     "parent": "",
+     "index": 0,
+     "expanded": false,
+     "section": "",
+     "panes": [],
+     "asleep": false,
+     "loading": false,
+     "host": "notes.example.com"
+    }
+   ],
+   "selected": "t1",
+   "address": {
+    "text": "Birch",
+    "full": "birch://welcome",
+    "notSecure": false,
+    "bundled": true
+   },
+   "nav": {
+    "back": false,
+    "forward": false,
+    "reload": true,
+    "loading": false
+   },
+   "windowControls": true,
+   "spaces": [
+    {
+     "id": "s1",
+     "name": "Home",
+     "icon": "🏠"
+    },
+    {
+     "id": "s2",
+     "name": "Work",
+     "icon": "💼"
+    },
+    {
+     "id": "s3",
+     "name": "Lab",
+     "icon": "🧪"
+    }
+   ],
+   "currentSpace": "s1",
+   "sidebarMode": "pinned",
+   "settings": {
+    "sidebarHoverEdgeWidth": 6,
+    "sidebarOvershootReach": 24,
+    "sidebarHideDelay": 0.6,
+    "sidebarAnimationDuration": 0.2,
+    "nativeHover": false
+   },
+   "theme": {
+    "colors": [
+     "#5b4fa8",
+     "#3d5a78"
+    ],
+    "angle": 270,
+    "intensity": 0.8,
+    "grain": 0.35,
+    "brightness": 0,
+    "separateLogins": false,
+    "light": {
+     "stops": [
+      {
+       "r": 0.26666666666666666,
+       "g": 0.24705882352941178,
+       "b": 0.4470588235294118,
+       "a": 1
+      },
+      {
+       "r": 0.2637908496732026,
+       "g": 0.24993464052287584,
+       "b": 0.4441830065359477,
+       "a": 1
+      },
+      {
+       "r": 0.26091503267973853,
+       "g": 0.2528104575163399,
+       "b": 0.44130718954248366,
+       "a": 1
+      },
+      {
+       "r": 0.2580392156862745,
+       "g": 0.2556862745098039,
+       "b": 0.43843137254901965,
+       "a": 1
+      },
+      {
+       "r": 0.25516339869281046,
+       "g": 0.258562091503268,
+       "b": 0.4355555555555556,
+       "a": 1
+      },
+      {
+       "r": 0.2522875816993464,
+       "g": 0.26143790849673204,
+       "b": 0.4326797385620915,
+       "a": 1
+      },
+      {
+       "r": 0.24941176470588236,
+       "g": 0.2643137254901961,
+       "b": 0.42980392156862746,
+       "a": 1
+      },
+      {
+       "r": 0.2465359477124183,
+       "g": 0.26718954248366017,
+       "b": 0.4269281045751634,
+       "a": 1
+      },
+      {
+       "r": 0.24366013071895426,
+       "g": 0.2700653594771242,
+       "b": 0.4240522875816994,
+       "a": 1
+      },
+      {
+       "r": 0.2407843137254902,
+       "g": 0.27294117647058824,
+       "b": 0.4211764705882353,
+       "a": 1
+      },
+      {
+       "r": 0.23790849673202616,
+       "g": 0.2758169934640523,
+       "b": 0.41830065359477125,
+       "a": 1
+      },
+      {
+       "r": 0.2350326797385621,
+       "g": 0.27869281045751637,
+       "b": 0.4154248366013072,
+       "a": 1
+      },
+      {
+       "r": 0.23215686274509806,
+       "g": 0.28156862745098044,
+       "b": 0.4125490196078431,
+       "a": 1
+      },
+      {
+       "r": 0.229281045751634,
+       "g": 0.2844444444444445,
+       "b": 0.4096732026143791,
+       "a": 1
+      },
+      {
+       "r": 0.22640522875816993,
+       "g": 0.2873202614379085,
+       "b": 0.40679738562091505,
+       "a": 1
+      },
+      {
+       "r": 0.2235294117647059,
+       "g": 0.2901960784313726,
+       "b": 0.403921568627451,
+       "a": 1
+      }
+     ],
+     "locations": [
+      0.0,
+      0.06666666666666667,
+      0.13333333333333333,
+      0.2,
+      0.26666666666666666,
+      0.3333333333333333,
+      0.4,
+      0.4666666666666667,
+      0.5333333333333333,
+      0.6,
+      0.6666666666666666,
+      0.7333333333333333,
+      0.8,
+      0.8666666666666667,
+      0.9333333333333333,
+      1.0
+     ],
+     "grain": 0.35
+    },
+    "dark": {
+     "stops": [
+      {
+       "r": 0.26666666666666666,
+       "g": 0.24705882352941178,
+       "b": 0.4470588235294118,
+       "a": 1
+      },
+      {
+       "r": 0.2637908496732026,
+       "g": 0.24993464052287584,
+       "b": 0.4441830065359477,
+       "a": 1
+      },
+      {
+       "r": 0.26091503267973853,
+       "g": 0.2528104575163399,
+       "b": 0.44130718954248366,
+       "a": 1
+      },
+      {
+       "r": 0.2580392156862745,
+       "g": 0.2556862745098039,
+       "b": 0.43843137254901965,
+       "a": 1
+      },
+      {
+       "r": 0.25516339869281046,
+       "g": 0.258562091503268,
+       "b": 0.4355555555555556,
+       "a": 1
+      },
+      {
+       "r": 0.2522875816993464,
+       "g": 0.26143790849673204,
+       "b": 0.4326797385620915,
+       "a": 1
+      },
+      {
+       "r": 0.24941176470588236,
+       "g": 0.2643137254901961,
+       "b": 0.42980392156862746,
+       "a": 1
+      },
+      {
+       "r": 0.2465359477124183,
+       "g": 0.26718954248366017,
+       "b": 0.4269281045751634,
+       "a": 1
+      },
+      {
+       "r": 0.24366013071895426,
+       "g": 0.2700653594771242,
+       "b": 0.4240522875816994,
+       "a": 1
+      },
+      {
+       "r": 0.2407843137254902,
+       "g": 0.27294117647058824,
+       "b": 0.4211764705882353,
+       "a": 1
+      },
+      {
+       "r": 0.23790849673202616,
+       "g": 0.2758169934640523,
+       "b": 0.41830065359477125,
+       "a": 1
+      },
+      {
+       "r": 0.2350326797385621,
+       "g": 0.27869281045751637,
+       "b": 0.4154248366013072,
+       "a": 1
+      },
+      {
+       "r": 0.23215686274509806,
+       "g": 0.28156862745098044,
+       "b": 0.4125490196078431,
+       "a": 1
+      },
+      {
+       "r": 0.229281045751634,
+       "g": 0.2844444444444445,
+       "b": 0.4096732026143791,
+       "a": 1
+      },
+      {
+       "r": 0.22640522875816993,
+       "g": 0.2873202614379085,
+       "b": 0.40679738562091505,
+       "a": 1
+      },
+      {
+       "r": 0.2235294117647059,
+       "g": 0.2901960784313726,
+       "b": 0.403921568627451,
+       "a": 1
+      }
+     ],
+     "locations": [
+      0.0,
+      0.06666666666666667,
+      0.13333333333333333,
+      0.2,
+      0.26666666666666666,
+      0.3333333333333333,
+      0.4,
+      0.4666666666666667,
+      0.5333333333333333,
+      0.6,
+      0.6666666666666666,
+      0.7333333333333333,
+      0.8,
+      0.8666666666666667,
+      0.9333333333333333,
+      1.0
+     ],
+     "grain": 0.35
+    }
+   }
+  }
+ }
+]

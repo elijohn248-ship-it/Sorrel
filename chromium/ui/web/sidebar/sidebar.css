@@ -78,6 +78,7 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
   display: flex;
   flex-direction: column;
   gap: 8px;
+  margin-bottom: 8px;
 }
 
 /* One control row: [close minimize maximize] 6 px [back forward reload] ... [sidebar].
@@ -159,18 +160,27 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
 }
 
 .space-heading {
-  flex: none;
+  flex: 1;
   display: flex;
   align-items: center;
   gap: 4px;
-  margin: 8px 0 2px;
   position: relative;
   z-index: 1;
+  min-width: 0;
+}
+.tabs li.heading-row {
+  height: 30px;
+  margin: 2px 0 2px;
+  padding: 0;
 }
 
+/* The Mac's space header: its icon (14 px) and name (12 px semibold, secondary). */
 .space-title {
-  height: 30px;
-  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px 0 6px;
   border-radius: var(--radius-md);
   min-width: 0;
   text-align: left;
@@ -178,13 +188,28 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
   font-weight: 600;
   color: var(--text);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
+.space-emoji {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  flex: none;
+  font-size: var(--font-lg);
+  line-height: 1;
+}
+.space-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.space-title:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 
-.space-title:hover { background: var(--hover); }
-
+/* The Mac has no visible menu button here: it appears with the pointer. */
 #sidebar-menu { margin-left: auto; }
+#sidebar-menu > summary {
+  opacity: 0;
+  transition: opacity var(--fade-glide) var(--ease-glide), background-color var(--fade-glide) var(--ease-glide);
+}
+.space-heading:hover #sidebar-menu > summary,
+#sidebar-menu[open] > summary,
+#sidebar-menu[data-update-available] > summary,
+#sidebar-menu > summary:focus-visible { opacity: 1; }
 #sidebar-menu summary { list-style: none; font-weight: 700; }
 #sidebar-menu summary::-webkit-details-marker { display: none; }
 
@@ -244,7 +269,7 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
   align-items: center;
   height: 34px;
   margin: 1px 0;
-  padding: 0 4px 0 calc(10px + var(--depth) * 14px);
+  padding: 0 4px 0 calc(10px + var(--depth) * 16px);
   border-radius: var(--radius-md);
   transition:
     background-color var(--fade-glide) var(--ease-glide),
@@ -261,8 +286,7 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
   transform: scale(0.985);
 }
 .tabs li.folder {
-  color: var(--text-soft);
-  font-weight: 600;
+  font-weight: 500;
 }
 .tabs li.folder:hover { background: var(--hover); }
 
@@ -274,15 +298,39 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
   padding: 0 10px;
   gap: 8px;
 }
-.tabs:not(.dragging-item) li.empty-section { display: none; }
+.tabs:not(.dragging-item) li.empty-section,
+.tabs:not(.dragging-item) li.section:not(.divider) { display: none; }
 
-.tabs li.section::after {
+.tabs li.section:not(.divider)::after {
   content: "";
   flex: 1;
   height: 1px;
   background: currentColor;
   opacity: 0.12;
 }
+
+/* Today: the Mac's hairline (12 % of the text colour) with Clear at its end. */
+.tabs li.section.divider {
+  height: 22px;
+  padding: 0 6px 0 10px;
+}
+.divider .line {
+  flex: 1;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.12;
+}
+.clear-today {
+  padding: 2px 4px;
+  border-radius: var(--radius-xs);
+  font-size: var(--font-xs);
+  font-weight: 500;
+  color: var(--text-soft);
+  opacity: 0.8;
+}
+.clear-today:hover { opacity: 1; color: var(--text); }
+.divider.empty-section .clear-today { visibility: hidden; }
+.tabs:not(.dragging-item) li.divider.empty-section { display: flex; }
 
 .row-main {
   display: flex;
@@ -317,29 +365,22 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 
-.folder .row-main::before {
-  content: '';
-  position: absolute;
-  left: calc(2px + var(--depth) * 14px);
-  top: 50%;
-  margin-top: -3px;
-  border-right: 1.5px solid;
-  border-bottom: 1.5px solid;
-  width: 5px;
-  height: 5px;
-  transform: rotate(-45deg);
-  transition: transform var(--move-glide) var(--ease-glide);
+.tabs li.folder:not(.expanded) .row-icon .ic {
+  fill: currentColor;
+  fill-opacity: 0.35;
 }
-.folder .row-main[aria-expanded="true"]::before { transform: rotate(45deg); }
 
 /* Favorites (D12): 44 px icon-only tiles, up to four across. */
 .tabs li.favorite {
   grid-column: auto;
   padding: 0;
   height: 44px;
-  border: 1px solid var(--hover);
+  margin: 0 0 6px;
+  border-radius: var(--radius-lg);
   background: var(--pill);
 }
+.tabs li.favorite:hover { background: var(--pill-focus); }
+.tabs li.favorite.selected { background: var(--selected); }
 .favorite .row-main {
   justify-content: center;
   padding: 0;
@@ -401,8 +442,7 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
 .bottom {
   flex: none;
   margin-top: 4px;
-  border-top: 1px solid var(--hover);
-  padding-top: 6px;
+  padding-top: 2px;
 }
 .tabs li.new-tab-row { padding: 0; }
 .new-tab {
@@ -443,8 +483,38 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
   padding: 2px;
 }
 
-.spaces button { font-size: var(--font-lg); }
-.spaces button[aria-pressed="true"] { background: var(--selected); }
+.spaces button {
+  width: 28px;
+  height: 26px;
+  border-radius: var(--radius-md);
+  font-size: var(--font-md);
+  opacity: 0.55;
+  transition:
+    background-color var(--fade-glide) var(--ease-glide),
+    opacity var(--fade-glide) var(--ease-glide),
+    transform var(--move-glide) var(--ease-glide);
+}
+.spaces button:hover { opacity: 0.85; }
+.spaces button[aria-pressed="true"] { background: var(--pill); opacity: 1; }
+
+/* Space switching (sidebar.js): the outgoing page's still copy, and the old
+   colours fading over the new ones. */
+.page-ghost {
+  position: absolute;
+  top: var(--ghost-top);
+  left: var(--ghost-left);
+  width: var(--ghost-width);
+  height: var(--ghost-height);
+  pointer-events: none;
+}
+.theme-ghost {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--ghost-theme);
+}
+#sidebar-surface { overflow: hidden; }
 
 dialog {
   width: calc(100% - 14px);

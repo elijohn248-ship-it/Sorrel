@@ -4,7 +4,8 @@
 //   BirchMotion.enter(el)            a row/card arriving (rise + fade in)
 //   BirchMotion.leave(el, done)      going (sink + fade out), then done()
 //   BirchMotion.fadeIn(el) / fadeOut(el)   opacity only (the fade durations)
-//   BirchMotion.animate(el, frames, "settle"|"leave"|"glide", ms)
+//   BirchMotion.animate(el, frames, "settle"|"leave"|"glide"|"spring", ms)
+//   BirchMotion.slide(outgoing, incoming, direction)  a page sliding to the next
 // With Reduce Motion, transforms are dropped and only opacity animates.
 "use strict";
 
@@ -13,9 +14,11 @@
     settle: "cubic-bezier(0.22, 1, 0.36, 1)",
     leave: "cubic-bezier(0.4, 0, 1, 1)",
     glide: "cubic-bezier(0.4, 0, 0.2, 1)",
+    // motion.css --ease-spring: a critically damped spring for page moves.
+    spring: "linear(0, 0.048, 0.155, 0.282, 0.407, 0.521, 0.619, 0.701, 0.768, 0.821, 0.863, 0.896, 0.921, 0.941, 0.956, 0.967, 0.975, 0.982, 0.986, 0.99, 0.993, 0.995, 0.996, 0.997, 1)",
   };
-  const durations = { settle: 220, leave: 140, glide: 180 };
-  const fades = { in: 140, out: 120, glide: 160 }; // motion.css --fade-*
+  const durations = { settle: 220, leave: 140, glide: 180, spring: 560 };
+  const fades = { in: 140, out: 120, glide: 160, theme: 420 }; // motion.css --fade-*
   const query = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   function reduced() {
@@ -81,7 +84,26 @@
     return a;
   }
 
+  // One page replaces another sideways (spaces): the old one leaves toward
+  // -direction while the new one arrives from +direction, on the spring.
+  // Reduce Motion: a crossfade.
+  function slide(outgoing, incoming, direction) {
+    const d = direction < 0 ? -1 : 1;
+    const out = animate(outgoing, [
+      { opacity: 1, transform: "none" },
+      { opacity: 0, transform: `translateX(${-d * 100}%)` },
+    ], "spring");
+    const into = animate(incoming, [
+      { opacity: 0.4, transform: `translateX(${d * 100}%)` },
+      { opacity: 1, transform: "none" },
+    ], "spring");
+    return Promise.all([out.finished, into.finished]).then(() => {
+      into.cancel?.();
+    }, () => {});
+  }
+
   window.BirchMotion = Object.freeze({
+    slide,
     curves: Object.freeze(curves),
     durations: Object.freeze(durations),
     fades: Object.freeze(fades),

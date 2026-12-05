@@ -1,9 +1,13 @@
 /* The Settings window: a card in an overlay the app centres over the window.
-   Same look as the sidebar and the import card: the space's wash over a soft
-   card, rows that fade on hover. */
+   It is drawn like the Mac's SettingsWindow: a slim title bar, the sections
+   as a segmented tab bar that overlaps the top of an inset group box, and in
+   the box a form whose labels sit right-aligned in their own column with the
+   controls (checkboxes, pop-ups, push buttons) to their right and the help
+   text under the controls. */
 :root {
   --wash-a: transparent;
   --wash-b: transparent;
+  --label-col: 34%;
 }
 html, body { background: var(--surface); }
 body { border: 1px solid var(--surface-line); }
@@ -11,86 +15,150 @@ body { border: 1px solid var(--surface-line); }
 input, select { user-select: text; -webkit-user-select: text; }
 
 #card {
-  display: flex; flex-direction: column; height: 100%; padding: 12px 14px 14px; overflow: hidden;
-  background-image: linear-gradient(160deg, var(--wash-a), var(--wash-b) 70%);
+  display: flex; flex-direction: column; height: 100%; padding: 0 18px 18px; overflow: hidden;
+  outline: none;
 }
-#head { display: flex; align-items: center; gap: 8px; min-height: 30px; }
-#head h1 { flex: 1; margin: 0; font-size: var(--font-lg); font-weight: 650; }
+
+/* Title bar: the section's window title centred, close at the end. */
+#head { position: relative; display: flex; align-items: center; justify-content: center; height: 38px; flex: none; }
+#head h1 { margin: 0; font-size: var(--font-md); font-weight: 600; color: var(--text); }
+#close { position: absolute; right: -8px; top: 5px; }
 .icon { width: 28px; height: 28px; border-radius: var(--radius-md); display: grid; place-items: center; }
 .icon:hover { background: var(--hover); }
 .icon .ic { color: var(--text-soft); }
 
-#body { flex: 1; min-height: 0; display: flex; gap: 12px; margin-top: 8px; }
-#nav { flex: none; width: 148px; display: flex; flex-direction: column; gap: 2px; }
-#nav button { text-align: left; padding: 7px 10px; border-radius: var(--radius-md); font-weight: 560; }
-#nav button:hover { background: var(--hover); }
-#nav button[aria-selected="true"] { background: var(--chosen); }
-#panes { flex: 1; min-width: 0; overflow-y: auto; padding-right: 4px; }
-.pane h2 { margin: 2px 0 10px; font-size: var(--font-md); font-weight: 650; }
-.group { margin: 0 0 14px; padding: 4px 4px; border-radius: var(--radius-xl); background: var(--field); }
-.group h3 { margin: 6px 8px 2px; font-size: var(--font-sm); font-weight: 650; color: var(--text-soft); text-transform: none; }
+#body { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; }
+
+/* The segmented tab bar (NSTabView's top tabs). */
+#nav {
+  position: relative; z-index: 1; flex: none; display: inline-flex; align-items: center;
+  padding: 1px; border-radius: var(--radius-sm); background: var(--group-box);
+  box-shadow: inset 0 0 0 0.5px var(--group-line);
+}
+#nav button {
+  position: relative; height: 22px; padding: 0 11px; border-radius: var(--radius-sm);
+  font-size: var(--font-md); white-space: nowrap; color: var(--text);
+  transition:
+    background-color var(--fade-glide) var(--ease-glide),
+    box-shadow var(--fade-glide) var(--ease-glide);
+}
+#nav button + button::before {
+  content: ""; position: absolute; left: 0; top: 5px; bottom: 5px; width: 1px; background: var(--group-line);
+  transition: opacity var(--fade-glide) var(--ease-glide);
+}
+#nav button[aria-selected="true"]::before,
+#nav button[aria-selected="true"] + button::before { opacity: 0; }
+#nav button:hover:not([aria-selected="true"]) { background: var(--hover); }
+#nav button[aria-selected="true"] { background: var(--control); box-shadow: var(--control-shadow); }
+
+/* The group box the tab bar sits on. */
+#panes {
+  align-self: stretch; flex: 1; min-height: 0; overflow-y: auto;
+  margin-top: -12px; padding: 26px 20px 14px;
+  border-radius: var(--radius-md); background: var(--group-box); box-shadow: inset 0 0 0 1px var(--group-line);
+}
+/* The section name is the window's title on the Mac; kept for screen readers. */
+.pane h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+.group { margin: 0 0 6px; }
 .group:empty { display: none; }
-.note { margin: 4px 8px 6px; color: var(--text-soft); font-size: var(--font-sm); }
+.group h3 {
+  margin: 10px 0 4px; padding-left: calc(var(--label-col) + 8px);
+  font-size: var(--font-md); font-weight: 600; color: var(--text);
+}
+.note { margin: 2px 0 6px calc(var(--label-col) + 8px); color: var(--text-soft); font-size: var(--font-xs); line-height: 1.35; }
 
-.row, .field { display: flex; align-items: center; gap: 10px; padding: 8px 8px; border-radius: var(--radius-md); }
-.field { flex-direction: column; align-items: stretch; gap: 4px; }
-label.row:hover { background: var(--hover); }
-.row .text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.name { font-weight: 600; }
-.sub { font-size: var(--font-sm); color: var(--text-soft); }
-.status { display: block; min-height: 16px; margin: 0 8px 2px; font-size: var(--font-sm); color: var(--danger); }
+/* One form line: [label:] [control] [rest], help text under the control. */
+.row, .field {
+  display: grid; grid-template-columns: var(--label-col) auto 1fr; column-gap: 8px; row-gap: 3px;
+  align-items: center; padding: 5px 0;
+}
+.row .text { display: contents; }
+.name { grid-column: 1; grid-row: 1; text-align: right; font-weight: 400; }
+.row:not(label) .name::after, .field .name::after { content: ":"; }
+.sub {
+  grid-column: 2 / -1; grid-row: 2; font-size: var(--font-xs); line-height: 1.35; color: var(--text-soft);
+}
+.sub:empty { display: none; }
+.row > select, .row > .slider, .row > button, .row > input:not(.switch) { grid-column: 2; grid-row: 1; justify-self: start; }
+.row > button + button { grid-column: 3; }
+
+/* A checkbox line: the box in the control column, its sentence beside it. */
+label.row > input.switch { grid-column: 2; grid-row: 1; }
+label.row > .text > .name { grid-column: 3; text-align: left; }
+
+.field > .inputs { grid-column: 2 / -1; grid-row: 1; }
+.field > .sub { grid-row: 2; }
+.field > .status { grid-column: 2 / -1; grid-row: 3; margin: 0; }
+
+.status { display: block; min-height: 14px; margin: 0 0 2px; font-size: var(--font-xs); color: var(--danger); }
+.status:empty { min-height: 0; }
 .status.ok { color: var(--good); }
-.buttons button, .field button, .tools button {
-  height: 28px; padding: 0 12px; border-radius: var(--radius-md); font-weight: 600; background: var(--hover); white-space: nowrap;
-}
-.buttons button:hover:not(:disabled), .field button:hover:not(:disabled), .tools button:hover:not(:disabled) { background: var(--chosen); }
-button.primary { background: var(--accent); color: var(--accent-text); }
-button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
-button:disabled { opacity: 0.4; }
 
-.inputs { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Push buttons: a raised face, 22 px, the Mac's regular size. */
+.buttons button, .field button, .tools button, #blocked li button, .shortcut-actions button {
+  height: 22px; padding: 0 10px; border-radius: var(--radius-sm); white-space: nowrap;
+  background: var(--control); box-shadow: var(--control-shadow);
+}
+.buttons button:active:not(:disabled), .field button:active:not(:disabled), .tools button:active:not(:disabled),
+#blocked li button:active { background: var(--field); }
+button.primary { background: var(--accent); color: var(--accent-text); box-shadow: var(--control-shadow); }
+button.primary:active:not(:disabled) { background: var(--accent); filter: brightness(0.92); }
+button:disabled { opacity: 0.45; }
+
+.inputs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .inputs #engine-url { flex: 1 1 220px; }
-input[type="text"], input[type="search"], select {
-  height: 28px; padding: 0 8px; border-radius: var(--radius-md); border: 1px solid var(--surface-line);
-  background-color: var(--surface); color: var(--text); font: inherit; min-width: 0;
+input[type="text"], input[type="search"] {
+  height: 22px; padding: 0 6px; border-radius: var(--radius-xs); border: 0;
+  box-shadow: inset 0 0 0 1px var(--surface-line);
+  background-color: var(--control); color: var(--text); font: inherit; min-width: 0;
 }
-select { padding-right: 26px; background-color: var(--field); }
+input[type="text"]:focus, input[type="search"]:focus { outline: 3px solid var(--chosen); outline-offset: 0; }
+input::placeholder { color: var(--text-faint); }
 
-/* Switch */
+/* Pop-up buttons: the raised face with the up/down arrows. */
+select {
+  height: 22px; padding: 0 24px 0 8px; border: 0; border-radius: var(--radius-sm);
+  background: var(--control) var(--updown) no-repeat right 5px center / 13px;
+  box-shadow: var(--control-shadow); color: var(--text); font: inherit; min-width: 0;
+}
+
+/* The Mac's checkbox (a 14 px rounded square; the accent with a tick when on). */
 input.switch {
-  appearance: none; -webkit-appearance: none; flex: none; width: 34px; height: 20px; border-radius: var(--radius-lg);
-  background: var(--track); position: relative; margin: 0;
+  appearance: none; -webkit-appearance: none; flex: none; width: 14px; height: 14px; margin: 0;
+  border-radius: var(--radius-xs); background: var(--control); box-shadow: var(--control-shadow);
   transition: background-color var(--fade-glide) var(--ease-glide);
 }
-input.switch::after {
-  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: var(--radius-md); background: var(--knob);
-  transition: transform var(--move-glide) var(--ease-glide);
-}
-input.switch:checked { background: var(--accent); }
-input.switch:checked::after { transform: translateX(14px); }
+input.switch:checked { background: var(--accent) var(--tick) no-repeat center / 12px; }
+input.switch:active { filter: brightness(0.94); }
 
-.slider { display: flex; align-items: center; gap: 8px; }
-.slider input { width: 150px; }
-.slider output { min-width: 44px; text-align: right; color: var(--text-soft); font-variant-numeric: tabular-nums; }
+.slider { display: flex; align-items: center; gap: 10px; }
+.slider input { width: 180px; }
+.slider output { min-width: 48px; color: var(--text-soft); font-size: var(--font-sm); font-variant-numeric: tabular-nums; }
 
 ul.list { list-style: none; margin: 0; padding: 0; }
-#blocked li { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: var(--radius-md); }
-#blocked li:hover { background: var(--hover); }
+#blocked { margin-left: calc(var(--label-col) + 8px); }
+#blocked li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
 #blocked li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#blocked li button { height: 26px; padding: 0 10px; border-radius: var(--radius-md); font-weight: 600; background: var(--hover); }
-#blocked li button:hover { background: var(--chosen); }
 
-.tools { display: flex; gap: 8px; padding: 6px; }
-.tools input { flex: 1; }
-.shortcuts li { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: var(--radius-md); }
+/* Shortcuts: a filter field over a striped table (Command | Shortcut). */
+.pane[data-section="shortcuts"] .group.tools { display: flex; gap: 8px; margin: 0 0 8px; }
+.tools input { flex: 1; height: 24px; }
+#shortcuts {
+  border-radius: var(--radius-xs); background: var(--control); box-shadow: inset 0 0 0 1px var(--group-line);
+  overflow: hidden;
+}
+.shortcuts li { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px 0 10px; }
+.shortcuts li:nth-child(even) { background: var(--stripe); }
 .shortcuts li:hover { background: var(--hover); }
 .shortcuts .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shortcuts .keys {
-  min-width: 96px; height: 26px; padding: 0 8px; border-radius: var(--radius-md); background: var(--field);
-  font-variant-numeric: tabular-nums; font-weight: 560; text-align: center; white-space: nowrap;
+  width: 38%; height: 20px; padding: 0 6px; border-radius: var(--radius-xs); text-align: left;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.shortcuts .keys:empty::before { content: "Add"; color: var(--text-soft); font-weight: 400; }
+.shortcuts .keys:hover { background: var(--field); }
+.shortcuts .keys:empty::before { content: "Add"; color: var(--text-faint); }
+.shortcuts li.recording { background: var(--chosen); }
 .shortcuts li.recording .keys { background: var(--accent); color: var(--accent-text); }
-.shortcuts .mini { height: 26px; min-width: 26px; padding: 0 8px; border-radius: var(--radius-md); color: var(--text-soft); }
-.shortcuts .mini:hover { background: var(--chosen); }
+.shortcuts .mini { height: 20px; min-width: 20px; padding: 0 6px; border-radius: var(--radius-xs); color: var(--text-soft); font-size: var(--font-sm); }
+.shortcuts .mini:hover { background: var(--field); color: var(--text); }
 .shortcuts li[data-custom="false"] [data-reset] { visibility: hidden; }

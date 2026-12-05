@@ -45,7 +45,7 @@
            placeholder="Search or enter address" aria-label="Address">
   </label>
 </header>
-<div class="space-heading">
+<div class="space-heading" id="space-heading">
   <button class="space-title motion-glide" id="space-title" aria-label="Customize Space" title="Customize Space"></button>
   <details id="sidebar-menu">
     <summary class="icon motion-glide" aria-label="Sidebar Actions" title="Sidebar Actions"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#more"/></svg></summary>
@@ -74,14 +74,14 @@
 <footer class="bottom">
   <div id="downloads-strip" class="downloads-strip" role="list" aria-label="Downloads in progress" hidden></div>
   <div class="spaces-bar">
-    <div id="space-scroll" class="space-scroll">
-      <div id="spaces" class="spaces" role="group" aria-label="Spaces"></div>
-    </div>
     <button id="library-button" class="icon motion-glide" aria-label="Library" title="Library: Downloads, History, Archive" data-running="0">
       <svg class="ic lib-icon lib-idle" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#books"/></svg>
       <svg class="ic lib-icon lib-run" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#download"/></svg>
       <svg class="ring" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="8"/><circle class="ring-fill" cx="12" cy="12" r="8" pathLength="100"/></svg>
     </button>
+    <div id="space-scroll" class="space-scroll">
+      <div id="spaces" class="spaces" role="group" aria-label="Spaces"></div>
+    </div>
     <button id="new-space" class="icon motion-glide" aria-label="New Space" title="New Space">
       <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#plus"/></svg>
     </button>

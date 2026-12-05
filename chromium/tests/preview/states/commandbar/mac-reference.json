@@ -1,0 +1,70 @@
+[
+ {
+  "name": "bar.show",
+  "data": {
+   "mode": "new",
+   "text": "",
+   "private": false,
+   "colors": [
+    "#443f72",
+    "#394a67"
+   ]
+  }
+ },
+ {
+  "name": "bar.results",
+  "data": {
+   "text": "",
+   "results": [
+    {
+     "key": "t0",
+     "kind": "tab",
+     "title": "Mail",
+     "subtitle": "welcome",
+     "hint": "Switch to Tab",
+     "host": ""
+    },
+    {
+     "key": "t1",
+     "kind": "tab",
+     "title": "Calendar",
+     "subtitle": "welcome",
+     "hint": "Switch to Tab",
+     "host": ""
+    },
+    {
+     "key": "t2",
+     "kind": "tab",
+     "title": "Notes",
+     "subtitle": "welcome",
+     "hint": "Switch to Tab",
+     "host": ""
+    },
+    {
+     "key": "t3",
+     "kind": "tab",
+     "title": "Bookmarks",
+     "subtitle": "welcome",
+     "hint": "Switch to Tab",
+     "host": ""
+    },
+    {
+     "key": "t4",
+     "kind": "tab",
+     "title": "Documentation",
+     "subtitle": "welcome",
+     "hint": "Switch to Tab",
+     "host": ""
+    },
+    {
+     "key": "t5",
+     "kind": "tab",
+     "title": "Typography",
+     "subtitle": "welcome",
+     "hint": "Switch to Tab",
+     "host": ""
+    }
+   ]
+  }
+ }
+]
