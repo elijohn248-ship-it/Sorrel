@@ -210,6 +210,9 @@ void MiniWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window_->Show();
   Lay();
   if (url_ != "about:blank") page_->page->Focus();
+  // A blank window types its address first. Its strip may have said ui.ready
+  // before the window existed (Windows), so focus it again now it is shown.
+  else FocusAddress();
 }
 
 void MiniWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
