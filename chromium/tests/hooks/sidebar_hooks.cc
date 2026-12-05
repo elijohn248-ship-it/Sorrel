@@ -279,25 +279,37 @@ BIRCH_TEST_SCENARIO(sidebar) {
     Check("sidebar settings applied",app::Shell::Get().settings().sidebarHoverEdgeWidth==18 &&
       app::Shell::Get().settings().sidebarHideDelay==.24);
   });
-  SidebarEvalStep("read the color and grain blends by sidebar mode", Main,
+  SidebarEvalStep("read where the sidebar paints the space's colours", Main,
                   "theme-blend", R"js((() => {
     const mode = document.body.dataset.mode;
+    const space = document.body.dataset.backdrop;
     const surface = document.getElementById('sidebar-surface');
     const grain = document.getElementById('grain');
-    const gutter = 'calc(100% - 8px)';
+    const canvas = document.getElementById('backdrop');
+    // Pinned: the app put this page on the window's backdrop, and its part
+    // of the gradient is painted (an opaque pixel mid-canvas).
+    const told = space === 'window';
+    const painted = canvas.width > 0 && canvas.height > 0 &&
+        canvas.getContext('2d').getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data[3] === 255;
     document.body.dataset.mode = 'pinned';
-    const pinned = getComputedStyle(surface).backgroundImage.includes(gutter) &&
-                   getComputedStyle(grain).maskImage.includes(gutter);
+    document.body.dataset.backdrop = 'window';
+    // No flat surround blend any more: the surface is see-through over it.
+    const pinned = getComputedStyle(surface).backgroundImage === 'none' &&
+                   getComputedStyle(canvas).display !== 'none' &&
+                   getComputedStyle(grain).display === 'none';
     document.body.dataset.mode = 'peeking';
+    document.body.dataset.backdrop = 'own';
     const floatingBackground = getComputedStyle(surface).backgroundImage;
     const floating = floatingBackground.match(/linear-gradient\(/g)?.length === 1 &&
-                     getComputedStyle(grain).maskImage === 'none';
+                     getComputedStyle(grain).maskImage === 'none' &&
+                     getComputedStyle(canvas).display === 'none';
     document.body.dataset.mode = mode;
-    return [pinned, floating].join('|');
+    document.body.dataset.backdrop = space;
+    return [told, painted, pinned, floating].join('|');
   })())js");
-  Then("verify space colors reach the sidebar gutter", [] {
-    Expect("sidebar", "blend limited to the pinned gutter and absent while peeking",
-           "true|true", Value("theme-blend"));
+  Then("verify the space's colours behind the pinned and floating sidebar", [] {
+    Expect("sidebar", "pinned on the window backdrop, floating on its own gradient",
+           "true|true|true|true", Value("theme-blend"));
   });
   const auto second=std::make_shared<CefRefPtr<ui::MainWindow>>();
   Do("open a second normal window",[second] {*second=app::Shell::Get().OpenNormal();},

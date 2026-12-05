@@ -129,6 +129,14 @@ void ThemeFixture(const std::string& fx,const Json& doc,Counts* c) {
       for(auto l:labs){soft.push_back(LabJson(l));auto rgb=birch::core::FromOKLab(l);resolved.push_back(RGBJson(rgb));hex.push_back(birch::core::Hex(rgb));double y=.2126*rgb.r+.7152*rgb.g+.0722*rgb.b;lum.push_back(y);mean+=y;}
       got["soft_oklab"]=soft;got["resolved_srgb"]=resolved;got["resolved_hex"]=hex;got["resolved_luminance"]=lum;got["is_dark"]=(mean/labs.size()<.55);got["stops_hex"]=Hexes(stops);got["stops_srgb"]=RGBs(stops);double ga=birch::core::GrainAmount(t);got["grain_amount"]=ga;got["brightness_amount"]=birch::core::BrightnessAmount(t);got["grain_opacity"]=ga*.32;got["grain_layer_hidden"]=ga<=.001;}
     Report(fx,cs["name"].get<std::string>(),cs["expected"],got,cs.value("informative",false),c,"");
+    // The painted gradient (core::GradientAt, read from ThemeBackgroundView:
+    // no fixture of its own) must pass through the Mac's 16 stops, evenly
+    // spaced from its start point to its end point, at every angle.
+    if(got["decodes"].get<bool>()&&cs["expected"].contains("stops_srgb")) {
+      auto stops=birch::core::GradientStops(t,dark);double r=t.angle*3.14159265358979323846/180,co=std::cos(r),si=std::sin(r);Json along=Json::array();
+      for(int k=0;k<16;++k){double f=k/15.0;along.push_back(RGBJson(birch::core::GradientAt(stops,t.angle,0.5-co/2+f*co,0.5-si/2+f*si)));}
+      Report(fx,"painted along the gradient line: "+cs["name"].get<std::string>(),cs["expected"]["stops_srgb"],along,cs.value("informative",false),c,"");
+    }
   }
 }
 void ThemeMathFixture(const std::string& fx,const Json& doc,Counts* c) {

@@ -39,6 +39,7 @@
 #include "ui/peek/peek_host.h"
 #include "ui/sidebar/sidebar_host.h"
 #include "ui/split/split_view.h"
+#include "ui/backdrop.h"
 #include "ui/rounded_card.h"
 #include "ui/settings/settings_card.h"
 #include "ui/window_actions.h"
@@ -464,6 +465,7 @@ class MainWindow : public CefWindowDelegate,
   void LayoutSidebar();
   void WatchSidebar();
   std::string ThemeSurround() const;
+  bool SystemIsDark() const;
   void ScheduleMaintenance(int64_t delay_ms);
   void UpdateTitle();
   void ScheduleSidebarRebuild();
@@ -530,7 +532,12 @@ class MainWindow : public CefWindowDelegate,
   CommandBarHost::Mode bar_placed_mode_ = CommandBarHost::Mode::kHidden;
   std::vector<std::string> accel_strokes_;
   std::vector<core::HistoryEntry> bar_history_;
-  CefRefPtr<CefPanel> frame_;    // the coloured surround of the page card
+  // The space's gradient behind everything (the Mac's ThemeBackgroundView):
+  // the strips around the card and the hidden sidebar's edge show it. It
+  // outlives the card, whose corners are cut from it.
+  std::unique_ptr<Backdrop> backdrop_;
+  CefRefPtr<CefPanel> frame_;    // the page card and the backdrop around it
+  CefRefPtr<CefPanel> card_row_; // inside it: the card and the right strip
   CefRefPtr<CefPanel> content_;  // the page card
   CefRefPtr<CefPanel> area_;     // inside it: every page view, placed by LayoutPanes
   std::unique_ptr<SplitView> split_;

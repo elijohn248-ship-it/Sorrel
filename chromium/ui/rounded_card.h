@@ -11,6 +11,8 @@
 
 namespace birch::ui {
 
+class Backdrop;
+
 class RoundedCard {
  public:
   RoundedCard();
@@ -18,6 +20,11 @@ class RoundedCard {
   CefRefPtr<CefPanel> view() const { return panel_; }
   void Attach(CefRefPtr<CefWindow> window);
   void SetColor(cef_color_t color);
+  // Corners cut from |backdrop| (the pixels under each corner, grain and
+  // all) instead of one colour, redrawn as they move. Must outlive the card.
+  void SetBackdrop(const Backdrop* backdrop);
+  // The backdrop's look changed: redraw the corners from it.
+  void BackdropChanged();
   void Layout();
   // Off: the four corner masks are hidden (a split view draws one card per
   // pane instead of the whole area as one).
@@ -31,11 +38,15 @@ class RoundedCard {
 
  private:
   class Delegate;
+  void PaintFromBackdrop(size_t corner, const CefRect& window_rect);
   CefRefPtr<Delegate> delegate_;
   CefRefPtr<CefPanel> panel_;
   std::array<CefRefPtr<CefLabelButton>, 4> masks_;
   std::array<CefRefPtr<CefOverlayController>, 4> overlays_;
   bool enabled_ = true;
+  const Backdrop* backdrop_ = nullptr;
+  std::array<CefRect, 4> painted_{};  // where each corner was last cut from
+  std::array<float, 4> painted_scale_{};
 };
 
 }  // namespace birch::ui

@@ -16,14 +16,6 @@ body { display: flex; justify-content: flex-end; }
   color: var(--text);
 }
 
-/* Blend into the native page surround only in the pinned sidebar's gutter. */
-body[data-mode="pinned"] #sidebar-surface {
-  --surround-blend-start: calc(100% - 8px);
-  background:
-    linear-gradient(90deg, transparent var(--surround-blend-start), var(--surround)),
-    var(--sidebar-theme);
-}
-
 #grain {
   position: absolute;
   inset: 0;
@@ -34,9 +26,27 @@ body[data-mode="pinned"] #sidebar-surface {
   opacity: var(--grain-opacity, 0);
 }
 
-body[data-mode="pinned"] #grain {
-  mask-image: linear-gradient(90deg, currentColor var(--surround-blend-start), transparent);
+/* The window's backdrop (ui/backdrop.h): pinned, or hidden to its edge
+   strip, the sidebar sits on the same gradient and grain as the strips around
+   the page card, one surface as on the Mac. sidebar.js paints this page's part
+   of it from the app's "sidebar.backdrop"; floating or sliding ("own"), the
+   surface keeps its own gradient, as the Mac's floating sidebar does. */
+#backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
 }
+body[data-backdrop="window"] #backdrop { display: block; }
+body[data-backdrop="window"][data-mode] { background: none; }
+body[data-backdrop="window"] #sidebar-surface { background: none; }
+body[data-backdrop="window"] #grain { display: none; }
+body[data-backdrop="window"] #hover-strip { background: none; z-index: 2; }
+/* Hidden: above the parked surface (compositor), under the hover strip. */
+body[data-backdrop="window"][data-mode="hidden"] #backdrop { z-index: 1; }
 
 #hover-strip {
   display: none;

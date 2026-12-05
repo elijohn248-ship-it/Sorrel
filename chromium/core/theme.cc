@@ -21,4 +21,58 @@ double GrainAmount(const Theme&t){return Clamp(t.grain.value_or(.35));} double B
 GrainTile GenerateGrainTile(){GrainTile tile;tile.rgba.resize(256*256*4);uint64_t seed=0x5EED50FFE1ULL;auto rand=[&](){seed=seed*6364136223846793005ULL+1442695040888963407ULL;return double(seed>>11)/double(1ULL<<53);};for(size_t i=0;i<256*256;++i){double n=(rand()+rand()+rand()+rand())/4-.5,v=Clamp(n*3.2,-1,1);auto alpha=static_cast<unsigned char>(std::abs(v)*255);auto shade=static_cast<unsigned char>(v>0?alpha:0);tile.rgba[i*4]=shade;tile.rgba[i*4+1]=shade;tile.rgba[i*4+2]=shade;tile.rgba[i*4+3]=alpha;}return tile;}
 std::vector<Lab> SoftLabs(const Theme&t,bool dark){std::vector<Lab> out;for(auto&s:t.colors)if(auto c=ParseHex(s))out.push_back(Soften(*c,t.intensity,dark,BrightnessAmount(t)));if(out.empty())out.push_back(Base(dark));return out;}
 std::array<RGB,16> GradientStops(const Theme&t,bool dark){auto labs=SoftLabs(t,dark);if(labs.size()==1){Lab a=labs[0],b=a;a.L=std::min(1.,a.L+.025);b.L=std::max(0.,b.L-.025);labs={a,b};}std::array<RGB,16> out;for(int k=0;k<16;++k){double u=double(k)/15*(labs.size()-1);size_t i=std::min(size_t(u),labs.size()-2);double f=u-i,e=.5*f+.5*f*f*(3-2*f);out[k]=FromOKLab(Mix(labs[i],labs[i+1],e));}return out;}
+
+namespace {
+// The colour at position t (0…1) along the stops.
+RGB StopsAt(const std::array<RGB,16>& stops, double t) {
+  const double position = Clamp(t) * 15;
+  const int i = std::min(static_cast<int>(position), 14);
+  const double f = position - i;
+  const RGB& a = stops[static_cast<size_t>(i)];
+  const RGB& b = stops[static_cast<size_t>(i) + 1];
+  return {a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f};
+}
+}  // namespace
+
+RGB GradientAt(const std::array<RGB,16>& stops, double angle_degrees, double u, double v) {
+  const double radians = angle_degrees * 3.14159265358979323846 / 180;
+  const double c = std::cos(radians), s = std::sin(radians);
+  // The start-to-end line has length 1, so the projection is the position.
+  return StopsAt(stops, (u - (0.5 - c / 2)) * c + (v - (0.5 - s / 2)) * s);
+}
+
+void PaintBackdrop(const std::array<RGB,16>& stops, double angle_degrees, double grain_amount,
+                   double window_w, double window_h, double scale,
+                   int x0, int y0, int w, int h, std::vector<unsigned char>* rgba) {
+  rgba->assign(static_cast<size_t>(std::max(0, w)) * static_cast<size_t>(std::max(0, h)) * 4, 255);
+  if (w <= 0 || h <= 0 || window_w <= 0 || window_h <= 0 || scale <= 0) return;
+  static const GrainTile tile = GenerateGrainTile();
+  const double grain = Clamp(grain_amount) * 0.32;
+  const bool grained = Clamp(grain_amount) > 0.001;
+  const double radians = angle_degrees * 3.14159265358979323846 / 180;
+  const double cs = std::cos(radians), sn = std::sin(radians);
+  // t = (u - start_u)·cos + (v - start_v)·sin, linear in the device pixel.
+  const double t0 = -(0.5 - cs / 2) * cs - (0.5 - sn / 2) * sn;
+  for (int y = 0; y < h; ++y) {
+    const double point_y = (y0 + y + 0.5) / scale;
+    const double row_t = t0 + (1 - point_y / window_h) * sn;
+    const size_t tile_y = static_cast<size_t>(std::floor(point_y * 2)) % 256;
+    for (int x = 0; x < w; ++x) {
+      const double point_x = (x0 + x + 0.5) / scale;
+      RGB c = StopsAt(stops, row_t + point_x / window_w * cs);
+      if (grained) {
+        const size_t tile_x = static_cast<size_t>(std::floor(point_x * 2)) % 256;
+        const unsigned char* g = &tile.rgba[(tile_y * 256 + tile_x) * 4];
+        const double keep = 1 - g[3] / 255.0 * grain;
+        const double add = g[0] / 255.0 * grain;  // premultiplied white or black
+        c = {c.r * keep + add, c.g * keep + add, c.b * keep + add};
+      }
+      unsigned char* out = &(*rgba)[(static_cast<size_t>(y) * static_cast<size_t>(w) + static_cast<size_t>(x)) * 4];
+      out[0] = static_cast<unsigned char>(std::lround(Clamp(c.r) * 255));
+      out[1] = static_cast<unsigned char>(std::lround(Clamp(c.g) * 255));
+      out[2] = static_cast<unsigned char>(std::lround(Clamp(c.b) * 255));
+      out[3] = 255;
+    }
+  }
+}
 }

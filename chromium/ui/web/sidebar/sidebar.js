@@ -76,19 +76,18 @@
     }
     root.style.setProperty("--grain-opacity", String(0.32 * clamp(look?.grain ?? 0)));
     if (look?.grain) paintGrain();
+    // A private window's backdrop is its one flat colour (ui/main_window.cc).
+    const flat = hexToRgb(space.background);
+    backdropLook = isPrivate && flat
+      ? { stops: [flat, flat].map(([r, g, b]) => ({ r: r / 255, g: g / 255, b: b / 255 })), angle: 0, grain: 0 }
+      : { stops, angle: Number.isFinite(theme?.angle) ? theme.angle : 0, grain: clamp(look?.grain ?? 0) };
+    paintBackdrop();
   }
 
   const grain = $("grain");
   let grainTile;
 
-  function paintGrain() {
-    const width = Math.round(grain.clientWidth * devicePixelRatio);
-    const height = Math.round(grain.clientHeight * devicePixelRatio);
-    if (!width || !height || (grainTile && grain.width === width && grain.height === height)) return;
-    grain.width = width;
-    grain.height = height;
-    const context = grain.getContext("2d");
-    if (!context) return;
+  function makeGrainTile() {
     if (!grainTile) {
       grainTile = document.createElement("canvas");
       grainTile.width = grainTile.height = 256;
@@ -107,13 +106,80 @@
       }
       tileContext.putImageData(image, 0, 0);
     }
-    const pattern = context.createPattern(grainTile, "repeat");
+    return grainTile;
+  }
+
+  function paintGrain() {
+    const width = Math.round(grain.clientWidth * devicePixelRatio);
+    const height = Math.round(grain.clientHeight * devicePixelRatio);
+    if (!width || !height || (grainTile && grain.width === width && grain.height === height)) return;
+    grain.width = width;
+    grain.height = height;
+    const context = grain.getContext("2d");
+    if (!context) return;
+    const pattern = context.createPattern(makeGrainTile(), "repeat");
     pattern.setTransform(new DOMMatrix().scale(devicePixelRatio / 2));
     context.fillStyle = pattern;
     context.fillRect(0, 0, width, height);
   }
 
+  // ---- the window's backdrop (ui/backdrop.h) --------------------------------
+  // The app says where this page sits on the window ("sidebar.backdrop"):
+  // in window space it paints its part of the window-wide gradient and grain,
+  // drawn as the Mac's CAGradientLayer does (unit square of the window, y up,
+  // stops evenly from start to end, end colours beyond), so it meets the
+  // native strips around the page card without a seam.
+  const backdrop = $("backdrop");
+  let backdropPlace = null;
+  let backdropLook = null;
+
+  function paintBackdrop() {
+    const place = backdropPlace;
+    const inWindow = place?.space === "window";
+    document.body.dataset.backdrop = inWindow ? "window" : "own";
+    const look = backdropLook;
+    if (!inWindow || !look || look.stops.length < 2) return;
+    const dpr = devicePixelRatio;
+    const width = Math.round(backdrop.clientWidth * dpr);
+    const height = Math.round(backdrop.clientHeight * dpr);
+    const W = place.window.width, H = place.window.height;
+    if (!width || !height || !(W > 0) || !(H > 0)) return;
+    backdrop.width = width;
+    backdrop.height = height;
+    const context = backdrop.getContext("2d");
+    if (!context) return;
+    const ox = place.origin.x, oy = place.origin.y;
+    // Window unit square (v up) -> this canvas's pixels.
+    context.setTransform(W * dpr, 0, 0, -H * dpr, -ox * dpr, (H - oy) * dpr);
+    const radians = (look.angle * Math.PI) / 180;
+    const c = Math.cos(radians), s = Math.sin(radians);
+    const gradient = context.createLinearGradient(0.5 - c / 2, 0.5 - s / 2, 0.5 + c / 2, 0.5 + s / 2);
+    look.stops.forEach(({ r, g, b }, index) => {
+      const rgb = [r, g, b].map((channel) => Math.round(clamp(channel) * 255));
+      gradient.addColorStop(index / (look.stops.length - 1), `rgb(${rgb.join(",")})`);
+    });
+    context.fillStyle = gradient;
+    context.fillRect(-1, -1, 3, 3);
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    if (look.grain > 0.001) {
+      // The spec's tile, 256 px per 128 pt, anchored at the window's top left.
+      const pattern = context.createPattern(makeGrainTile(), "repeat");
+      pattern.setTransform(new DOMMatrix().translate(-ox * dpr, -oy * dpr).scale(dpr / 2));
+      context.imageSmoothingEnabled = false;
+      context.globalAlpha = 0.32 * look.grain;
+      context.fillStyle = pattern;
+      context.fillRect(0, 0, width, height);
+      context.globalAlpha = 1;
+    }
+  }
+
+  Birch.on("sidebar.backdrop", (place) => {
+    backdropPlace = place;
+    paintBackdrop();
+  });
+
   new ResizeObserver(() => { if (grainTile) paintGrain(); }).observe(grain);
+  new ResizeObserver(() => paintBackdrop()).observe(backdrop);
   darkMode.addEventListener("change", () => { if (state) applyColours(state.space || {}, state.theme); });
 
   // ---- address box -------------------------------------------------------------

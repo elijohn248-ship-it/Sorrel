@@ -150,15 +150,21 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   sidebar_mode_ = ctx_.store->state().sidebar_collapsed ? "hidden" : "pinned";
   sidebar_ = std::make_unique<SidebarHost>(this, std::clamp(width, 180, 480),
                                            ctx_.is_private);
-  // The page card sits inset in a panel of the space's colour, so it reads
-  // as a card on the same surface as the sidebar's gradient.
+  // One backdrop (the space's gradient and grain) behind the whole window, as
+  // the Mac's: the page card sits inset on it, and the sidebar on it too.
+  backdrop_ = std::make_unique<Backdrop>();
+  backdrop_->SetWindow(window_);
   frame_ = CefPanel::CreatePanel(this);
-  CefBoxLayoutSettings inset;
-  inset.horizontal = true;
+  CefBoxLayoutSettings column;
+  column.horizontal = false;
+  CefRefPtr<CefBoxLayout> frame_layout = frame_->SetToBoxLayout(column);
   // A private window keeps a strip along its top for the address and its
   // Private badge (ui/private/private_strip.h), as the Mac's does.
-  inset.inside_border_insets = {ctx_.is_private ? kPrivateStripHeight : kCardInset, 0, kCardInset, kCardInset};
-  CefRefPtr<CefBoxLayout> frame_layout = frame_->SetToBoxLayout(inset);
+  frame_->AddChildView(backdrop_->NewPiece(CefSize(1, ctx_.is_private ? kPrivateStripHeight : kCardInset)));
+  card_row_ = CefPanel::CreatePanel(nullptr);
+  CefBoxLayoutSettings row_settings;
+  row_settings.horizontal = true;
+  CefRefPtr<CefBoxLayout> row_layout = card_row_->SetToBoxLayout(row_settings);
   rounded_card_ = std::make_unique<RoundedCard>();
   content_ = rounded_card_->view();
   // Every page view sits in |area_| (no layout manager: LayoutPanes places
@@ -166,9 +172,17 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   area_ = CefPanel::CreatePanel(this);
   content_->AddChildView(area_);
   split_ = std::make_unique<SplitView>(this, ctx_.is_private);
-  frame_->AddChildView(content_);
-  frame_layout->SetFlexForView(content_, 1);
+  card_row_->AddChildView(content_);
+  row_layout->SetFlexForView(content_, 1);
+  card_row_->AddChildView(backdrop_->NewPiece(CefSize(kCardInset, 1)));
+  frame_->AddChildView(card_row_);
+  frame_layout->SetFlexForView(card_row_, 1);
+  frame_->AddChildView(backdrop_->NewPiece(CefSize(1, kCardInset)));
+  // Under the sidebar: the strip a hidden sidebar leaves, and what shows
+  // around a sidebar sliding over it.
   sidebar_spacer_ = CefPanel::CreatePanel(this);
+  sidebar_spacer_->SetToFillLayout();
+  sidebar_spacer_->AddChildView(backdrop_->NewPiece(CefSize(1, 1)));
   window_->AddChildView(sidebar_spacer_);
   window_->AddChildView(frame_);
   layout->SetFlexForView(frame_, 1);
@@ -198,6 +212,7 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   }
   LayoutSidebar();
   rounded_card_->Attach(window_);
+  rounded_card_->SetBackdrop(backdrop_.get());
   split_->Attach(window_, area_, rounded_card_.get());
   ApplySurroundColor();
 
@@ -858,14 +873,27 @@ void MainWindow::ApplySurroundColor() {
   if (!frame_ || !window_) {
     return;
   }
+  if (backdrop_) {
+    std::array<core::RGB, 16> stops;
+    double angle = 0, grain = 0;
+    if (ctx_.is_private) {
+      stops.fill(*core::ParseHex(ThemeSurround()));
+    } else {
+      const core::Theme& theme = ctx_.store->CurrentSpace(ctx_.session).theme;
+      stops = core::GradientStops(theme, SystemIsDark());
+      angle = theme.angle;
+      grain = core::GrainAmount(theme);
+    }
+    if (backdrop_->SetTheme(stops, angle, grain) && rounded_card_) rounded_card_->BackdropChanged();
+  }
   std::string color = ThemeSurround();
   if (color == surround_) {
     return;
   }
   surround_ = color;
+  // Behind the backdrop's pieces; shows only for a moment while they redraw.
   frame_->SetBackgroundColor(ColorFromHex(color));
   window_->SetBackgroundColor(ColorFromHex(color));
-  if (rounded_card_) rounded_card_->SetColor(ColorFromHex(color));
 }
 
 void MainWindow::ScheduleSidebarRebuild() {
@@ -987,11 +1015,13 @@ void MainWindow::SidebarClosed() {
 }
 
 namespace birch::ui {
+bool MainWindow::SystemIsDark() const {
+  auto color=window_?window_->GetThemeColor(CEF_ColorPrimaryBackground):CefColorSetARGB(255,255,255,255);
+  return (CefColorGetR(color)+CefColorGetG(color)+CefColorGetB(color))<384;
+}
 std::string MainWindow::ThemeSurround() const {
   if(ctx_.is_private) return "#26232E";
-  auto color=window_?window_->GetThemeColor(CEF_ColorPrimaryBackground):CefColorSetARGB(255,255,255,255);
-  bool dark=(CefColorGetR(color)+CefColorGetG(color)+CefColorGetB(color))<384;
-  return core::Hex(core::GradientStops(ctx_.store->CurrentSpace(ctx_.session).theme,dark).back());
+  return core::Hex(core::GradientStops(ctx_.store->CurrentSpace(ctx_.session).theme,SystemIsDark()).back());
 }
 }
 

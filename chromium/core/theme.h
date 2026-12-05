@@ -19,5 +19,21 @@ double GrainAmount(const Theme& theme);
 double BrightnessAmount(const Theme& theme);
 struct GrainTile { std::vector<unsigned char> rgba; };
 GrainTile GenerateGrainTile();
+
+// The gradient at (u, v) of the box it fills, as the Mac's CAGradientLayer
+// draws it (spec/space-colours.md ▸ Gradient): unit coordinates with v up,
+// start (0.5 - cos/2, 0.5 - sin/2) to end (0.5 + cos/2, 0.5 + sin/2), the 16
+// stops evenly along that line, mixed in sRGB; past either end, the end stop.
+RGB GradientAt(const std::array<RGB,16>& stops, double angle_degrees, double u, double v);
+
+// The window's backdrop (gradient + grain, as the Mac's ThemeBackgroundView
+// draws it behind the sidebar and page card) for device pixels
+// [x0, x0+w) × [y0, y0+h) of a window_w × window_h point window at |scale|
+// device pixels per point. Writes w*h straight RGBA bytes, row-major from the
+// top. Grain: the spec's tile, 256 px per 128 pt, anchored at the window's
+// top left, opacity grain_amount × 0.32, none at ≤ 0.001.
+void PaintBackdrop(const std::array<RGB,16>& stops, double angle_degrees, double grain_amount,
+                   double window_w, double window_h, double scale,
+                   int x0, int y0, int w, int h, std::vector<unsigned char>* rgba);
 std::string Sha256(const std::vector<unsigned char>& bytes);
 }

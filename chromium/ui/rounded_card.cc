@@ -1,5 +1,7 @@
 #include "ui/rounded_card.h"
 
+#include "ui/backdrop.h"
+
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -45,6 +47,14 @@ CefRefPtr<CefImage> Corner(cef_color_t color, int corner) {
                      rgba.data(), rgba.size());
   }
   return image;
+}
+
+// How much of corner |corner| of a w×h mask lies outside the card's rounded
+// edge (1 = all backdrop, 0 = all card), antialiased over one pixel.
+double Outside(int corner, int x, int y, int w, int h) {
+  double dx = (corner & 1) ? x + 0.5 : w - x - 0.5;
+  double dy = (corner & 2) ? y + 0.5 : h - y - 0.5;
+  return std::clamp(std::hypot(dx * std::max(w, h) / w, dy * std::max(w, h) / h) - std::max(w, h) + 0.5, 0.0, 1.0);
 }
 }  // namespace
 
@@ -102,6 +112,38 @@ void RoundedCard::SetColor(cef_color_t color) {
   }
 }
 
+void RoundedCard::SetBackdrop(const Backdrop* backdrop) {
+  backdrop_ = backdrop;
+  BackdropChanged();
+}
+
+void RoundedCard::BackdropChanged() {
+  painted_ = {};
+  painted_scale_ = {};
+  Layout();
+}
+
+void RoundedCard::PaintFromBackdrop(size_t corner, const CefRect& r) {
+  if (!backdrop_ || !masks_[corner]) return;
+  const float scale = backdrop_->scale();
+  if (painted_[corner] == r && painted_scale_[corner] == scale) return;
+  painted_[corner] = r;
+  painted_scale_[corner] = scale;
+  int w = 0, h = 0;
+  std::vector<unsigned char> rgba;
+  backdrop_->Paint(r, scale, &w, &h, &rgba);
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      rgba[static_cast<size_t>((y * w + x) * 4 + 3)] = static_cast<unsigned char>(
+          std::lround(255 * Outside(static_cast<int>(corner), x, y, w, h)));
+    }
+  }
+  auto image = CefImage::CreateImage();
+  image->AddBitmap(scale, w, h, CEF_COLOR_TYPE_RGBA_8888, CEF_ALPHA_TYPE_POSTMULTIPLIED,
+                   rgba.data(), rgba.size());
+  masks_[corner]->SetImage(CEF_BUTTON_STATE_DISABLED, image);
+}
+
 void RoundedCard::SetEnabled(bool enabled) {
   if (enabled_ == enabled) return;
   enabled_ = enabled;
@@ -140,6 +182,7 @@ void RoundedCard::Layout() {
       int x = origin.x + ((i & 1) ? size.width - kRadius : 0);
       int y = origin.y + ((i & 2) ? size.height - kRadius : 0);
       overlays_[i]->SetBounds(CefRect(x, y, kRadius, kRadius));
+      PaintFromBackdrop(i, CefRect(x, y, kRadius, kRadius));
     }
     overlays_[i]->SetVisible(show);
   }

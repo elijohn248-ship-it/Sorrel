@@ -428,6 +428,14 @@ std::string SidebarStateJson(const SidebarState& s) {
   return out.dump(-1, ' ', false, Json::error_handler_t::replace);
 }
 
+std::string SidebarBackdropJson(bool window_space, int window_width, int window_height,
+                                int x, int y) {
+  Json out = {{"space", window_space ? "window" : "own"},
+              {"window", {{"width", window_width}, {"height", window_height}}},
+              {"origin", {{"x", x}, {"y", y}}}};
+  return out.dump();
+}
+
 std::string FocusAddressJson(bool new_tab, const std::string& full_url) {
   Json out = {{"newTab", new_tab}, {"full", full_url}};
   return out.dump(-1, ' ', false, Json::error_handler_t::replace);

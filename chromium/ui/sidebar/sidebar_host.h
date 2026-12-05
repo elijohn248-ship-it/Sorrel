@@ -38,6 +38,9 @@ class SidebarHost : public engine::UiPageObserver {
   void UpdateStatus(const std::string& json);
   // The progress ring and strip (core::ui_channel::DownloadsStateJson).
   void UpdateDownloads(const std::string& json);
+  // Where the page sits on the window's backdrop
+  // (core::ui_channel::SidebarBackdropJson); sent only when it changes.
+  void UpdateBackdrop(const std::string& json);
   // Ctrl+L: the address field with the full address, selected.
   void FocusAddress();
   void EndAddressEditing();
@@ -65,6 +68,7 @@ class SidebarHost : public engine::UiPageObserver {
   core::ui_channel::SidebarState state_;
   std::string update_status_ = "{\"supported\":false}";
   std::string downloads_json_;
+  std::string backdrop_json_;
   bool new_tab_mode_ = false;
   bool focus_pending_ = false;
 };

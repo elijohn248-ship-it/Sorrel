@@ -65,7 +65,14 @@ void MainWindow::OnWindowBoundsChanged(CefRefPtr<CefWindow>, const CefRect&) {
 #endif
 void MainWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect&) {
   if (area_ && view->IsSame(area_)) LayoutPanes();
-  if (window_ && view->IsSame(window_)) { LayoutSidebar(); PlaceBar(); }
+  if (window_ && view->IsSame(window_)) {
+    LayoutSidebar();
+    PlaceBar();
+    // The gradient spans the window: a new size restyles every piece of it,
+    // the card's corners included, even those that kept their place.
+    if (backdrop_) backdrop_->Refresh();
+    if (rounded_card_) rounded_card_->BackdropChanged();
+  }
   if (private_strip_ && ((window_ && view->IsSame(window_)) || (frame_ && view->IsSame(frame_)))) PlacePrivateStrip();
   if (peek_open() && window_ && (view->IsSame(window_) || (frame_ && view->IsSame(frame_)))) PlacePeek();
   if (find_) find_->Place();
@@ -105,6 +112,13 @@ void MainWindow::LayoutSidebar() {
     sidebar_holder_->SetToBoxLayout(settings)->SetFlexForView(view, 1);
     sidebar_holder_->Layout();
   }
+  // Pinned, and hidden to its edge strip, the page paints its part of the
+  // window's backdrop; floating (peeking) or sliding, its own box, as the
+  // Mac's floating sidebar has its own background.
+  const CefRect window_bounds = window_->GetBounds();
+  sidebar_->UpdateBackdrop(core::ui_channel::SidebarBackdropJson(
+      !sidebar_sliding_ && sidebar_mode_ != "peeking", window_bounds.width,
+      window_bounds.height, page_x, top));
   // Mid-slide only the sidebar moves (one view per step): the move area and
   // the sensors are placed where it lands.
   if (sidebar_sliding_) return;

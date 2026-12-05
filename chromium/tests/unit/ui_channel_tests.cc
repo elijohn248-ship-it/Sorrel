@@ -535,6 +535,16 @@ int main() {
                (parsed["rows"][0]["loading"].get<bool>() ? "true" : "false") + "|" +
                (parsed["rows"][0]["host"] == state.rows[0].host ? "yes" : "no") : "x");
   }
+  {
+    Json parsed;
+    bool ok = birch::core::ParseJson(uc::SidebarBackdropJson(true, 1320, 860, -246, 4), &parsed);
+    Check("sidebar backdrop is plain numbers", "window|1320x860|-246,4",
+          ok ? parsed["space"].get<std::string>() + "|" + std::to_string(parsed["window"]["width"].get<int>()) + "x" +
+               std::to_string(parsed["window"]["height"].get<int>()) + "|" + std::to_string(parsed["origin"]["x"].get<int>()) +
+               "," + std::to_string(parsed["origin"]["y"].get<int>()) : "x");
+    ok = birch::core::ParseJson(uc::SidebarBackdropJson(false, 800, 600, 0, 0), &parsed);
+    Check("floating sidebar paints its own box", "own", ok ? parsed["space"].get<std::string>() : "x");
+  }
   Check("extension id of a known path", "cofgkkdgpfdilddleipdhopfbofennlf",
         birch::core::ExtensionIdForPathBytes("/tmp/x"));
   Check("safe extension page", "dashboard.html", birch::core::SafeExtensionPagePath("dashboard.html"));
