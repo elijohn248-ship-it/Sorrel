@@ -109,10 +109,14 @@ void MiniWindow::PushState(bool opening) {
   uc::PeekState state;
   state.mode = "mini";
   const std::string& shown = page_->page->display_url();
-  const core::AddressBox box = core::AddressBoxFor(shown.empty() ? url_ : shown);
-  state.host = box.text.value_or(std::string());
-  state.title = expansion_blocked_ ? "Switch to a Space with this window's login profile"
-                                  : page_->page->title();
+  const std::string& address = shown.empty() ? url_ : shown;
+  const bool blank = address == "about:blank";
+  const core::AddressBox box = core::AddressBoxFor(address);
+  if (!blank) {
+    state.host = box.text.value_or(std::string());
+    state.title = page_->page->title();
+  }
+  if (expansion_blocked_) state.title = "Switch to a Space with this window's login profile";
   state.secure = !box.not_secure_lock;
   state.loading = page_->page->IsLoading();
   state.colors = colors_;

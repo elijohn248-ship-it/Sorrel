@@ -527,7 +527,8 @@ BIRCH_TEST_SCENARIO(peek) {
              "const input=document.getElementById('mini-address');"
              "if(input?.hidden!==false&&++attempts<50){setTimeout(run,100);return}"
              "if(!input||input.hidden){done('missing');return}"
-             "const ready=document.activeElement===input&&input.value==='';"
+             "const ready=document.activeElement===input&&input.value===''&&"
+             "input.placeholder==='Search or enter address'&&document.getElementById('lock').hidden;"
              "input.value='" + hist + "';"
              "input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));"
              "done(ready?'focused':'unfocused');})()})");
@@ -536,7 +537,8 @@ BIRCH_TEST_SCENARIO(peek) {
     return minis.size() == 2 && Settled(minis.back()->page()) && Committed(minis.back()->page()) == hist;
   }, 30000);
   Then("another login profile cannot take the live page", [] {
-    Expect("peek", "a blank mini opens with the address input focused", "focused", Value("mini-address"));
+    Expect("peek", "a blank mini shows a focused address prompt with no security indicator",
+           "focused", Value("mini-address"));
     const auto minis = app::Shell::Get().mini_windows();
     if (minis.size() != 2) return;
     const std::string original = M()->session().current_space_id;
