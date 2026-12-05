@@ -31,6 +31,13 @@ Still to check by hand (owner): a clicked download starts without a prompt; the 
 
 ## Fixed
 
+### Blocked pop-up controls look cluttered (redesigned 2026-12-04, branch `site-panel`)
+
+- **Report (owner, 2026-12-04):** UWorld works better, but the pop-up allow/block UI (notice over the page, a plain menu from the address box, a right-click menu) must look much cleaner and come out of the sidebar's address box like Zen's site permissions panel, with a clean animation.
+- **Fix:** one site panel (`SitePanel.swift`) replaces the notice and both menus: it drops out of the address box's site button with the blocked pop-ups (Open, Open All, Always Allow) and this site's permissions (pop-ups switch; location as a per-page status, still asked every time and never remembered). A blocked pop-up opens it by itself; the site button or a right-click on the address box opens it any time. Same Open/Always Allow behaviour as before (same logins, private stays private, `popupAllowedSites`). Details in CLAUDE.md ▸ Security behaviour ▸ Site panel.
+- **Verified:** `tools/popup-test.sh` 65/65 (every earlier case, plus where the panel hangs, Esc, outside click, the button toggling, right-click, switch on/off, Always Allow, private window), `SORREL_GEOPROVIDERTEST` 12/12 (new: location status in the panel and address box, reload forgets the yes), `SORREL_WINDOWTEST` 22/22; quiet-test picture of the panel looked right. **Not verified:** the animation's feel and the look on the owner's screen, real clicks, UWorld itself.
+- **Editions:** all (Chromium and iOS: `PARITY.md`).
+
 ### Websites allowed to use location never get a position (fixed 2026-12-04, branch `location-popups`)
 - **Repro:** a page (Top Hat attendance; isolated: `navigator.geolocation.getCurrentPosition`) asks for location, click Allow in Birch's sheet.
 - **Expected:** the page gets the Mac's position (after macOS asks once whether Birch may use location).

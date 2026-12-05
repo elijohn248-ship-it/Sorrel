@@ -844,16 +844,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         if env["SORREL_POPUPTEST"] != nil {
-            // New tabs from links and buttons. Fixture: the SORREL_OPEN page has one element per case id.
-            // SORREL_POPUPCASES = id=expected[+action],… with expected open|notice|none and action open|allow
-            // (presses that button on the "pop-up blocked" notice). Each case gets a real mouse click on the web
-            // view. Logs `popup:` expected/got. Can't check: sign-ins, real mouse feel, the notice's look.
+            // New tabs from links and buttons, and the site panel (SitePanel.swift). Fixture: the SORREL_OPEN page has
+            // one element per case id. SORREL_POPUPCASES = id=expected[+action],… with expected open|panel|none
+            // (panel: the pop-up was blocked and the site panel came out by itself) and action open|allow (its
+            // buttons), bar (the address box's site button, Esc, outside clicks, right-click, the switch, a picture:
+            // site-panel.png beside SORREL_SNAPSHOT) or nav (a reload clears it all). Each case gets a real mouse
+            // click on the web view. Logs `popup:` expected/got. Can't check: sign-ins, real mouse feel, the look.
             let cases = (env["SORREL_POPUPCASES"] ?? "").split(separator: ",").map { c -> (String, String, String?) in
                 let parts = c.split(separator: "=", maxSplits: 1).map(String.init)
                 let rest = (parts.count > 1 ? parts[1] : "").split(separator: "+").map(String.init)
                 return (parts[0], rest.first ?? "", rest.count > 1 ? rest[1] : nil)
             }
             let m = self.main!
+            let shot = URL(fileURLWithPath: out).deletingLastPathComponent().appendingPathComponent("site-panel.png")
             func click(_ id: String, in webView: WKWebView, done: @escaping () -> Void) {
                 let js = "var r=document.getElementById(id).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]"
                 webView.callAsyncJavaScript(js, arguments: ["id": id], in: nil, in: .page) { result in
@@ -871,31 +874,149 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     done()
                 }
             }
+            /// Through the run loop, as real input arrives, so the panel's event monitors see it.
+            func post(_ type: NSEvent.EventType, at p: NSPoint, in w: NSWindow) {
+                if let e = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                              windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                    NSApp.postEvent(e, atStart: false)
+                }
+            }
+            func escape(in w: NSWindow) {
+                if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: w.windowNumber,
+                                            context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53) {
+                    NSApp.postEvent(e, atStart: false)
+                }
+            }
+            /// The window with WebKit's own picture of the page drawn in (the sandbox leaves it blank) and the
+            /// panel drawn over it.
+            func picture(_ panel: SitePanel, over webView: WKWebView, done: @escaping () -> Void) {
+                webView.takeSnapshot(with: nil) { image, _ in
+                    guard let root = m.window?.contentView, let rep = root.bitmapImageRepForCachingDisplay(in: root.bounds) else { done(); return }
+                    root.cacheDisplay(in: root.bounds, to: rep)
+                    let pic = NSImage(size: root.bounds.size)
+                    pic.lockFocus()
+                    rep.draw(in: root.bounds)
+                    if let image { image.draw(in: webView.convert(webView.bounds, to: root)) }
+                    if let panelRep = panel.bitmapImageRepForCachingDisplay(in: panel.bounds) {
+                        panel.cacheDisplay(in: panel.bounds, to: panelRep)
+                        // cacheDisplay leaves out the card's rounded corners; clip to them as the screen does.
+                        let r = panel.convert(panel.bounds, to: root)
+                        NSGraphicsContext.saveGraphicsState()
+                        NSBezierPath(roundedRect: r, xRadius: 12, yRadius: 12).addClip()
+                        panelRep.draw(in: r)
+                        NSGraphicsContext.restoreGraphicsState()
+                    }
+                    pic.unlockFocus()
+                    if let tiff = pic.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                        try? png.write(to: shot)
+                        log("popup: wrote site-panel.png")
+                    }
+                    done()
+                }
+            }
+            func later(_ s: Double, _ body: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: body) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                guard let fixture = self.store.selected, let fixtureHost = fixture.page?.webView.url?.host else {
+                guard let fixture = self.store.selected, let fixturePage = fixture.page, let fixtureHost = fixturePage.webView.url?.host,
+                      let w = m.window else {
                     log("popup: no fixture tab"); return
                 }
+                let sb = m.sidebar
+                func check(_ name: String, _ passed: Bool) { log("popup: \(name) expected=true got=\(passed)") }
                 log("popup: engine decides expected=true got=\(Engine.decidesPopups)")
-                // SORREL_POPUPPRIVATE=1: afterwards, a delayed pop-up in a private window, opened from its notice,
+                // SORREL_POPUPPRIVATE=1: afterwards, a delayed pop-up in a private window, opened from its site panel,
                 // must stay private (a private window sharing the source's throwaway store, no sidebar tab).
                 func privateStep() {
-                    guard env["SORREL_POPUPPRIVATE"] != nil, let url = fixture.page?.webView.url else { log("popup: done"); return }
+                    guard env["SORREL_POPUPPRIVATE"] != nil, let url = fixturePage.webView.url else { log("popup: done"); return }
                     Settings.current.popupAllowedSites = []
                     let mini = MiniWindowController.present(url: url, isPrivate: true)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                    later(3) {
                         let wv = mini.page.webView, tabs = self.store.currentSpace.today.count, minis = MiniWindowController.all.count
                         click("open-after-1500", in: wv) {
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
-                                guard let notice = PopupNotice.current(on: wv) else { log("popup: private notice expected=true got=false"); log("popup: done"); return }
-                                log("popup: private notice expected=true got=true")
-                                notice.openTapped()
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                            later(2.6) {
+                                guard let panel = SitePanel.showing(mini.page) else { check("private panel", false); log("popup: done"); return }
+                                check("private panel", true)
+                                let f = panel.convert(panel.bounds, to: nil)
+                                let a = panel.anchorFrameInWindow ?? .zero
+                                check("private panel hangs below address", abs(f.maxY - (a.minY - 6)) < 1.5 && abs(f.midX - a.midX) < 1.5 && panel.window === mini.window)
+                                panel.debugOpen(0)
+                                later(1.5) {
                                     let opened = MiniWindowController.all.last
-                                    log("popup: private opens private window expected=true got=\(MiniWindowController.all.count == minis + 1 && opened?.isPrivate == true && opened?.page.webView.url?.query == "case=open-after-1500")")
-                                    log("popup: private same throwaway store expected=true got=\(opened?.page.webView.configuration.websiteDataStore === wv.configuration.websiteDataStore && !wv.configuration.websiteDataStore.isPersistent)")
-                                    log("popup: private no sidebar tab expected=true got=\(self.store.currentSpace.today.count == tabs)")
+                                    check("private opens private window", MiniWindowController.all.count == minis + 1 && opened?.isPrivate == true && opened?.page.webView.url?.query == "case=open-after-1500")
+                                    check("private same throwaway store", opened?.page.webView.configuration.websiteDataStore === wv.configuration.websiteDataStore && !wv.configuration.websiteDataStore.isPersistent)
+                                    check("private no sidebar tab", self.store.currentSpace.today.count == tabs)
                                     MiniWindowController.all.forEach { $0.close() }
                                     log("popup: done")
+                                }
+                            }
+                        }
+                    }
+                }
+                /// The address box, the panel's ways in and out, its switch, and its Always Allow.
+                func barChecks(_ id: String, _ panel: SitePanel, next: @escaping () -> Void) {
+                    check("\(id) bar icon shown", sb.popupIconShown)
+                    check("\(id) bar tip names site", sb.popupIconTip?.hasSuffix(fixtureHost) ?? false)
+                    check("\(id) panel came by itself", panel.openedByItself)
+                    let a = sb.sitePanelAnchor
+                    let pill = a.view!.convert(a.rect, to: nil), f = panel.convert(panel.bounds, to: nil)
+                    check("\(id) panel hangs from address box", abs(f.maxY - (pill.minY - 6)) < 1.5 && abs(f.minX - pill.minX) < 1.5)
+                    // Animations only move the picture: the panel's own values are where it rests.
+                    check("\(id) panel rests in place", panel.alphaValue == 1 && CATransform3DIsIdentity(panel.layer?.transform ?? CATransform3DIdentity))
+                    check("\(id) panel names site", panel.titleText == fixtureHost)
+                    check("\(id) panel offers open", panel.openButtons.count == 1)
+                    check("\(id) panel offers always allow", panel.allowButton != nil)
+                    check("\(id) switch off", panel.popupSwitch?.state == .off)
+                    check("\(id) location asks every time", panel.locationLabel?.stringValue == "Asks every time")
+                    let mid = panel.convert(NSPoint(x: panel.bounds.midX, y: panel.bounds.midY), to: nil)
+                    let hit = w.contentView?.hitTest(w.contentView!.convert(mid, from: nil))
+                    check("\(id) panel takes clicks", hit.map { $0 === panel || $0.isDescendant(of: panel) } ?? false)
+                    picture(panel, over: fixturePage.webView) {
+                        escape(in: w)
+                        later(0.5) {
+                            check("\(id) esc closes", SitePanel.current(in: w) == nil)
+                            sb.debugClickSiteButton()
+                            let byButton = SitePanel.showing(fixturePage)
+                            check("\(id) site button opens", byButton != nil && byButton?.openedByItself == false)
+                            check("\(id) grows from site button", byButton?.layer?.animation(forKey: "sitePanelIn") != nil)
+                            later(0.5) {
+                                sb.debugClickSiteButton()
+                                later(0.4) {
+                                    check("\(id) site button closes", SitePanel.current(in: w) == nil)
+                                    sb.debugRightClickAddress()
+                                    check("\(id) right-click opens", SitePanel.showing(fixturePage) != nil)
+                                    later(0.5) {
+                                        let wv = fixturePage.webView
+                                        let away = wv.convert(NSPoint(x: wv.bounds.maxX - 30, y: wv.isFlipped ? wv.bounds.maxY - 30 : 30), to: nil)
+                                        post(.leftMouseDown, at: away, in: w)
+                                        post(.leftMouseUp, at: away, in: w)
+                                        later(0.5) {
+                                            check("\(id) outside click closes", SitePanel.current(in: w) == nil)
+                                            guard let p = SitePanel.present(for: fixturePage, byItself: false) else { check("\(id) reopens", false); next(); return }
+                                            p.debugToggleSwitch()
+                                            check("\(id) switch allows site", Settings.current.popupAllowedSites == [fixtureHost] && p.popupSwitch?.state == .on)
+                                            p.debugToggleSwitch()
+                                            check("\(id) switch blocks again", Settings.current.popupAllowedSites.isEmpty && p.popupSwitch?.state == .off)
+                                            check("\(id) toggling keeps blocked list", p.openButtons.count == 1)
+                                            let count = self.store.currentSpace.today.count
+                                            p.debugAlwaysAllow()
+                                            later(1.5) {
+                                                let tab = self.store.selected
+                                                check("\(id) bar allow opens tab", self.store.currentSpace.today.count == count + 1 && tab?.page?.webView.url?.query == "case=\(id)")
+                                                check("\(id) bar allow same logins", tab?.page?.webView.configuration.websiteDataStore === wv.configuration.websiteDataStore)
+                                                check("\(id) bar site remembered", Settings.current.popupAllowedSites == [fixtureHost])
+                                                check("\(id) panel leaves with its tab", SitePanel.current(in: w) == nil)
+                                                self.store.select(fixture)
+                                                later(0.4) {
+                                                    check("\(id) bar icon gone once opened", !sb.popupIconShown && sb.siteButtonState == .quiet)
+                                                    let back = SitePanel.present(for: fixturePage, byItself: false)
+                                                    check("\(id) switch shows allowed", back?.popupSwitch?.state == .on && back?.allowButton == nil)
+                                                    back?.debugToggleSwitch()
+                                                    check("\(id) switch blocks again after allow", Settings.current.popupAllowedSites.isEmpty)
+                                                    back?.close(animated: false)
+                                                    next()
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -905,73 +1026,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     guard i < cases.count else { privateStep(); return }
                     let (id, expected, action) = cases[i]
                     if m.peek != nil { m.dismissPeek(animated: false) }
+                    SitePanel.current(in: w)?.close(animated: false)
                     self.store.select(fixture)
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                        guard let wv = fixture.page?.webView else { log("popup: fixture page gone"); return }
+                    later(0.4) {
+                        let wv = fixturePage.webView
                         let tabs = self.store.currentSpace.today.count
                         click(id, in: wv) {
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
-                                let notice = PopupNotice.current(on: wv)
+                            later(2.6) {
+                                let panel = SitePanel.showing(fixturePage)
                                 let opened = self.store.currentSpace.today.count > tabs || m.peek != nil
-                                let got = opened ? "open" : notice != nil ? "notice" : "none"
+                                let got = opened ? "open" : panel != nil ? "panel" : "none"
                                 log("popup: \(id) expected=\(expected) got=\(got)")
-                                if let notice, action == "bar" || action == "nav" {
-                                    // The address box: the icon, its menu, the right-click toggle, and the icon going
-                                    // away once the page navigates.
-                                    notice.dismiss()
-                                    let sb = m.sidebar
-                                    log("popup: \(id) bar icon shown expected=true got=\(sb.popupIconShown)")
-                                    log("popup: \(id) bar tip names site expected=true got=\(sb.popupIconTip?.hasSuffix(fixtureHost) ?? false)")
-                                    if action == "nav" {
-                                        wv.reload()
-                                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                                            log("popup: \(id) bar icon gone after reload expected=true got=\(!sb.popupIconShown)")
-                                            step(i + 1)
-                                        }
-                                        return
+                                guard let panel, let action else { panel?.close(animated: false); step(i + 1); return }
+                                switch action {
+                                case "bar":
+                                    barChecks(id, panel) { step(i + 1) }
+                                case "nav":
+                                    check("\(id) bar icon shown", sb.popupIconShown)
+                                    wv.reload()
+                                    later(2) {
+                                        check("\(id) bar icon gone after reload", !sb.popupIconShown)
+                                        check("\(id) panel gone after reload", SitePanel.current(in: w) == nil)
+                                        step(i + 1)
                                     }
-                                    let menu = sb.blockedPopupMenu()
-                                    let titles = menu?.items.map(\.title) ?? []
-                                    log("popup: \(id) bar menu offers open expected=true got=\(titles.contains { $0.hasPrefix("Open localhost") })")
-                                    let allowAt = titles.firstIndex(of: "Always Allow Pop-ups on \(fixtureHost)")
-                                    log("popup: \(id) bar menu offers allow expected=true got=\(allowAt != nil)")
-                                    let site = sb.sitePopupMenu()
-                                    log("popup: \(id) right-click toggle off expected=true got=\(site?.items.first?.title == "Allow Pop-ups on \(fixtureHost)" && site?.items.first?.state == .off)")
+                                default:
+                                    check("\(id) names site", panel.titleText == fixtureHost)
+                                    let mid = panel.convert(NSPoint(x: panel.bounds.midX, y: panel.bounds.midY), to: nil)
+                                    let hit = w.contentView?.hitTest(w.contentView!.convert(mid, from: nil))
+                                    check("\(id) panel takes clicks", hit.map { $0 === panel || $0.isDescendant(of: panel) } ?? false)
                                     let count = self.store.currentSpace.today.count
-                                    if let allowAt { menu?.performActionForItem(at: allowAt) }
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                                    action == "allow" ? panel.debugAlwaysAllow() : panel.debugOpen(0)
+                                    later(1.5) {
                                         let tab = self.store.selected
-                                        log("popup: \(id) bar allow opens tab expected=true got=\(self.store.currentSpace.today.count == count + 1 && tab?.page?.webView.url?.query == "case=\(id)")")
-                                        log("popup: \(id) bar site remembered expected=true got=\(Settings.current.popupAllowedSites == [fixtureHost])")
-                                        self.store.select(fixture)
-                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                                            log("popup: \(id) bar icon gone once opened expected=true got=\(!sb.popupIconShown)")
-                                            let toggle = sb.sitePopupMenu()
-                                            log("popup: \(id) right-click toggle on expected=true got=\(toggle?.items.first?.state == .on)")
-                                            toggle?.performActionForItem(at: 0)
-                                            log("popup: \(id) right-click blocks again expected=true got=\(Settings.current.popupAllowedSites.isEmpty)")
-                                            step(i + 1)
+                                        check("\(id) \(action) opens tab", self.store.currentSpace.today.count == count + 1 && tab?.page?.webView.url?.query == "case=\(id)")
+                                        check("\(id) \(action) same logins", tab?.page?.webView.configuration.websiteDataStore === wv.configuration.websiteDataStore)
+                                        check("\(id) \(action) panel gone", SitePanel.current(in: w) == nil)
+                                        if action == "allow" {
+                                            check("\(id) site remembered", Settings.current.popupAllowedSites == [fixtureHost])
                                         }
+                                        step(i + 1)
                                     }
-                                    return
-                                }
-                                guard let notice, let action else { notice?.dismiss(); step(i + 1); return }
-                                log("popup: \(id) names site expected=true got=\(notice.message.hasSuffix(fixtureHost))")
-                                // A real click at the notice's middle must reach the notice, not the page under it.
-                                let mid = wv.convert(NSPoint(x: notice.frame.midX, y: notice.frame.midY), to: wv.superview)
-                                let hit = wv.superview?.hitTest(mid)
-                                log("popup: \(id) notice takes clicks expected=true got=\(hit.map { $0 === notice || $0.isDescendant(of: notice) } ?? false)")
-                                let count = self.store.currentSpace.today.count
-                                action == "allow" ? notice.allowTapped() : notice.openTapped()
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                                    let tab = self.store.selected
-                                    log("popup: \(id) \(action) opens tab expected=true got=\(self.store.currentSpace.today.count == count + 1 && tab?.page?.webView.url?.query == "case=\(id)")")
-                                    log("popup: \(id) \(action) same logins expected=true got=\(tab?.page?.webView.configuration.websiteDataStore === wv.configuration.websiteDataStore)")
-                                    log("popup: \(id) \(action) notice gone expected=true got=\(PopupNotice.current(on: wv) == nil)")
-                                    if action == "allow" {
-                                        log("popup: \(id) site remembered expected=true got=\(Settings.current.popupAllowedSites == [fixtureHost])")
-                                    }
-                                    step(i + 1)
                                 }
                             }
                         }
@@ -2144,8 +2238,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     check("page visible", "visible", parts.first ?? "")
                     check("allowed: page gets a position", wantText, parts.last ?? "")
                     check("asked first", "Allow example.org", Engine.shared.lastLocationPrompt ?? "none")
+                    // The site panel shows how this page stands, and only for as long as WebKit keeps the yes.
+                    if let page = self.store.selected?.page {
+                        check("panel: allowed this page", "allowed", "\(page.locationStatus)")
+                        check("address box: location button", "location", "\(self.main?.sidebar.siteButtonState ?? .none)")
+                        let panel = SitePanel.present(for: page, byItself: false)
+                        check("panel: says allowed", "Allowed until you leave or reload", panel?.locationLabel?.stringValue ?? "no panel")
+                        panel?.close(animated: false)
+                        page.webView.reload()
+                    }
                     load(answer: false) { got in
                         check("refused: permission denied", "error 1", got.split(separator: "|").last.map(String.init) ?? "")
+                        if let page = self.store.selected?.page {
+                            check("panel: refused this page", "denied", "\(page.locationStatus)")
+                            let panel = SitePanel.present(for: page, byItself: false)
+                            check("panel: says not allowed", "Not allowed this time", panel?.locationLabel?.stringValue ?? "no panel")
+                            panel?.close(animated: false)
+                        }
+                        let first = self.store.currentSpace.today.first { $0.page?.webView.url?.host == "example.org" && $0 !== self.store.selected }
+                        check("reload forgets the yes", "none", "\(first?.page?.locationStatus ?? .denied)")
                         check("provider installed", "true", "\(GeolocationProvider.shared.isInstalled)")
                         check("provider started only after a yes", "1", "\(GeolocationProvider.shared.starts)")
                         log("geoprov: summary failed=\(failures)")
