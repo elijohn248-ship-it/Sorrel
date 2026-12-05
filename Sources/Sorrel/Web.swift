@@ -1213,7 +1213,17 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
 
     func downloadDidFinish(_ download: WKDownload) {
         guard let dest = downloadDestinations.removeValue(forKey: ObjectIdentifier(download)) else { return }
-        quarantine(dest, from: download, isPrivate: privateDownloads.remove(ObjectIdentifier(download)) != nil)
+        let isPrivate = privateDownloads.remove(ObjectIdentifier(download)) != nil
+        let source = download.originalRequest?.url
+        let origin = download.webView?.url
+        // The row stays "downloading" until the file has its final marking, so it can't be opened half-way.
+        DispatchQueue.global(qos: .utility).async {
+            Self.requarantine(dest, source: source, origin: origin, isPrivate: isPrivate)
+            DispatchQueue.main.async { [weak self] in self?.finishDownload(download, at: dest) }
+        }
+    }
+
+    private func finishDownload(_ download: WKDownload, at dest: URL) {
         if let r = record(for: download) {
             r.state = .done
             r.observation = nil
@@ -1232,25 +1242,58 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     /// Marks a downloaded file as coming from the internet, as Safari does. macOS then checks apps and
     /// installers with Gatekeeper and warns before opening them. Private downloads leave out the addresses,
     /// since macOS keeps a log of where quarantined files came from.
-    private func quarantine(_ file: URL, from download: WKDownload, isPrivate: Bool) {
-        var file = file
-        let existing = (try? file.resourceValues(forKeys: [.quarantinePropertiesKey]))?.quarantineProperties
-        if isQuietTest {
-            FileHandle.standardError.write("download: quarantine already set before Sorrel=\(existing != nil)\n".data(using: .utf8)!)
+    ///
+    /// Under the App Sandbox, the file WebKit writes arrives with macOS's "hard" quarantine (flags 0087: the 0x0004
+    /// bit, which Safari's 0081/0083 never carry), which stops downloaded apps opening, and the sandbox refuses to
+    /// change that marking (EPERM). So Birch writes the bytes into a fresh file (which the sandbox marks 0082), gives
+    /// it the download marking (result 0083, as Safari's) and swaps it into place. If anything fails, the original
+    /// file stays as it was: still quarantined, only more strictly.
+    private static func requarantine(_ file: URL, source: URL?, origin: URL?, isPrivate: Bool) {
+        let before = quarantineFlags(file)
+        let fm = FileManager.default
+        let temp = file.deletingLastPathComponent().appendingPathComponent(".birch-\(UUID().uuidString).download")
+        var ok = false
+        defer {
+            if !ok { try? fm.removeItem(at: temp) }
+            if isQuietTest {
+                FileHandle.standardError.write("download: quarantine before=\(before) after=\(quarantineFlags(file)) rewritten=\(ok)\n".data(using: .utf8)!)
+            }
         }
-        var props = existing ?? [:]
+        guard let input = try? FileHandle(forReadingFrom: file), fm.createFile(atPath: temp.path, contents: nil),
+              let output = try? FileHandle(forWritingTo: temp) else { return }
+        do {
+            defer { try? input.close(); try? output.close() }
+            while let chunk = try input.read(upToCount: 4 << 20), !chunk.isEmpty { try output.write(contentsOf: chunk) }
+            try output.synchronize()
+        } catch { return }
+        // Keep the original's permissions (an executable stays executable).
+        if let perms = (try? fm.attributesOfItem(atPath: file.path))?[.posixPermissions] {
+            try? fm.setAttributes([.posixPermissions: perms], ofItemAtPath: temp.path)
+        }
+        var props: [String: Any] = (try? temp.resourceValues(forKeys: [.quarantinePropertiesKey]))?.quarantineProperties ?? [:]
         props[kLSQuarantineAgentNameKey as String] = "Birch"
         props[kLSQuarantineTypeKey as String] = kLSQuarantineTypeWebDownload as String
-        if isPrivate {
-            props[kLSQuarantineDataURLKey as String] = nil
-            props[kLSQuarantineOriginURLKey as String] = nil
-        } else {
-            if let u = download.originalRequest?.url { props[kLSQuarantineDataURLKey as String] = u }
-            if let u = download.webView?.url, u.scheme?.hasPrefix("http") == true { props[kLSQuarantineOriginURLKey as String] = u }
+        props[kLSQuarantineDataURLKey as String] = nil
+        props[kLSQuarantineOriginURLKey as String] = nil
+        if !isPrivate {
+            if let source { props[kLSQuarantineDataURLKey as String] = source }
+            if let origin, origin.scheme?.hasPrefix("http") == true { props[kLSQuarantineOriginURLKey as String] = origin }
         }
         var values = URLResourceValues()
         values.quarantineProperties = props
-        try? file.setResourceValues(values)
+        var marked = temp
+        // Never swap in a file that lost its quarantine: it must carry the download bit (0x0001).
+        guard (try? marked.setResourceValues(values)) != nil,
+              let flags = UInt32(quarantineFlags(temp), radix: 16), flags & 0x1 != 0 else { return }
+        ok = rename(temp.path, file.path) == 0
+    }
+
+    /// The flags field of a file's quarantine attribute ("0083"), or "none".
+    static func quarantineFlags(_ file: URL) -> String {
+        var buf = [CChar](repeating: 0, count: 512)
+        let n = getxattr(file.path, "com.apple.quarantine", &buf, buf.count - 1, 0, 0)
+        guard n > 0 else { return "none" }
+        return String(String(cString: buf).prefix { $0 != ";" })
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {

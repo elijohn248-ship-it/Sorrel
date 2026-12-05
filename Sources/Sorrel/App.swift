@@ -2391,6 +2391,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
         }
+        if let spec = env["SORREL_QTNTEST"], let file = URL(string: spec), let dir = env["SORREL_DOWNLOADS"] {
+            // Download marking: the same file from a normal tab and a private window. Both must end with Safari's
+            // quarantine flags (0083: downloaded, by a sandboxed app, without the hard 0x0004 bit); only the normal
+            // one may record where it came from. Logs flags and booleans only.
+            let priv = MiniWindowController.present(url: URL(string: "https://example.com/"), isPrivate: true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                if let wv = self.activeWebView { Engine.shared.startDownload(file, in: wv) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                    Engine.shared.startDownload(file, in: priv.page.webView)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+                        func check(_ what: String, _ ok: Bool) { log("qtn: \(what) expected=true got=\(ok) -> \(ok ? "PASS" : "FAIL")") }
+                        let records = Engine.shared.downloads
+                        for r in records {
+                            let q = (try? r.file.resourceValues(forKeys: [.quarantinePropertiesKey]))?.quarantineProperties ?? [:]
+                            let hasURL = q[kLSQuarantineDataURLKey as String] != nil || q[kLSQuarantineOriginURLKey as String] != nil
+                            let kind = r.isPrivate ? "private" : "normal"
+                            check("\(kind) finished", r.state == .done)
+                            check("\(kind) flags 0083 (got \(Engine.quarantineFlags(r.file)))", Engine.quarantineFlags(r.file) == "0083")
+                            // Under the sandbox macOS doesn't hand the address back (or keep it) even when Birch sets
+                            // it, so for normal downloads this is information only; private ones must never have it.
+                            if r.isPrivate { check("private source address left out", !hasURL) } else { log("qtn: normal source address recorded=\(hasURL) (info)") }
+                        }
+                        check("one normal and one private download", records.filter(\.isPrivate).count == 1 && records.count == 2)
+                        let left = (try? FileManager.default.contentsOfDirectory(atPath: dir))?.filter { $0.hasPrefix(".birch-") } ?? ["?"]
+                        check("no temporary files left", left.isEmpty)
+                        NSApp.terminate(nil)
+                    }
+                }
+            }
+        }
         if let spec = env["SORREL_IMPORTDRY"] {
             // Browser import, readers only: "<source id>:<folder or file>[;…]". Logs counts, never titles or addresses.
             for part in spec.split(separator: ";") {
