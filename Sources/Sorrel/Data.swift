@@ -294,11 +294,21 @@ final class ZoomStore {
            let d = try? JSONDecoder().decode([String: Double].self, from: data) { levels = d }
     }
 
-    func level(forHost host: String?) -> Double { host.flatMap { levels[$0] } ?? 1 }
+    /// A site's own zoom, or the default from Settings ▸ Websites.
+    func level(forHost host: String?) -> Double { host.flatMap { levels[$0] } ?? Settings.current.defaultPageZoom }
 
     func set(_ level: Double, forHost host: String?) {
         guard let host else { return }
-        if abs(level - 1) < 0.01 { levels[host] = nil } else { levels[host] = level }
+        if abs(level - Settings.current.defaultPageZoom) < 0.01 { levels[host] = nil } else { levels[host] = level }
+        save()
+    }
+
+    /// How many sites keep a zoom of their own (Settings ▸ Websites).
+    var siteCount: Int { levels.count }
+
+    /// Settings ▸ Websites ▸ Reset All: every site goes back to the default zoom.
+    func resetAll() {
+        levels = [:]
         save()
     }
 

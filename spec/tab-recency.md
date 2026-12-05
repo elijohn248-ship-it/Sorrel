@@ -1,6 +1,6 @@
 # Control+Tab recency
 
-Spec 2.0.0. Fixture: `tab-recency` (12 scenarios on the real store). Source: `Models.swift` (Store.cycleTab, endTabCycle, select, cycleOrder), `App.swift` (key monitor), `TabSwitcher.swift`.
+Spec 3.0.0. Fixture: `tab-recency` (12 scenarios on the real store). Source: `Models.swift` (Store.cycleTab, endTabCycle, select, cycleOrder), `App.swift` (key monitor), `TabSwitcher.swift`.
 
 ## Inputs
 

@@ -2,6 +2,12 @@
 
 Snapshot from supplied documentation (latest recorded publication 2026-11-26). Verify live git ancestry, current worktrees, CI and branch permissions before implementation. No merge or release authorization is implied.
 
+## Branch layout (2026-12-05)
+
+- Chromium work happens in one worktree, `~/Documents/ChatGPT/sorrel/birch-chromium`, on branch `chromium` (pushed; started from `cx-macos-ui-match` 5167d25, which contains every earlier Chromium branch). Task branches start from `chromium`. Its builds take dependencies from its own `build/deps` (stock CEF) and the patched CEF in `../cef-build/dist`.
+- `main` (Mac, through 3abaf43: v0.7.0, Settings redesign, site panel, location and pop-ups, spec 3.0.0) merged into `chromium` 2026-12-05. Owed Chromium work from it is in `PARITY.md`.
+- Removed 2026-12-05 (all commits kept in `chromium`): worktrees `birch-baseline`, `birch-linux-frame`, the parity-audit worktree, `birch-site-permissions`. Its uncommitted camera/microphone site-request work is saved as WIP commit 61d9b53 on local branch `site-permissions` (unreviewed, based on 50bfb7b).
+
 ## Chromium macOS UX pass: approved gated items (2026-12-05)
 
 - Owner approvals, 2026-12-05 (in chat): the sidebar media player (including the UI-channel widening), real site favicons (new https icon requests, per normal profile, never private), and using the patched see-through CEF for the command bar, switcher and Peek overlays. Not approved or not attempted: sleeping-tab history/scroll snapshots.

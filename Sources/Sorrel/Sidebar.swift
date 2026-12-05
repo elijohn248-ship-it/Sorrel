@@ -486,10 +486,40 @@ private final class ExtensionIconButton: NSButton {
     override var mouseDownCanMoveWindow: Bool { false }
 }
 
+/// What the address box's site button says about the selected page.
+enum SiteButtonState: Equatable {
+    case none, quiet, location
+    case blocked(Int, String?)
+
+    var isAlert: Bool { self != .none && self != .quiet }
+    func sameKind(as other: SiteButtonState) -> Bool {
+        switch (self, other) {
+        case (.blocked, .blocked), (.location, .location): return true
+        default: return self == other
+        }
+    }
+
+    static func of(_ page: Page?) -> SiteButtonState {
+        guard let page, let info = SiteInfo.of(page) else { return .none }
+        if info.blockedCount > 0 {
+            let host = page.blockedPopups.last?.host ?? page.blockedBlankHosts.last
+            return .blocked(info.blockedCount, Site.display(host))
+        }
+        return info.location == .allowed ? .location : .quiet
+    }
+}
+
 private final class URLPill: NSView {
     let label = NSTextField(labelWithString: "")
     var onClick: (() -> Void)?
     var onCopy: (() -> Void)?
+    /// The site button was clicked, or the address box right-clicked: open the site panel (SitePanel.swift).
+    var onSitePanel: (() -> Void)?
+    /// Opens the site panel. On websites it shows while the pointer is on the address box; it stays, in colour,
+    /// while the page has blocked pop-ups or may use the location (`SiteButtonState`).
+    private(set) var siteButton: IconButton!
+    private var siteWidth: NSLayoutConstraint!
+    private(set) var siteState: SiteButtonState = .none
     /// Switched-on extensions, shown at the right end of the address box.
     private let extensionStack = NSStackView()
     private var extensionButtons: [ExtensionIconButton] = []
@@ -524,6 +554,11 @@ private final class URLPill: NSView {
         copyButton = IconButton(symbol: "link", size: 12) { [weak self] in self?.onCopy?() }
         copyButton.isHidden = true
         addSubview(copyButton)
+        siteButton = IconButton(symbol: "slider.horizontal.3", size: 12) { [weak self] in self?.onSitePanel?() }
+        siteButton.isHidden = true
+        siteButton.setAccessibilityLabel("Site settings")
+        addSubview(siteButton)
+        siteWidth = siteButton.widthAnchor.constraint(equalToConstant: 0)
         extensionStack.orientation = .horizontal
         extensionStack.spacing = 0
         extensionStack.translatesAutoresizingMaskIntoConstraints = false
@@ -537,7 +572,11 @@ private final class URLPill: NSView {
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
             extensionStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -5),
             extensionStack.centerYAnchor.constraint(equalTo: centerYAnchor),
-            copyButton.trailingAnchor.constraint(equalTo: extensionStack.leadingAnchor, constant: -1),
+            copyButton.trailingAnchor.constraint(equalTo: siteButton.leadingAnchor, constant: -1),
+            siteButton.trailingAnchor.constraint(equalTo: extensionStack.leadingAnchor, constant: -1),
+            siteButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            siteButton.heightAnchor.constraint(equalToConstant: 24),
+            siteWidth,
             copyButton.centerYAnchor.constraint(equalTo: centerYAnchor),
             copyButton.widthAnchor.constraint(equalToConstant: 24),
             copyButton.heightAnchor.constraint(equalToConstant: 24),
@@ -566,6 +605,35 @@ private final class URLPill: NSView {
         for b in extensionButtons where id == nil || b.entryID == id { b.refresh() }
     }
 
+    /// What the site button shows for the selected page. `.none` (not a website) takes no room; `.quiet` shows
+    /// only while the pointer is on the address box; the others stay, in colour, with a little pop as they arrive.
+    func setSiteState(_ new: SiteButtonState) {
+        let old = siteState
+        siteState = new
+        siteWidth.constant = new == .none ? 0 : 24
+        switch new {
+        case .none, .quiet:
+            siteButton.image = symbol("slider.horizontal.3", size: 12)
+            siteButton.contentTintColor = .secondaryLabelColor
+            siteButton.toolTip = new == .none ? nil : "Site settings"
+        case .blocked(let count, let site):
+            siteButton.image = symbol("rectangle.on.rectangle.slash", size: 12)
+            siteButton.contentTintColor = .controlAccentColor
+            siteButton.toolTip = (count == 1 ? "Pop-up blocked" : "\(count) pop-ups blocked") + (site.map { " on \($0)" } ?? "")
+        case .location:
+            siteButton.image = symbol("location.fill", size: 11)
+            siteButton.contentTintColor = .controlAccentColor
+            siteButton.toolTip = "This page may use your location until you leave or reload"
+        }
+        let show = new.isAlert || (new == .quiet && hovered)
+        let wasAlert = old.isAlert && old.sameKind(as: new)
+        if show == !siteButton.isHidden { return }
+        siteButton.fade(in: show)
+        if show, new.isAlert, !wasAlert, !Motion.reduced { siteButton.layer?.popIn(scale: 0.6, rise: 0, duration: 0.3) }
+    }
+
+    override func rightMouseDown(with event: NSEvent) { onSitePanel?() }
+
     /// `insecure`: the page came over plain http://. An open lock goes in front of the host so that is never hidden.
     func set(_ text: String?, canCopy: Bool, insecure: Bool = false) {
         label.stringValue = text ?? "Search or enter address"
@@ -592,11 +660,13 @@ private final class URLPill: NSView {
     override func mouseEntered(with event: NSEvent) {
         hovered = true
         copyButton.fade(in: canCopy)
+        if siteState == .quiet { siteButton.fade(in: true) }
     }
 
     override func mouseExited(with event: NSEvent) {
         hovered = false
         copyButton.fade(in: false)
+        if siteState == .quiet { siteButton.fade(in: false) }
     }
 
     override func updateLayer() {
@@ -1286,6 +1356,10 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
 
         pill.onClick = { Commands.shared.run("tab.editURL") }
         pill.onCopy = { Commands.shared.run("tab.copyURL") }
+        pill.onSitePanel = { [weak self] in
+            guard let page = self?.store.selected?.page else { return }
+            SitePanel.toggle(for: page)
+        }
         extensionsChanged()
         favorites.heightConstraint = favorites.heightAnchor.constraint(equalToConstant: 0)
         favorites.onClick = { [weak self] in self?.store.select($0) }
@@ -1581,6 +1655,28 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
                      canCopy: item?.url?.hasPrefix("http") ?? false,
                      insecure: item?.host != nil && item?.url?.lowercased().hasPrefix("http://") == true)
         }
+        pill.setSiteState(SiteButtonState.of(item?.page))
+    }
+
+    // MARK: Site button and panel (address box)
+
+    /// Where the site panel hangs from: the address box, growing out of its site button.
+    var sitePanelAnchor: SitePanelAnchor {
+        SitePanelAnchor(view: pill, rect: pill.bounds, origin: pill.siteButton)
+    }
+
+    /// For tests: whether the site button shows for blocked pop-ups, its tooltip, and its state.
+    var popupIconShown: Bool { if case .blocked = pill.siteState { return !pill.siteButton.isHidden }; return false }
+    var popupIconTip: String? { pill.siteButton.toolTip }
+    var siteButtonState: SiteButtonState { pill.siteState }
+    var siteButtonView: NSView { pill.siteButton }
+    func debugClickSiteButton() { pill.siteButton.performClick(nil) }
+    func debugRightClickAddress() {
+        guard let w = window, let e = NSEvent.mouseEvent(with: .rightMouseDown, location: pill.convert(NSPoint(x: 20, y: pill.bounds.midY), to: nil),
+                                                        modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                        windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        else { return }
+        pill.rightMouseDown(with: e)
     }
 
     // MARK: Outline data

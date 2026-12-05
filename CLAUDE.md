@@ -14,6 +14,7 @@ The topical reference files once planned (`mac-*.md`, `chromium-*.md`, `ui-polis
 | Mac updater/release | C ▸ Updates; A ▸ 9.7 Cut a release (only when the owner asks) |
 | Chromium work | C ▸ Chromium edition (Module map, Build, Profile, Privacy defaults, Testing); `docs/chromium-agents.md`, `docs/dual-engine-plan.md` (relevant sections) |
 | Chromium UI | C ▸ Chromium edition ▸ UI host and UI-only channel, Spaces and sidebar; `chromium/ui/web/README.md`; `spec/` |
+| Look, layout and motion parity (either edition) | `docs/visual-reference.md`; `spec/visual/` once generated |
 | Chromium build or runtime tests | C ▸ Chromium edition ▸ Build, Testing, Zorin UI test download |
 | Chromium privacy/profile/engine | C ▸ Chromium edition ▸ Profile/data/private windows, Privacy and security defaults; `spec/security-invariants.md` |
 | Linux test updater/publication | C ▸ Chromium edition ▸ Linux test updater; current `BUGS.md`/`PROGRESS.md` entries |
@@ -22,6 +23,6 @@ The topical reference files once planned (`mac-*.md`, `chromium-*.md`, `ui-polis
 | Historical bugs or milestones | B, P (search only relevant entries) |
 | Before reporting done | A ▸ 12 Self-check, 11 Pitfalls |
 
-Everything the branches added after the snapshot (Chromium wave 3: command bar, navigation policy, Library, Peek, pop-ups, split view, find, memory, motion, Linux frame/sidebar work, CEF patch) is in `docs/agent-reference/archive/branches-2026-11-30/` (`CLAUDE.md` ▸ Chromium edition there is the current Chromium reference; open only the heading you need). `docs/agent-reference/archive/CLAUDE.md` and `AGENTS.md` there are the complete original snapshots (git `HEAD` at the migration, 50bfb7b); the condensed `AGENTS.md` rules above them are authoritative where stricter. Verify branch status live: archived text is evidence, not current state. Later entries may supersede older status descriptions, never silently supersede safety rules.
+Everything the branches added after the snapshot (Chromium wave 3: command bar, navigation policy, Library, Peek, pop-ups, split view, find, memory, motion, Linux frame/sidebar work, CEF patch) is in `docs/agent-reference/archive/branches-2026-11-30/` (`CLAUDE.md` ▸ Chromium edition there is the current Chromium reference; open only the heading you need). `docs/agent-reference/archive/CLAUDE.md` and `AGENTS.md` there are the complete originals (git `HEAD` at the migration, 50bfb7b), since updated with `main`'s changes through 3abaf43 (2026-12-04: Settings redesign, site panel, location, pop-ups; the archived `BUGS.md`/`PROGRESS.md` too); the condensed `AGENTS.md` rules above them are authoritative where stricter. Verify branch status live: archived text is evidence, not current state. Later entries may supersede older status descriptions, never silently supersede safety rules.
 
 Prefer Sonnet for bounded implementation and integration; escalate genuine architecture blockers to a stronger model. Do not spawn parallel agents by default. Use concise reports and batched tool output. Preserve required verification even when optimizing token use.

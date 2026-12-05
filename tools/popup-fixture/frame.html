@@ -1,0 +1,3 @@
+<!doctype html><meta charset=utf-8><style>body{margin:0}a,button{display:block;width:100vw;height:100vh;box-sizing:border-box}</style>
+<script>const q = new URLSearchParams(location.search), id = q.get('case'), T = 'http://127.0.0.1:' + location.port + '/target.html?case=' + id;
+document.write(q.get('mode') === 'link' ? '<a href="' + T + '" target="_blank">frame link</a>' : (q.get('mode') === 'delayed' ? '<button onclick="setTimeout(function(){window.open(T, \'_blank\')}, 1500)">frame delayed</button>' : '<button onclick="window.open(T, \'_blank\')">frame open</button>'));</script>

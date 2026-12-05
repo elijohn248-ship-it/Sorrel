@@ -84,6 +84,21 @@
     },
     {
       "expected" : {
+        "decoded_when_missing" : [
+
+        ],
+        "default" : [
+
+        ],
+        "swift_type" : "Array<String>"
+      },
+      "input" : {
+        "field" : "popupAllowedSites"
+      },
+      "name" : "popupAllowedSites"
+    },
+    {
+      "expected" : {
         "decoded_when_missing" : 120,
         "default" : 120,
         "swift_type" : "Double"
@@ -387,6 +402,28 @@
         "field" : "sidebarHoverWhenInactive"
       },
       "name" : "sidebarHoverWhenInactive"
+    },
+    {
+      "expected" : {
+        "decoded_when_missing" : 1,
+        "default" : 1,
+        "swift_type" : "Double"
+      },
+      "input" : {
+        "field" : "defaultPageZoom"
+      },
+      "name" : "defaultPageZoom"
+    },
+    {
+      "expected" : {
+        "decoded_when_missing" : 0,
+        "default" : 0,
+        "swift_type" : "Double"
+      },
+      "input" : {
+        "field" : "minimumFontSize"
+      },
+      "name" : "minimumFontSize"
     }
   ],
   "fixture" : "settings-fields",
@@ -397,5 +434,5 @@
   "sources" : [
     "Support.swift Settings() and Settings.init(from:) (real)"
   ],
-  "spec_version" : "2.0.0"
+  "spec_version" : "3.0.0"
 }

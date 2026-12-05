@@ -1,6 +1,6 @@
 # Saved data
 
-Spec 2.0.0. Fixtures: `state-decode`, `state-derived`, `settings-fields`, `settings-decode`, `archive-history-decode`, `history-behaviour`. Sources: `Models.swift`, `Support.swift`, `Data.swift`.
+Spec 3.0.0. Fixtures: `state-decode`, `state-derived`, `settings-fields`, `settings-decode`, `archive-history-decode`, `history-behaviour`. Sources: `Models.swift`, `Support.swift`, `Data.swift`.
 
 The profile folder holds plain JSON files. Each edition has **its own** profile folder (Mac: inside the `app.sorrel.browser` container; Chromium: `%LOCALAPPDATA%\Birch`, `~/.local/share/birch`). An edition never opens another edition's folder directly; moving data across is an explicit, validated import (dual-engine-plan.md ▸ Data and safety rules).
 
@@ -52,7 +52,7 @@ Live page objects, extension tab ids, the parent link (rebuilt from nesting), th
 
 ## settings.json
 
-Written pretty-printed with sorted keys. `settings-fields.json` lists all 31 fields with their Swift type, the default for a new profile, and what an old file without the key decodes to. In short: **every missing field takes its default, except `settingsVersion`, which reads as 1**.
+Written pretty-printed with sorted keys. `settings-fields.json` lists all 34 fields with their Swift type, the default for a new profile, and what an old file without the key decodes to. In short: **every missing field takes its default, except `settingsVersion`, which reads as 1**.
 
 Loading (`settings-decode.json`):
 
@@ -77,6 +77,9 @@ Loading (`settings-decode.json`):
 | `controlTabUsesRecency` | true | yes |
 | `peekLinksFromAllTabs`, `peekLinksFromPinnedTabs`, `peekExcludedSites` | true, true, 14 search sites | yes |
 | `externalLinksOpenInMiniWindow` | true | yes |
+| `popupAllowedSites` (hosts whose pop-ups open without asking) | [] | yes |
+| `defaultPageZoom` (zoom for sites with no zoom of their own; 1 = 100%) | 1 | yes |
+| `minimumFontSize` (points; 0 = no minimum) | 0 | yes |
 | `sidebarHoverEdgeWidth`, `sidebarOvershootReach`, `sidebarHideDelay`, `sidebarExitTolerance`, `sidebarAnimationDuration`, `sidebarHoverWhenInactive` | 14, 90, 0.12, 14, 0.2, true | yes (points/seconds) |
 | `checkForUpdates`, `installUpdatesAutomatically` | true, false | yes (each edition has its own feed) |
 | `autoUpdateBlocker` | true | yes (meaning: keep the built-in uBlock Origin Lite current) |
@@ -84,7 +87,7 @@ Loading (`settings-decode.json`):
 | `fallbackBrowser` | "Helium" | **edition-specific** (an app name on this OS) |
 | `extensionStates`, `extensionGrants`, `extensionApproved` | {} | **edition-specific** (keyed by the engine's extension id; grants are WebKit permission strings `perm:`/`match:`/`url:`) |
 
-Settings UI choices (for matching menus): archive Never/12 h/24 h/7 d/30 d (0/12/24/168/720); sleep Never/30 min/1 h/2 h/6 h (0/30/60/120/360); remove history Never/1 d/1 wk/2 wk/1 mo/1 yr (0/1/7/14/30/365). Peek menu: "From every tab" = all true; "From pinned tabs and favorites only" = all false, pinned true; "Never" = both false.
+Settings UI choices (for matching menus): archive Never/12 h/24 h/7 d/30 d (0/12/24/168/720); sleep Never/30 min/1 h/2 h/6 h (0/30/60/120/360); remove history Never/1 d/1 wk/2 wk/1 mo/1 yr (0/1/7/14/30/365). Default page zoom 75/85/90/100/110/115/125/150/175/200% (1 = 100%); minimum font size None/9/10/11/12/14/16/18/20/24 pt. Peek menu: "From every tab" = all true; "From pinned tabs and favorites only" = all false, pinned true; "Never" = both false.
 
 ## archive.json
 
@@ -100,4 +103,4 @@ A JSON array, created as `[\n]` if missing and never rewritten. Same entry forma
 
 ## Other files (not covered by fixtures)
 
-`keybindings.json` / `keybindings.default.json`: keybindings.md. `zoom.json` (`{host: level}`, 1 omitted), `downloads.json`, `blocker.json` + `rulelists/`, `Extensions/`, `BundledExtensions/`, `Updates/` and `favicons/` are edition-specific or engine output; don't share them.
+`keybindings.json` / `keybindings.default.json`: keybindings.md. `zoom.json` (`{host: level}`, a level equal to `defaultPageZoom` omitted), `downloads.json`, `blocker.json` + `rulelists/`, `Extensions/`, `BundledExtensions/`, `Updates/` and `favicons/` are edition-specific or engine output; don't share them.

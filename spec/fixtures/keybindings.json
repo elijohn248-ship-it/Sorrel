@@ -27,6 +27,7 @@
           "cmd+9" : "tab.select.9",
           "cmd+d" : "tab.togglePin",
           "cmd+f" : "find.show",
+          "cmd+g" : "find.next",
           "cmd+k cmd+r" : "config.reload",
           "cmd+k cmd+t" : "theme.edit",
           "cmd+l" : "tab.editURL",
@@ -38,6 +39,7 @@
           "cmd+shift+c" : "tab.copyURL",
           "cmd+shift+d" : "tab.toggleFavorite",
           "cmd+shift+delete" : "data.clearRecent",
+          "cmd+shift+g" : "find.previous",
           "cmd+shift+n" : "private.new",
           "cmd+shift+o" : "tab.openInFallback",
           "cmd+shift+r" : "tab.hardReload",
@@ -806,6 +808,14 @@
       "title" : "Find on Page"
     },
     {
+      "id" : "find.next",
+      "title" : "Find Next"
+    },
+    {
+      "id" : "find.previous",
+      "title" : "Find Previous"
+    },
+    {
       "id" : "view.zoomIn",
       "title" : "Zoom In"
     },
@@ -1007,5 +1017,5 @@
     "Commands.swift Keybindings.defaults/normalize/pretty/reload/setShortcut/displayAll/command(onStroke:) (real)",
     "Commands.shared.all after launch (real)"
   ],
-  "spec_version" : "2.0.0"
+  "spec_version" : "3.0.0"
 }

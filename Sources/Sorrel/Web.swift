@@ -1,6 +1,5 @@
 import AppKit
 import WebKit
-import CoreLocation
 import ScreenTime
 
 final class SorrelWebView: WKWebView {
@@ -117,6 +116,17 @@ final class Page: NSObject {
     /// Native playback state, including media whose tab is muted. Keeps background music awake.
     var mediaIsPlaying = false
     var favicon: NSImage?
+    /// Pop-ups this page asked for and Birch blocked (no recent click), newest last; the address box offers to
+    /// open them or allow the site. Memory only; cleared when the page navigates.
+    var blockedPopups: [(request: URLRequest, host: String)] = []
+    /// Sites (the page or a frame on it) that asked for a blank window it meant to fill in itself, blocked the same
+    /// way: nothing to open later, but the site panel offers to allow them. Memory only; cleared on navigation.
+    var blockedBlankHosts: [String] = []
+    /// How this page's last location question was answered (`Engine.askForLocation`). Only what WebKit itself
+    /// still holds: a yes lasts until the page reloads or navigates, when this goes back to `.none`. Never saved,
+    /// never used to answer: Birch asks every time.
+    enum LocationStatus: Equatable { case none, allowed, denied }
+    var locationStatus: LocationStatus = .none
     private var observations: [NSKeyValueObservation] = []
 
     init(webView: SorrelWebView, profileID: UUID?) {
@@ -152,6 +162,7 @@ final class Page: NSObject {
             Extensions.shared.tabChanged(item)
         }
         onChange?(self)
+        SitePanel.pageChanged(self)
     }
 
     func teardown() {
@@ -385,6 +396,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
 
     func makeConfiguration(profileID: UUID?, isPrivate: Bool = false) -> WKWebViewConfiguration {
         let c = WKWebViewConfiguration()
+        GeolocationProvider.shared.install(for: c)
         if isPrivate {
             c.websiteDataStore = .nonPersistent()
         } else {
@@ -396,11 +408,25 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         // Present as Safari so sites serve the same pages they serve Safari.
         c.applicationNameForUserAgent = "Version/\(Self.safariVersion) Safari/605.1.15"
         c.preferences.isElementFullscreenEnabled = true
+        c.preferences.minimumFontSize = CGFloat(Settings.current.minimumFontSize)   // Settings ▸ Websites
         c.preferences.setValue(true, forKey: "developerExtrasEnabled")
-        c.preferences.javaScriptCanOpenWindowsAutomatically = false
+        // WebKit drops a window a page opens long after the click without telling anyone. When Birch can tell clicked
+        // windows apart (`clickOpenedWindow`), it gets every request and blocks those itself, with a notice.
+        c.preferences.javaScriptCanOpenWindowsAutomatically = Self.decidesPopups
         c.upgradeKnownHostsToHTTPS = true
         c.allowsAirPlayForMediaPlayback = true
         return c
+    }
+
+    /// Settings ▸ Websites changed: every open page takes the new minimum font size, and the new default zoom
+    /// unless its site keeps a zoom of its own.
+    func applyDisplaySettings() {
+        let views = Store.profile.allTabs.compactMap { $0.item.page?.webView } + MiniWindowController.all.map { $0.page.webView }
+        for wv in views {
+            wv.configuration.preferences.minimumFontSize = CGFloat(Settings.current.minimumFontSize)
+            let zoom = ZoomStore.shared.level(forHost: wv.url?.host)
+            if abs(wv.pageZoom - zoom) > 0.001 { wv.pageZoom = zoom }
+        }
     }
 
     func makePage(profileID: UUID?, configuration: WKWebViewConfiguration? = nil, isPrivate: Bool = false) -> Page {
@@ -616,8 +642,14 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         internalLoads[id] = nil
         // Anything other than the not-secure warning itself ends its offer to continue.
         if let offer = insecureOffers[id], webView.url?.absoluteString != offer.absoluteString { insecureOffers[id] = nil }
-        // A new page starts with a clean slate for dialogs.
+        // A new page starts with a clean slate for dialogs and blocked pop-ups.
         dialogCounts[id] = nil
+        if let p = page(webView), !p.blockedPopups.isEmpty || !p.blockedBlankHosts.isEmpty || p.locationStatus != .none {
+            p.blockedPopups = []
+            p.blockedBlankHosts = []
+            p.locationStatus = .none
+            p.changed()
+        }
         silencedPages.remove(id)
         if let tried = upgrades[id], webView.url?.scheme == "https", webView.url?.host == tried.host { upgrades[id] = nil }
         // Each site remembers its own zoom level.
@@ -842,10 +874,92 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             onPeek?(url, source)
             return nil
         }
+        if Self.decidesPopups, !Self.clickOpenedWindow(navigationAction) {
+            // Opened without a recent click: often a site that waited on its server first (UWorld's account and
+            // class links), sometimes an ad. Blocked as WebKit would, but the person is told and can open it.
+            let host = navigationAction.sourceFrame.securityOrigin.host
+            if !Site.host(host, isIn: Settings.current.popupAllowedSites) {
+                if let source, webView.window != nil { blockedPopup(navigationAction.request, host: host, from: source) }
+                return nil
+            }
+        }
         let newPage = makePage(profileID: source?.profileID, configuration: configuration,
                                isPrivate: source?.isPrivate ?? false)
         onNewPage?(newPage, source)
         return newPage.webView
+    }
+
+    /// Whether WebKit's `_isUserInitiated` can be read. If a later WebKit drops it, Birch leaves pop-up blocking
+    /// to WebKit as before (silent), rather than guessing.
+    static let decidesPopups = WKNavigationAction.instancesRespond(to: NSSelectorFromString("_isUserInitiated"))
+
+    /// WebKit's own answer to "did a click (or key press) allow this window?": true within its gesture rules
+    /// (the click itself, short timers, a quick fetch), false once that has run out (measured: 1.5 s later).
+    static func clickOpenedWindow(_ action: WKNavigationAction) -> Bool {
+        let sel = NSSelectorFromString("_isUserInitiated")
+        guard action.responds(to: sel) else { return false }
+        typealias Getter = @convention(c) (AnyObject, Selector) -> Bool
+        return unsafeBitCast(action.method(for: sel), to: Getter.self)(action, sel)
+    }
+
+    /// A blocked pop-up on a page that is on screen: the address box shows its site button, and the site panel
+    /// drops out of it by itself, offering to open it (in a tab beside the source, with the source's logins: a
+    /// copy of its configuration) or to allow the site from now on (SitePanel.swift).
+    private func blockedPopup(_ request: URLRequest, host: String, from source: Page) {
+        if Self.popupOpensSomething(request) {
+            source.blockedPopups.append((request, host))
+            if source.blockedPopups.count > 10 { source.blockedPopups.removeFirst() }
+        } else {
+            source.blockedBlankHosts.append(host)
+            if source.blockedBlankHosts.count > 10 { source.blockedBlankHosts.removeFirst() }
+        }
+        source.changed()
+        SitePanel.present(for: source, byItself: true)
+    }
+
+    /// False for a blank window the page meant to fill in itself: there is nothing to open later.
+    private static func popupOpensSomething(_ request: URLRequest) -> Bool {
+        request.url.map { !["", "about"].contains(($0.scheme ?? "").lowercased()) } ?? false
+    }
+
+    /// Opens a pop-up Birch blocked, as a tab beside its source with a copy of the source's configuration (same
+    /// logins; a private page's stays private). Taken off the source's blocked list.
+    func openBlockedPopup(_ request: URLRequest, from source: Page) {
+        if let i = source.blockedPopups.firstIndex(where: { $0.request == request }) {
+            source.blockedPopups.remove(at: i)
+            source.changed()
+        }
+        guard let cfg = source.webView.configuration.copy() as? WKWebViewConfiguration else { return }
+        let newPage = makePage(profileID: source.profileID, configuration: cfg, isPrivate: source.isPrivate)
+        onNewPage?(newPage, source)
+        newPage.webView.load(request)
+    }
+
+    /// Opens every pop-up `source` blocked, oldest first.
+    func openBlockedPopups(from source: Page) {
+        source.blockedPopups.map(\.request).forEach { openBlockedPopup($0, from: source) }
+    }
+
+    /// Whether pages on `host` may open windows without a fresh click (Settings ▸ Privacy ▸ Pop-ups allowed on).
+    func popupsAllowed(on host: String?) -> Bool {
+        Site.host(host, isIn: Settings.current.popupAllowedSites)
+    }
+
+    /// Lets pages on `host` (and its subdomains) open pop-ups from now on.
+    func allowPopups(on host: String) {
+        let h = host.lowercased()
+        guard !h.isEmpty, !popupsAllowed(on: h) else { return }
+        Settings.current.popupAllowedSites.append(h)
+        Settings.current.save()
+    }
+
+    /// Blocks pop-ups on `host` again: removes every allow-list entry that covers it (the site itself or a
+    /// parent domain written in the list, or the bare brand name).
+    func blockPopups(on host: String) {
+        let h = host.lowercased()
+        guard !h.isEmpty else { return }
+        Settings.current.popupAllowedSites.removeAll { Site.host(h, isIn: [$0]) }
+        Settings.current.save()
     }
 
     func webViewDidClose(_ webView: WKWebView) {
@@ -965,10 +1079,13 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     // was silently refused. Off unless the person says yes: a hidden tab, a closed window or no answer all mean no.
     // Nothing is remembered: WebKit keeps a yes only for the page that asked, so a reload or the next visit asks
     // again. Same behaviour in private windows.
+    // This one answers with a three-way WKPermissionDecision (prompt 0, grant 1, deny 2), not a Bool. It was typed
+    // Bool until 2026-12-04: "Allow" (1) happened to mean grant, but "Don't Allow" (0) meant "prompt" (WebKit's own
+    // alert) and could carry stray high bits, leaving the page hanging. Always answer grant or deny explicitly.
     @objc(_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:)
     func locationRequest(_ webView: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo,
-                         decisionHandler: @escaping (Bool) -> Void) {
-        askForLocation(webView, asker: origin.host, decisionHandler)
+                         decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        askForLocation(webView, asker: origin.host) { decisionHandler($0 ? .grant : .deny) }
     }
 
     /// Older WebKit spelling of the same question; WebKit uses the one above when both exist.
@@ -982,6 +1099,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     /// Test runs: the last location question and what to answer it (never shows a sheet).
     private(set) var lastLocationPrompt: String?
     var debugLocationAnswer: Bool?
+    private(set) var debugLocationAsks = 0
 
     private func askForLocation(_ webView: WKWebView, asker: String, _ decisionHandler: @escaping (Bool) -> Void) {
         let id = ObjectIdentifier(webView)
@@ -991,8 +1109,10 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         let top = webView.url?.host ?? asker
         let message = "Allow \(site) to use your location?"
         if isQuietTest {
+            debugLocationAsks += 1
             lastLocationPrompt = message
             decisionHandler(debugLocationAnswer ?? false)
+            noteLocationAnswer(debugLocationAnswer ?? false, in: webView)
             return
         }
         let alert = NSAlert()
@@ -1006,18 +1126,22 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             let granted = response == .alertSecondButtonReturn
             let waiting = self?.locationAsks.removeValue(forKey: id) ?? [decisionHandler]
             waiting.forEach { $0(granted) }
-            if granted { self?.warnIfMacLocationOff() }
+            self?.noteLocationAnswer(granted, in: webView)
         }
     }
 
-    /// A yes in Sorrel does nothing if macOS itself keeps Location Services from Sorrel; say where to change it.
-    private func warnIfMacLocationOff() {
-        switch CLLocationManager().authorizationStatus {
-        case .denied, .restricted:
-            onToast?("Location is off for Birch in System Settings ▸ Privacy & Security ▸ Location Services")
-        default:
-            break
-        }
+    /// The site panel shows how the page's question was answered, for as long as WebKit keeps that answer
+    /// (until the page reloads or navigates). Nothing else reads it.
+    private func noteLocationAnswer(_ granted: Bool, in webView: WKWebView) {
+        guard let p = page(webView) else { return }
+        p.locationStatus = granted ? .allowed : .denied
+        p.changed()
+    }
+
+    /// A yes in Birch does nothing if macOS itself keeps Location Services from Birch; say where to change it.
+    /// Told by `GeolocationProvider` when a page that was allowed starts asking for positions.
+    func warnMacLocationOff() {
+        onToast?("Location is off for Birch in System Settings ▸ Privacy & Security ▸ Location Services")
     }
 
     // MARK: Downloads
@@ -1101,7 +1225,17 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
 
     func downloadDidFinish(_ download: WKDownload) {
         guard let dest = downloadDestinations.removeValue(forKey: ObjectIdentifier(download)) else { return }
-        quarantine(dest, from: download, isPrivate: privateDownloads.remove(ObjectIdentifier(download)) != nil)
+        let isPrivate = privateDownloads.remove(ObjectIdentifier(download)) != nil
+        let source = download.originalRequest?.url
+        let origin = download.webView?.url
+        // The row stays "downloading" until the file has its final marking, so it can't be opened half-way.
+        DispatchQueue.global(qos: .utility).async {
+            Self.requarantine(dest, source: source, origin: origin, isPrivate: isPrivate)
+            DispatchQueue.main.async { [weak self] in self?.finishDownload(download, at: dest) }
+        }
+    }
+
+    private func finishDownload(_ download: WKDownload, at dest: URL) {
         if let r = record(for: download) {
             r.state = .done
             r.observation = nil
@@ -1120,25 +1254,58 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     /// Marks a downloaded file as coming from the internet, as Safari does. macOS then checks apps and
     /// installers with Gatekeeper and warns before opening them. Private downloads leave out the addresses,
     /// since macOS keeps a log of where quarantined files came from.
-    private func quarantine(_ file: URL, from download: WKDownload, isPrivate: Bool) {
-        var file = file
-        let existing = (try? file.resourceValues(forKeys: [.quarantinePropertiesKey]))?.quarantineProperties
-        if isQuietTest {
-            FileHandle.standardError.write("download: quarantine already set before Sorrel=\(existing != nil)\n".data(using: .utf8)!)
+    ///
+    /// Under the App Sandbox, the file WebKit writes arrives with macOS's "hard" quarantine (flags 0087: the 0x0004
+    /// bit, which Safari's 0081/0083 never carry), which stops downloaded apps opening, and the sandbox refuses to
+    /// change that marking (EPERM). So Birch writes the bytes into a fresh file (which the sandbox marks 0082), gives
+    /// it the download marking (result 0083, as Safari's) and swaps it into place. If anything fails, the original
+    /// file stays as it was: still quarantined, only more strictly.
+    private static func requarantine(_ file: URL, source: URL?, origin: URL?, isPrivate: Bool) {
+        let before = quarantineFlags(file)
+        let fm = FileManager.default
+        let temp = file.deletingLastPathComponent().appendingPathComponent(".birch-\(UUID().uuidString).download")
+        var ok = false
+        defer {
+            if !ok { try? fm.removeItem(at: temp) }
+            if isQuietTest {
+                FileHandle.standardError.write("download: quarantine before=\(before) after=\(quarantineFlags(file)) rewritten=\(ok)\n".data(using: .utf8)!)
+            }
         }
-        var props = existing ?? [:]
+        guard let input = try? FileHandle(forReadingFrom: file), fm.createFile(atPath: temp.path, contents: nil),
+              let output = try? FileHandle(forWritingTo: temp) else { return }
+        do {
+            defer { try? input.close(); try? output.close() }
+            while let chunk = try input.read(upToCount: 4 << 20), !chunk.isEmpty { try output.write(contentsOf: chunk) }
+            try output.synchronize()
+        } catch { return }
+        // Keep the original's permissions (an executable stays executable).
+        if let perms = (try? fm.attributesOfItem(atPath: file.path))?[.posixPermissions] {
+            try? fm.setAttributes([.posixPermissions: perms], ofItemAtPath: temp.path)
+        }
+        var props: [String: Any] = (try? temp.resourceValues(forKeys: [.quarantinePropertiesKey]))?.quarantineProperties ?? [:]
         props[kLSQuarantineAgentNameKey as String] = "Birch"
         props[kLSQuarantineTypeKey as String] = kLSQuarantineTypeWebDownload as String
-        if isPrivate {
-            props[kLSQuarantineDataURLKey as String] = nil
-            props[kLSQuarantineOriginURLKey as String] = nil
-        } else {
-            if let u = download.originalRequest?.url { props[kLSQuarantineDataURLKey as String] = u }
-            if let u = download.webView?.url, u.scheme?.hasPrefix("http") == true { props[kLSQuarantineOriginURLKey as String] = u }
+        props[kLSQuarantineDataURLKey as String] = nil
+        props[kLSQuarantineOriginURLKey as String] = nil
+        if !isPrivate {
+            if let source { props[kLSQuarantineDataURLKey as String] = source }
+            if let origin, origin.scheme?.hasPrefix("http") == true { props[kLSQuarantineOriginURLKey as String] = origin }
         }
         var values = URLResourceValues()
         values.quarantineProperties = props
-        try? file.setResourceValues(values)
+        var marked = temp
+        // Never swap in a file that lost its quarantine: it must carry the download bit (0x0001).
+        guard (try? marked.setResourceValues(values)) != nil,
+              let flags = UInt32(quarantineFlags(temp), radix: 16), flags & 0x1 != 0 else { return }
+        ok = rename(temp.path, file.path) == 0
+    }
+
+    /// The flags field of a file's quarantine attribute ("0083"), or "none".
+    static func quarantineFlags(_ file: URL) -> String {
+        var buf = [CChar](repeating: 0, count: 512)
+        let n = getxattr(file.path, "com.apple.quarantine", &buf, buf.count - 1, 0, 0)
+        guard n > 0 else { return "none" }
+        return String(String(cString: buf).prefix { $0 != ";" })
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {

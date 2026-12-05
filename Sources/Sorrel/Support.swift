@@ -94,6 +94,9 @@ struct Settings: Codable {
     var blockCookieNotices = false
     /// Sites where blocking is turned off.
     var blockingDisabledSites: [String] = []
+    /// Sites whose pages may open new tabs or windows without a fresh click (e.g. after waiting on their server).
+    /// Empty by default: elsewhere such pop-ups are blocked, with a notice offering to open them.
+    var popupAllowedSites: [String] = []
     /// Unpinned and pinned tabs left alone this long are unloaded to save memory, and reload when opened. 0 = never.
     var sleepTabsAfterMinutes = 120.0
     /// Suggest searches while typing. Off by default: it sends each keystroke to the search engine.
@@ -146,6 +149,10 @@ struct Settings: Codable {
     var sidebarAnimationDuration = 0.2
     /// Reveal the sidebar on hover even when Sorrel is not the frontmost app.
     var sidebarHoverWhenInactive = true
+    /// Zoom for pages whose site has no zoom of its own (Settings ▸ Websites; ⌘0 returns to it). 1 = 100%, as Safari.
+    var defaultPageZoom = 1.0
+    /// Pages never draw text smaller than this many points (Settings ▸ Websites). 0 = no minimum, WebKit's default.
+    var minimumFontSize = 0.0
 
     init() {}
 
@@ -161,6 +168,7 @@ struct Settings: Codable {
         blockAds = try c.decodeIfPresent(Bool.self, forKey: .blockAds) ?? d.blockAds
         blockCookieNotices = try c.decodeIfPresent(Bool.self, forKey: .blockCookieNotices) ?? d.blockCookieNotices
         blockingDisabledSites = try c.decodeIfPresent([String].self, forKey: .blockingDisabledSites) ?? d.blockingDisabledSites
+        popupAllowedSites = try c.decodeIfPresent([String].self, forKey: .popupAllowedSites) ?? d.popupAllowedSites
         archiveAfterHours = try c.decodeIfPresent(Double.self, forKey: .archiveAfterHours) ?? d.archiveAfterHours
         controlTabUsesRecency = try c.decodeIfPresent(Bool.self, forKey: .controlTabUsesRecency) ?? d.controlTabUsesRecency
         removeHistoryAfterDays = try c.decodeIfPresent(Double.self, forKey: .removeHistoryAfterDays) ?? d.removeHistoryAfterDays
@@ -182,6 +190,8 @@ struct Settings: Codable {
         sidebarAnimationDuration = try c.decodeIfPresent(Double.self, forKey: .sidebarAnimationDuration) ?? d.sidebarAnimationDuration
         sidebarHoverWhenInactive = try c.decodeIfPresent(Bool.self, forKey: .sidebarHoverWhenInactive) ?? d.sidebarHoverWhenInactive
         sidebarOvershootReach = try c.decodeIfPresent(Double.self, forKey: .sidebarOvershootReach) ?? d.sidebarOvershootReach
+        defaultPageZoom = try c.decodeIfPresent(Double.self, forKey: .defaultPageZoom) ?? d.defaultPageZoom
+        minimumFontSize = try c.decodeIfPresent(Double.self, forKey: .minimumFontSize) ?? d.minimumFontSize
         settingsVersion = try c.decodeIfPresent(Int.self, forKey: .settingsVersion) ?? 1
     }
 
