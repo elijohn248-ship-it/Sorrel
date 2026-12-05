@@ -26,6 +26,9 @@ class WindowActions {
   // library.show, history.search/remove/forget and download.open/show/remove
   // from the Library (the sidebar's dialog); ids are rows the window sent.
   virtual void LibraryAction(const core::ui_channel::Message&) {}
+  // media.toggle / media.mute / media.seek / media.select from the sidebar's
+  // media player: on the source tab the window chose.
+  virtual void MediaAction(const core::ui_channel::Message&) {}
   virtual void SelectTab(const std::string& item_id) = 0;
   virtual void CloseTab(const std::string& item_id) = 0;
   // Ctrl+T / "+ New Tab": the address field takes typing for a new tab.

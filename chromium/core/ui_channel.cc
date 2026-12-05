@@ -70,6 +70,10 @@ const std::vector<Schema>& Schemas() {
       {"peek.expand", Kind::kPeekExpand, {}},
       {"peek.split", Kind::kPeekSplit, {}},
       {"mini.expand", Kind::kMiniExpand, {}},
+      {"media.toggle", Kind::kMediaToggle, {}},
+      {"media.mute", Kind::kMediaMute, {}},
+      {"media.seek", Kind::kMediaSeek, {{"forward", Type::kBool}}},
+      {"media.select", Kind::kMediaSelect, {}},
       {"history.open", Kind::kHistoryOpen, {{"id", Type::kUuid}}},
       // A divider between split panes (its own small page, one per divider):
       // the pointer's travel in screen pixels since the press. The window
@@ -524,6 +528,12 @@ std::string IconsJson(bool reset, const std::map<std::string, std::string>& png_
     icons[host] = "data:image/png;base64," + Base64(png);
   }
   return Dump({{"reset", reset}, {"icons", icons}});
+}
+
+std::string MediaStateJson(const MediaPlayerState& s) {
+  return Dump({{"shown", s.shown}, {"playing", s.playing}, {"muted", s.muted},
+               {"title", s.shown ? s.title : std::string()}, {"host", s.shown ? s.host : std::string()},
+               {"site", s.shown ? s.site : std::string()}});
 }
 
 std::string PeekStateJson(const PeekState& s) {

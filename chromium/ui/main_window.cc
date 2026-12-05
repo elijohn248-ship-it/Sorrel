@@ -104,6 +104,7 @@ class MainWindow::TabObserver : public engine::PageObserver {
   void OnPageIcon(const std::string& host, const std::string& png) override {
     window_->PageIcon(host, png);
   }
+  void OnPageMedia() override { window_->PageMedia(id_); }
 
  private:
   MainWindow* window_;
@@ -847,6 +848,7 @@ void MainWindow::PushSidebar() {
   const std::vector<core::SidebarRow> rows = st.rows;
   sidebar_->Update(std::move(st));
   PushIcons(rows);
+  PushMedia();
   PushPrivateStrip();
   PushSiteControls();
   ApplySurroundColor();

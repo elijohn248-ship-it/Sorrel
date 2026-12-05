@@ -144,6 +144,9 @@ class PageObserver {
   // a normal page finishes loading, never for a private page (Page::Client
   // RequestIcon has the rules).
   virtual void OnPageIcon(const std::string& /*host*/, const std::string& /*png*/) {}
+  // The page's media changed (Page::media()): playback started or stopped,
+  // a player came or went, the tab was muted.
+  virtual void OnPageMedia() {}
 };
 
 // A sign-in style pop-up: a user-gesture window.open with window features
@@ -189,6 +192,22 @@ class Page {
   bool IsLoading() const;
   // Native media/capture facts only; unknown monitoring state refuses sleep.
   bool SafeToSleep() const;
+
+  // The sidebar media player (the Mac's SidebarMediaPlayer). From Chromium's
+  // own media log for this tab (DevTools Media events, native facts), never
+  // from page script: |audible| a player with sound has played in this
+  // document; |playing| one with sound is playing now; |muted| the tab is.
+  struct MediaState {
+    bool audible = false, playing = false, muted = false;
+  };
+  MediaState media() const;
+  void SetAudioMuted(bool muted);
+  // Pause what plays, or resume the media this tab already played; move the
+  // playing (or last played) media 15 s back or forward within its seekable
+  // range. Fixed scripts in the tab's frames (no page values put into them,
+  // nothing returned to the app), as the Mac's TabMedia.
+  void ToggleMediaPlayback();
+  void SeekMedia(bool forward);
   bool HasBrowser() const;
   const std::string& committed_url() const;
   // What the address box shows: committed_url(), except while Birch's "not

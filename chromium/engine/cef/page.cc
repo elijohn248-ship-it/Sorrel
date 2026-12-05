@@ -7,7 +7,6 @@
 // without a user gesture are blocked; another app is never launched (CEF's
 // default for external protocols is to refuse).
 #include <algorithm>
-#include <chrono>
 #include <map>
 #include <mutex>
 #include <set>
@@ -22,6 +21,7 @@
 #include "include/views/cef_browser_view_delegate.h"
 #include "include/views/cef_panel.h"
 
+#include "core/json.h"
 #include "core/asks.h"
 #include "core/codec.h"
 #include "core/extension_id.h"
@@ -359,6 +359,11 @@ class Page::Client : public CefClient,
       icon_ready_ = false;
       icon_tried_.clear();
       icon_done_ = false;
+      if (media_audible_ || !players_.empty()) {
+        players_.clear();
+        media_audible_ = false;
+        if (observer_) observer_->OnPageMedia();
+      }
     }
     if (profile_) profile_->NoteOrigin(Origin(committed_url_));
     if (IsShowingWarning()) {
@@ -919,11 +924,63 @@ class Page::Client : public CefClient,
     capturing_ = video || audio;
   }
   void OnDevToolsEvent(CefRefPtr<CefBrowser>, const CefString& method,
-                       const void*, size_t) override {
+                       const void* params, size_t params_size) override {
     auto name = method.ToString();
+    if ((name == "Media.playerEventsAdded" || name == "Media.playerPropertiesChanged") && params &&
+        params_size <= 256 * 1024) {
+      NoteMediaEvent(name, std::string(static_cast<const char*>(params), params_size));
+    }
     if (name == "Media.playersCreated" || name == "WebAudio.contextCreated")
       has_media_ = true;
   }
+  // The media player's facts from Chromium's media log (JSON from the
+  // renderer, so read defensively: only event and property names). A player
+  // with an audio track that plays makes this tab a media source.
+  void NoteMediaEvent(const std::string& method, const std::string& text) {
+    core::Json params;
+    if (!core::ParseJson(text, &params) || !params.is_object() || !params.contains("playerId") ||
+        !params["playerId"].is_string()) {
+      return;
+    }
+    const std::string id = params["playerId"].get<std::string>().substr(0, 64);
+    const MediaFacts before = Facts();
+    if (method == "Media.playerPropertiesChanged" && params.contains("properties") &&
+        params["properties"].is_array()) {
+      for (const core::Json& p : params["properties"]) {
+        if (p.is_object() && p.value("name", std::string()) == "kAudioTracks" && p.contains("value") &&
+            p["value"].is_string()) {
+          const std::string v = p["value"].get<std::string>();
+          players_[id].audio = v != "[]" && !v.empty();
+        }
+      }
+    } else if (method == "Media.playerEventsAdded" && params.contains("events") && params["events"].is_array()) {
+      for (const core::Json& e : params["events"]) {
+        if (!e.is_object() || !e.contains("value") || !e["value"].is_string()) continue;
+        core::Json value;
+        if (!core::ParseJson(e["value"].get<std::string>(), &value) || !value.is_object()) continue;
+        const std::string event = value.value("event", std::string());
+        if (event == "kPlay") players_[id].playing = true;
+        else if (event == "kPause" || event == "kEnded") players_[id].playing = false;
+        else if (event == "kWebMediaPlayerDestroyed") players_.erase(id);
+      }
+    }
+    if (players_.size() > 64) players_.erase(players_.begin());
+    for (const auto& [pid, p] : players_) if (p.audio && p.playing) media_audible_ = true;
+    const MediaFacts after = Facts();
+    if ((after.playing != before.playing || after.audible != before.audible || after.players != before.players) &&
+        observer_) {
+      observer_->OnPageMedia();
+    }
+  }
+  struct MediaFacts { bool audible = false, playing = false; size_t players = 0; };
+  MediaFacts Facts() const {
+    MediaFacts f;
+    f.audible = media_audible_;
+    f.players = players_.size();
+    for (const auto& [pid, p] : players_) if (p.audio && p.playing) f.playing = true;
+    return f;
+  }
+  void NoteMediaMuted() { if (observer_) observer_->OnPageMedia(); }
   // Production calls: the fixed media subscriptions above, the identity
   // override (privacy::ApplyIdentity) and Page::ClearOriginStorage
   // (Birch-chosen origin, clearing data).
@@ -1243,6 +1300,9 @@ class Page::Client : public CefClient,
   CefRefPtr<CefRegistration> devtools_;
   std::string committed_url_, display_url_, title_;
   bool has_media_ = false, capturing_ = false, media_monitor_ = false, audio_monitor_ = false;
+  struct MediaPlayerFacts { bool audio = false, playing = false; };
+  std::map<std::string, MediaPlayerFacts> players_;
+  bool media_audible_ = false;  // a player with sound played in this document
   bool loading_ = false, can_back_ = false, can_forward_ = false;
   bool closing_single_ = false, window_closing_ = false, closed_ = false;
   std::map<int, DevToolsCallback> pending_;
@@ -1680,6 +1740,56 @@ bool Page::AnswerAsk(const std::string& id, bool allow, bool silence,
 void Page::ExpireAsks() {
   client_->DropAsk("tab switch");
 }
+Page::MediaState Page::media() const {
+  MediaState s;
+  const auto facts = client_->Facts();
+  s.audible = facts.audible && facts.players > 0;
+  s.playing = facts.playing;
+  s.muted = client_->browser_ && client_->browser_->GetHost()->IsAudioMuted();
+  return s;
+}
+
+void Page::SetAudioMuted(bool muted) {
+  if (!client_->browser_) return;
+  client_->browser_->GetHost()->SetAudioMuted(muted);
+  client_->NoteMediaMuted();
+}
+
+namespace {
+// Fixed sources: no page value or app data is ever put into them, and they
+// return nothing to the app.
+const char kMediaPause[] =
+    "(function(){for(const m of document.querySelectorAll('audio,video')){if(!m.paused)m.pause();}})();";
+const char kMediaResume[] =
+    "(function(){const l=[...document.querySelectorAll('audio,video')]"
+    ".filter(m=>m.paused&&!m.ended&&m.played.length>0).sort((a,b)=>b.currentTime-a.currentTime);"
+    "if(l[0])l[0].play().catch(()=>{});})();";
+const char kMediaSeekBody[] =
+    "(function(o){const l=[...document.querySelectorAll('audio,video')]"
+    ".filter(m=>m.played.length>0&&m.seekable.length>0);const m=l.find(x=>!x.paused)||l[0];if(!m)return;"
+    "const t=m.currentTime+o;let best=m.seekable.start(0);for(let i=0;i<m.seekable.length;i++){"
+    "const c=Math.max(m.seekable.start(i),Math.min(m.seekable.end(i),t));"
+    "if(Math.abs(c-t)<Math.abs(best-t))best=c;}m.currentTime=best;})";
+
+void RunInFrames(CefRefPtr<CefBrowser> browser, const std::string& code) {
+  if (!browser) return;
+  std::vector<CefString> ids;
+  browser->GetFrameIdentifiers(ids);
+  for (const CefString& id : ids) {
+    CefRefPtr<CefFrame> frame = browser->GetFrameByIdentifier(id);
+    if (frame && frame->IsValid()) frame->ExecuteJavaScript(code, std::string(), 0);
+  }
+}
+}  // namespace
+
+void Page::ToggleMediaPlayback() {
+  RunInFrames(client_->browser_, client_->Facts().playing ? kMediaPause : kMediaResume);
+}
+
+void Page::SeekMedia(bool forward) {
+  RunInFrames(client_->browser_, std::string(kMediaSeekBody) + (forward ? "(15);" : "(-15);"));
+}
+
 bool Page::SafeToSleep() const {
   return client_->media_monitor_ && client_->audio_monitor_ && !client_->has_media_ &&
     !client_->capturing_ && !client_->loading_;

@@ -146,6 +146,12 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kUbolOpen:
       actions_->SiteControl(m);
       break;
+    case uc::Kind::kMediaToggle:
+    case uc::Kind::kMediaMute:
+    case uc::Kind::kMediaSeek:
+    case uc::Kind::kMediaSelect:
+      actions_->MediaAction(m);
+      break;
     case uc::Kind::kLibraryShow:
     case uc::Kind::kHistorySearch:
     case uc::Kind::kHistoryRemove:

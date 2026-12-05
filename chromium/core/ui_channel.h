@@ -74,6 +74,12 @@ enum class Kind {
   kPeekExpand,        // peek.expand  {}  open the preview as a tab
   kPeekSplit,         // peek.split   {}  open it beside the tab (split view hook)
   kMiniExpand,        // mini.expand  {}  "Open in Birch" on a mini window
+  // The sidebar media player (owner-approved 2026-12-05). No ids or values
+  // from the page: the window acts on the one source tab it shows.
+  kMediaToggle,       // media.toggle {}               play or pause
+  kMediaMute,         // media.mute   {}               mute or unmute the tab
+  kMediaSeek,         // media.seek   {forward: bool}  15 s forward or back
+  kMediaSelect,       // media.select {}               show the source tab
   // A History row in the Library: opens that page in a new tab. Ids only;
   // the window looks the address up in the rows it sent.
   kHistoryOpen,       // history.open {id: uuid}
@@ -216,6 +222,15 @@ std::string PeekStateJson(const PeekState& state);
 // core::FaviconStore (re-encoded by Chromium, at most 64 KiB). Hosts that are
 // not core::FaviconStore::ValidHost and bytes that are not a PNG are left out.
 std::string IconsJson(bool reset, const std::map<std::string, std::string>& png_by_host);
+
+// ---- The sidebar media player (app -> UI) -----------------------------------------------------
+// {"shown":bool,"title":…,"host":…,"site":…,"playing":bool,"muted":bool}:
+// the source tab's title and address-box host as text, never its address.
+struct MediaPlayerState {
+  bool shown = false, playing = false, muted = false;
+  std::string title, host, site;
+};
+std::string MediaStateJson(const MediaPlayerState& state);
 
 // ---- Find on page (app -> UI) ---------------------------------------------------------------
 // {"private":bool,"colors":[…],"background":"#RRGGBB","text":…}: the bar slides

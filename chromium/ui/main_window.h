@@ -290,6 +290,7 @@ class MainWindow : public CefWindowDelegate,
   void ApplyDragRegions();
   void SidebarClosed() override;
   void SidebarAction(const core::ui_channel::Message& message) override;
+  void MediaAction(const core::ui_channel::Message& message) override;
   void AskAnswer(const core::ui_channel::Message& message) override;
   void LibraryAction(const core::ui_channel::Message& message) override;
   void SiteControl(const core::ui_channel::Message& message) override;
@@ -500,6 +501,13 @@ class MainWindow : public CefWindowDelegate,
   void SendIcons(engine::UiPage* page, const std::vector<std::string>& hosts);
   std::set<std::string> icons_sent_;
   uint64_t icons_generation_ = ~0ULL;
+  // The sidebar media player (ui/sidebar/media_host.cc): the source tab, the
+  // tabs playing now, and the last state sent.
+  void PageMedia(const std::string& item_id);
+  void PushMedia();
+  std::string media_source_;
+  std::set<std::string> media_playing_;
+  std::string media_sent_;
   void PlacePrivateStrip();
   void PushPrivateStrip();
   std::string find_split_;  // the split (or "") the bar opened in

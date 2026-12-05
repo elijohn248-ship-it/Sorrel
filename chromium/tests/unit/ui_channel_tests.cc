@@ -244,7 +244,7 @@ int main() {
     Check("downloads state JSON", "yes",
           ok && j["running"] == 1 && j["rows"].size() == 1 ? "yes" : "no");
   }
-  Check("names listed", "62", std::to_string(uc::Names().size()));
+  Check("names listed", "66", std::to_string(uc::Names().size()));
   {
     uc::ParseResult r =
         Parse("tab.select", "{\"id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}");
@@ -482,6 +482,29 @@ int main() {
     Check("clearing a range keeps older icons", "0|yes",
           std::to_string(store.Forget(2001, "")) + "|" + (store.Get("other.org") ? "yes" : "no"));
     Check("clearing all time removes the rest", "1", std::to_string(store.Forget(0, "")));
+  }
+  {
+    // The media player's messages: no ids or page values, only a direction.
+    Check("media.toggle takes nothing", "ok", uc::Parse("media.toggle", "{}").message ? "ok" : "refused");
+    Check("media.toggle refuses extra keys", "refused",
+          uc::Parse("media.toggle", "{\"id\":\"x\"}").message ? "ok" : "refused");
+    Check("media.seek takes a direction", "yes",
+          uc::Parse("media.seek", "{\"forward\":true}").message &&
+          uc::Parse("media.seek", "{\"forward\":true}").message->enabled ? "yes" : "no");
+    Check("media.seek refuses a number of seconds", "refused",
+          uc::Parse("media.seek", "{\"forward\":15}").message ? "ok" : "refused");
+    Check("media.mute and media.select take nothing", "ok|ok",
+          std::string(uc::Parse("media.mute", "{}").message ? "ok" : "refused") + "|" +
+          (uc::Parse("media.select", "{}").message ? "ok" : "refused"));
+    uc::MediaPlayerState ms;
+    ms.title = "</script>t";
+    ms.host = "example.com";
+    Json parsed;
+    bool ok = birch::core::ParseJson(uc::MediaStateJson(ms), &parsed);
+    Check("a hidden player sends no title", "yes", ok && parsed["title"] == "" ? "yes" : "no");
+    ms.shown = true;
+    ok = birch::core::ParseJson(uc::MediaStateJson(ms), &parsed);
+    Check("a shown player's title round-trips as text", "yes", ok && parsed["title"] == ms.title ? "yes" : "no");
   }
   {
     uc::SplitState ss;

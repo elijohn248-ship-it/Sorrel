@@ -797,6 +797,18 @@ def test_favicons():
            "PASS" if passed(run) and not unexpected else "FAIL", ev)
 
 
+def test_mediaplayer():
+    """Sidebar media player (mediaplayer_hooks.cc): a normal tab playing
+    audible media shows the player; its play/pause, mute and 15 s seek drive
+    that tab; a private window's media never shows it."""
+    scratch, home = new_home()
+    run = run_app("mediaplayer", {"BIRCH_TEST": "mediaplayer"}, 180, home=home, scratch=scratch)
+    ev = check_lines(run) + grep(run, "mediaplayer:", 30)
+    ev.append(f"exit={run['exit']} clean={run['clean_exit']}")
+    record("sidebar media player (show, play/pause, mute, seek, select tab, private none)",
+           "PASS" if passed(run) else "FAIL", ev)
+
+
 def test_find():
     """Find on page (find_hooks.cc, cx-peek-split-library): Ctrl+F opens a
     bar centred along the bottom of the page, Chromium's own search counts
@@ -1487,6 +1499,8 @@ def main():
             test_find()
         if want("favicons"):
             test_favicons()
+        if want("mediaplayer"):
+            test_mediaplayer()
         if want("import"):
             test_import()
         if want("settings"):

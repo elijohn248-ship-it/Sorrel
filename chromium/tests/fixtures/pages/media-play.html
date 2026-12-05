@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Media player fixture</title>
+<body>
+<!-- BIRCH_TEST=mediaplayer: a silent, looping WAV made on the page (no
+     download, no sound), played by a click. -->
+<p>silent audio</p>
+<audio id="a" loop></audio>
+<script>
+(function () {
+  const rate = 8000, seconds = 60, n = rate * seconds;
+  const buf = new ArrayBuffer(44 + n);
+  const v = new DataView(buf);
+  const text = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  text(0, "RIFF"); v.setUint32(4, 36 + n, true); text(8, "WAVE"); text(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+  text(36, "data"); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+  document.getElementById("a").src = URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+})();
+</script>

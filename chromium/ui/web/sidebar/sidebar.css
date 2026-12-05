@@ -472,6 +472,29 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
   color: var(--text);
 }
 
+/* The media player (MediaPlayer.swift): a 78 px card above the space icons,
+   12 px corners, white at 55 % (10 % dark), a 0.5 px line. */
+.media-player {
+  margin: 0 0 6px;
+  padding: 8px 8px 4px 10px;
+  border-radius: var(--radius-xl);
+  background: var(--pill);
+  box-shadow: inset 0 0 0 0.5px var(--surface-line);
+}
+.media-player[hidden] { display: none; }
+.media-top { display: flex; align-items: center; gap: 6px; }
+.media-source { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; text-align: left; }
+.media-art { width: 26px; height: 26px; flex: none; display: grid; place-items: center; color: var(--text-soft); }
+.media-art .ic { width: 20px; height: 20px; }
+.media-art .favicon, .media-art .mono { width: 22px; height: 22px; border-radius: var(--radius-sm); }
+.media-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.media-title { font-size: var(--font-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.media-detail { font-size: var(--font-xs); color: var(--text-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.media-controls { display: flex; justify-content: center; gap: 14px; }
+.media-button { width: 30px; height: 30px; }
+.media-button .ic { width: 17px; height: 17px; }
+.media-play .ic { width: 15px; height: 15px; }
+
 .spaces-bar {
   display: flex;
   align-items: center;

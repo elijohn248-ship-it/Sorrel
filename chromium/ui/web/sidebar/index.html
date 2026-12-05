@@ -21,6 +21,7 @@
 <script src="split.js" defer></script>
 <script src="emoji-catalog.js" defer></script>
 <script src="theme-look.js" defer></script>
+<script src="media.js" defer></script>
 <script src="sidebar.js" defer></script>
 </head>
 <body>
@@ -75,6 +76,20 @@
 </template>
 <footer class="bottom">
   <div id="downloads-strip" class="downloads-strip" role="list" aria-label="Downloads in progress" hidden></div>
+  <section id="media-player" class="media-player" hidden aria-label="Now playing">
+    <div class="media-top">
+      <button id="media-source" class="media-source" type="button" title="Show the tab that is playing">
+        <span id="media-art" class="media-art" aria-hidden="true"></span>
+        <span class="media-text"><span id="media-title" class="media-title"></span><span id="media-detail" class="media-detail"></span></span>
+      </button>
+      <button id="media-mute" class="icon media-button" type="button" aria-label="Mute Tab" title="Mute Tab"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#speaker"/></svg></button>
+    </div>
+    <div class="media-controls">
+      <button id="media-back" class="icon media-button" type="button" aria-label="Rewind 15 Seconds" title="Rewind 15 Seconds"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#back-15"/></svg></button>
+      <button id="media-play" class="icon media-button media-play" type="button" aria-label="Pause" title="Pause"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#pause"/></svg></button>
+      <button id="media-forward" class="icon media-button" type="button" aria-label="Forward 15 Seconds" title="Forward 15 Seconds"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#forward-15"/></svg></button>
+    </div>
+  </section>
   <div class="spaces-bar">
     <button id="library-button" class="icon motion-glide" aria-label="Library" title="Library: Downloads, History, Archive" data-running="0">
       <svg class="ic lib-icon lib-idle" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#books"/></svg>
