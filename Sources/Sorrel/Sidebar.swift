@@ -2467,6 +2467,12 @@ extension SidebarView {
 
 extension SidebarView {
     /// A two-finger sideways scroll through the real swipe handler (positive dx: fingers move right).
+    /// Opens or closes a folder row without animation, in the outline and the store (visual reference).
+    func debugSetExpanded(_ folder: Item, _ expanded: Bool) {
+        store.setExpanded(folder, expanded)
+        if expanded { outline.expandItem(folder) } else { outline.collapseItem(folder) }
+    }
+
     func debugSwipe(dx: Double, phase: Int64, momentum: Int64 = 0) {
         swipe.debugInverted = true
         guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: Int32(dx), wheel3: 0) else { return }

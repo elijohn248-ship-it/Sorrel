@@ -46,7 +46,7 @@ Controls (text fields, buttons, image views, progress, web views) are sealed: Ap
 
 ## Named states
 
-Every state in light and dark, theme preset 0 unless named. The fixture profile (synthetic, `birch://spec-*` tabs that load nothing): spaces Studying 📚 / Personal 🌿 / Work 🔥, four favorites, a pinned section, an open folder (2 tabs) and a closed one, today's tabs with one selected, one very long title and one never opened.
+Every state in light and dark, theme preset 0 unless named. Each state starts from the same sidebar (tab order and folders reset, 1 s after the previous state left), so states differ only by what they name. The fixture profile (synthetic, `birch://spec-*` tabs that load nothing): spaces Studying 📚 / Personal 🌿 / Work 🔥, four favorites, a pinned section, an open folder (2 tabs) and a closed one, today's tabs with one selected, one very long title and one never opened.
 
 | Area | States |
 |---|---|
@@ -86,7 +86,7 @@ SORREL_HOME=$S/p1 SORREL_SNAPSHOT=$S/shot.png SORREL_DELAY=900 SORREL_LOOKDUMP=$
 
 The same with `SORREL_MOTIONDUMP=$S/out` for the motion files and `motion.md`. `SORREL_LOOKONLY=<prefix>[,…]` / `SORREL_MOTIONONLY=<prefix>[,…]` limit the run to states or scenarios starting with those names (e.g. `overlay/,settings/`). Copy the output over this folder and bump `LookDump.visualVersion` (it is written into every file) when anything changed: minor for added states, scenarios or keys; major when an existing value changed.
 
-Two runs give byte-identical files, except where noted under Known limits (checked 2026-12-05: 116 look files, 36 motion files).
+Two runs give byte-identical files, except where noted under Known limits (checked 2026-12-05: 116 look files over three runs, 36 motion files over two).
 
 ### Screenshots (the owner's step)
 
@@ -94,7 +94,7 @@ Two runs give byte-identical files, except where noted under Known limits (check
 tools/look-screenshots.sh spec/visual/screenshots
 ```
 
-About 4 minutes. Runs the look dump again on a scratch profile and, at each state, captures the test window by its id with `screencapture -l` and scales it to 1x. The test window opens behind other windows and takes no focus; capturing by id works while it is covered. Needs **Screen Recording** permission for the app running the script (System Settings ▸ Privacy & Security ▸ Screen Recording); without it the first picture comes out empty and the script stops. `--only window/,overlay/` for fewer, `--no-shadow` to leave out the window shadow, `--dry-run` to test the handshake without capturing. If the script is interrupted it stops the test app; the app's own `SORREL_DELAY` ends it after 15 minutes regardless.
+About 6 minutes. Runs the look dump again on a scratch profile and, at each state, captures each top-level window it shows (a popover is part of its window's picture) by its id with `screencapture -l` and scales it to 1x. The test window opens behind other windows and takes no focus; capturing by id works while it is covered. Needs **Screen Recording** permission for the app running the script (System Settings ▸ Privacy & Security ▸ Screen Recording); without it the first picture comes out empty and the script stops. `--only window/,overlay/` for fewer, `--no-shadow` to leave out the window shadow, `--dry-run` to test the handshake without capturing. If the script is interrupted it stops the test app; the app's own `SORREL_DELAY` ends it after 15 minutes regardless.
 
 ## Known limits
 

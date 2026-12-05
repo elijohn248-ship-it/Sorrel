@@ -12,7 +12,7 @@
 #
 # Needs: Screen Recording permission for the app running this script (Terminal, VS Code, ...), granted in
 # System Settings > Privacy & Security > Screen Recording. Without it the first capture comes out empty and the
-# script stops. Takes about 4 minutes for every state in light and dark (`--only window,overlay` for fewer).
+# script stops. Takes about 6 minutes for every state in light and dark (`--only window/,overlay/` for fewer).
 # The test app quits by itself when done; if this script is interrupted it stops the app (trap below), and the
 # app's own SORREL_DELAY ends it after 15 minutes whatever happens.
 #

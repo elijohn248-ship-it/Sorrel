@@ -107,7 +107,7 @@ enum LookDump {
                 m.applyTheme(animated: false)
             }))
             for s in states {
-                queue.append((0.5, s.setup))
+                queue.append((1.0, s.setup))   // the state before has finished leaving
                 queue.append((s.wait, {
                     let windows = s.windows?() ?? ([m.window].compactMap { $0 } + popovers())
                     let file = "look-" + s.name.replacingOccurrences(of: "/", with: ".") + "." + appearance + ".json"
@@ -169,6 +169,7 @@ enum LookDump {
         var total = 0
         var parts: [String] = []
         for w in windows {
+            w.contentView?.layoutSubtreeIfNeeded()   // no layout left pending from the state before
             let (root, prefix) = rootID(for: w)
             let nodes = LookTree.nodes(window: w, rootID: root, controllerPrefix: prefix)
             total += nodes.count
@@ -196,7 +197,9 @@ enum LookDump {
     /// Tells tools/look-screenshots.sh which windows to capture: "<file base> <window id> [<window id> …]".
     private static func requestShot(base: String, windows: [NSWindow], dir: URL, log: (String) -> Void) {
         try? FileManager.default.removeItem(at: dir.appendingPathComponent("taken"))
-        let line = ([base] + windows.map { "\($0.windowNumber)" }).joined(separator: " ") + "\n"
+        // A child window (a popover) is already in its parent's picture.
+        let top = windows.filter { w in !windows.contains { $0 === w.parent } }
+        let line = ([base] + top.map { "\($0.windowNumber)" }).joined(separator: " ") + "\n"
         try? Data(line.utf8).write(to: dir.appendingPathComponent("ready.tmp"), options: .atomic)
         try? FileManager.default.moveItem(at: dir.appendingPathComponent("ready.tmp"), to: dir.appendingPathComponent("ready"))
         log("lookdump: shot requested \(base)")
@@ -221,7 +224,15 @@ enum LookDump {
         let store = m.store
         let sidebar = m.sidebar
         let window = m.window!
+        // The order of today's tabs once everything is made (set just before returning); states that move tabs
+        // (a split coming apart puts its tabs back side by side) must not leak into the next state.
+        var todayOrder: [Item] = []
         func baseline() {
+            for (i, item) in todayOrder.enumerated() where fx.space.today.firstIndex(where: { $0 === item }) != i {
+                store.move(item, to: .today(fx.space), index: i)
+            }
+            sidebar.debugSetExpanded(fx.openFolder, true)   // the outline keeps its own open/closed record
+            sidebar.debugSetExpanded(fx.closedFolder, false)
             store.switchSpace(to: fx.space)
             store.setTheme(Theme.presets[0], for: fx.space)
             m.applyTheme(animated: false)
@@ -292,7 +303,7 @@ enum LookDump {
 
         // Overlays
         add("overlay/commandbar-empty", setup: { m.commandBar.present(.newTab) }, teardown: { m.commandBar.dismiss() })
-        add("overlay/commandbar-suggestions", setup: {
+        add("overlay/commandbar-suggestions", wait: 1.6, setup: {   // the list height spring settles
             let words = ["nephrology", "nephron", "nephritis", "nephrotic syndrome", "nephrolithiasis"]
             m.commandBar.debugSuggest = { q in words.filter { $0.hasPrefix(q.lowercased()) } }
             m.commandBar.present(.newTab)
@@ -319,7 +330,7 @@ enum LookDump {
         var download: DownloadRecord?
         func startDownload() {
             let r = DownloadRecord(file: URL(fileURLWithPath: "/private/tmp/birch-look/Pharmacology Notes.pdf"),
-                                   started: Date(timeIntervalSince1970: 0))
+                                   started: Date().addingTimeInterval(-60))   // ~1.5 min left, the same whatever the clock
             r.total = 30_000_000; r.received = 12_000_000; r.fraction = 0.4
             Engine.shared.debugAddDownload(r)
             download = r
@@ -383,6 +394,7 @@ enum LookDump {
                 store.select(i == 0 ? fx.selected : fx.other)
             }, teardown: { store.unsplit(store.unit(fx.selected)); store.select(fx.selected) })
         }
+        todayOrder = fx.space.today
         return states
     }
 }

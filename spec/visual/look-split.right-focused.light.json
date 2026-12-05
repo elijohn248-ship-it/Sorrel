@@ -94,7 +94,7 @@
       {"class":"CALayer","frame":[8,371,234,20],"id":"sidebar.outline.row.6.highlight","kind":"layer","layer":{"cornerCurve":"circular","cornerRadius":8,"zPosition":-1},"parent":"sidebar.outline.row.6","z":91},
       {"class":"SeparatorCell","frame":[0,370,250,22],"id":"sidebar.outline.row.6.cell","kind":"view","parent":"sidebar.outline.row.6","z":92},
       {"class":"NSBox","frame":[18,380.5,175,1],"id":"sidebar.outline.row.6.cell.NSBox[0]","kind":"view","parent":"sidebar.outline.row.6.cell","z":93},
-      {"class":"_NSBoxCustomView","frame":[18,380.5,175,1],"id":"sidebar.outline.row.6.cell.NSBox[0]._NSBoxCustomView[0]","kind":"view","layer":{"background":"#0000001F"},"parent":"sidebar.outline.row.6.cell.NSBox[0]","z":94},
+      {"class":"_NSBoxCustomView","frame":[18,380.5,175,1],"id":"sidebar.outline.row.6.cell.NSBox[0]._NSBoxCustomView[0]","kind":"view","layer":{"background":"#FFFFFF1F"},"parent":"sidebar.outline.row.6.cell.NSBox[0]","z":94},
       {"class":"NSView","frame":[23,376.5,165,9],"id":"sidebar.outline.row.6.cell.NSBox[0].NSView[0]","kind":"view","parent":"sidebar.outline.row.6.cell.NSBox[0]","z":95},
       {"button":{"bezel":0,"bordered":false,"enabled":true,"font":{"family":"system","italic":false,"lineHeight":13,"size":11,"weight":500},"image":null,"state":0,"tint":"#00000042","title":"Clear"},"class":"NSButton","frame":[201,374,33,14],"id":"sidebar.outline.row.6.cell.clear","kind":"view","parent":"sidebar.outline.row.6.cell","z":96},
       {"class":"SidebarRowView","drawsItself":true,"frame":[0,392,250,34],"id":"sidebar.outline.row.7","kind":"view","layer":{"clips":true,"contents":{"gravity":"resize"}},"parent":"sidebar.outline","z":97},
