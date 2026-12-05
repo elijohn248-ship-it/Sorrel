@@ -8,7 +8,7 @@ loads web content. Rules: CLAUDE.md ▸ Chromium edition ▸ UI host.
 | Folder | What | Owner |
 |---|---|---|
 | `shared/` | `base.css` (the one token set: surfaces, text, accent, type and radius scales, shadows, scrollbars, focus ring, monogram), `motion.css` + `motion.js` (the three curves `settle` / `leave` / `glide`, Reduce Motion), `channel.js` (`Birch.send` / `Birch.on` over the native `birchUI`), `theme.js` (`.dark`/`.private` for overlay pages), `icons.svg` + `icons.js` (the icon sprite and monogram helper) | shared: change with care |
-| `sidebar/` | the sidebar: space title, back/forward/reload, address box, tabs, + New Tab | agent 5 |
+| `sidebar/` | the sidebar: space title, back/forward/reload, address box, tabs, + New Tab; `theme-look.js` (the Mac's OKLab theme math for the Space editor's previews), `media.js` (the media player card) | agent 5 |
 | `commandbar/` | the Ctrl+T command bar | agent 6 |
 | `peek/`, `split/`, `library/` | `peek/`: the strip above a Peek preview, a mini window's page and a sign-in pop-up (one page, three modes); `split/`: one divider between two split-view panes (the gap and its grip); the Library lives in `sidebar/library.*` | agent 8 |
 | `find/` | the find-on-page bar (Ctrl+F): a floating field, count, previous/next and Done along the bottom of the focused page; one per window | agent 8 |
@@ -56,3 +56,8 @@ replays `states/<page>/<state>.json`:
 then open `http://127.0.0.1:8765/sidebar/index.html?state=overflow` (also
 `?dark=1`, `?private=1`). It is for iteration only: acceptance screenshots
 come from the CEF harness.
+
+Site icons reach pages only as `data:image/png;base64,…` addresses in the
+"icons" message (PNG bytes re-encoded by Chromium, at most 64 KiB, see
+`core::ui_channel::IconsJson`); pages check the form with
+`BirchIcons.validIcon` before using one and fall back to the monogram.
