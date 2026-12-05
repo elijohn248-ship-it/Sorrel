@@ -778,6 +778,25 @@ def test_popup():
            check_lines(run) + grep(run, "popup:", 30) + [f"exit={run['exit']} clean={run['clean_exit']}"])
 
 
+def test_favicons():
+    """Site icons (favicon_hooks.cc): a normal page's icon is fetched, saved
+    and drawn; a cross-origin icon redirect is refused; a private window
+    fetches and shows none; clearing the cache removes saved icons. From
+    outside, after Birch quit: no file in the profile names the private-only
+    host and the favicons folder holds only the normal page's icon."""
+    scratch, home = new_home()
+    run = run_app("favicons", {"BIRCH_TEST": "favicons", "BIRCH_PERSIST": "1"}, 180,
+                  home=home, scratch=scratch)
+    folder = os.path.join(home, "favicons")
+    names = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+    unexpected = [n for n in names if n not in ("index.json",)]
+    ev = check_lines(run) + grep(run, "favicons:", 12)
+    ev.append(f"favicons folder after quit: {names}")
+    ev.append(f"exit={run['exit']} clean={run['clean_exit']}")
+    record("site icons (fetch, save, draw, cross-origin redirect refused, private none, cleared with cache)",
+           "PASS" if passed(run) and not unexpected else "FAIL", ev)
+
+
 def test_find():
     """Find on page (find_hooks.cc, cx-peek-split-library): Ctrl+F opens a
     bar centred along the bottom of the page, Chromium's own search counts
@@ -1466,6 +1485,8 @@ def main():
             test_split()
         if want("find"):
             test_find()
+        if want("favicons"):
+            test_favicons()
         if want("import"):
             test_import()
         if want("settings"):

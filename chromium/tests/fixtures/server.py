@@ -19,6 +19,18 @@ from urllib.parse import parse_qs, urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGES = os.path.join(HERE, "pages")
+def solid_png(rgb, size=16):
+    """A small solid PNG for the site-icon fixtures (BIRCH_TEST=favicons)."""
+    import struct, zlib
+    row = b"\x00" + bytes(rgb) * size
+    raw = zlib.compress(row * size)
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", raw) + chunk(b"IEND", b""))
+
+
+ICON_PNG = solid_png((30, 140, 90))
 GIF = (b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04"
        b"\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;")
 MEDIA_TYPES = {".mp4": "video/mp4", ".m4a": "audio/mp4", ".webm": "video/webm",
@@ -129,6 +141,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, b"<!doctype html><p>BADCERT-CONTENT</p>")
         if path in ("/pagead/js/adsbygoogle.js", "/beacon.js"):
             return self.send(200, b"/* fixture script */", "text/javascript")
+        if path == "/icon.png":
+            return self.send(200, ICON_PNG, "image/png", {"Cache-Control": "no-store"})
+        if path == "/icon-redirect":
+            # Site icons follow only same-origin redirects: this one leaves.
+            return self.send(302, b"", "text/plain", {
+                "Location": f"http://elsewhere.birch.test:{ARGS.http_port}/icon.png"})
         if path == "/collect":
             return self.send(200, GIF, "image/gif")
         if path.startswith("/media/"):

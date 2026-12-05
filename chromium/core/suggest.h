@@ -49,6 +49,8 @@ struct SuggestResult {
   std::string title, subtitle, hint;
   Action action = Action::kGo;
   std::string target;  // URL, tab id or command id
+  // The site's host for tab and history rows (its icon); "" otherwise.
+  std::string host;
 };
 
 constexpr size_t kMaxSuggestions = 11;

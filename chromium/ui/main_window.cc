@@ -101,6 +101,9 @@ class MainWindow::TabObserver : public engine::PageObserver {
     window_->PageAskEnded(id_, ask_id);
   }
   void OnPageFocused() override { window_->PaneFocused(id_); }
+  void OnPageIcon(const std::string& host, const std::string& png) override {
+    window_->PageIcon(host, png);
+  }
 
  private:
   MainWindow* window_;
@@ -230,6 +233,53 @@ CefRect MainWindow::GetInitialBounds(CefRefPtr<CefWindow>) {
   // A private window opens compact, as the Mac's private window does.
   if (ctx_.is_private) return CefRect(160, 90, 560, 720);
   return CefRect(80, 60, 1280, 840);
+}
+
+void MainWindow::PageIcon(const std::string& host, const std::string& png) {
+  core::FaviconStore* store = ctx_.is_private ? nullptr : ctx_.host->Favicons();
+  if (!store || destroyed_) return;
+  const uint64_t before = store->generation();
+  store->Put(host, png, core::NowSeconds());
+  if (store->generation() != before) ctx_.host->IconsChanged();
+}
+
+// The icons of the hosts the sidebar shows, each sent once (all again after
+// any icon was removed, or after the page reloaded). Never in a private window.
+void MainWindow::PushIcons(const std::vector<core::SidebarRow>& rows) {
+  core::FaviconStore* store = ctx_.is_private ? nullptr : ctx_.host->Favicons();
+  engine::UiPage* page = sidebar_ ? sidebar_->page() : nullptr;
+  if (!store || !page) return;
+  if (!page->ready()) {
+    icons_sent_.clear();
+    return;
+  }
+  bool reset = false;
+  if (icons_generation_ != store->generation()) {
+    // Any change to the store: the page drops what it has and gets the
+    // current rows' icons again (so a cleared icon disappears too).
+    reset = icons_generation_ != ~0ULL;
+    icons_generation_ = store->generation();
+    icons_sent_.clear();
+  }
+  std::map<std::string, std::string> fresh;
+  for (const core::SidebarRow& r : rows) {
+    if (r.host.empty() || icons_sent_.count(r.host)) continue;
+    icons_sent_.insert(r.host);
+    if (std::optional<std::string> png = store->Get(r.host)) fresh[r.host] = *png;
+  }
+  if (fresh.empty() && !reset) return;
+  page->Send("icons", core::ui_channel::IconsJson(reset, fresh));
+}
+
+void MainWindow::SendIcons(engine::UiPage* page, const std::vector<std::string>& hosts) {
+  core::FaviconStore* store = ctx_.is_private ? nullptr : ctx_.host->Favicons();
+  if (!store || !page || !page->ready()) return;
+  std::map<std::string, std::string> icons;
+  for (const std::string& host : hosts) {
+    if (icons.count(host)) continue;
+    if (std::optional<std::string> png = store->Get(host)) icons[host] = *png;
+  }
+  page->Send("icons", core::ui_channel::IconsJson(true, icons));
 }
 
 void MainWindow::PlacePrivateStrip() {
@@ -431,6 +481,7 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
     }
     if (bar_) bar_->page()->CloseDetached();
     if (find_) find_->BeginWindowClose();
+    if (private_strip_) private_strip_->BeginWindowClose();
     if (import_) import_->BeginWindowClose();
     if (settings_) settings_->BeginWindowClose();
     if (peek_) peek_->DestroyOverlays();
@@ -456,6 +507,10 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
   }
   if (find_) {
     bool r = find_->closed();
+    ready = r && ready;
+  }
+  if (private_strip_) {
+    bool r = private_strip_->closed();
     ready = r && ready;
   }
   if (import_) {
@@ -789,7 +844,9 @@ void MainWindow::PushSidebar() {
   st.can_go_forward = page && page->CanGoForward();
   st.can_reload = url.has_value();
   st.loading = page && page->IsLoading();
+  const std::vector<core::SidebarRow> rows = st.rows;
   sidebar_->Update(std::move(st));
+  PushIcons(rows);
   PushPrivateStrip();
   PushSiteControls();
   ApplySurroundColor();

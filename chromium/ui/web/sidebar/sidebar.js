@@ -302,11 +302,28 @@
   // The 16 px leading slot: a monogram for a site (a Birch mark for a bundled
   // page, whose host is empty), a folder or split symbol, or a spinner while
   // the row's page loads. Missing asleep/loading/host fields count as false.
+  // Site icons from the app ("icons": PNG data addresses by host; never in a
+  // private window). A row without one keeps its monogram.
+  const siteIcons = new Map();
+  const iconAddress = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
+  Birch.on("icons", (msg) => {
+    if (!msg || typeof msg !== "object" || state?.space?.private) return;
+    if (msg.reset) siteIcons.clear();
+    for (const [host, address] of Object.entries(msg.icons || {})) {
+      if (typeof address === "string" && address.length <= 90000 && iconAddress.test(address)) {
+        siteIcons.set(host, address);
+      }
+    }
+    for (const li of tabsEl.children) if (li._row) updateIcon(li, li._row);
+  });
+
   function updateIcon(li, row) {
     const slot = li.querySelector(".row-icon");
     if (!slot) return;
+    li._row = row;
     const loading = row.loading === true;
-    const sig = [row.kind, row.host, row.host === undefined ? row.title : "", loading].join("|");
+    const icon = row.host ? siteIcons.get(row.host) || "" : "";
+    const sig = [row.kind, row.host, row.host === undefined ? row.title : "", loading, icon.length, icon.slice(-24)].join("|");
     li.classList.toggle("asleep", row.asleep === true);
     li.classList.toggle("loading", loading);
     if (slot.dataset.sig === sig) return;
@@ -322,6 +339,15 @@
       slot.append(BirchIcons.icon("split"));
     } else if (row.host === "") {
       slot.append(BirchIcons.icon("birch"));
+    } else if (icon) {
+      const img = document.createElement("img");
+      img.className = "favicon";
+      img.alt = "";
+      img.draggable = false;
+      img.src = icon;
+      // A picture the decoder refuses falls back to the monogram.
+      img.addEventListener("error", () => img.replaceWith(BirchIcons.monogram(row.host, row.title)), { once: true });
+      slot.append(img);
     } else {
       slot.append(BirchIcons.monogram(row.host, row.title));
     }

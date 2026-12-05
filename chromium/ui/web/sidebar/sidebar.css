@@ -361,6 +361,8 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
   transition: opacity var(--fade-glide) var(--ease-glide);
 }
 .tabs li.asleep .row-icon { opacity: 0.55; }
+.row-icon .favicon { width: 16px; height: 16px; border-radius: var(--radius-xs); object-fit: contain; }
+.favorite .row-icon .favicon { width: 20px; height: 20px; }
 .row-icon .ic { color: var(--text-soft); }
 .tabs li.tab .row-icon .ic { color: var(--text); }
 .spinner {

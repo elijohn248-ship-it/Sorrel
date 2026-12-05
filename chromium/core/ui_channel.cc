@@ -1,3 +1,4 @@
+#include "core/favicon_store.h"
 #include "core/ui_channel.h"
 
 #include <cstdio>
@@ -490,6 +491,41 @@ std::string SplitStateJson(const SplitState& s) {
   return Dump({{"stacked", s.stacked}, {"private", s.is_private}, {"background", s.background}});
 }
 
+namespace {
+std::string Base64(const std::string& in) {
+  static const char kAlphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  out.reserve((in.size() + 2) / 3 * 4);
+  size_t i = 0;
+  for (; i + 2 < in.size(); i += 3) {
+    const unsigned v = (static_cast<unsigned char>(in[i]) << 16) |
+                       (static_cast<unsigned char>(in[i + 1]) << 8) | static_cast<unsigned char>(in[i + 2]);
+    out += kAlphabet[(v >> 18) & 63]; out += kAlphabet[(v >> 12) & 63];
+    out += kAlphabet[(v >> 6) & 63]; out += kAlphabet[v & 63];
+  }
+  if (i < in.size()) {
+    unsigned v = static_cast<unsigned char>(in[i]) << 16;
+    if (i + 1 < in.size()) v |= static_cast<unsigned char>(in[i + 1]) << 8;
+    out += kAlphabet[(v >> 18) & 63]; out += kAlphabet[(v >> 12) & 63];
+    out += i + 1 < in.size() ? kAlphabet[(v >> 6) & 63] : '=';
+    out += '=';
+  }
+  return out;
+}
+}  // namespace
+
+std::string IconsJson(bool reset, const std::map<std::string, std::string>& png_by_host) {
+  Json icons = Json::object();
+  for (const auto& [host, png] : png_by_host) {
+    if (!FaviconStore::ValidHost(host) || png.size() > FaviconStore::kMaxBytes || png.size() < 8 ||
+        png.compare(0, 8, "\x89PNG\r\n\x1a\n", 8) != 0) {
+      continue;
+    }
+    icons[host] = "data:image/png;base64," + Base64(png);
+  }
+  return Dump({{"reset", reset}, {"icons", icons}});
+}
+
 std::string PeekStateJson(const PeekState& s) {
   const std::string mode = s.mode == "mini" || s.mode == "popup" || s.mode == "private" ? s.mode : "peek";
   return Dump({{"mode", mode}, {"windowControls", s.mode == "private" && s.window_controls},
@@ -504,7 +540,7 @@ std::string CommandBarResultsJson(const std::string& text,
   Json rows = Json::array();
   for (const SuggestResult& r : results) {
     rows.push_back({{"key", r.key}, {"kind", r.kind}, {"title", r.title},
-                    {"subtitle", r.subtitle}, {"hint", r.hint}});
+                    {"subtitle", r.subtitle}, {"hint", r.hint}, {"host", r.host}});
   }
   return Dump({{"text", text}, {"results", rows}});
 }

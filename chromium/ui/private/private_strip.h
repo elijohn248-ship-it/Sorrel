@@ -43,10 +43,15 @@ class PrivateStrip : public engine::UiPageObserver {
   // The strip's move area in window coordinates (Linux frameless window).
   std::vector<CefDraggableRegion> DragRegions() const;
   bool ready() const;
+  // The window is closing: the overlay goes first, then the page closes.
+  void BeginWindowClose();
+  bool closed() const;
 
   // engine::UiPageObserver
   void OnUiMessage(const core::ui_channel::Message& message) override;
   void OnUiDragRegions(const std::vector<CefDraggableRegion>& regions) override;
+  // Closed while the window closes: the window tries again.
+  void OnUiClosed() override;
 
  private:
   void Push(bool opening);

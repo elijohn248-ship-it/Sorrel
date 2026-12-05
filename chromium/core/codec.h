@@ -43,6 +43,8 @@ bool WriteFileAtomic(const std::string& path, const std::string& data);
 bool AppendFileUtf8Path(const std::string& path, const std::string& data);
 bool CopyFileUtf8Path(const std::string& from, const std::string& to);
 bool MakeDirectories(const std::string& path);
+// Deletes one file; true when it is gone (or was never there).
+bool RemoveFileUtf8Path(const std::string& path);
 // File and folder names directly inside |dir| (empty when unreadable).
 std::vector<std::string> ListDirectory(const std::string& dir);
 

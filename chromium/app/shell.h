@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "core/favicon_store.h"
 #include "core/memory_pressure.h"
 #include "core/settings.h"
 #include "core/store.h"
@@ -86,6 +87,8 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
     state["automatic"]=settings_.checkForUpdates;return state.dump();
   }
   void OpenPrivateWindow() override { OpenPrivate(); }
+  core::FaviconStore* Favicons() override { return favicons_.get(); }
+  void IconsChanged() override;
   void OpenBlankMiniWindow(ui::MainWindow* source) override;
   std::string MiniDestination(const std::string& text) const override;
   void OpenPrivateWindowWith(const std::string& url) override { OpenPrivate(url); }
@@ -118,6 +121,8 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   std::string profile_dir_;
   core::Settings settings_;
   std::unique_ptr<core::Store> store_;
+  // Site icons for normal windows (never private ones).
+  std::unique_ptr<core::FaviconStore> favicons_;
   // Private windows each have their own store, never saved.
   std::vector<std::unique_ptr<core::Store>> private_stores_;
   std::vector<CefRefPtr<ui::MainWindow>> windows_;

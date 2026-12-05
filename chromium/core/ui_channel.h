@@ -14,6 +14,7 @@
 #define BIRCH_CORE_UI_CHANNEL_H_
 
 #include <optional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -175,8 +176,9 @@ std::string CommandBarShowJson(const std::string& mode, const std::string& text,
                                bool is_private,
                                const std::vector<std::string>& colors,
                                const std::string& background);
-// {"text":…,"results":[{"key","kind","title","subtitle","hint"}…]}; the
-// page never sees URLs or ids, only what it draws.
+// {"text":…,"results":[{"key","kind","title","subtitle","hint","host"}…]};
+// the page never sees URLs or ids, only what it draws (and a tab or history
+// row's host, for its icon).
 std::string CommandBarResultsJson(const std::string& text,
                                   const std::vector<SuggestResult>& results);
 // {"tabs":[{"id","title","host"}…],"selected":id,"modifier":"Control",…}
@@ -208,6 +210,12 @@ struct PeekState {
   std::string background;
 };
 std::string PeekStateJson(const PeekState& state);
+
+// ---- Site icons (app -> UI: the sidebar, never in a private window) ---------------------------
+// {"reset":bool,"icons":{"host":"data:image/png;base64,…"}}: PNG bytes from
+// core::FaviconStore (re-encoded by Chromium, at most 64 KiB). Hosts that are
+// not core::FaviconStore::ValidHost and bytes that are not a PNG are left out.
+std::string IconsJson(bool reset, const std::map<std::string, std::string>& png_by_host);
 
 // ---- Find on page (app -> UI) ---------------------------------------------------------------
 // {"private":bool,"colors":[…],"background":"#RRGGBB","text":…}: the bar slides

@@ -41,6 +41,8 @@ struct ClearReport {
 using ListClearer = std::function<size_t(int64_t since, const std::string& site_key)>;
 void SetHistoryClearer(ListClearer clearer);
 void SetDownloadsClearer(ListClearer clearer);
+// Site icons (core::FaviconStore): cleared with the cache and by Forget This Site.
+void SetIconClearer(ListClearer clearer);
 
 // UI thread; |done| runs on the UI thread. |now_seconds| lets tests pin the
 // clock (0 = the real time).

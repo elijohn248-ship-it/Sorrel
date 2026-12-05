@@ -118,6 +118,7 @@ std::vector<SuggestResult> Suggest(const SuggestInput& in) {
     r.hint = "Switch to Tab";
     r.action = SuggestResult::Action::kTab;
     r.target = t.id;
+    r.host = HostOfUrl(t.url);
     return r;
   };
   std::string q = TrimSpaces(in.text);
@@ -175,6 +176,7 @@ std::vector<SuggestResult> Suggest(const SuggestInput& in) {
           r.title = e.title.empty() ? e.url : e.title;
           r.subtitle = HostOfUrl(e.url);
           r.target = e.url;
+          r.host = HostOfUrl(e.url);
           out.push_back(r);
           seen.insert(e.url);
           break;
@@ -207,6 +209,7 @@ std::vector<SuggestResult> Suggest(const SuggestInput& in) {
     r.title = e.title.empty() ? e.url : e.title;
     r.subtitle = HostOfUrl(e.url);
     r.target = e.url;
+    r.host = HostOfUrl(e.url);
     out.push_back(r);
     if (out.size() >= 9) break;
   }

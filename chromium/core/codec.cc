@@ -323,6 +323,12 @@ bool MakeDirectories(const std::string& path) {
   return !ec || fs::is_directory(PathFromUtf8(path), ec);
 }
 
+bool RemoveFileUtf8Path(const std::string& path) {
+  std::error_code ec;
+  fs::remove(PathFromUtf8(path), ec);
+  return !ec && !fs::exists(PathFromUtf8(path), ec);
+}
+
 std::vector<std::string> ListDirectory(const std::string& dir) {
   std::vector<std::string> out;
   std::error_code ec;

@@ -17,6 +17,8 @@
   let switcherTabs = [];
   let selectedTab = "";
   let nextRowId = 0;
+  // Site icons by host ("icons" from the app; replaced with each list).
+  let siteIcons = new Map();
 
   function setColors(msg) {
     const root = document.documentElement;
@@ -53,7 +55,9 @@
   function fillRow(li, r) {
     const icon = li.querySelector(".icon");
     icon.textContent = "";
-    if (r.kind === "tab") icon.append(BirchIcons.monogram(r.host, r.title));
+    if ((r.kind === "tab" || r.kind === "url") && siteIcons.has(r.host)) {
+      icon.append(BirchIcons.siteIcon(siteIcons.get(r.host), r.host, r.title));
+    } else if (r.kind === "tab") icon.append(BirchIcons.monogram(r.host, r.title));
     else if (ICON[r.kind]) icon.append(BirchIcons.icon(ICON[r.kind]));
     li.querySelector(".title").textContent = r.title;
     li.querySelector(".subtitle").textContent = r.subtitle;
@@ -168,7 +172,7 @@
       const li = document.createElement("li");
       li.className = "tile" + (t.id === selectedTab ? " chosen" : "");
       li.dataset.id = t.id;
-      const av = BirchIcons.monogram(t.host, t.title);
+      const av = BirchIcons.siteIcon(siteIcons.get(t.host), t.host, t.title);
       av.classList.add("avatar");
       const name = document.createElement("span");
       name.className = "name";
@@ -225,6 +229,21 @@
     if (mode !== "new" && mode !== "edit") return;
     if (msg.text !== text.value) return; // an answer to older typing
     draw(Array.isArray(msg.results) ? msg.results : []);
+  });
+  Birch.on("icons", (msg) => {
+    if (!msg || typeof msg !== "object") return;
+    const next = new Map();
+    for (const [host, address] of Object.entries(msg.icons || {})) {
+      if (BirchIcons.validIcon(address)) next.set(host, address);
+    }
+    siteIcons = next;
+    if (mode === "switch") drawSwitcher();
+    else if (mode === "new" || mode === "edit") {
+      for (const li of results.children) {
+        const r = rows.find((row) => row.key === li.dataset.key);
+        if (r) fillRow(li, r);
+      }
+    }
   });
   Birch.on("bar.hide", () => {
     mode = "none";

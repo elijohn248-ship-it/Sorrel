@@ -351,6 +351,15 @@ class Page::Client : public CefClient,
     }
     committed_url_ = url.ToString();
     display_url_ = committed_url_;
+    // A new document (not a jump within one): its icons are its own.
+    const std::string document = committed_url_.substr(0, committed_url_.find('#'));
+    if (document != icon_document_) {
+      icon_document_ = document;
+      icon_urls_.clear();
+      icon_ready_ = false;
+      icon_tried_.clear();
+      icon_done_ = false;
+    }
     if (profile_) profile_->NoteOrigin(Origin(committed_url_));
     if (IsShowingWarning()) {
       display_url_ = warning_http_url_;
@@ -368,6 +377,14 @@ class Page::Client : public CefClient,
     if (observer_) {
       observer_->OnPageAddress(committed_url_, IsErrorPageUrl(committed_url_));
     }
+  }
+  // The icons the page declares (link rel=icon), or Chromium's guess of
+  // /favicon.ico. Private pages never fetch an icon.
+  void OnFaviconURLChange(CefRefPtr<CefBrowser>, const std::vector<CefString>& urls) override {
+    if (private_) return;
+    icon_urls_.clear();
+    for (const CefString& u : urls) icon_urls_.push_back(u.ToString());
+    if (icon_ready_) RequestIcon();
   }
   void OnTitleChange(CefRefPtr<CefBrowser>, const CefString& title) override {
     title_ = title.ToString();
@@ -434,7 +451,54 @@ class Page::Client : public CefClient,
     if (frame->IsMain() && http_status_code > 0 && observer_ &&
         !IsShowingWarning() && !IsErrorPageUrl(committed_url_)) {
       observer_->OnPageLoadFinished(committed_url_, title_);
+      icon_ready_ = true;
+      RequestIcon();
     }
+  }
+
+  // The site's icon (the Mac's FaviconStore.fetch): after a normal page has
+  // loaded, its declared icons and then /favicon.ico, over https only (any
+  // scheme the fixture server uses in test runs), through Chromium's favicon
+  // download: no cookies sent or accepted, decoded in the page's own
+  // renderer, at most 32 px. A redirect to another origin fails
+  // (FaviconGuard). Once per page address.
+  void RequestIcon() {
+    if (private_ || !browser_ || !observer_ || committed_url_.empty() || icon_done_) {
+      return;
+    }
+    const std::string page_scheme = SchemeOf(committed_url_);
+    if (page_scheme != "https" && page_scheme != "http") return;
+    std::vector<std::string> candidates;
+    const bool test = platform::IsTestRun();
+    auto allowed = [test](const std::string& url) {
+      const std::string s = SchemeOf(url);
+      return s == "https" || (test && s == "http");
+    };
+    for (const std::string& u : icon_urls_) {
+      if (allowed(u) && candidates.size() < 3) candidates.push_back(u);
+    }
+    const std::string fallback = Origin(committed_url_) + "/favicon.ico";
+    if (allowed(fallback) &&
+        std::find(candidates.begin(), candidates.end(), fallback) == candidates.end()) {
+      candidates.push_back(fallback);
+    }
+    // Only addresses not tried yet for this document: Chromium reports the
+    // declared icons after the load ends, so /favicon.ico may go first.
+    candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
+                                    [this](const std::string& u) { return icon_tried_.count(u) > 0; }),
+                     candidates.end());
+    if (candidates.empty()) return;
+    for (const std::string& u : candidates) icon_tried_.insert(u);
+    FetchIcon(HostOf(committed_url_), committed_url_, std::move(candidates), 0);
+  }
+  void FetchIcon(const std::string& host, const std::string& page, std::vector<std::string> urls,
+                 size_t index);
+  // A fetched icon, if the page still shows the address it was fetched for.
+  void DeliverIcon(const std::string& host, const std::string& page, std::string png) {
+    if (!observer_ || page != committed_url_ || icon_done_) return;
+    icon_done_ = true;
+    g_stats.icons_fetched++;
+    observer_->OnPageIcon(host, png);
   }
 
   // CefLifeSpanHandler
@@ -1311,6 +1375,14 @@ class Page::Client : public CefClient,
   int dialog_count_ = 0;
   bool silenced_ = false;
 
+  // The site icon (RequestIcon): candidates from the page, whether a real
+  // page has finished loading, and the address already asked for.
+  std::vector<std::string> icon_urls_;
+  bool icon_ready_ = false;
+  bool icon_done_ = false;
+  std::string icon_document_;
+  std::set<std::string> icon_tried_;
+
   PageObserver* observer_;
   bool private_;
   bool builtin_blocking_;
@@ -1322,6 +1394,76 @@ class Page::Client : public CefClient,
 // ---- requests ------------------------------------------------------------------------------
 
 namespace {
+
+// One icon download: on failure, the next candidate.
+class IconDownload : public CefDownloadImageCallback {
+ public:
+  IconDownload(CefRefPtr<Page::Client> client, std::string host, std::string page,
+               std::vector<std::string> urls, size_t index)
+      : client_(client), host_(std::move(host)), page_(std::move(page)),
+        urls_(std::move(urls)), index_(index) {}
+  void OnDownloadImageFinished(const CefString& image_url, int status, CefRefPtr<CefImage> image) override {
+    std::string png;
+    if (status == 200 && image && !image->IsEmpty()) {
+      int w = 0, h = 0;
+      CefRefPtr<CefBinaryValue> bytes = image->GetAsPNG(2.0f, true, w, h);
+      if (bytes && bytes->GetSize() > 0 && bytes->GetSize() <= 64 * 1024 && w > 0 && h > 0) {
+        png.resize(bytes->GetSize());
+        bytes->GetData(png.data(), png.size(), 0);
+      }
+    }
+    // Origins only (no paths) in the log, as everywhere else.
+    platform::Log("favicons: download " + std::string(png.empty() ? "failed" : "ok") +
+                  " status=" + std::to_string(status) + " from=" + Origin(image_url.ToString()));
+    if (png.empty()) {
+      client_->FetchIcon(host_, page_, urls_, index_ + 1);
+      return;
+    }
+    client_->DeliverIcon(host_, page_, std::move(png));
+  }
+ private:
+  CefRefPtr<Page::Client> client_;
+  std::string host_, page_;
+  std::vector<std::string> urls_;
+  size_t index_;
+  IMPLEMENT_REFCOUNTING(IconDownload);
+};
+
+// Favicon requests may follow redirects only within the origin they started
+// on; a leg to any other origin is cancelled, so the icon download fails.
+// CEF asks for a handler again on each leg, so the starting origin is kept by
+// the request's identifier (the same on every leg). IO thread.
+std::mutex g_icon_mutex;
+std::map<uint64_t, std::string> g_icon_origins;
+
+class FaviconGuard : public CefResourceRequestHandler {
+ public:
+  explicit FaviconGuard(CefRefPtr<CefResourceRequestHandler> inner) : inner_(inner) {}
+  cef_return_value_t OnBeforeResourceLoad(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                          CefRefPtr<CefRequest> request,
+                                          CefRefPtr<CefCallback> callback) override {
+    const std::string origin = Origin(request->GetURL().ToString());
+    {
+      std::lock_guard<std::mutex> lock(g_icon_mutex);
+      auto [it, first] = g_icon_origins.emplace(request->GetIdentifier(), origin);
+      if (!first && it->second != origin) {
+        PostUI([] { g_stats.icon_redirects_refused++; });
+        return RV_CANCEL;
+      }
+      if (g_icon_origins.size() > 256) g_icon_origins.erase(g_icon_origins.begin());
+    }
+    return inner_ ? inner_->OnBeforeResourceLoad(browser, frame, request, callback) : RV_CONTINUE;
+  }
+  void OnResourceLoadComplete(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request,
+                              CefRefPtr<CefResponse>, URLRequestStatus, int64_t) override {
+    std::lock_guard<std::mutex> lock(g_icon_mutex);
+    g_icon_origins.erase(request->GetIdentifier());
+  }
+
+ private:
+  CefRefPtr<CefResourceRequestHandler> inner_;
+  IMPLEMENT_REFCOUNTING(FaviconGuard);
+};
 
 // Per-request handler: Birch's built-in blocking (private and separate-login
 // pages) and the unknown-scheme hook (OnProtocolExecution, IO thread).
@@ -1391,6 +1533,7 @@ CefRefPtr<CefResourceRequestHandler> Page::Client::GetResourceRequestHandler(
   CefRefPtr<CefResourceRequestHandler> inner =
       builtin_blocking_ ? extensions::BuiltInBlockingHandler(private_) : nullptr;
   if (!is_navigation) {
+    if (request->GetResourceType() == RT_FAVICON) return new FaviconGuard(inner);
     return inner;
   }
   // Only a navigation to a scheme Chromium doesn't load itself can reach
@@ -1406,6 +1549,15 @@ CefRefPtr<CefResourceRequestHandler> Page::Client::GetResourceRequestHandler(
     }
   }
   return new PageRequestHandler(this, inner);
+}
+
+void Page::Client::FetchIcon(const std::string& host, const std::string& page,
+                             std::vector<std::string> urls, size_t index) {
+  if (!browser_ || index >= urls.size() || page != committed_url_) return;
+  const std::string url = urls[index];
+  browser_->GetHost()->DownloadImage(url, /*is_favicon=*/true, /*max_image_size=*/32,
+                                     /*bypass_cache=*/false,
+                                     new IconDownload(this, host, page, std::move(urls), index));
 }
 
 // ---- Page ---------------------------------------------------------------------------------

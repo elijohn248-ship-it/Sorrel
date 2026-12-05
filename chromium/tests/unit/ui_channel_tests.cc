@@ -3,11 +3,13 @@
 // BIRCH_TEST=channel scenario in tests/hooks/channel_hooks.cc.
 //   birch_ui_channel_tests   -> "ui-channel: <what> expected=… got=… -> PASS|FAIL"
 #include <cmath>
+#include <map>
 #include <cstdio>
 #include <string>
 
 #include "core/asks.h"
 #include "core/extension_id.h"
+#include "core/favicon_store.h"
 #include "core/json.h"
 #include "core/keybindings.h"
 #include "core/settings_edit.h"
@@ -454,6 +456,32 @@ int main() {
     ok = birch::core::ParseJson(uc::PeekStateJson(ps), &parsed);
     Check("a private window's strip has its own mode", "private|yes",
           ok ? parsed["mode"].get<std::string>() + "|" + (parsed["windowControls"] == true ? "yes" : "no") : "x");
+  }
+  {
+    // Site icons: only valid hosts and real PNG bytes reach the sidebar.
+    const std::string png = std::string("\x89PNG\r\n\x1a\n", 8) + "abc";
+    std::map<std::string, std::string> icons = {
+        {"example.com", png}, {"bad host", png}, {"not-png.example", "GIF89a....."}};
+    Json parsed;
+    bool ok = birch::core::ParseJson(uc::IconsJson(true, icons), &parsed);
+    Check("icons are JSON with the reset flag", "yes", ok && parsed["reset"] == true ? "yes" : "no");
+    Check("only valid hosts with PNG bytes", "1", ok ? std::to_string(parsed["icons"].size()) : "x");
+    Check("an icon is a base64 PNG data address", "data:image/png;base64,iVBORw0KGgphYmM=",
+          ok ? parsed["icons"].value("example.com", std::string()) : "x");
+
+    birch::core::FaviconStore store("");
+    store.Put("Docs.Example.com", png, 1000);
+    store.Put("other.org", png, 2000);
+    store.Put("../escape", png, 2000);
+    store.Put("gif.example", "GIF89a.....", 2000);
+    Check("hosts are lowercased; bad hosts and non-PNG refused", "yes|no|no",
+          std::string(store.Get("docs.example.com") ? "yes" : "no") + "|" +
+          (store.Get("../escape") ? "yes" : "no") + "|" + (store.Get("gif.example") ? "yes" : "no"));
+    Check("Forget This Site removes only that site's icons", "1",
+          std::to_string(store.Forget(0, "example.com")));
+    Check("clearing a range keeps older icons", "0|yes",
+          std::to_string(store.Forget(2001, "")) + "|" + (store.Get("other.org") ? "yes" : "no"));
+    Check("clearing all time removes the rest", "1", std::to_string(store.Forget(0, "")));
   }
   {
     uc::SplitState ss;

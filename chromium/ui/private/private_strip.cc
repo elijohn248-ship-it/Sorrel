@@ -41,6 +41,17 @@ void PrivateStrip::Place(const CefRect& bounds) {
 
 bool PrivateStrip::ready() const { return page_ && page_->ready(); }
 
+void PrivateStrip::BeginWindowClose() {
+  if (overlay_ && overlay_->IsValid()) overlay_->Destroy();
+  overlay_ = nullptr;
+  shown_ = false;
+  if (page_) page_->CloseDetached();
+}
+
+bool PrivateStrip::closed() const { return !page_ || page_->closed(); }
+
+void PrivateStrip::OnUiClosed() { window_->FindPieceClosed(); }
+
 void PrivateStrip::Update(uc::PeekState state) {
   state.mode = "private";
   state.is_private = true;

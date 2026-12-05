@@ -454,7 +454,13 @@ void MainWindow::BarRunCommand(const std::string& id) {
 }
 
 void MainWindow::BarCancelled() { CloseCommandBar(true); }
-void MainWindow::BarRowsChanged(size_t) { PlaceBar(); }
+void MainWindow::BarRowsChanged(size_t) {
+  PlaceBar();
+  if (!bar_) return;
+  std::vector<std::string> hosts;
+  for (const core::SuggestResult& r : bar_->results()) if (!r.host.empty()) hosts.push_back(r.host);
+  SendIcons(bar_->page(), hosts);
+}
 
 // ---- Control+Tab -------------------------------------------------------------------------
 
@@ -506,6 +512,9 @@ void MainWindow::ShowSwitcher() {
                      ctx_.is_private ? std::vector<std::string>() : space.theme.colors,
                      ThemeSurround());
   PlaceBar();
+  std::vector<std::string> hosts;
+  for (const auto& t : tabs) if (!t.host.empty()) hosts.push_back(t.host);
+  SendIcons(bar_->page(), hosts);
   bar_->page()->Focus();
 }
 

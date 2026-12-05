@@ -13,6 +13,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -21,6 +22,7 @@
 #include "include/views/cef_window.h"
 #include "include/views/cef_window_delegate.h"
 
+#include "core/favicon_store.h"
 #include "core/settings.h"
 #include "core/lifecycle.h"
 #include <set>
@@ -77,6 +79,10 @@ class WindowHost {
   virtual std::string UpdateStatus() const = 0;
   virtual void OpenNormalWindow() = 0;
   virtual void OpenBlankMiniWindow(MainWindow* source) = 0;
+  // Site icons (core::FaviconStore) for normal windows; nullptr = none.
+  virtual core::FaviconStore* Favicons() { return nullptr; }
+  // An icon was added or removed: normal windows show the change.
+  virtual void IconsChanged() {}
   // The Settings window (ui/settings/): each returns "" once the change is
   // saved (settings.json) and applied everywhere, else a sentence saying why not.
   virtual std::string ChangeSettingBool(const std::string& name, bool value) = 0;
@@ -485,6 +491,15 @@ class MainWindow : public CefWindowDelegate,
   std::unique_ptr<FindBar> find_;
   // Private windows only: the Mac private window's top strip.
   std::unique_ptr<PrivateStrip> private_strip_;
+  // Site icons: a page reported one; the hosts already sent to the sidebar
+  // page and the store generation they came from.
+  void PageIcon(const std::string& host, const std::string& png);
+  void PushIcons(const std::vector<core::SidebarRow>& rows);
+  // The icons of |hosts| to an overlay page (command bar, switcher), all at
+  // once and replacing what it had. Never in a private window.
+  void SendIcons(engine::UiPage* page, const std::vector<std::string>& hosts);
+  std::set<std::string> icons_sent_;
+  uint64_t icons_generation_ = ~0ULL;
   void PlacePrivateStrip();
   void PushPrivateStrip();
   std::string find_split_;  // the split (or "") the bar opened in

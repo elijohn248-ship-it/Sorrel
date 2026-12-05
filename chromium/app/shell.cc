@@ -50,6 +50,12 @@ void Shell::Load(const std::string& profile_dir) {
   settings_ = s.loaded;
   site_controls::Init(&settings_, profile_dir_);
   library::Init(profile_dir_);
+  favicons_ = std::make_unique<core::FaviconStore>(core::JoinPath(profile_dir_, "favicons"));
+  SetIconClearer([this](int64_t since, const std::string& site_key) -> size_t {
+    const size_t n = favicons_ ? favicons_->Forget(since, site_key) : 0;
+    if (n > 0) IconsChanged();
+    return n;
+  });
   platform::Log("profile: settings decoded=" +
                 std::string(s.decoded ? "yes" : "no") +
                 " rewritten=" + (s.file_rewritten ? "yes" : "no"));
@@ -334,7 +340,14 @@ void Shell::FinalSave() {
 }  // namespace birch::app
 
 namespace birch::app {
+void Shell::IconsChanged() {
+  for (const auto& w : windows_) {
+    if (!w->destroyed() && !w->is_private()) w->SynchronizeSidebar();
+  }
+}
+
 void Shell::FreeUpMemory(ui::MainWindow* origin) {
+  if (favicons_) favicons_->TrimMemory();
   size_t slept = 0;
   const std::vector<CefRefPtr<ui::MainWindow>> windows = windows_;
   for (const auto& w : windows) {

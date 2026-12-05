@@ -140,6 +140,10 @@ class PageObserver {
   // The question |id| is gone without an answer: the page navigated, closed
   // or was switched away from (the engine already refused it).
   virtual void OnPageAskEnded(const std::string&) {}
+  // The site's icon for |host|, as PNG bytes (at most 32 x 32): fetched after
+  // a normal page finishes loading, never for a private page (Page::Client
+  // RequestIcon has the rules).
+  virtual void OnPageIcon(const std::string& /*host*/, const std::string& /*png*/) {}
 };
 
 // A sign-in style pop-up: a user-gesture window.open with window features
@@ -294,6 +298,10 @@ struct EngineStats {
   int certificate_errors = 0;
   int popups_blocked = 0;
   int popups_opened = 0;  // real pop-up browsers (sign-in windows) handed to the app
+  // Site icons (Page::Client::RequestIcon): delivered to the app, and
+  // favicon redirects to another origin that were refused.
+  int icons_fetched = 0;
+  int icon_redirects_refused = 0;
   // Navigation policy (page.cc): HTTPS-first, URL cleaning, data:, dialogs.
   int https_upgrades = 0;
   int insecure_warnings = 0;

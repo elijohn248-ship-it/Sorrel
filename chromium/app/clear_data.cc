@@ -11,6 +11,7 @@ namespace {
 
 ListClearer& HistoryClearer() { static ListClearer c; return c; }
 ListClearer& DownloadsClearer() { static ListClearer c; return c; }
+ListClearer& IconClearer() { static ListClearer c; return c; }
 
 void Run(const ClearRequest& request, int64_t since, const std::string& site_key,
          std::function<void(const ClearReport&)> done) {
@@ -25,6 +26,7 @@ void Run(const ClearRequest& request, int64_t since, const std::string& site_key
     if (HistoryClearer()) report->history_removed = HistoryClearer()(since, site_key);
     if (DownloadsClearer()) report->downloads_removed = DownloadsClearer()(since, site_key);
   }
+  if (request.cache && IconClearer()) IconClearer()(since, site_key);
   engine::ClearScope scope;
   scope.cookies = request.site_data;
   scope.site_storage = request.site_data;
@@ -41,6 +43,7 @@ void Run(const ClearRequest& request, int64_t since, const std::string& site_key
 
 void SetHistoryClearer(ListClearer clearer) { HistoryClearer() = std::move(clearer); }
 void SetDownloadsClearer(ListClearer clearer) { DownloadsClearer() = std::move(clearer); }
+void SetIconClearer(ListClearer clearer) { IconClearer() = std::move(clearer); }
 
 void ClearBrowsingData(const ClearRequest& request,
                        std::function<void(const ClearReport&)> done,

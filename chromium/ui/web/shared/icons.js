@@ -38,5 +38,22 @@
     return tile;
   }
 
-  window.BirchIcons = Object.freeze({ icon, monogram, siteName });
+  // A site icon from the app (a PNG data address, see core IconsJson) as an
+  // <img>, or the monogram when there is none or it won't decode.
+  const ICON_ADDRESS = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
+  function validIcon(address) {
+    return typeof address === "string" && address.length <= 90000 && ICON_ADDRESS.test(address);
+  }
+  function siteIcon(address, host, fallback) {
+    if (!validIcon(address)) return monogram(host, fallback);
+    const img = document.createElement("img");
+    img.className = "favicon";
+    img.alt = "";
+    img.draggable = false;
+    img.src = address;
+    img.addEventListener("error", () => img.replaceWith(monogram(host, fallback)), { once: true });
+    return img;
+  }
+
+  window.BirchIcons = Object.freeze({ icon, monogram, siteName, validIcon, siteIcon });
 })();
