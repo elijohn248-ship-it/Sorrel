@@ -416,10 +416,11 @@ Example: a Bool `fooEnabled`, default `false`.
    fooEnabled = try c.decodeIfPresent(Bool.self, forKey: .fooEnabled) ?? d.fooEnabled
    ```
 3. Read it in code as `Settings.current.fooEnabled`.
-4. If it should appear in Settings: `SettingsWindow.swift`, in the right tab's section, copy an existing checkbox, e.g.
+4. If it should appear in Settings: `SettingsWindow.swift`, in the right page's `section(...)`, copy an existing toggle row (title, a one-sentence grey explanation, the value), e.g.
    ```swift
-   checkbox("Do X", s.fooEnabled) { [weak self] on in self?.mutate { $0.fooEnabled = on } }
+   toggle("Do X", "What it does, and why it is off by default.", s.fooEnabled) { [weak self] on in self?.mutate { $0.fooEnabled = on } }
    ```
+   Other builders: `choice` (pop-up), `slider`, `field`, `sites` (list of hosts), `action` (a button row). Add words people might search for with `keywords:`.
 5. **Privacy check:** a new setting that loosens privacy or security must default to the private/safe value.
 
 ### 9.2 Add a command (and optionally a shortcut and menu item)
@@ -495,7 +496,7 @@ All app code is in `Sources/Sorrel/`. Biggest files: `Sidebar.swift` (~2400 line
 | `Cleanup.swift`, `ClearDataPanel.swift` | Clearing data, Forget This Site, sizes, Free Up Memory |
 | `Importer.swift`, `ImportView.swift` | Browser import (readers + UI card) |
 | `ThemeEditor.swift`, `ThemeLook.swift`, `EmojiPicker.swift` | Customize Space popover, OKLab colours/grain, emoji sheet |
-| `SettingsWindow.swift` | Settings tabs: General, Privacy, Memory & Storage, Extensions, Tabs, Sidebar, Shortcuts |
+| `SettingsWindow.swift` | The Settings window: searchable sidebar of pages (General, Privacy & Security, Websites, Tabs, Sidebar, Memory & Storage, Extensions, Keyboard Shortcuts, Updates), grouped cards of rows |
 | `Blocker.swift` | EasyList/EasyPrivacy -> WebKit content rule lists |
 | `Extensions.swift` | `WKWebExtension` host: loading, tab/window adapters, pop-ups, Chrome Web Store installs/updates, uBOL updates, background wake-ups |
 | `ChromeCompat.swift` | Script injected into Chrome-store extensions so they run on WebKit |

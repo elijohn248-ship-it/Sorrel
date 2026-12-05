@@ -149,6 +149,10 @@ struct Settings: Codable {
     var sidebarAnimationDuration = 0.2
     /// Reveal the sidebar on hover even when Sorrel is not the frontmost app.
     var sidebarHoverWhenInactive = true
+    /// Zoom for pages whose site has no zoom of its own (Settings ▸ Websites; ⌘0 returns to it). 1 = 100%, as Safari.
+    var defaultPageZoom = 1.0
+    /// Pages never draw text smaller than this many points (Settings ▸ Websites). 0 = no minimum, WebKit's default.
+    var minimumFontSize = 0.0
 
     init() {}
 
@@ -186,6 +190,8 @@ struct Settings: Codable {
         sidebarAnimationDuration = try c.decodeIfPresent(Double.self, forKey: .sidebarAnimationDuration) ?? d.sidebarAnimationDuration
         sidebarHoverWhenInactive = try c.decodeIfPresent(Bool.self, forKey: .sidebarHoverWhenInactive) ?? d.sidebarHoverWhenInactive
         sidebarOvershootReach = try c.decodeIfPresent(Double.self, forKey: .sidebarOvershootReach) ?? d.sidebarOvershootReach
+        defaultPageZoom = try c.decodeIfPresent(Double.self, forKey: .defaultPageZoom) ?? d.defaultPageZoom
+        minimumFontSize = try c.decodeIfPresent(Double.self, forKey: .minimumFontSize) ?? d.minimumFontSize
         settingsVersion = try c.decodeIfPresent(Int.self, forKey: .settingsVersion) ?? 1
     }
 

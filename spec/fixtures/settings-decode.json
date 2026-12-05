@@ -14,6 +14,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -28,6 +29,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -46,6 +48,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -70,6 +75,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -84,6 +90,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -102,6 +109,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -127,6 +137,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -141,6 +152,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -159,6 +171,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -192,6 +207,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -206,6 +222,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -224,6 +241,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -248,6 +268,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -262,6 +283,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -280,6 +302,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -305,6 +330,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -319,6 +345,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -337,6 +364,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -370,6 +400,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -384,6 +415,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -402,6 +434,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -426,6 +461,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -440,6 +476,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -458,6 +495,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -483,6 +523,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -497,6 +538,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -515,6 +557,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -548,6 +593,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -562,6 +608,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -580,6 +627,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -604,6 +654,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -618,6 +669,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -636,6 +688,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -661,6 +716,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -675,6 +731,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -693,6 +750,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -726,6 +786,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -740,6 +801,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -758,6 +820,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -787,6 +852,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -801,6 +867,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -819,6 +886,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -852,6 +922,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -866,6 +937,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -884,6 +956,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "Kagi",
           "searchEngineURL" : "https://kagi.com/search?q=%s",
@@ -914,6 +989,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -928,6 +1004,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -946,6 +1023,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "Kagi",
           "searchEngineURL" : "https://kagi.com/search?q=%s",
@@ -979,6 +1059,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -993,6 +1074,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -1011,6 +1093,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -1041,6 +1126,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -1055,6 +1141,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -1073,6 +1160,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -1106,6 +1196,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -1120,6 +1211,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -1138,6 +1230,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -1167,6 +1262,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -1181,6 +1277,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -1199,6 +1296,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -1232,6 +1332,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -1246,11 +1347,15 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
 
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -1282,6 +1387,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -1296,11 +1402,15 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
 
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -1334,6 +1444,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -1348,6 +1459,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -1366,6 +1478,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -1395,6 +1510,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -1409,6 +1525,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -1427,6 +1544,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -1461,6 +1581,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -1475,6 +1596,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -1493,6 +1615,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -1518,6 +1643,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -1532,6 +1658,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -1550,6 +1677,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -1583,6 +1713,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
             "x" : [
@@ -1601,6 +1732,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -1619,6 +1751,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -1660,6 +1795,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
             "x" : [
@@ -1678,6 +1814,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -1696,6 +1833,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -1730,6 +1870,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -1744,6 +1885,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -1762,6 +1904,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -1787,6 +1932,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -1801,6 +1947,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -1819,6 +1966,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -1851,6 +2001,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -1865,6 +2016,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -1883,6 +2035,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -1908,6 +2063,7 @@
           ],
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
+          "defaultPageZoom" : 1,
           "emptyCacheOnQuit" : false,
           "extensionApproved" : {
 
@@ -1922,6 +2078,7 @@
           "fallbackBrowser" : "Helium",
           "httpsFirst" : true,
           "installUpdatesAutomatically" : false,
+          "minimumFontSize" : 0,
           "peekExcludedSites" : [
             "google",
             "bing",
@@ -1940,6 +2097,9 @@
           ],
           "peekLinksFromAllTabs" : true,
           "peekLinksFromPinnedTabs" : true,
+          "popupAllowedSites" : [
+
+          ],
           "removeHistoryAfterDays" : 0,
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
@@ -1969,5 +2129,5 @@
   "sources" : [
     "Support.swift Settings.init(from:) and Settings.load() against the scratch profile's settings.json (real)"
   ],
-  "spec_version" : "2.0.0"
+  "spec_version" : "3.0.0"
 }

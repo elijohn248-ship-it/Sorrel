@@ -427,7 +427,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         c.register("view.zoomIn", "Zoom In", zoom { $0 * 1.1 })
         c.register("view.zoomOut", "Zoom Out", zoom { $0 / 1.1 })
-        c.register("view.zoomReset", "Actual Size", zoom { _ in 1 })
+        c.register("view.zoomReset", "Actual Size", zoom { _ in CGFloat(Settings.current.defaultPageZoom) })
         c.register("tab.print", "Print Page…") { [unowned self] in self.printPage() }
 
         c.register("space.next", "Next Space") { [unowned self] in self.store.switchSpace(offset: 1) }
@@ -1313,16 +1313,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 Commands.shared.run("tab.previous")
                 check("previous-command-includes-sleeping", store.selected === napping)
 
-                // Exercise the actual checkbox without showing or focusing the Settings window.
-                func findBox(_ view: NSView) -> NSButton? {
-                    if let b = view as? NSButton, b.title == "Switch tabs in most recently used order" { return b }
-                    for child in view.subviews { if let b = findBox(child) { return b } }
-                    return nil
-                }
+                // Exercise the actual switch without showing or focusing the Settings window.
                 let settings = SettingsWindowController.shared
-                let settingsTabs = settings.window?.contentView?.subviews.compactMap { $0 as? NSTabView }.first
-                settingsTabs?.selectTabViewItem(withIdentifier: "Tabs")
-                let box = settings.window?.contentView.flatMap { findBox($0) }
+                settings.debugSelect("Tabs")
+                let box = settings.debugControl(titled: "Switch tabs in most recently used order")
                 box?.performClick(nil)
                 check("settings-checkbox-off", box != nil && !Settings.current.controlTabUsesRecency && !Settings.load().controlTabUsesRecency)
                 box?.performClick(nil)
@@ -2157,8 +2151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 step(1.5) {
                     log("clean: storage tab: \(settings.debugStorage)")
                     if let w = settings.window {
-                        let i = (w.contentView?.subviews.first as? NSTabView).map { $0.indexOfTabViewItem(withIdentifier: "Memory & Storage") } ?? NSNotFound
-                        if i != NSNotFound, let tv = w.contentView?.subviews.first as? NSTabView { tv.selectTabViewItem(at: i) }
+                        settings.debugSelect("Memory & Storage")
                         w.contentView?.layoutSubtreeIfNeeded()
                         shoot(w.contentView, "settings-storage.png")
                     }
@@ -2875,6 +2868,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
                     }
                 }
+            }
+        }
+        if let dir = env["SORREL_SETTINGSTEST"] {
+            // The redesigned Settings window, driven through its real controls without showing it.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                SettingsWindowController.shared.debugTest(shots: dir.isEmpty ? nil : URL(fileURLWithPath: dir), log: log)
             }
         }
         if let tab = env["SORREL_SETTINGS"] {

@@ -408,6 +408,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         // Present as Safari so sites serve the same pages they serve Safari.
         c.applicationNameForUserAgent = "Version/\(Self.safariVersion) Safari/605.1.15"
         c.preferences.isElementFullscreenEnabled = true
+        c.preferences.minimumFontSize = CGFloat(Settings.current.minimumFontSize)   // Settings ▸ Websites
         c.preferences.setValue(true, forKey: "developerExtrasEnabled")
         // WebKit drops a window a page opens long after the click without telling anyone. When Birch can tell clicked
         // windows apart (`clickOpenedWindow`), it gets every request and blocks those itself, with a notice.
@@ -415,6 +416,17 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         c.upgradeKnownHostsToHTTPS = true
         c.allowsAirPlayForMediaPlayback = true
         return c
+    }
+
+    /// Settings ▸ Websites changed: every open page takes the new minimum font size, and the new default zoom
+    /// unless its site keeps a zoom of its own.
+    func applyDisplaySettings() {
+        let views = Store.profile.allTabs.compactMap { $0.item.page?.webView } + MiniWindowController.all.map { $0.page.webView }
+        for wv in views {
+            wv.configuration.preferences.minimumFontSize = CGFloat(Settings.current.minimumFontSize)
+            let zoom = ZoomStore.shared.level(forHost: wv.url?.host)
+            if abs(wv.pageZoom - zoom) > 0.001 { wv.pageZoom = zoom }
+        }
     }
 
     func makePage(profileID: UUID?, configuration: WKWebViewConfiguration? = nil, isPrivate: Bool = false) -> Page {

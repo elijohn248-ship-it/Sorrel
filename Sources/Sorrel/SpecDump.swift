@@ -7,7 +7,7 @@ import CryptoKit
 /// cases say "transcribed" in their `source` and still use the real helper functions for every comparison. Never
 /// reads a real profile; logs file names and case counts only.
 enum SpecDump {
-    static let specVersion = "2.0.0"
+    static let specVersion = "3.0.0"
 
     private typealias Case = [String: Any]
     private typealias Log = (String) -> Void
