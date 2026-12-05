@@ -77,6 +77,7 @@
   let state = null;       // the last sitecontrols.state
   let armed = false;      // Forget This Site waits for a second click
   let working = false;
+  let fromArchive = false;
 
   function refresh() {
     const any = history.input.checked || siteData.input.checked || cache.input.checked;
@@ -93,8 +94,15 @@
     refresh();
   }
 
-  function open() {
-    if (!state || !state.canClear) return;
+  function open(archive = false) {
+    if (!state || !state.canClear || working) return;
+    if (archive || fromArchive) {
+      range.value = archive ? "all" : "hour";
+      history.input.checked = true;
+      siteData.input.checked = false;
+      cache.input.checked = !archive;
+    }
+    fromArchive = archive;
     result.hidden = true;
     result.textContent = "";
     armed = false;
@@ -104,7 +112,7 @@
       BirchMotion.enter(card);
     }
     card.scrollIntoView({ block: "nearest" });
-    run.focus();
+    (archive ? range : run).focus();
   }
 
   function close() {
@@ -144,16 +152,11 @@
   });
   cancel.addEventListener("click", close);
   document.getElementById("archive-clear-data").addEventListener("click", () => {
-    if (!state?.canClear) return;
+    if (!state?.canClear || working) return;
     // The existing history option includes archived tabs. The same review
     // and confirmation screen still discloses all three history lists.
     document.getElementById("archive").close();
-    range.value = "all";
-    history.input.checked = true;
-    siteData.input.checked = false;
-    cache.input.checked = false;
-    open();
-    range.focus();
+    open(true);
   });
   for (const control of [history.input, siteData.input, cache.input, range]) {
     control.addEventListener("change", disarm);
@@ -173,7 +176,7 @@
     refresh();
     clearEntry.hidden = !state.canClear;
   });
-  Birch.on("clear.show", open);
+  Birch.on("clear.show", () => open());
   Birch.on("clear.result", (data) => {
     working = false;
     if (data && typeof data.text === "string") {

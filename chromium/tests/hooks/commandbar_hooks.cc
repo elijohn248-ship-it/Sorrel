@@ -121,6 +121,8 @@ BIRCH_TEST_SCENARIO(commandbar) {
     M()->RunCommand("tab.cycleNext", true);
   });
   BarEval("switcher tiles", "tiles", WaitFor("document.querySelectorAll('#tiles .tile').length>=4", kTileIds));
+  BarEval("switcher selection caption", "switch-caption",
+          "document.getElementById('switch-caption').textContent.endsWith('4 of 4')");
   Then("the switcher shows the order; the never-opened tab is left out", [ids] {
     Expect("commandbar", "switcher mode", "switcher", M()->command_bar_mode());
     Expect("commandbar", "tiles in recently used order, background tab left out", ids->order_join,
@@ -132,6 +134,8 @@ BIRCH_TEST_SCENARIO(commandbar) {
              return out;
            }());
     Expect("commandbar", "three presses land on the oldest", ids->t1, M()->selected_id().value_or("-"));
+    Expect("commandbar", "the caption includes the selected tab's place in the order",
+           "true", Value("switch-caption"));
     Check("the switcher overlay sits inside the window and is not wider than it",
           M()->BarBounds().width > 100 && M()->BarBounds().x >= 0 &&
               M()->BarBounds().x + M()->BarBounds().width <= M()->cef_window()->GetBounds().width);

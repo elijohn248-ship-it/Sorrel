@@ -375,11 +375,21 @@ BIRCH_TEST_SCENARIO(sidebarrestore) {
   });
   SidebarClickStep("open Customize Space", Main, "customize", "#space-title");
   SidebarClickStep("choose the Briefcase emoji", Main, "emoji", "#space-emoji-choices button:nth-child(2)");
+  SidebarEvalStep("check the suggested emoji", Main, "emoji-picked",
+                  "document.querySelector('#space-emoji-choices button:nth-child(2)').getAttribute('aria-pressed')");
+  SidebarClickStep("browse the full emoji catalog", Main, "all-emoji", "#all-emoji");
+  SidebarEvalStep("search the catalog by name", Main, "emoji-search",
+                  "(()=>{const e=document.getElementById('emoji-search');e.value='rocket';"
+                  "e.dispatchEvent(new Event('input',{bubbles:true}));"
+                  "return document.querySelector('#emoji-results button').title;})()");
+  SidebarClickStep("pick the search result", Main, "emoji-catalog", "#emoji-results button");
   SidebarClickStep("choose the Coral preset", Main, "preset", "#space-presets button:nth-child(4)");
   SidebarClickStep("save the Space", Main, "save-preset", "#save-space");
   Then("preset and emoji use the normal Space editor save", [] {
     const auto& home = Main()->store().CurrentSpace(Main()->session());
-    Check("suggested emoji was applied", home.icon == "\xF0\x9F\x92\xBC");
+    Expect("sidebar", "the suggested emoji shows as selected", "true", Value("emoji-picked"));
+    Expect("sidebar", "the catalog searches emoji names", "rocket", Value("emoji-search"));
+    Check("the catalog result was applied", home.icon == "\xF0\x9F\x9A\x80");
     Check("the chosen preset sets color, angle and grain",
           home.theme.colors == std::vector<std::string>{"#f1535a"} &&
           home.theme.angle == 320 && home.theme.grain == 0.65);

@@ -15,6 +15,7 @@ body { border: 1px solid var(--surface-line); }
 input, select { user-select: text; -webkit-user-select: text; }
 
 #card {
+  position: relative;
   display: flex; flex-direction: column; height: 100%; padding: 0 18px 18px; overflow: hidden;
   outline: none;
 }
@@ -22,7 +23,7 @@ input, select { user-select: text; -webkit-user-select: text; }
 /* Title bar: the section's window title centred, close at the end. */
 #head { position: relative; display: flex; align-items: center; justify-content: center; height: 38px; flex: none; }
 #head h1 { margin: 0; font-size: var(--font-md); font-weight: 600; color: var(--text); }
-#close { position: absolute; right: -8px; top: 5px; }
+#close { position: absolute; right: 10px; top: 5px; }
 .icon { width: 28px; height: 28px; border-radius: var(--radius-md); display: grid; place-items: center; }
 .icon:hover { background: var(--hover); }
 .icon .ic { color: var(--text-soft); }

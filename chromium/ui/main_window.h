@@ -162,6 +162,7 @@ class MainWindow : public CefWindowDelegate,
   // keeps running. Returns the tab's id ("" when the window is closing).
   std::string AdoptPage(std::unique_ptr<engine::Page> page, const std::string& url,
                         bool select = true);
+  bool CanAdoptPage(engine::Page* page) const;
   // The storage context of the current space (what a mini window opened
   // from another app uses).
   std::shared_ptr<engine::Profile> CurrentProfile() const;

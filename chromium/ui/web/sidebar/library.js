@@ -50,23 +50,33 @@
 
   function show(section) {
     if (!sections.includes(section) || (isPrivate && section !== "downloads")) return;
+    const navigationFocused = dialog.querySelector(".library-tabs").contains(document.activeElement);
     current = section;
     for (const name of sections) {
       $("lib-" + name).hidden = name !== section;
       const tab = $("lib-tab-" + name);
       tab.setAttribute("aria-selected", String(name === section));
+      tab.tabIndex = name === section ? 0 : -1;
       tab.hidden = isPrivate && name !== "downloads";
     }
     if (!dialog.open) {
       dialog.showModal();
       BirchMotion.enter(dialog);
     }
-    if (section === "history") $("history-search").focus();
+    if (navigationFocused) $("lib-tab-" + section).focus();
+    else if (section === "history") $("history-search").focus();
   }
 
   for (const name of sections) {
     $("lib-tab-" + name).addEventListener("click", () => Birch.send("library.show", { section: name }));
   }
+  dialog.querySelector(".library-tabs").addEventListener("keydown", (event) => {
+    if (isPrivate || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+    event.preventDefault();
+    const step = event.key === "ArrowRight" ? 1 : -1;
+    const next = (sections.indexOf(event.target.dataset.section) + step + sections.length) % sections.length;
+    Birch.send("library.show", { section: sections[next] });
+  });
   $("library-button").addEventListener("click", () => {
     if (dialog.open && current === "downloads") dialog.close();
     else Birch.send("library.show", { section: "downloads" });

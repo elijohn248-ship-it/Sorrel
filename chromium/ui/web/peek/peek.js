@@ -24,6 +24,8 @@
     host.textContent = String(msg.host || "");
     host.title = msg.secure === false ? "Not secure · " + host.textContent : host.textContent;
     title.textContent = String(msg.title || "");
+    title.title = title.textContent;
+    lock.hidden = mode === "mini" && !host.textContent;
     lock.classList.toggle("insecure", msg.secure === false);
     spinner.hidden = !msg.loading;
     split.hidden = !(mode === "peek" && msg.split);

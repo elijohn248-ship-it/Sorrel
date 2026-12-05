@@ -16,6 +16,7 @@
   let modifier = "Control";
   let switcherTabs = [];
   let selectedTab = "";
+  let nextRowId = 0;
 
   function setColors(msg) {
     const root = document.documentElement;
@@ -26,6 +27,7 @@
 
   function renderRow(r) {
     const li = document.createElement("li");
+    li.id = `result-${++nextRowId}`;
     li.className = "row";
     li.setAttribute("role", "option");
     li.dataset.key = r.key;
@@ -106,11 +108,18 @@
   }
 
   function paintChosen() {
+    let active = null;
     for (const li of results.children) {
       const selected = Boolean(li.dataset.key && li.dataset.key === rows[chosen]?.key);
       li.classList.toggle("chosen", selected);
       li.setAttribute("aria-selected", String(selected));
-      if (selected) li.scrollIntoView({ block: "nearest" });
+      if (selected) active = li;
+    }
+    if (active) {
+      text.setAttribute("aria-activedescendant", active.id);
+      active.scrollIntoView({ block: "nearest" });
+    } else {
+      text.removeAttribute("aria-activedescendant");
     }
   }
 
@@ -126,6 +135,7 @@
 
   text.addEventListener("input", () => {
     chosen = -1;
+    paintChosen();
     query();
   });
   text.addEventListener("focus", () => (haveFocus = true));

@@ -338,7 +338,7 @@ void MainWindow::PeekSplit() {
     return;
   }
   engine::Page* live = peek_->page();
-  if (!CurrentProfile()->live_pages().count(live)) {
+  if (!CanAdoptPage(live)) {
     Toast("This preview uses a different login profile");
     return;
   }

@@ -628,7 +628,22 @@
     ["📌", "Pin"], ["📅", "Calendar"], ["⏰", "Alarm clock"], ["💡", "Light bulb"], ["🔍", "Magnifier"], ["⚙️", "Gear"],
   ];
 
-  function addChoices(group, choices, columns, label, pick) {
+  for (const group of spaceEditor.querySelectorAll("[data-columns]")) {
+    group.addEventListener("focusin", (event) => {
+      for (const button of group.children) button.tabIndex = button === event.target ? 0 : -1;
+    });
+    group.addEventListener("keydown", (event) => {
+      const columns = Number(group.dataset.columns);
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[event.key];
+      if (!step) return;
+      const buttons = Array.from(group.children);
+      event.preventDefault();
+      buttons[clamp(buttons.indexOf(event.target) + step, 0, buttons.length - 1)]?.focus();
+    });
+  }
+
+  function addChoices(group, choices, label, pick) {
+    const first = !group.firstElementChild;
     const buttons = choices.map((choice) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -639,30 +654,76 @@
       group.append(button);
       return button;
     });
-    buttons[0].tabIndex = 0;
-    group.addEventListener("focusin", (event) => {
-      for (const button of buttons) button.tabIndex = button === event.target ? 0 : -1;
-    });
-    group.addEventListener("keydown", (event) => {
-      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[event.key];
-      if (!step) return;
-      event.preventDefault();
-      buttons[clamp(buttons.indexOf(event.target) + step, 0, buttons.length - 1)].focus();
-    });
+    if (first && buttons.length) buttons[0].tabIndex = 0;
     return buttons;
   }
 
-  const emojiButtons = addChoices($("space-emoji-choices"), suggestedEmoji, 6, ([, name]) => name, ([emoji]) => {
+  function chooseEmoji([emoji]) {
     emojiInput.value = emoji;
     markEmojiChoice();
-  });
-  emojiButtons.forEach((button, index) => { button.textContent = suggestedEmoji[index][0]; });
-  function markEmojiChoice() {
-    emojiButtons.forEach((button) => button.setAttribute("aria-pressed", String(button.textContent === emojiInput.value)));
   }
+  function renderEmojiChoices(group, choices, pick) {
+    const buttons = addChoices(group, choices, ([, name]) => name, pick);
+    buttons.forEach((button, index) => { button.textContent = choices[index][0]; });
+    markEmojiChoice();
+    return buttons;
+  }
+  function markEmojiChoice() {
+    for (const button of spaceEditor.querySelectorAll(".emoji-choices button")) {
+      button.setAttribute("aria-pressed", String(button.textContent === emojiInput.value));
+    }
+  }
+  renderEmojiChoices($("space-emoji-choices"), suggestedEmoji, chooseEmoji);
   emojiInput.addEventListener("input", markEmojiChoice);
 
-  const presetButtons = addChoices($("space-presets"), presets, 5, ([name]) => name,
+  const emojiBrowser = $("emoji-browser");
+  const allEmoji = $("all-emoji");
+  const emojiSearch = $("emoji-search");
+  const emojiGroup = $("emoji-group");
+  const emojiResults = $("emoji-results");
+  const catalog = window.BirchEmojiCatalog || [];
+  for (const group of ["", ...new Set(catalog.map(([group]) => group))]) {
+    emojiGroup.add(new Option(group || "All categories", group));
+  }
+  const emojiPageSize = 72;
+  let matches = [];
+  function showMoreEmoji(focus = false) {
+    const start = emojiResults.childElementCount;
+    const buttons = renderEmojiChoices(emojiResults, matches.slice(start, start + emojiPageSize),
+      (choice) => {
+        chooseEmoji(choice);
+        setEmojiBrowser(false);
+        allEmoji.focus();
+      });
+    $("emoji-more").hidden = emojiResults.childElementCount >= matches.length;
+    if (focus) buttons[0]?.focus();
+  }
+  function filterEmoji() {
+    emojiResults.replaceChildren();
+    const terms = emojiSearch.value.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+    matches = catalog.filter(([group, , name]) => {
+      if (emojiGroup.value && group !== emojiGroup.value) return false;
+      if (!terms.length) return true;
+      const words = (name + " " + group).toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+      return terms.every((term) => words.some((word) => word.startsWith(term)));
+    }).map(([, emoji, name]) => [emoji, name]);
+    $("emoji-empty").hidden = matches.length !== 0;
+    showMoreEmoji();
+  }
+  function setEmojiBrowser(open) {
+    emojiBrowser.hidden = !open;
+    allEmoji.setAttribute("aria-expanded", String(open));
+    if (open) {
+      filterEmoji();
+      emojiSearch.focus();
+    }
+  }
+  allEmoji.addEventListener("click", () => setEmojiBrowser(emojiBrowser.hidden));
+  emojiSearch.addEventListener("input", filterEmoji);
+  emojiGroup.addEventListener("change", filterEmoji);
+  $("emoji-more").addEventListener("click", () => showMoreEmoji(true));
+
+  const presetButtons = addChoices($("space-presets"), presets, ([name]) => name,
     ([, colors, angle, intensity, grain = 0.35]) => fillThemeControls({ colors, angle, intensity, grain }));
   presetButtons.forEach((button, index) => {
     const [, colors, angle] = presets[index];
@@ -695,6 +756,9 @@
     editingSpace = space.id;
     $("space-name").value = space.name;
     emojiInput.value = space.icon || "";
+    setEmojiBrowser(false);
+    emojiSearch.value = "";
+    emojiGroup.value = "";
     markEmojiChoice();
     fillThemeControls(theme);
     $("space-logins").checked = Boolean(theme.separateLogins);
