@@ -91,3 +91,17 @@ body.edit .row .subtitle { font-size: var(--font-xs); }
   margin: 6px 12px 0; text-align: center; font-size: var(--font-md); font-weight: 500;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+
+/* See-through page (patched CEF, "bar.glass"): the overlay leaves room for
+   the shadow (kBarGlass* in ui/commandbar/commandbar_window.cc), and the page
+   draws the Mac's panel: rounded, shadowed, scaling in as it arrives. */
+html.floating, html.floating body { background: transparent; }
+html.floating body { border: 0; box-shadow: none; padding: 16px 28px 40px; }
+html.floating #bar, html.floating #switcher {
+  height: 100%;
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
+  overflow: hidden;
+}
+html.floating body.edit #bar { border-radius: var(--radius-lg); }

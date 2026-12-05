@@ -207,6 +207,23 @@
   });
 
   // ---- from the app ------------------------------------------------------------------------
+  // See-through page: the panel is drawn here and arrives like the Mac's
+  // (popIn: from 95 % and 6 px up, 0.3 s on the settle curve).
+  let glass = false;
+  Birch.on("bar.glass", (msg) => {
+    glass = Boolean(msg && msg.glass);
+    document.documentElement.classList.toggle("floating", glass);
+  });
+  function arrive(el) {
+    if (glass) {
+      BirchMotion.animate(el, [
+        { opacity: 0, transform: "translateY(-6px) scale(0.95)" },
+        { opacity: 1, transform: "none" },
+      ], "settle", 300);
+    } else {
+      BirchMotion.fadeIn(el);
+    }
+  }
   Birch.on("bar.show", (msg) => {
     mode = msg.mode === "edit" ? "edit" : "new";
     setColors(msg);
@@ -214,8 +231,9 @@
     text.placeholder = mode === "edit" ? "Search or enter address" : "Search, enter an address, or type !bang";
     switcher.hidden = true;
     bar.hidden = false;
-    // The card's top edge never moves: it fades in (typing is not held up).
-    if (window.BirchMotion) BirchMotion.fadeIn(bar);
+    // The card's top edge never moves: it fades in (typing is not held up),
+    // or, drawn as a floating panel, scales in.
+    if (window.BirchMotion) arrive(bar);
     haveFocus = document.hasFocus();
     text.value = msg.text || "";
     rows = [];
@@ -258,7 +276,7 @@
     setColors(msg);
     bar.hidden = true;
     switcher.hidden = false;
-    if (window.BirchMotion) BirchMotion.fadeIn(switcher);
+    if (window.BirchMotion) arrive(switcher);
     modifier = msg.modifier || "Control";
     switcherTabs = Array.isArray(msg.tabs) ? msg.tabs : [];
     selectedTab = msg.selected || "";

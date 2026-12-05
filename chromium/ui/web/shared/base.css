@@ -91,9 +91,12 @@
   --radius-lg: 10px;
   --radius-xl: 12px;
 
-  /* Two shadows. */
+  /* Two shadows, and the floating panel's (the Mac command bar: 30 px blur,
+     10 px down, at 35 %, with a 0.5 px line; used only where the page is
+     see-through, see commandbar.css body.glass). */
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.1);
   --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.16);
+  --shadow-panel: 0 10px 30px rgba(0, 0, 0, 0.35), 0 0 0 0.5px rgba(0, 0, 0, 0.25);
 
   color-scheme: light;
 }

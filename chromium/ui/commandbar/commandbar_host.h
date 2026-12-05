@@ -51,6 +51,9 @@ class CommandBarHost : public engine::UiPageObserver {
   engine::UiPage* page() const { return page_.get(); }
   Mode mode() const { return mode_; }
   size_t row_count() const { return results_.size(); }
+  // The page is see-through (patched CEF): its overlay leaves room around the
+  // panel for the panel's own shadow (kBarGlass* in commandbar_window.cc).
+  bool glass() const { return page_->transparent(); }
   const std::vector<core::SuggestResult>& results() const { return results_; }
 
   void ShowBar(bool edit, const std::string& text,

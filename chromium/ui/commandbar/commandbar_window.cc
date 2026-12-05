@@ -246,7 +246,22 @@ engine::UiPage* MainWindow::command_bar_page() const {
   return bar_ ? bar_->page() : nullptr;
 }
 
+namespace {
+// Room around a see-through bar's panel for its shadow (the Mac's: 30 px
+// blur, 10 px down). The page insets its panel by exactly these.
+constexpr int kBarGlassX = 28, kBarGlassTop = 16, kBarGlassBottom = 40;
+CefRect WithGlass(CefRect r) {
+  return CefRect(r.x - kBarGlassX, r.y - kBarGlassTop, r.width + 2 * kBarGlassX,
+                 r.height + kBarGlassTop + kBarGlassBottom);
+}
+}  // namespace
+
 CefRect MainWindow::BarBounds() const {
+  CefRect r = BarPanelBounds();
+  return bar_ && bar_->glass() && !r.IsEmpty() ? WithGlass(r) : r;
+}
+
+CefRect MainWindow::BarPanelBounds() const {
   if (!window_ || !bar_) return CefRect();
   const CefRect win = window_->GetBounds();
   const int w_all = win.width, h_all = win.height;

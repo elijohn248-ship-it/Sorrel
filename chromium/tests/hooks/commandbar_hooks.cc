@@ -137,8 +137,8 @@ BIRCH_TEST_SCENARIO(commandbar) {
     Expect("commandbar", "the caption includes the selected tab's place in the order",
            "true", Value("switch-caption"));
     Check("the switcher overlay sits inside the window and is not wider than it",
-          M()->BarBounds().width > 100 && M()->BarBounds().x >= 0 &&
-              M()->BarBounds().x + M()->BarBounds().width <= M()->cef_window()->GetBounds().width);
+          M()->BarPanelBounds().width > 100 && M()->BarPanelBounds().x >= 0 &&
+              M()->BarPanelBounds().x + M()->BarPanelBounds().width <= M()->cef_window()->GetBounds().width);
   });
   Then("marker for the switcher screenshot", [] { platform::Log("commandbar: switcher screenshot"); });
   Sleep(3500);
@@ -175,7 +175,7 @@ BIRCH_TEST_SCENARIO(commandbar) {
   Then("check the bar", [bar_top] {
     Expect("commandbar", "mode", "new", M()->command_bar_mode());
     Expect("commandbar", "empty bar offers the other four tabs", "4", Value("recent"));
-    CefRect b = M()->BarBounds();
+    CefRect b = M()->BarPanelBounds();
     CefRect w = M()->cef_window()->GetBounds();
     Check("bar is centred in the window", std::abs(2 * b.x + b.width - w.width) <= 2 && b.y > 0 &&
           b.y + b.height < w.height);
@@ -188,7 +188,7 @@ BIRCH_TEST_SCENARIO(commandbar) {
   Then("the bang row", [bar_top] {
     Expect("commandbar", "first row is the bang", "Search Test Search for \xE2\x80\x9C" "hello world\xE2\x80\x9D",
            Value("bangrow"));
-    Check("the field stays anchored as the result count changes", M()->BarBounds().y == *bar_top);
+    Check("the field stays anchored as the result count changes", M()->BarPanelBounds().y == *bar_top);
   });
   Then("marker for the bar screenshot", [] { platform::Log("commandbar: bar screenshot"); });
   Sleep(3500);
@@ -263,7 +263,7 @@ BIRCH_TEST_SCENARIO(commandbar) {
     std::string current = SelectedPage(M())->committed_url();
     Expect("commandbar", "the field holds the full address, all selected",
            current + "|0|" + std::to_string(current.size()), Value("edit"));
-    Expect("commandbar", "anchored at the left, under the address pill", "8", std::to_string(M()->BarBounds().x));
+    Expect("commandbar", "anchored at the left, under the address pill", "8", std::to_string(M()->BarPanelBounds().x));
     *tab_count = M()->sidebar_titles().size();
   });
   BarEval("type a new address and Return", "editgo",

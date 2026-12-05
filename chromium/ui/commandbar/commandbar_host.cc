@@ -9,7 +9,9 @@ namespace uc = core::ui_channel;
 CommandBarHost::CommandBarHost(CommandBarActions* actions, bool is_private)
     : actions_(actions),
       is_private_(is_private),
-      page_(engine::UiPage::Create("commandbar", this, 0, is_private)) {}
+      // A see-through page where the patched CEF allows it (chromium/cef-patches):
+      // the page then draws the Mac's rounded, shadowed panel itself.
+      page_(engine::UiPage::Create("commandbar", this, 0, is_private, true)) {}
 
 CommandBarHost::~CommandBarHost() = default;
 
@@ -69,6 +71,7 @@ void CommandBarHost::Hide() {
 void CommandBarHost::OnUiMessage(const uc::Message& m) {
   switch (m.kind) {
     case uc::Kind::kUiReady:
+      if (page_->transparent()) page_->Send("bar.glass", "{\"glass\":true}");
       FlushPending();
       break;
     case uc::Kind::kCommandBarQuery:

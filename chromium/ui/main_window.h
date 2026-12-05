@@ -153,6 +153,9 @@ class MainWindow : public CefWindowDelegate,
   std::string command_bar_mode() const;
   engine::UiPage* command_bar_page() const;
   CefRect BarBounds() const;
+  // Where the bar's panel itself is (BarBounds less a see-through page's
+  // shadow room).
+  CefRect BarPanelBounds() const;
   // Tests: the overlay's height right now (BarBounds() is where it is heading).
   CefRect BarOverlayBoundsForTest() const { return bar_overlay_ ? bar_overlay_->GetBounds() : CefRect(); }
   bool BarHeightAnimatingForTest() const { return bar_height_.running(); }
