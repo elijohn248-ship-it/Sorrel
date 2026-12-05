@@ -1,0 +1,6 @@
+{"generated_by":"SORREL_MOTIONDUMP (Sources/Sorrel/MotionDump.swift)","reduced_motion":false,"scenario":"tab.reorder","visual_version":"1.0.0","steps":[
+  {"action":"move the last tab to second place","step":0,"t_ms":0,"wait_ms":900},
+  {"action":"move it back","step":1,"t_ms":900,"wait_ms":900}
+],"events":[
+
+]}

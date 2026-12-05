@@ -1,0 +1,16 @@
+{"generated_by":"SORREL_MOTIONDUMP (Sources/Sorrel/MotionDump.swift)","reduced_motion":true,"scenario":"download.flight","visual_version":"1.0.0","steps":[
+  {"action":"a download starts","step":0,"t_ms":0,"wait_ms":2500},
+  {"action":"it finishes","step":1,"t_ms":2500,"wait_ms":3500}
+],"events":[
+  {"curve":"settle","duration_ms":360,"from":0,"key":"opacity","layer_key":"popIn","node":"downloads.capsule.strip.rows.0","site":"Downloads.swift:362","spring":null,"step":0,"t_ms":0,"to":1},
+  {"curve":"settle","duration_ms":360,"from":0,"key":"opacity","layer_key":"popIn","node":"sidebar.downloadsStrip.rows.0","site":"Downloads.swift:362","spring":null,"step":0,"t_ms":0,"to":1},
+  {"curve":"glide","duration_ms":250,"from":0,"key":"opacity","layer_key":"opacity","node":"sidebar.spaceBar.downloadsButton.track","site":"Downloads.swift:113","spring":null,"step":0,"t_ms":0,"to":1,"to_source":"model"},
+  {"curve":"glide","duration_ms":250,"from":0,"key":"opacity","layer_key":"opacity","node":"sidebar.spaceBar.downloadsButton.ring","site":"Downloads.swift:113","spring":null,"step":0,"t_ms":0,"to":1,"to_source":"model"},
+  {"curve":"glide","duration_ms":250,"from":1,"key":"strokeEnd","layer_key":"strokeEnd","node":"sidebar.spaceBar.downloadsButton.ring","site":"Downloads.swift:113","spring":null,"step":0,"t_ms":0,"to":0.4,"to_source":"model"},
+  {"curve":"settle","duration_ms":400,"from":0,"key":"opacity","layer_key":"popIn","node":"sidebar.spaceBar.downloadsButton.button","site":"Downloads.swift:120","spring":null,"step":0,"t_ms":0,"to":1},
+  {"curve":"leave","duration_ms":200,"from":1,"key":"opacity","layer_key":"opacity","node":"downloads.capsule.strip.rows.0","site":"Downloads.swift:333","spring":null,"step":1,"t_ms":2500,"to":0,"to_source":"model"},
+  {"curve":"leave","duration_ms":200,"from":1,"key":"opacity","layer_key":"opacity","node":"sidebar.downloadsStrip.rows.0","site":"Downloads.swift:333","spring":null,"step":1,"t_ms":2500,"to":0,"to_source":"model"},
+  {"curve":"glide","duration_ms":250,"from":1,"key":"opacity","layer_key":"opacity","node":"sidebar.spaceBar.downloadsButton.track","site":"Downloads.swift:113","spring":null,"step":1,"t_ms":2500,"to":0,"to_source":"model"},
+  {"curve":"glide","duration_ms":250,"from":1,"key":"opacity","layer_key":"opacity","node":"sidebar.spaceBar.downloadsButton.ring","site":"Downloads.swift:113","spring":null,"step":1,"t_ms":2500,"to":0,"to_source":"model"},
+  {"curve":"glide","duration_ms":250,"from":0.4,"key":"strokeEnd","layer_key":"strokeEnd","node":"sidebar.spaceBar.downloadsButton.ring","site":"Downloads.swift:113","spring":null,"step":1,"t_ms":2500,"to":1,"to_source":"model"}
+]}

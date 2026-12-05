@@ -1,0 +1,11 @@
+{"generated_by":"SORREL_MOTIONDUMP (Sources/Sorrel/MotionDump.swift)","reduced_motion":true,"scenario":"space-switch.swipe","visual_version":"1.0.0","steps":[
+  {"action":"two-finger swipe left (next space)","step":0,"t_ms":0,"wait_ms":1400},
+  {"action":"two-finger swipe right (back)","step":1,"t_ms":1400,"wait_ms":1400}
+],"events":[
+  {"curve":"instant","duration_ms":0,"from":0.64,"key":"space position","layer_key":null,"node":"sidebar.spaceClip","site":"SpaceSwipe.swift:80","spring":null,"step":0,"t_ms":0,"to":1,"unit":"spaces"},
+  {"curve":"glide","duration_ms":220,"from":0.648,"key":"opacity","layer_key":"opacity","node":"sidebar.spaceBar.buttons.0","site":"Sidebar.swift:1006","spring":null,"step":0,"t_ms":0,"to":0.45,"to_source":"model"},
+  {"curve":"glide","duration_ms":220,"from":0.802,"key":"opacity","layer_key":"opacity","node":"sidebar.spaceBar.buttons.1","site":"Sidebar.swift:1006","spring":null,"step":0,"t_ms":0,"to":1,"to_source":"model"},
+  {"curve":"instant","duration_ms":0,"from":0.36,"key":"space position","layer_key":null,"node":"sidebar.spaceClip","site":"SpaceSwipe.swift:80","spring":null,"step":1,"t_ms":1400,"to":0,"unit":"spaces"},
+  {"curve":"glide","duration_ms":220,"from":0.802,"key":"opacity","layer_key":"opacity","node":"sidebar.spaceBar.buttons.0","site":"Sidebar.swift:1006","spring":null,"step":1,"t_ms":1400,"to":1,"to_source":"model"},
+  {"curve":"glide","duration_ms":220,"from":0.648,"key":"opacity","layer_key":"opacity","node":"sidebar.spaceBar.buttons.1","site":"Sidebar.swift:1006","spring":null,"step":1,"t_ms":1400,"to":0.45,"to_source":"model"}
+]}

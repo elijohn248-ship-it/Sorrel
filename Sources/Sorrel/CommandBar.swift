@@ -651,6 +651,7 @@ final class CommandBar: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTa
     /// Moves the list toward `height`: at once, or on a critically damped spring driven by the display,
     /// re-laying out the bar each frame. Only the list below the field changes; the bar's top is fixed.
     private func setListHeight(_ height: CGFloat, animated: Bool) {
+        let retarget = height != listTarget || listLink == nil
         listTarget = height
         guard animated else {
             stopListAnimation()
@@ -661,6 +662,7 @@ final class CommandBar: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTa
             return
         }
         if abs(tableHeight.constant - height) < 0.5, abs(listVelocity) < 1 { return }
+        if retarget { MotionLog.spring(self, key: "list height", from: tableHeight.constant, to: height, periodMs: 280, velocity: listVelocity, unit: "pt") }
         if listLink == nil {
             let link = displayLink(target: self, selector: #selector(stepListHeight(_:)))
             link.add(to: .main, forMode: .common)

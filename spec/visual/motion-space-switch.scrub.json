@@ -1,0 +1,12 @@
+{"generated_by":"SORREL_MOTIONDUMP (Sources/Sorrel/MotionDump.swift)","reduced_motion":false,"scenario":"space-switch.scrub","visual_version":"1.0.0","steps":[
+  {"action":"press the first icon and drag to the third","step":0,"t_ms":0,"wait_ms":600},
+  {"action":"let go","step":1,"t_ms":600,"wait_ms":1200}
+],"events":[
+  {"autoreverses":true,"curve":"glide","duration_ms":90,"from":{"affine":[1,0,0,1,0,0]},"key":"transform","layer_key":"press","node":"sidebar.spaceBar.buttons.0","site":"Sidebar.swift:1103","spring":null,"step":0,"t_ms":0,"to":{"affine":[0.93,0,0,0.93,0.98,0.91]}},
+  {"curve":"spring","duration_ms":null,"from":0,"key":"space position","layer_key":null,"node":"sidebar.spaceClip","site":"SpaceSwipe.swift:67","spring":{"damping":62.832,"initialVelocity":0,"kind":"critically-damped (display link)","mass":1,"period_ms":200,"settles":"within 0.001 of the target at under 0.01/s","stiffness":986.96},"step":0,"t_ms":0,"to":0.1875,"unit":"spaces"},
+  {"curve":"spring","duration_ms":null,"from":0.1614,"key":"space position","layer_key":null,"node":"sidebar.spaceClip","site":"SpaceSwipe.swift:67","spring":{"damping":62.832,"initialVelocity":0.6248,"kind":"critically-damped (display link)","mass":1,"period_ms":200,"settles":"within 0.001 of the target at under 0.01/s","stiffness":986.96},"step":0,"t_ms":0,"to":1,"unit":"spaces"},
+  {"curve":"spring","duration_ms":null,"from":0.8551,"key":"space position","layer_key":null,"node":"sidebar.spaceClip","site":"SpaceSwipe.swift:67","spring":{"damping":62.832,"initialVelocity":3.413,"kind":"critically-damped (display link)","mass":1,"period_ms":200,"settles":"within 0.001 of the target at under 0.01/s","stiffness":986.96},"step":0,"t_ms":0,"to":2,"unit":"spaces"},
+  {"curve":"spring","duration_ms":null,"from":1.9991,"key":"space position","layer_key":null,"node":"sidebar.spaceClip","site":"SpaceSwipe.swift:80","spring":{"damping":29.92,"initialVelocity":0.0238,"kind":"critically-damped (display link)","mass":1,"period_ms":420,"settles":"within 0.001 of the target at under 0.01/s","stiffness":223.8},"step":1,"t_ms":600,"to":2,"unit":"spaces"},
+  {"curve":"glide","duration_ms":220,"from":0.4505,"key":"opacity","layer_key":"opacity","node":"sidebar.spaceBar.buttons.1","site":"Sidebar.swift:1006","spring":null,"step":1,"t_ms":600,"to":0.4503,"to_source":"model"},
+  {"curve":"glide","duration_ms":220,"from":0.9995,"key":"opacity","layer_key":"opacity","node":"sidebar.spaceBar.buttons.2","site":"Sidebar.swift:1006","spring":null,"step":1,"t_ms":600,"to":0.9997,"to_source":"model"}
+]}

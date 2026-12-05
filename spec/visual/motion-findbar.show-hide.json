@@ -1,0 +1,8 @@
+{"generated_by":"SORREL_MOTIONDUMP (Sources/Sorrel/MotionDump.swift)","reduced_motion":false,"scenario":"findbar.show-hide","visual_version":"1.0.0","steps":[
+  {"action":"find on page (⌘F)","step":0,"t_ms":0,"wait_ms":900},
+  {"action":"close it (Esc)","step":1,"t_ms":900,"wait_ms":900}
+],"events":[
+  {"curve":"settle","duration_ms":220,"from":{"affine":[1,0,0,1,0,-48]},"key":"transform","layer_key":"popIn","node":"card.findBar","site":"FindBar.swift:263","spring":null,"step":0,"t_ms":0,"to":{"affine":[1,0,0,1,0,0]}},
+  {"curve":"leave","duration_ms":140,"from":1,"key":"opacity","layer_key":"opacity","node":"card.findBar","site":"FindBar.swift:267","spring":null,"step":1,"t_ms":900,"to":0,"to_source":"model"},
+  {"curve":"leave","duration_ms":140,"from":{"affine":[1,0,0,1,0,0]},"key":"transform","layer_key":"findSlideOut","node":"card.findBar","site":"func FindBar.","spring":null,"step":1,"t_ms":900,"to":{"affine":[1,0,0,1,0,-48]}}
+]}

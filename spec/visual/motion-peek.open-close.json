@@ -1,0 +1,11 @@
+{"generated_by":"SORREL_MOTIONDUMP (Sources/Sorrel/MotionDump.swift)","reduced_motion":false,"scenario":"peek.open-close","visual_version":"1.0.0","steps":[
+  {"action":"open a link preview","step":0,"t_ms":0,"wait_ms":1000},
+  {"action":"close it (Esc)","step":1,"t_ms":1000,"wait_ms":1000}
+],"events":[
+  {"curve":"settle","duration_ms":200,"from":0,"key":"opacity","layer_key":"opacity","node":"peek","site":"Peek.swift:102","spring":null,"step":0,"t_ms":0,"to":1,"to_source":"model"},
+  {"curve":"settle","duration_ms":340,"from":{"affine":[0.96,0,0,0.96,19.08,2.32]},"key":"transform","layer_key":"popIn","node":"peek.panel","site":"Peek.swift:103","spring":null,"step":0,"t_ms":0,"to":{"affine":[1,0,0,1,0,0]}},
+  {"curve":"settle","duration_ms":340,"from":{"affine":[0.96,0,0,0.96,19.08,2.32]},"key":"transform","layer_key":"popIn","node":"peek.shadowHost","site":"Peek.swift:103","spring":null,"step":0,"t_ms":0,"to":{"affine":[1,0,0,1,0,0]}},
+  {"curve":"leave","duration_ms":160,"from":{"affine":[1,0,0,1,0,0]},"key":"transform","layer_key":"popOut","node":"window.PeekOverlay[0].panel","site":"Peek.swift:109","spring":null,"step":1,"t_ms":1000,"to":{"affine":[0.97,0,0,0.97,14.31,12.24]}},
+  {"curve":"leave","duration_ms":160,"from":{"affine":[1,0,0,1,0,0]},"key":"transform","layer_key":"popOut","node":"window.PeekOverlay[0].shadowHost","site":"Peek.swift:109","spring":null,"step":1,"t_ms":1000,"to":{"affine":[0.97,0,0,0.97,14.31,12.24]}},
+  {"curve":"leave","duration_ms":160,"from":1,"key":"opacity","layer_key":"opacity","node":"window.PeekOverlay[0]","site":"Peek.swift:110","spring":null,"step":1,"t_ms":1000,"to":0,"to_source":"model"}
+]}

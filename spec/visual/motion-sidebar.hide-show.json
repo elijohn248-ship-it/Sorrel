@@ -1,0 +1,24 @@
+{"generated_by":"SORREL_MOTIONDUMP (Sources/Sorrel/MotionDump.swift)","reduced_motion":false,"scenario":"sidebar.hide-show","visual_version":"1.0.0","steps":[
+  {"action":"hide the sidebar (⌘S)","step":0,"t_ms":0,"wait_ms":1000},
+  {"action":"show the sidebar (⌘S)","step":1,"t_ms":1000,"wait_ms":1000}
+],"events":[
+  {"curve":"glide","duration_ms":200,"from":0,"key":"constraint.leading to window.leading","layer_key":null,"node":"sidebar","site":"MainWindow.swift:813","spring":null,"step":0,"t_ms":0,"to":-290,"to_source":"model","unit":"pt"},
+  {"curve":"glide","duration_ms":200,"from":0,"key":"constraint.top to window.top","layer_key":null,"node":"sidebar","site":"MainWindow.swift:813","spring":null,"step":0,"t_ms":0,"to":8,"to_source":"model","unit":"pt"},
+  {"curve":"glide","duration_ms":200,"from":0,"key":"constraint.bottom from window.bottom","layer_key":null,"node":"sidebar","site":"MainWindow.swift:813","spring":null,"step":0,"t_ms":0,"to":8,"to_source":"model","unit":"pt"},
+  {"curve":"glide","duration_ms":200,"from":250,"key":"constraint.leading to window.leading","layer_key":null,"node":"card","site":"MainWindow.swift:813","spring":null,"step":0,"t_ms":0,"to":8,"to_source":"model","unit":"pt"},
+  {"curve":"glide","duration_ms":200,"from":0,"key":"opacity","layer_key":"opacity","node":"sidebar.floatingBackground","site":"MainWindow.swift:813","spring":null,"step":0,"t_ms":0,"to":1,"to_source":"model"},
+  {"curve":"glide","duration_ms":200,"from":40,"key":"constraint.height","layer_key":null,"node":"sidebar.topRow","site":"MainWindow.swift:813","spring":null,"step":0,"t_ms":0,"to":24,"to_source":"model","unit":"pt"},
+  {"curve":"default","duration_ms":200,"layer_key":"hidden","node":"sidebar.handle","site":"MainWindow.swift:813","spring":null,"step":0,"t_ms":0,"transition":{"subtype":null,"type":"fade"}},
+  {"curve":"glide","duration_ms":200,"from":[0,-3],"key":"shadowOffset","layer_key":"shadowOffset","node":"sidebar","site":"MainWindow.swift:813","spring":null,"step":0,"t_ms":0,"to":[0,-6],"to_source":"model"},
+  {"curve":"glide","duration_ms":200,"from":3,"key":"shadowRadius","layer_key":"shadowRadius","node":"sidebar","site":"MainWindow.swift:813","spring":null,"step":0,"t_ms":0,"to":24,"to_source":"model"},
+  {"curve":"glide","duration_ms":200,"from":"#000000FF","key":"shadowColor","layer_key":"shadowColor","node":"sidebar","site":"MainWindow.swift:813","spring":null,"step":0,"t_ms":0,"to":"#0000004D","to_source":"model"},
+  {"curve":"glide","duration_ms":200,"from":0,"key":"shadowOpacity","layer_key":"shadowOpacity","node":"sidebar","site":"MainWindow.swift:813","spring":null,"step":0,"t_ms":0,"to":1,"to_source":"model"},
+  {"curve":"settle","duration_ms":260,"from":-290,"key":"constraint.leading to window.leading","layer_key":null,"node":"sidebar","site":"MainWindow.swift:813","spring":null,"step":1,"t_ms":1000,"to":0,"to_source":"model","unit":"pt"},
+  {"curve":"settle","duration_ms":260,"from":8,"key":"constraint.top to window.top","layer_key":null,"node":"sidebar","site":"MainWindow.swift:813","spring":null,"step":1,"t_ms":1000,"to":0,"to_source":"model","unit":"pt"},
+  {"curve":"settle","duration_ms":260,"from":8,"key":"constraint.bottom from window.bottom","layer_key":null,"node":"sidebar","site":"MainWindow.swift:813","spring":null,"step":1,"t_ms":1000,"to":0,"to_source":"model","unit":"pt"},
+  {"curve":"settle","duration_ms":260,"from":8,"key":"constraint.leading to window.leading","layer_key":null,"node":"card","site":"MainWindow.swift:813","spring":null,"step":1,"t_ms":1000,"to":250,"to_source":"model","unit":"pt"},
+  {"curve":"settle","duration_ms":260,"from":1,"key":"opacity","layer_key":"opacity","node":"sidebar.floatingBackground","site":"MainWindow.swift:813","spring":null,"step":1,"t_ms":1000,"to":0,"to_source":"model"},
+  {"curve":"settle","duration_ms":260,"from":24,"key":"constraint.height","layer_key":null,"node":"sidebar.topRow","site":"MainWindow.swift:813","spring":null,"step":1,"t_ms":1000,"to":40,"to_source":"model","unit":"pt"},
+  {"curve":"default","duration_ms":260,"layer_key":"hidden","node":"sidebar.handle","site":"MainWindow.swift:813","spring":null,"step":1,"t_ms":1000,"transition":{"subtype":null,"type":"fade"}},
+  {"curve":"settle","duration_ms":260,"from":1,"key":"shadowOpacity","layer_key":"shadowOpacity","node":"sidebar","site":"MainWindow.swift:813","spring":null,"step":1,"t_ms":1000,"to":0,"to_source":"model"}
+]}

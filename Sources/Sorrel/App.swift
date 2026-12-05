@@ -1425,6 +1425,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { SpecDump.run(dir: dir, app: self, log: log) }
         }
 
+        if let dir = env["SORREL_LOOKDUMP"] {
+            // spec/visual/ look reference: named states' view trees as JSON (LookDump.swift; docs/visual-reference.md).
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { LookDump.run(dir: dir, app: self, log: log) }
+        }
+        if let dir = env["SORREL_MOTIONDUMP"] {
+            // spec/visual/ motion reference: every animation the interaction scenarios start (MotionDump.swift).
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MotionDump.run(dir: dir, app: self, log: log) }
+        }
+
         if let fixture = env["SORREL_PIPTEST"] {
             PictureInPicture.shared.runTest(store: self.store, fixture: fixture)
         }

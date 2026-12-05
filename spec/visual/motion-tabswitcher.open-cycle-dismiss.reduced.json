@@ -1,0 +1,12 @@
+{"generated_by":"SORREL_MOTIONDUMP (Sources/Sorrel/MotionDump.swift)","reduced_motion":true,"scenario":"tabswitcher.open-cycle-dismiss","visual_version":"1.0.0","steps":[
+  {"action":"Control-Tab (open)","step":0,"t_ms":0,"wait_ms":800},
+  {"action":"Tab again (cycle)","step":1,"t_ms":800,"wait_ms":800},
+  {"action":"release Control (dismiss)","step":2,"t_ms":1600,"wait_ms":800}
+],"events":[
+  {"curve":"glide","duration_ms":220,"from":"#FFFFFFD9","key":"backgroundColor","layer_key":"backgroundColor","node":"sidebar.outline.row.8.highlight","site":"Sidebar.swift:94","spring":null,"step":0,"t_ms":0,"to":"#FFFFFF00","to_source":"model"},
+  {"curve":"glide","duration_ms":100,"from":"#FFFFFF00","key":"backgroundColor","layer_key":"backgroundColor","node":"sidebar.outline.row.9.highlight","site":"Sidebar.swift:94","spring":null,"step":0,"t_ms":0,"to":"#FFFFFFD9","to_source":"model"},
+  {"curve":"settle","duration_ms":220,"from":0,"key":"opacity","layer_key":"popIn","node":"tabswitcher","site":"TabSwitcher.swift:102","spring":null,"step":0,"t_ms":0,"to":1},
+  {"curve":"glide","duration_ms":100,"from":"#FFFFFF00","key":"backgroundColor","layer_key":"backgroundColor","node":"sidebar.outline.row.4.highlight","site":"Sidebar.swift:94","spring":null,"step":1,"t_ms":800,"to":"#FFFFFFD9","to_source":"model"},
+  {"curve":"glide","duration_ms":220,"from":"#FFFFFFD9","key":"backgroundColor","layer_key":"backgroundColor","node":"sidebar.outline.row.9.highlight","site":"Sidebar.swift:94","spring":null,"step":1,"t_ms":800,"to":"#FFFFFF00","to_source":"model"},
+  {"curve":"leave","duration_ms":140,"from":1,"key":"opacity","layer_key":"opacity","node":"tabswitcher","site":"TabSwitcher.swift:72","spring":null,"step":2,"t_ms":1600,"to":0,"to_source":"model"}
+]}

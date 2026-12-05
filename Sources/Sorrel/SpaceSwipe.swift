@@ -63,7 +63,9 @@ final class SpacePager {
     func follow(_ p: CGFloat) {
         guard isActive else { return }
         mode = .follow
-        target = band(p)
+        let t = band(p)
+        if t != target { MotionLog.spring(clip, key: "space position", from: position, to: t, periodMs: 200, velocity: velocity, unit: "spaces") }
+        target = t
         startLink()
     }
 
@@ -75,6 +77,7 @@ final class SpacePager {
         if let v { velocity = max(-8, min(8, v)) }
         target = CGFloat(i)
         mode = .settle
+        MotionLog.spring(clip, key: "space position", from: position, to: target, periodMs: Motion.reduced ? 0 : 420, velocity: velocity, unit: "spaces")
         if store.spaces.indices.contains(i), store.spaces[i] !== store.currentSpace {
             store.switchSpace(to: store.spaces[i])
         }

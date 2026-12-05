@@ -1,0 +1,6 @@
+{"generated_by":"SORREL_MOTIONDUMP (Sources/Sorrel/MotionDump.swift)","reduced_motion":false,"scenario":"theme-editor.open-close","visual_version":"1.0.0","steps":[
+  {"action":"open Customize Space","step":0,"t_ms":0,"wait_ms":1000},
+  {"action":"close it","step":1,"t_ms":1000,"wait_ms":1000}
+],"events":[
+
+]}
