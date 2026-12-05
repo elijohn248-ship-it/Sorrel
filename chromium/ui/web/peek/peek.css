@@ -1,5 +1,4 @@
-/* The strip above a Peek preview and a mini window's page. The page fills
-   an area the app sizes (44 px high), so the strip is the whole page. */
+/* Peek has a right rail. Mini and sign-in windows have a top strip. */
 html, body { background: var(--surface); margin: 0; height: 100%; overflow: hidden; }
 #bar {
   box-sizing: border-box; height: 100%; display: flex; align-items: center; gap: 8px;
@@ -22,6 +21,28 @@ button {
 }
 button:hover, button:focus-visible { background: var(--hover); }
 button:focus:not(:focus-visible) { outline: 0; }
-#close { width: 28px; padding: 0; display: grid; place-items: center; }
-#expand, #mini-expand { font-weight: 600; background: var(--chosen); }
+#mini-expand { font-weight: 600; background: var(--chosen); }
+[data-mode="peek"] #bar {
+  flex-direction: column;
+  padding: 2px 0 8px;
+  border: 0;
+}
+[data-mode="peek"] button {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--field);
+}
+[data-mode="peek"] button:hover { background: var(--chosen); }
+[data-mode="peek"] #host {
+  writing-mode: vertical-rl;
+  min-height: 0;
+  flex: 0 1 auto;
+  max-width: none;
+}
+[data-mode="peek"] #lock { margin-top: 4px; }
+[data-mode="peek"] #title { display: none; }
 [hidden] { display: none !important; }

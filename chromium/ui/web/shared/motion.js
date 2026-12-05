@@ -87,14 +87,14 @@
   // One page replaces another sideways (spaces): the old one leaves toward
   // -direction while the new one arrives from +direction, on the spring.
   // Reduce Motion: a crossfade.
-  function slide(outgoing, incoming, direction) {
+  function slide(outgoing, incoming, direction, offset = 0) {
     const d = direction < 0 ? -1 : 1;
     const out = animate(outgoing, [
-      { opacity: 1, transform: "none" },
+      { opacity: 1, transform: `translateX(${offset}px)` },
       { opacity: 0, transform: `translateX(${-d * 100}%)` },
     ], "spring");
     const into = animate(incoming, [
-      { opacity: 0.4, transform: `translateX(${d * 100}%)` },
+      { opacity: 0.4, transform: `translateX(calc(${d * 100}% + ${offset}px))` },
       { opacity: 1, transform: "none" },
     ], "spring");
     return Promise.all([out.finished, into.finished]).then(() => {

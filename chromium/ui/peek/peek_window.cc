@@ -142,6 +142,10 @@ bool MainWindow::HandleEscape() {
 void MainWindow::ExpandPeek() {
   if (!peek_open() || destroyed_ || closing_window_) return;
   engine::Page* live = peek_->page();
+  if (!CurrentProfile()->live_pages().count(live)) {
+    Toast("This preview uses a different login profile");
+    return;
+  }
   std::string url = live->display_url();
   if (url.empty() || engine::IsErrorPageUrl(url)) url = live->committed_url();
   if (url.empty() || engine::IsErrorPageUrl(url)) url = "about:blank";

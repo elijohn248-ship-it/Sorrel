@@ -905,7 +905,8 @@ namespace birch::ui {
 // A live page becomes a tab (a preview expanding, a mini window's "Open in Birch").
 std::string MainWindow::AdoptPage(std::unique_ptr<engine::Page> page,
                                   const std::string& url, bool select) {
-  if (destroyed_ || closing_window_ || !area_ || !page) return std::string();
+  if (destroyed_ || closing_window_ || !area_ || !page ||
+      !CurrentProfile()->live_pages().count(page.get())) return std::string();
   const std::string space = ctx_.store->CurrentSpace(ctx_.session).id;
   const std::string id = ctx_.store->AddTab(space, url, page->title());
   Live live;

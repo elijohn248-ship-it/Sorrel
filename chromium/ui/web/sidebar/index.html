@@ -127,6 +127,9 @@
   <h1 id="space-editor-title">Customize Space</h1>
   <label class="field">Name <input id="space-name" maxlength="96" type="text" autocomplete="off" autofocus></label>
   <label class="field">Emoji <input id="space-emoji" maxlength="24" type="text" autocomplete="off"></label>
+  <div class="space-choices emoji-choices" id="space-emoji-choices" role="group" aria-label="Suggested emoji"></div>
+  <h2 class="space-choice-heading" id="preset-heading">Presets</h2>
+  <div class="space-choices preset-choices" id="space-presets" role="group" aria-labelledby="preset-heading"></div>
   <label class="field">Colors
     <select id="color-count" aria-label="Number of colors">
       <option value="1">One</option><option value="2">Two</option><option value="3">Three</option>

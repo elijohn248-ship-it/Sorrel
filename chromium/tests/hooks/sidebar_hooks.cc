@@ -357,6 +357,34 @@ BIRCH_TEST_SCENARIO(sidebarrestore) {
     Check("Clear preserves ordinary tabs in another space",
           state.spaces.size() == 2 && state.spaces[1].today.size() == 1);
   });
+  SidebarEvalStep("track a short horizontal swipe", Main, "swipe-offset",
+                  "(()=>{const t=document.querySelector('#tabs');"
+                  "t.dispatchEvent(new WheelEvent('wheel',{deltaX:24,bubbles:true,cancelable:true}));"
+                  "return matchMedia('(prefers-reduced-motion: reduce)').matches || "
+                  "Math.abs(parseFloat(t.style.getPropertyValue('--swipe-offset'))+13.2)<0.1;})()");
+  Sleep(250);
+  Then("a short swipe keeps the same Space", [] {
+    Expect("sidebar", "the sidebar follows a swipe when motion is enabled", "true", Value("swipe-offset"));
+    Check("a short swipe leaves Lab selected", Main()->store().CurrentSpace(Main()->session()).name == "Lab");
+  });
+  SidebarEvalStep("swipe to the next Space", Main, "swipe-next",
+                  "document.querySelector('#tabs').dispatchEvent(new WheelEvent('wheel',"
+                  "{deltaX:90,bubbles:true,cancelable:true})); 'sent'");
+  Do("wait for the next Space", [] {}, [] {
+    return Main()->store().CurrentSpace(Main()->session()).name == "Home";
+  });
+  SidebarClickStep("open Customize Space", Main, "customize", "#space-title");
+  SidebarClickStep("choose the Briefcase emoji", Main, "emoji", "#space-emoji-choices button:nth-child(2)");
+  SidebarClickStep("choose the Coral preset", Main, "preset", "#space-presets button:nth-child(4)");
+  SidebarClickStep("save the Space", Main, "save-preset", "#save-space");
+  Then("preset and emoji use the normal Space editor save", [] {
+    const auto& home = Main()->store().CurrentSpace(Main()->session());
+    Check("suggested emoji was applied", home.icon == "\xF0\x9F\x92\xBC");
+    Check("the chosen preset sets color, angle and grain",
+          home.theme.colors == std::vector<std::string>{"#f1535a"} &&
+          home.theme.angle == 320 && home.theme.grain == 0.65);
+    Check("the preset preserves the Space's login profile", !home.profile_id.has_value());
+  });
 }
 
 }  // namespace birch::tests

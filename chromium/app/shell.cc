@@ -478,6 +478,10 @@ std::vector<ui::MiniWindow*> Shell::mini_windows() const {
 void Shell::MiniOpenInBirch(ui::MiniWindow* window) {
   ui::MainWindow* main = main_window();
   if (!main || window->destroyed()) return;
+  if (!main->CurrentProfile()->live_pages().count(window->page())) {
+    window->ShowExpansionBlocked();
+    return;
+  }
   const std::string url = window->CurrentUrl();
   std::unique_ptr<engine::Page> page = window->ReleasePage();
   if (!page) return;

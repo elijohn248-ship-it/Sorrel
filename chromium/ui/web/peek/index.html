@@ -13,17 +13,16 @@
 <script src="peek.js" defer></script>
 </head>
 <body>
-<!-- The strip above a preview (or a mini window's page): where it is, what
-     it is, and the buttons. The page itself is a separate view below. -->
+<!-- The controls beside a preview, or above a mini window's page. -->
 <header id="bar">
+  <button id="close" type="button" title="Close (Esc)" aria-label="Close preview"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#close"/></svg></button>
+  <button id="expand" type="button" title="Open as a tab (Ctrl+O)" aria-label="Open as a tab"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#arrow-up-right"/></svg></button>
+  <button id="split" type="button" hidden title="Open beside this tab in a split view" aria-label="Open in split view"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#split"/></svg></button>
   <span id="lock" class="lock" aria-hidden="true"></span>
   <span id="host" class="host"></span>
   <span id="title" class="title"></span>
   <span id="spinner" class="spinner" hidden aria-label="Loading"></span>
-  <button id="split" type="button" hidden title="Open beside this tab in a split view" aria-label="Open in split view">Split</button>
-  <button id="expand" type="button" title="Open as a tab (Ctrl+O)" aria-label="Open as a tab">Open as tab</button>
   <button id="mini-expand" type="button" hidden title="Move into the sidebar (Ctrl+O)" aria-label="Open in Birch">Open in Birch</button>
-  <button id="close" type="button" title="Close (Esc)" aria-label="Close preview"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#close"/></svg></button>
 </header>
 </body>
 </html>

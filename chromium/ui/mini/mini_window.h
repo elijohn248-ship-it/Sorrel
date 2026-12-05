@@ -59,6 +59,7 @@ class MiniWindow : public CefWindowDelegate, public engine::UiPageObserver, publ
   std::string CurrentUrl() const;
   // Expand (Ctrl+O or the strip's button).
   void Expand();
+  void ShowExpansionBlocked();
 
   // Find on page: this window's own bar (Ctrl+F, Ctrl+G, F3).
   FindBar* find_bar() const { return find_.get(); }
@@ -110,6 +111,7 @@ class MiniWindow : public CefWindowDelegate, public engine::UiPageObserver, publ
   bool destroyed_ = false;
   bool closing_ = false;
   bool strip_ready_ = false;
+  bool expansion_blocked_ = false;
   IMPLEMENT_REFCOUNTING(MiniWindow);
 };
 

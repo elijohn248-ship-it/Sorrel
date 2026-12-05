@@ -183,7 +183,7 @@ void FindBar::Place() {
   CefPoint origin(0, 0);
   const CefSize size = view->GetSize();
   if (size.width <= 0 || size.height <= 0 || !view->ConvertPointToWindow(origin)) return;
-  const int width = std::clamp(size.width - 24, 200, kBarMaxWidth);
+  const int width = std::clamp(size.width - 24, 1, kBarMaxWidth);
   const int x = origin.x + (size.width - width) / 2;
   const int y = origin.y + size.height - kBarLift - kBarHeight;
   overlay_->SetBounds(CefRect(x, std::max(origin.y, y), width, kBarHeight));

@@ -98,6 +98,11 @@ void MiniWindow::Expand() {
   if (page_ && !closing_) host_->MiniOpenInBirch(this);
 }
 
+void MiniWindow::ShowExpansionBlocked() {
+  expansion_blocked_ = true;
+  PushState();
+}
+
 void MiniWindow::PushState() {
   if (!page_ || !strip_) return;
   uc::PeekState state;
@@ -105,7 +110,8 @@ void MiniWindow::PushState() {
   const std::string& shown = page_->page->display_url();
   const core::AddressBox box = core::AddressBoxFor(shown.empty() ? url_ : shown);
   state.host = box.text.value_or(std::string());
-  state.title = page_->page->title();
+  state.title = expansion_blocked_ ? "Switch to a Space with this window's login profile"
+                                  : page_->page->title();
   state.secure = !box.not_secure_lock;
   state.loading = page_->page->IsLoading();
   state.colors = colors_;

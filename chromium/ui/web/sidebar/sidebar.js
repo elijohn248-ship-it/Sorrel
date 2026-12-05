@@ -446,24 +446,48 @@
     spaceScroll.scrollLeft += delta * unit;
   }, { passive: false });
 
-  // Chromium reports horizontal touchpad gestures as pixel-mode wheel streams.
-  // Consume the rest of the stream after changing spaces, including momentum.
+  // Chromium reports pixel deltas, without the Mac's gesture/momentum phases.
+  // Track the stream until it goes quiet. Small swipes return to this space.
   let swipeDelta = 0;
-  let swipeHandled = false;
+  let swipeOffset = 0;
   let swipeReset = 0;
+  let swipeReturn;
+
+  function finishSwipe() {
+    swipeReset = 0;
+    const current = state?.spaces?.findIndex((space) => space.id === state.currentSpace) ?? -1;
+    const destination = state?.spaces?.[current + Math.sign(swipeDelta)];
+    const commit = destination && Math.abs(swipeDelta) >= 58;
+    swipeDelta = 0;
+    if (commit) {
+      selectSpace(destination.id);
+      return;
+    }
+    const from = swipeOffset;
+    swipeOffset = 0;
+    tabsEl.style.removeProperty("--swipe-offset");
+    if (!from) return;
+    swipeReturn = BirchMotion.animate(tabsEl, [
+      { transform: `translateX(${from}px)` },
+      { transform: "none" },
+    ], "settle");
+    const animation = swipeReturn;
+    animation.finished.then(() => animation.cancel?.(), () => {});
+  }
+
   tabsEl.addEventListener("wheel", (event) => {
     if ((state?.spaces?.length || 0) < 2 || drag || event.deltaMode !== 0 || event.ctrlKey || event.shiftKey) return;
-    if (!swipeHandled && Math.abs(event.deltaX) <= Math.abs(event.deltaY) * 1.4) return;
+    if (!swipeReset && Math.abs(event.deltaX) <= Math.abs(event.deltaY) * 1.4) return;
     event.preventDefault();
+    swipeReturn?.cancel?.();
     clearTimeout(swipeReset);
-    swipeReset = setTimeout(() => { swipeDelta = 0; swipeHandled = false; }, 150);
-    if (swipeHandled) return;
-    swipeDelta += event.deltaX;
-    if (Math.abs(swipeDelta) < 58) return;
-    swipeHandled = true;
+    swipeReset = setTimeout(finishSwipe, 150);
+    swipeDelta = clamp(swipeDelta + event.deltaX, -tabsEl.clientWidth, tabsEl.clientWidth);
+    if (BirchMotion.reduced()) return;
     const current = state.spaces.findIndex((space) => space.id === state.currentSpace);
-    const destination = state.spaces[current + Math.sign(swipeDelta)];
-    if (destination) selectSpace(destination.id);
+    const neighbor = state.spaces[current + Math.sign(swipeDelta)];
+    swipeOffset = -swipeDelta * (neighbor ? 0.55 : 0.15);
+    tabsEl.style.setProperty("--swipe-offset", `${swipeOffset}px`);
   }, { passive: false });
 
   const appendPosition = 1000000; // Native moves clamp a final index to the destination length.
@@ -580,21 +604,78 @@
   const editors = [...document.querySelectorAll("dialog")];
   const colorCount = $("color-count");
   const colorInputs = [$("color-1"), $("color-2"), $("color-3")];
+  const emojiInput = $("space-emoji");
   let editingSpace = "";
   let folderSpace = "";
+
+  // Palette values match core::Theme::Presets; applying one uses space.edit.
+  const presets = [
+    ["Lavender and sky", ["#8978F9", "#6CBAD9"], 315, 0.8],
+    ["Mint", ["#34E895"], 300, 0.8],
+    ["Orange", ["#FE6F3E"], 320, 0.8],
+    ["Coral", ["#F1535A"], 320, 0.8, 0.65],
+    ["Sky", ["#6CBAD9"], 300, 0.85],
+    ["Lime and lavender", ["#E8F978", "#8978F9"], 315, 0.85],
+    ["Gold and blue", ["#F8D558", "#658AFA"], 315, 0.85],
+    ["Olive", ["#DEDA31"], 300, 0.78],
+    ["Midnight", ["#2B3A67", "#51407A"], 315, 0.95],
+    ["Pearl", ["#F2EAE4", "#E2F1F1"], 315, 1],
+  ];
+  const suggestedEmoji = [
+    ["🏠", "Home"], ["💼", "Briefcase"], ["🎓", "Graduation cap"], ["📚", "Books"], ["🩺", "Stethoscope"], ["🧬", "DNA"],
+    ["🧪", "Test tube"], ["💊", "Pill"], ["🏥", "Hospital"], ["🧠", "Brain"], ["❤️", "Heart"], ["🦷", "Tooth"],
+    ["🔬", "Microscope"], ["📖", "Open book"], ["✏️", "Pencil"], ["📝", "Memo"], ["🗂", "Dividers"], ["📁", "Folder"],
+    ["📌", "Pin"], ["📅", "Calendar"], ["⏰", "Alarm clock"], ["💡", "Light bulb"], ["🔍", "Magnifier"], ["⚙️", "Gear"],
+  ];
+
+  function addChoices(group, choices, columns, label, pick) {
+    const buttons = choices.map((choice) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.tabIndex = -1;
+      button.setAttribute("aria-label", label(choice));
+      button.title = label(choice);
+      button.addEventListener("click", () => pick(choice));
+      group.append(button);
+      return button;
+    });
+    buttons[0].tabIndex = 0;
+    group.addEventListener("focusin", (event) => {
+      for (const button of buttons) button.tabIndex = button === event.target ? 0 : -1;
+    });
+    group.addEventListener("keydown", (event) => {
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      buttons[clamp(buttons.indexOf(event.target) + step, 0, buttons.length - 1)].focus();
+    });
+    return buttons;
+  }
+
+  const emojiButtons = addChoices($("space-emoji-choices"), suggestedEmoji, 6, ([, name]) => name, ([emoji]) => {
+    emojiInput.value = emoji;
+    markEmojiChoice();
+  });
+  emojiButtons.forEach((button, index) => { button.textContent = suggestedEmoji[index][0]; });
+  function markEmojiChoice() {
+    emojiButtons.forEach((button) => button.setAttribute("aria-pressed", String(button.textContent === emojiInput.value)));
+  }
+  emojiInput.addEventListener("input", markEmojiChoice);
+
+  const presetButtons = addChoices($("space-presets"), presets, 5, ([name]) => name,
+    ([, colors, angle, intensity, grain = 0.35]) => fillThemeControls({ colors, angle, intensity, grain }));
+  presetButtons.forEach((button, index) => {
+    const [, colors, angle] = presets[index];
+    const stops = colors.length === 1 ? [colors[0], colors[0]] : colors;
+    button.style.setProperty("--swatch", `linear-gradient(${90 - angle}deg, ${stops.join(", ")})`);
+  });
 
   function updateColorCount() {
     colorInputs.forEach((input, index) => { input.hidden = index >= Number(colorCount.value); });
   }
 
-  function openSpaceEditor() {
-    const space = state?.spaces?.find((candidate) => candidate.id === state.currentSpace);
-    if (!space || state.space?.private || spaceEditor.open) return;
-    const theme = state.theme || {};
+  function fillThemeControls(theme) {
     const colors = theme.colors || [];
-    editingSpace = space.id;
-    $("space-name").value = space.name;
-    $("space-emoji").value = space.icon || "";
     colorCount.value = String(clamp(colors.length, 1, 3));
     colorInputs.forEach((input, index) => {
       input.value = hexToRgb(colors[index]) ? colors[index] : ["#8978f9", "#6cbad9", "#34e895"][index];
@@ -605,6 +686,17 @@
     $("space-intensity").value = String(theme.intensity ?? 0.8);
     $("space-brightness").value = String(theme.brightness ?? 0);
     $("space-grain").value = String(theme.grain ?? 0.35);
+  }
+
+  function openSpaceEditor() {
+    const space = state?.spaces?.find((candidate) => candidate.id === state.currentSpace);
+    if (!space || state.space?.private || spaceEditor.open) return;
+    const theme = state.theme || {};
+    editingSpace = space.id;
+    $("space-name").value = space.name;
+    emojiInput.value = space.icon || "";
+    markEmojiChoice();
+    fillThemeControls(theme);
     $("space-logins").checked = Boolean(theme.separateLogins);
     spaceEditor.showModal();
     BirchMotion.enter(spaceEditor);
@@ -617,7 +709,7 @@
       return;
     }
     const extra = JSON.stringify({
-      icon: $("space-emoji").value.trim(),
+      icon: emojiInput.value.trim(),
       colors: colorInputs.slice(0, Number(colorCount.value)).map((input) => input.value),
       angle: $("space-angle").valueAsNumber,
       intensity: $("space-intensity").valueAsNumber,
@@ -934,8 +1026,14 @@
     notSecure.hidden = !next.address.notSecure;
     renderRows(Array.isArray(next.rows) ? next.rows : [], next.selected || "");
     if (sliding) {
+      clearTimeout(swipeReset);
+      swipeReset = 0;
+      swipeDelta = 0;
       tabsEl.scrollTop = 0;
-      BirchMotion.slide(ghost, tabsEl, spaceDirection).then(() => ghost.remove());
+      tabsEl.style.removeProperty("--swipe-offset");
+      swipeReturn?.cancel?.();
+      BirchMotion.slide(ghost, tabsEl, spaceDirection, swipeOffset).then(() => ghost.remove());
+      swipeOffset = 0;
     }
     if (currentSpaceChanged) spaceDirection = 0;
     state = next;

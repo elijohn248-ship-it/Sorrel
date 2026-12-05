@@ -170,7 +170,9 @@ void PeekHost::ApplyMotion() {
   LayChildren();
   if (corners_) {
     corners_->SetColor(CornerColor());
-    corners_->PlaceAt(DrawnRect(), shown_);
+    CefRect page = DrawnRect();
+    page.width = std::max(1, page.width - kPeekRailWidth);
+    corners_->PlaceAt(page, shown_);
   }
 }
 
@@ -214,13 +216,14 @@ void PeekHost::FadeDimOnly() {
 }
 
 CefRect PeekHost::CardRect() const {
-  const int mx = std::max(24, area_.width * 7 / 100);
-  const int my = 20;
-  int w = std::max(200, area_.width - 2 * mx);
+  const int mx = std::clamp((area_.width - 200) / 2, 0, 54);
+  const int my = 14;
+  int w = std::max(200, area_.width - 2 * mx + kPeekRailWidth);
   int h = std::max(160, area_.height - 2 * my);
   w = std::min(w, std::max(200, area_.width));
   h = std::min(h, std::max(160, area_.height));
-  return CefRect(area_.x + (area_.width - w) / 2, area_.y + (area_.height - h) / 2, w, h);
+  return CefRect(area_.x + std::max(0, (area_.width - w - kPeekRailWidth) / 2),
+                 area_.y + (area_.height - h) / 2, w, h);
 }
 
 void PeekHost::Place(const CefRect& area) {
@@ -233,10 +236,10 @@ void PeekHost::Place(const CefRect& area) {
 void PeekHost::LayChildren() {
   if (!card_ || !strip_) return;
   const CefRect rect = DrawnRect();
-  strip_->view()->SetBounds(CefRect(0, 0, rect.width, kPeekHeaderHeight));
+  const int page_width = std::max(1, rect.width - kPeekRailWidth);
+  strip_->view()->SetBounds(CefRect(page_width, 0, kPeekRailWidth, rect.height));
   if (page_ && page_->page->view()) {
-    page_->page->view()->SetBounds(
-        CefRect(0, kPeekHeaderHeight, rect.width, std::max(1, rect.height - kPeekHeaderHeight)));
+    page_->page->view()->SetBounds(CefRect(0, 0, page_width, rect.height));
   }
 }
 

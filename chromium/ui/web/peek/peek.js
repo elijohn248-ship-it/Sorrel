@@ -21,6 +21,7 @@
     mode = msg.mode === "mini" ? "mini" : msg.mode === "popup" ? "popup" : "peek";
     document.body.dataset.mode = mode;
     host.textContent = String(msg.host || "");
+    host.title = msg.secure === false ? "Not secure · " + host.textContent : host.textContent;
     title.textContent = String(msg.title || "");
     lock.classList.toggle("insecure", msg.secure === false);
     spinner.hidden = !msg.loading;

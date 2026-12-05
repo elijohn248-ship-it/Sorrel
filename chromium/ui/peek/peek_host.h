@@ -31,7 +31,7 @@
 
 namespace birch::ui {
 
-constexpr int kPeekHeaderHeight = 44;
+constexpr int kPeekRailWidth = 44;
 
 // What the preview asks its window to do.
 class PeekActions {

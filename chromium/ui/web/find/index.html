@@ -16,9 +16,12 @@
 <!-- Ctrl+F: the floating bar along the bottom of the focused page or pane.
      Type, Enter / Shift+Enter, Esc or Done. The count comes from Chromium. -->
 <section id="bar" hidden role="search" aria-label="Find on page">
-  <input id="text" type="text" spellcheck="false" autocomplete="off"
-         placeholder="Find on page" aria-label="Find on page">
-  <span id="count" role="status" aria-live="polite"></span>
+  <div class="well">
+    <svg class="ic search-icon" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#search"/></svg>
+    <input id="text" type="text" spellcheck="false" autocomplete="off"
+           placeholder="Find on page" aria-label="Find on page">
+    <span id="count" role="status" aria-live="polite"></span>
+  </div>
   <button id="previous" type="button" title="Previous match (Shift+Enter)" aria-label="Previous match">
     <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#chevron-up"/></svg></button>
   <button id="next" type="button" title="Next match (Enter)" aria-label="Next match">
