@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Birch download feedback</title>
+<link rel="stylesheet" href="shared/base.css">
+<link rel="stylesheet" href="shared/motion.css">
+<link rel="stylesheet" href="downloadfx.css">
+<script src="shared/motion.js" defer></script>
+<script src="shared/channel.js" defer></script>
+<script src="shared/theme.js" defer></script>
+<script src="shared/icons.js" defer></script>
+<script src="downloadfx.js" defer></script>
+</head>
+<body>
+<!-- Two small windows share this page, told apart by the app's first message
+     (fx.role): "flight", the file icon flying from where the person clicked to
+     the Library button (the app moves the window, this page animates the
+     icon), and "capsule", the progress card at the bottom left of the page
+     while the sidebar is hidden. Both are see-through and carry no input
+     beyond a click on a capsule row (library.show). -->
+<div id="flight" hidden aria-hidden="true">
+  <div id="halo"></div>
+  <div id="sprite"></div>
+</div>
+<section id="capsule" hidden aria-label="Downloads in progress">
+  <div id="capsule-rows" role="list"></div>
+</section>
+</body>
+</html>

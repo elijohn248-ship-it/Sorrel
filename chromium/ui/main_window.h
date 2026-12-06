@@ -33,6 +33,7 @@
 #include "core/tab_recency.h"
 #include "ui/private/private_strip.h"
 #include "ui/commandbar/commandbar_host.h"
+#include "ui/downloads/download_fx.h"
 #include "ui/find/find_bar.h"
 #include "ui/import/import_card.h"
 #include "ui/motion.h"
@@ -135,6 +136,7 @@ class MainWindow : public CefWindowDelegate,
                    public PeekActions,
                    public SplitActions,
                    public FindHost,
+                   public DownloadFxHost,
                    public ImportHost,
                    public SettingsHost {
  public:
@@ -325,6 +327,19 @@ class MainWindow : public CefWindowDelegate,
   // The downloads list or history changed (app/library_data.h).
   void RefreshDownloads();
   void RefreshHistory();
+  // A download of tab |tab_id| is going ahead (engine id |engine_id|): its
+  // icon flies from the last click to the Library button or the capsule, and
+  // the strip, ring and capsule leave it out until it lands.
+  void PageDownloadStarted(const std::string& tab_id, uint32_t engine_id, const std::string& name);
+  // The capsule follows the sidebar mode, the rows and the page card.
+  void UpdateDownloadsFx();
+  DownloadFx* download_fx() const { return fx_.get(); }
+  const std::string& sidebar_mode() const { return sidebar_mode_; }
+  // Tests: where a flight starts (window coordinates); unset = the pointer.
+  void SetFlightStartForTest(CefPoint p) { fx_click_test_ = p; fx_click_test_set_ = true; }
+  // Tests: the Library button's centre as the app estimates it.
+  CefPoint LibraryButtonPointForTest() const { return LibraryButtonPoint(); }
+  int fx_inflight_count() const { return static_cast<int>(fx_inflight_.size()); }
   // Puts every eligible background tab of this window to sleep (the same
   // protections as idle sleep); returns how many went.
   size_t SleepTabs(core::SleepTrigger trigger, const std::string& space_id = {});
@@ -377,6 +392,11 @@ class MainWindow : public CefWindowDelegate,
   void FindOpenChanged(bool open) override;
   void FindGiveBack() override { CancelAddress(); }
   void FindPieceClosed() override { if (closing_window_ && window_ && !destroyed_) window_->Close(); }
+
+  // DownloadFxHost (ui/library/library_window.cc, ui/downloads/download_fx.*)
+  void FxLook(std::vector<std::string>* colors, std::string* background) override;
+  void FxOpenLibrary() override { ShowLibrary("downloads"); }
+  void FxPieceClosed() override { if (closing_window_ && window_ && !destroyed_) window_->Close(); }
 
   // ImportHost (ui/import/import_window.cc)
   void ImportLook(std::vector<std::string>* colors, std::string* background) override;
@@ -562,6 +582,15 @@ class MainWindow : public CefWindowDelegate,
   std::unique_ptr<PeekHost> peek_;
   std::string peek_source_;
   std::unique_ptr<FindBar> find_;
+  // Download flight and capsule (created with the window, pages on first use).
+  std::unique_ptr<DownloadFx> fx_;
+  std::set<uint32_t> fx_inflight_;  // downloads whose icon is still in the air
+  std::string fx_state_json_;       // the last downloads.state sent
+  int fx_strip_rows_ = 0;
+  CefPoint fx_click_test_{0, 0};
+  bool fx_click_test_set_ = false;
+  CefPoint LibraryButtonPoint() const;
+  bool CardRect(CefRect* out) const;
   // Private windows only: the Mac private window's top strip.
   std::unique_ptr<PrivateStrip> private_strip_;
   // Site icons: a page reported one; the hosts already sent to the sidebar

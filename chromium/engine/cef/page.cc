@@ -1291,6 +1291,7 @@ class Page::Client : public CefClient,
         if (!private_) g_grants.AllowDownload(site);
         ContinueDownload(private_, a.download_id, a.download_name,
                          a.download_cb);
+        NoteDownload(a.download_id, a.download_name);
         break;
       case core::asks::Kind::kDialog:
         if (silence && a.request.can_silence) {
@@ -1358,6 +1359,11 @@ class Page::Client : public CefClient,
   // user gesture, or an address they typed or opened) within 15 s. A click
   // on <a download> or a blob: link starts no navigation, so it counts as
   // page-started and asks once per site (the safe side).
+  // The window learns a download of this page is going ahead (its icon flies).
+  void NoteDownload(uint32_t id, const std::string& name) {
+    if (observer_) observer_->OnPageDownloadStarted(id, name);
+  }
+
   bool DownloadStarting(CefRefPtr<CefBrowser> browser,
                         CefRefPtr<CefDownloadItem> item,
                         const CefString& suggested_name,
@@ -1367,14 +1373,18 @@ class Page::Client : public CefClient,
                                            item->GetOriginalUrl().ToString()};
     if (NavigationWasPersons(urls)) {
       g_stats.downloads_allowed_unasked++;
-      return HandleBeforeDownload(browser, private_, item, suggested_name,
-                                  callback);
+      const bool handled = HandleBeforeDownload(browser, private_, item,
+                                                suggested_name, callback);
+      NoteDownload(item->GetId(), suggested_name.ToString());
+      return handled;
     }
     if (!site.empty() && !private_ && g_grants.HasDownload(site)) {
       g_stats.downloads_allowed_unasked++;
       platform::Log("asks: download allowed, site was allowed earlier");
-      return HandleBeforeDownload(browser, private_, item, suggested_name,
-                                  callback);
+      const bool handled = HandleBeforeDownload(browser, private_, item,
+                                                suggested_name, callback);
+      NoteDownload(item->GetId(), suggested_name.ToString());
+      return handled;
     }
     if (Hidden() || site.empty()) {
       // A tab that isn't on screen never gets to ask.

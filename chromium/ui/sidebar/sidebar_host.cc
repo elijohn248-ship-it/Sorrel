@@ -31,6 +31,14 @@ void SidebarHost::UpdateDownloads(const std::string& json) {
   page_->Send("downloads.state", json);
 }
 
+void SidebarHost::UpdateRecent(const std::string& json) {
+  if (json == recent_json_) return;
+  recent_json_ = json;
+  page_->Send("downloads.recent", json);
+}
+
+void SidebarHost::DownloadLanded() { page_->Send("downloads.land", "{}"); }
+
 void SidebarHost::UpdateBackdrop(const std::string& json) {
   if (json == backdrop_json_) return;
   backdrop_json_ = json;
@@ -171,6 +179,7 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
       asks_.Resend();
       site_controls_.Resend();
       if (!downloads_json_.empty()) page_->Send("downloads.state", downloads_json_);
+      if (!recent_json_.empty()) page_->Send("downloads.recent", recent_json_);
       if (!backdrop_json_.empty()) page_->Send("sidebar.backdrop", backdrop_json_);
       if (focus_pending_ || new_tab_mode_) {
         SendFocus();

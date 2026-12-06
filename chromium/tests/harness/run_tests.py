@@ -756,6 +756,32 @@ def test_library():
            "PASS" if ok else "FAIL", ev)
 
 
+def test_downloadfx():
+    """The Mac's download feedback (downloadfx_hooks.cc): the file icon's
+    flight to the Library button, the strip and ring waiting for it, Reduce
+    Motion, the capsule over the page while the sidebar is hidden, the hover
+    preview (newest first, click cancels, private ones kept out) and
+    downloads.show. Screenshots: mid-flight, the capsule and the preview."""
+    scratch, home = new_home()
+    downloads = os.path.join(scratch, "Downloads")
+
+    def shots(proc):
+        paths = []
+        for stage in ("flight", "capsule", "preview"):
+            if not wait_marker(proc, proc.birch_log, f"downloadfx: {stage} screenshot", timeout=120):
+                break
+            time.sleep(2)
+            path = os.path.abspath(os.path.join(A.out, f"downloadfx-{stage}-{A.platform}.png"))
+            if screenshot(path):
+                paths.append(path)
+        return paths
+
+    run = run_app("downloadfx", {"BIRCH_TEST": "downloadfx", "BIRCH_DOWNLOADS": downloads},
+                  300, home=home, scratch=scratch, marker="downloadfx: flight screenshot", during=shots)
+    record("download feedback: flight, capsule, hover preview, downloads.show",
+           "PASS" if passed(run) else "FAIL", check_lines(run) + [f"screenshots: {run['during']}"])
+
+
 def test_peek():
     """Peek, mini windows, private Ctrl-click and History row opening
     (peek_hooks.cc, prompt 8 part 2). Birch is started with the address of a
@@ -1079,7 +1105,8 @@ def motion_lint():
     stops with Reduce Motion, and every card goes through BirchMotion.
     Returns (problems, files)."""
     web = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ui", "web")
-    loops = {("peek/peek.css", "800ms"), ("sidebar/library.css", "1.2s"), ("sidebar/library.css", "1.1s")}
+    loops = {("peek/peek.css", "800ms"), ("sidebar/library.css", "1.2s"), ("sidebar/library.css", "1.1s"),
+             ("downloadfx/downloadfx.css", "1.2s")}
     problems, files = [], 0
     for folder, _, names in os.walk(web):
         for name in sorted(names):
@@ -1612,6 +1639,8 @@ def main():
             test_clear()
         if want("library"):
             test_library()
+        if want("downloadfx"):
+            test_downloadfx()
         if want("peek"):
             test_peek()
         if want("popup"):

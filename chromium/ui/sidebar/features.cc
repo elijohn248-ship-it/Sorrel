@@ -96,6 +96,7 @@ void MainWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect&) {
   if (private_strip_ && ((window_ && view->IsSame(window_)) || (frame_ && view->IsSame(frame_)))) PlacePrivateStrip();
   if (peek_open() && window_ && (view->IsSame(window_) || (frame_ && view->IsSame(frame_)))) PlacePeek();
   if (find_) find_->Place();
+  UpdateDownloadsFx();
   if (import_) import_->Place();
   if (settings_) settings_->Place();
 }

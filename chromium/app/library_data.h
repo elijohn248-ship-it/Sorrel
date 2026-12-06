@@ -61,6 +61,10 @@ enum class OpenResult { kOpened, kShownInFolder, kMissing, kRefused };
 // the Downloads folder. Test runs launch nothing (LastActionForTest).
 OpenResult OpenDownload(const std::string& id);
 OpenResult ShowDownload(const std::string& id);
+// downloads.show: the Downloads folder in the file manager. False when the
+// file manager could not be asked. Test runs launch nothing
+// (LastActionForTest is "folder").
+bool ShowDownloadsFolder();
 // The last window of a kind closed: forget private downloads.
 void PrivateWindowsClosed();
 // "open:<name>" / "show:<name>" for the last open or show, "" before any.

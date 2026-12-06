@@ -1,5 +1,7 @@
 #include "ui/main_window.h"
 
+#include "app/library_data.h"
+
 #include <algorithm>
 #include <chrono>
 
@@ -105,6 +107,9 @@ class MainWindow::TabObserver : public engine::PageObserver {
     window_->PageIcon(host, png);
   }
   void OnPageMedia() override { window_->PageMedia(id_); }
+  void OnPageDownloadStarted(uint32_t id, const std::string& name) override {
+    window_->PageDownloadStarted(id_, id, name);
+  }
 
  private:
   MainWindow* window_;
@@ -200,6 +205,8 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   bar_overlay_->SetVisible(false);
   find_ = std::make_unique<FindBar>(this, ctx_.is_private);
   find_->Attach(window_);
+  fx_ = std::make_unique<DownloadFx>(this, ctx_.is_private);
+  fx_->Attach(window_);
   if (ctx_.is_private) {
     private_strip_ = std::make_unique<PrivateStrip>(this);
     private_strip_->Attach(window_);
@@ -428,6 +435,13 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     ShowLibrary("history");
   } else if (id == "library.downloads" || id == "library.open") {
     ShowLibrary("downloads");
+  } else if (id == "downloads.show") {
+    // The Downloads folder in the file manager (the same action the Library's
+    // folder button uses for a file).
+    if (!app::library::ShowDownloadsFolder()) {
+      Toast("Birch can't open the Downloads folder.");
+      return false;
+    }
   } else if (id == "tab.reopen") {
     if (auto reopened = ctx_.store->ReopenClosedTab(ctx_.session.current_space_id)) {
       SelectTab(*reopened);
@@ -522,6 +536,7 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
     }
     if (bar_) bar_->page()->CloseDetached();
     if (find_) find_->BeginWindowClose();
+    if (fx_) fx_->BeginWindowClose();
     if (private_strip_) private_strip_->BeginWindowClose();
     if (import_) import_->BeginWindowClose();
     if (settings_) settings_->BeginWindowClose();
@@ -548,6 +563,10 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
   }
   if (find_) {
     bool r = find_->closed();
+    ready = r && ready;
+  }
+  if (fx_) {
+    bool r = fx_->closed();
     ready = r && ready;
   }
   if (private_strip_) {
@@ -583,6 +602,7 @@ void MainWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
   split_.reset();
   rounded_card_.reset();
   find_.reset();
+  fx_.reset();
   private_strip_.reset();
   import_.reset();
   settings_.reset();

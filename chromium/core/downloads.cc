@@ -255,17 +255,19 @@ std::vector<SavedDownload> DownloadList::ForSave() const {
   return out;
 }
 
-int DownloadList::RunningCount(bool is_private) const {
+int DownloadList::RunningCount(bool is_private, const std::set<uint32_t>* skip) const {
   int n = 0;
   for (const DownloadRecord& r : records_) {
+    if (skip && skip->count(r.engine_id)) continue;
     if (r.is_private == is_private && r.state == DownloadRecord::State::kRunning) n++;
   }
   return n;
 }
 
-double DownloadList::RunningFraction(bool is_private) const {
+double DownloadList::RunningFraction(bool is_private, const std::set<uint32_t>* skip) const {
   int64_t received = 0, total = 0;
   for (const DownloadRecord& r : records_) {
+    if (skip && skip->count(r.engine_id)) continue;
     if (r.is_private == is_private && r.state == DownloadRecord::State::kRunning &&
         r.total > 0) {
       received += std::min(r.received, r.total);

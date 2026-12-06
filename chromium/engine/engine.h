@@ -158,6 +158,12 @@ class PageObserver {
   // The page's media changed (Page::media()): playback started or stopped,
   // a player came or went, the tab was muted.
   virtual void OnPageMedia() {}
+  // A download this page started is going ahead (a click's download, or one
+  // the person just allowed): |id| is the engine id the app's download
+  // observer also sees, |name| the file name Chromium suggested. The window
+  // uses it for the icon's flight to the Library button. Never carries an
+  // address.
+  virtual void OnPageDownloadStarted(uint32_t /*id*/, const std::string& /*name*/) {}
 };
 
 // A sign-in style pop-up: a user-gesture window.open with window features

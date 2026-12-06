@@ -38,6 +38,10 @@ class SidebarHost : public engine::UiPageObserver {
   void UpdateStatus(const std::string& json);
   // The progress ring and strip (core::ui_channel::DownloadsStateJson).
   void UpdateDownloads(const std::string& json);
+  // The newest downloads for the Library button's hover preview
+  // (core::ui_channel::LibraryDownloadsJson), and the flying icon's landing.
+  void UpdateRecent(const std::string& json);
+  void DownloadLanded();
   // Where the page sits on the window's backdrop
   // (core::ui_channel::SidebarBackdropJson); sent only when it changes.
   void UpdateBackdrop(const std::string& json);
@@ -76,7 +80,7 @@ class SidebarHost : public engine::UiPageObserver {
   SiteControlsHost site_controls_;
   core::ui_channel::SidebarState state_;
   std::string update_status_ = "{\"supported\":false}";
-  std::string downloads_json_;
+  std::string downloads_json_, recent_json_;
   std::string backdrop_json_;
   bool new_tab_mode_ = false;
   bool focus_pending_ = false;

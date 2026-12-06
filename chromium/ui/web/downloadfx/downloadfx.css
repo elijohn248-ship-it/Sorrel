@@ -1,0 +1,79 @@
+/* See-through page: the flight draws only its icon and halo; the capsule is
+   the Mac's card (12 px corners, soft shadow, the space's gradient). */
+html, body { background: transparent !important; overflow: hidden; }
+[hidden] { display: none !important; }
+
+/* The Mac's flight (DownloadFlight.fly), 860 ms: the icon grows from .35 to
+   1.14, settles, swells to 1.05 and shrinks into the button while tilting;
+   the app moves the window along the arc. The numbers are the Mac's own
+   (spec/visual/motion.md), kept as custom properties here. Reduce Motion
+   never reaches this page (the app skips the flight). */
+:root {
+  --fx-dur: 860ms;
+  --fx-delay: 0ms;
+  --fx-ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
+  --fx-ease-glide: cubic-bezier(0.4, 0, 0.2, 1);
+  --fx-ease-in: cubic-bezier(0.5, 0, 0.9, 0.7);
+  --fx-ease-linear: linear;
+}
+#flight { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; }
+#halo {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, var(--fx-a, var(--accent)) 0%, transparent 70%);
+  opacity: 0;
+}
+#sprite { position: relative; width: 40px; height: 40px; opacity: 0; color: var(--text); filter: drop-shadow(var(--shadow-md)); }
+#sprite svg { width: 40px; height: 40px; display: block; }
+#flight.go #sprite {
+  animation-name: fx-scale, fx-fade;
+  animation-duration: var(--fx-dur);
+  animation-delay: var(--fx-delay);
+  animation-fill-mode: both;
+  animation-timing-function: var(--fx-ease-linear);
+}
+#flight.go #halo {
+  animation-name: fx-halo;
+  animation-duration: var(--fx-dur);
+  animation-delay: var(--fx-delay);
+  animation-fill-mode: both;
+  animation-timing-function: var(--fx-ease-linear);
+}
+#flight.held #sprite, #flight.held #halo { animation-play-state: paused; }
+@keyframes fx-scale {
+  0% { transform: scale(.35) rotate(0rad); animation-timing-function: var(--fx-ease-settle); }
+  12% { transform: scale(1.14) rotate(0rad); animation-timing-function: var(--fx-ease-glide); }
+  21% { transform: scale(1) rotate(0rad); animation-timing-function: var(--fx-ease-glide); }
+  45% { transform: scale(1.05) rotate(.04rad); animation-timing-function: var(--fx-ease-in); }
+  100% { transform: scale(.28) rotate(-.3rad); }
+}
+@keyframes fx-fade { 0% { opacity: 0; } 6% { opacity: 1; } 90% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes fx-halo { 0% { opacity: 0; } 20% { opacity: .9; } 85% { opacity: .9; } 100% { opacity: 0; } }
+
+#capsule {
+  position: fixed; inset: 6px 8px 10px 6px; border-radius: var(--radius-xl); padding: 4px;
+  background: var(--fx-gradient, var(--surface));
+  border: .5px solid var(--surface-line);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+#capsule-rows { display: flex; flex-direction: column; }
+.strip-row {
+  display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 44px;
+  padding: 6px 10px; border-radius: var(--radius-sm); text-align: left; cursor: default;
+}
+.strip-row:hover { background: var(--hover); }
+.strip-row .lib-title, .strip-row .lib-sub {
+  display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--font-md);
+}
+.strip-row .lib-sub { font-size: var(--font-xs); color: var(--text-soft); display: flex; justify-content: space-between; }
+.bar { height: 4px; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--text-soft) 25%, transparent); overflow: hidden; margin-top: 3px; }
+.bar-fill {
+  height: 100%; width: calc(var(--p, 0) * 1%); border-radius: var(--radius-xs);
+  background: linear-gradient(90deg, var(--fx-a, var(--accent)), var(--fx-b, var(--accent)));
+  transition: width var(--move-glide) var(--ease-glide);
+}
+.bar.unknown .bar-fill { width: 35%; animation: fx-slide 1.2s var(--ease-glide) infinite alternate; }
+.strip-row.finished .bar-fill { background: var(--text-soft); }
+@keyframes fx-slide { from { margin-left: 0; } to { margin-left: 65%; } }
+@media (prefers-reduced-motion: reduce) { .bar.unknown .bar-fill { animation: none; width: 100%; opacity: .5; } }

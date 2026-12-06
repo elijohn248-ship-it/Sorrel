@@ -228,6 +228,20 @@ void PrivateWindowsClosed() {
   Notify(Change::kDownloads);
 }
 
+bool ShowDownloadsFolder() {
+  const std::string dir = platform::DownloadsDir();
+  core::MakeDirectories(dir);
+  S().last_action = "folder";
+  if (platform::IsTestRun()) {
+    platform::Log("library: would show the Downloads folder");
+    return true;
+  }
+  // The file manager action shows a file in its folder (Linux opens the
+  // parent, Windows selects what it can and opens the folder otherwise), so
+  // it is given a name inside the folder: the same call as ShowDownload.
+  return platform::ShowInFileManager(core::JoinPath(dir, "Downloads"));
+}
+
 std::string LastActionForTest() { return S().last_action; }
 void SetClockForTest(int64_t now) { S().clock = platform::IsTestRun() ? now : 0; }
 
