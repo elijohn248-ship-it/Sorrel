@@ -12,10 +12,18 @@
   const menu = $("sidebar-menu");
   const darkMode = matchMedia("(prefers-color-scheme: dark)");
   const input = $("address");
+  const pill = $("address-pill");
+  const copyButton = $("copy-link");
+  const copyField = $("clipboard-copy");
   const notSecure = $("not-secure");
   let state = null;
   let editing = false;
   let newTabMode = false;
+  let pillHovered = false;
+  let canCopy = false;
+  let copyAnim = null;
+  let copyGen = 0;
+  let copyClearTimer = 0;
   let drag = null;
   let dropIndicator = null;
   let hideTimer = 0;
@@ -254,6 +262,73 @@
     input.value = newTabMode ? "" : String((msg && msg.full) || "");
     input.focus();
     input.select();
+  });
+
+  function updateCopyButton(animate) {
+    const want = Boolean(pillHovered && canCopy);
+    if (want === !copyButton.hidden && !copyAnim) return;
+    ++copyGen;
+    if (copyAnim) {
+      copyAnim.cancel?.();
+      copyAnim = null;
+    }
+    if (!animate || !window.BirchMotion || BirchMotion.reduced()) {
+      copyButton.hidden = !want;
+      return;
+    }
+    const gen = copyGen;
+    if (want) {
+      copyButton.hidden = false;
+      copyAnim = BirchMotion.fadeIn(copyButton);
+      copyAnim.finished.then(() => {
+        if (copyGen === gen) {
+          copyAnim?.cancel?.();
+          copyAnim = null;
+        }
+      }, () => {});
+    } else {
+      if (copyButton.hidden) return;
+      copyAnim = BirchMotion.fadeOut(copyButton, () => {
+        if (copyGen === gen) {
+          copyAnim?.cancel?.();
+          copyAnim = null;
+          copyButton.hidden = true;
+        }
+      });
+    }
+  }
+
+  pill.addEventListener("mouseenter", () => {
+    pillHovered = true;
+    updateCopyButton(true);
+  });
+  pill.addEventListener("mouseleave", () => {
+    pillHovered = false;
+    updateCopyButton(true);
+  });
+  copyButton.addEventListener("click", (e) => {
+    e.stopPropagation();
+    Birch.send("tab.copyurl", {});
+  });
+
+  Birch.on("clipboard.copy", (msg) => {
+    const text = msg && typeof msg.text === "string" ? msg.text : "";
+    if (!text || !copyField) return;
+    clearTimeout(copyClearTimer);
+    const prev = document.activeElement;
+    copyField.value = text;
+    copyField.focus({ preventScroll: true });
+    copyField.select();
+    copyField.setSelectionRange(0, text.length);
+    Birch.send("clipboard.ready", {});
+    copyClearTimer = setTimeout(() => {
+      copyField.value = "";
+      if (document.activeElement === copyField) copyField.blur();
+      if (prev && prev !== copyField && prev !== input &&
+          document.contains(prev) && typeof prev.focus === "function") {
+        prev.focus({ preventScroll: true });
+      }
+    }, 200);
   });
 
   // ---- tabs ----------------------------------------------------------------------
@@ -1454,6 +1529,10 @@
     $("forward").disabled = !next.nav.forward;
     $("reload").disabled = !next.nav.reload;
     notSecure.hidden = !next.address.notSecure;
+    canCopy = Boolean(next.address.canCopy);
+    const copyKey = typeof next.address.copyShortcut === "string" ? next.address.copyShortcut : "";
+    copyButton.title = copyKey ? `Copy link (${copyKey})` : "Copy link";
+    updateCopyButton(false);
     renderRows(Array.isArray(next.rows) ? next.rows : [], next.selected || "");
     if (sliding) {
       clearTimeout(swipeReset);

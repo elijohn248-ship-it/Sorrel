@@ -52,6 +52,9 @@ void SidebarHost::EndAddressEditing() {
   new_tab_mode_=false;focus_pending_=false;
   page_->Send("address.dismiss", "{}");
 }
+void SidebarHost::CopyText(const std::string& text) {
+  page_->Send("clipboard.copy", "{\"text\":" + uc::JsonQuote(text) + "}");
+}
 void SidebarHost::SendFocus() {
   page_->Focus();
   focus_pending_ = !page_->ready();
@@ -158,6 +161,12 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kMediaSeek:
     case uc::Kind::kMediaSelect:
       actions_->MediaAction(m);
+      break;
+    case uc::Kind::kTabCopyUrl:
+      actions_->CopyCurrentUrl();
+      break;
+    case uc::Kind::kClipboardReady:
+      actions_->CopyClipboardReady();
       break;
     case uc::Kind::kLibraryShow:
     case uc::Kind::kHistorySearch:

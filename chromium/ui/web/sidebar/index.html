@@ -47,6 +47,7 @@
     <span class="not-secure" id="not-secure" hidden>Not secure</span>
     <input id="address" type="text" spellcheck="false" autocomplete="off"
            placeholder="Search or enter address" aria-label="Address">
+    <button id="copy-link" class="copy-link" type="button" aria-label="Copy link" title="Copy link" hidden><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#link"/></svg></button>
   </label>
 </header>
 <div class="space-heading" id="space-heading">
@@ -205,5 +206,6 @@
     <button id="save-folder" class="primary motion-glide">Create</button>
   </div>
 </dialog>
+<input id="clipboard-copy" type="text" readonly tabindex="-1" aria-hidden="true">
 </body>
 </html>

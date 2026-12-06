@@ -117,6 +117,9 @@ enum class Kind {
   kShortcutReset,     // shortcut.reset  {command}            (::target)
   kShortcutResetAll,  // shortcut.resetall {}
   kShortcutRecord,    // shortcut.record {enabled}            the page is (not) recording a key press
+  // Sidebar pill Copy Link button and browser-side clipboard copy helper.
+  kTabCopyUrl,        // tab.copyurl     {}                   copy the active page's committed URL
+  kClipboardReady,    // clipboard.ready {}                   off-screen readonly field is selected for Copy()
 };
 
 struct Message {
@@ -162,7 +165,8 @@ struct SidebarState {
   std::vector<SidebarRow> rows;
   std::string selected_id;
   AddressBox address;
-  std::string full_url;  // the selected tab's address, for editing
+  std::string full_url;       // the selected tab's address, for editing
+  std::string copy_shortcut;  // e.g. "Ctrl+Shift+C", empty when unbound
   bool can_go_back = false;
   bool can_go_forward = false;
   bool can_reload = false;

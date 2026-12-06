@@ -244,7 +244,7 @@ int main() {
     Check("downloads state JSON", "yes",
           ok && j["running"] == 1 && j["rows"].size() == 1 ? "yes" : "no");
   }
-  Check("names listed", "66", std::to_string(uc::Names().size()));
+  Check("names listed", "68", std::to_string(uc::Names().size()));
   {
     uc::ParseResult r =
         Parse("tab.select", "{\"id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}");
@@ -749,6 +749,27 @@ int main() {
   Check("surround colour", "#F9DFAF", uc::SurroundColor({"#FFAA00"}, false));
   Check("surround colour (private)", "#26232E", uc::SurroundColor({}, true));
   Check("JSON quote", "\"a\\\"b\\\\c\"", uc::JsonQuote("a\"b\\c"));
+
+  // Copy Link (tab.copyurl) and browser-side clipboard readiness (clipboard.ready).
+  for (const char* name : {"tab.copyurl", "clipboard.ready"}) {
+    Check(std::string(name) + " empty", "accepted", Verdict(name, "{}"));
+    Check(std::string(name) + " with url", "refused", Verdict(name, "{\"url\":\"https://x.example/\"}"));
+    Check(std::string(name) + " with id", "refused", Verdict(name, "{\"id\":" + id + "}"));
+    Check(std::string(name) + " with path", "refused", Verdict(name, "{\"path\":\"/etc/passwd\"}"));
+    Check(std::string(name) + " with script", "refused", Verdict(name, "{\"script\":\"alert(1)\"}"));
+    Check(std::string(name) + " with extra arg", "refused", Verdict(name, "{\"x\":1}"));
+  }
+  {
+    uc::SidebarState s;
+    s.address = birch::core::AddressBoxFor(std::string("https://example.com/a"));
+    s.full_url = "https://example.com/a";
+    s.copy_shortcut = "Ctrl+Shift+C";
+    Json j;
+    birch::core::ParseJson(uc::SidebarStateJson(s), &j);
+    Check("SidebarStateJson includes canCopy", "true", j["address"]["canCopy"].dump());
+    Check("SidebarStateJson includes copyShortcut", "Ctrl+Shift+C",
+          j["address"]["copyShortcut"].get<std::string>());
+  }
 
   std::printf("ui-channel: summary checks=%d failed=%d\n", g_checks, g_failed);
   return g_failed == 0 ? 0 : 1;

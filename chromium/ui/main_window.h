@@ -330,6 +330,8 @@ class MainWindow : public CefWindowDelegate,
   void SubmitAddress(const std::string& text, bool in_new_tab) override;
   void CancelAddress() override;
   std::string AddressForEditing() const override;
+  void CopyCurrentUrl() override;
+  void CopyClipboardReady() override;
 
   // PeekActions
   void PeekClose() override { ClosePeek(); }
@@ -549,6 +551,7 @@ class MainWindow : public CefWindowDelegate,
   std::vector<double> drag_base_;
   std::string last_toast_;
   bool bar_split_ = false, prepare_pending_ = false;
+  bool pending_copy_ = false;
   // The pane the app last asked to take the keyboard, and when: a pane that
   // takes it by itself right after (a page finishing creation) is not a click.
   std::string focus_target_;

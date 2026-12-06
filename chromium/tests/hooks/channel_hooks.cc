@@ -321,6 +321,21 @@ BIRCH_TEST_SCENARIO(channel) {
            "no", YesNo(!k.empty() && web_keys->count(k) > 0));
   });
 
+  // tab.copyurl is accepted from the sidebar only; sending it from another
+  // UI page (commandbar) must not run the command.
+  Then("open command bar for tab.copyurl origin check", [] {
+    M()->RunCommand("tab.new");
+  });
+  UiEvalStep("send tab.copyurl from command bar", [] { return M()->command_bar_page(); },
+             "barcopy",
+             "(function(){window.birchUI.send('tab.copyurl',{});return 'sent'})()");
+  Sleep(300);
+  Then("non-sidebar tab.copyURL did not run", [] {
+    Expect("channel", "tab.copyURL from commandbar ignored", "tab.new",
+           M()->last_command());
+    M()->CloseCommandBar(false);
+  });
+
   // Screenshots for the owner (CI shows the window).
   std::string hold = platform::Env("BIRCH_HOLD");
   if (!hold.empty()) {

@@ -307,10 +307,17 @@ def test_sidebar():
     shot = os.path.abspath(os.path.join(A.out, f"spaces-sidebar-{A.platform}.png"))
 
     def shots(proc):
+        out = {}
         if wait_marker(proc, proc.birch_log, "sidebar: hold"):
             time.sleep(1.5)
-            return {"sidebar": screenshot(shot)}
-        return {}
+            out["sidebar"] = screenshot(shot)
+        for name, marker in (("hover-light", "sidebar: hover-light"),
+                             ("hover-dark", "sidebar: hover-dark")):
+            if wait_marker(proc, proc.birch_log, marker, timeout=60):
+                time.sleep(0.4)
+                p = os.path.abspath(os.path.join(A.out, f"sidebar-copy-{name}-{A.platform}.png"))
+                out[name] = screenshot(p)
+        return out
 
     scratch, home = new_home()
     run = run_app("sidebar", {"BIRCH_TEST": "sidebar", "BIRCH_HOLD": "3"}, 240,

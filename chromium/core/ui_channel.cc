@@ -108,6 +108,9 @@ const std::vector<Schema>& Schemas() {
       {"shortcut.reset", Kind::kShortcutReset, {{"command", Type::kCommand}}},
       {"shortcut.resetall", Kind::kShortcutResetAll, {}},
       {"shortcut.record", Kind::kShortcutRecord, {{"enabled", Type::kBool}}},
+      // Sidebar pill Copy Link button and browser-side clipboard copy helper.
+      {"tab.copyurl", Kind::kTabCopyUrl, {}},
+      {"clipboard.ready", Kind::kClipboardReady, {}},
   };
   return schemas;
 }
@@ -389,7 +392,9 @@ std::string SidebarStateJson(const SidebarState& s) {
   Json address = {{"text", s.address.text ? Json(*s.address.text) : Json(nullptr)},
                   {"full", s.full_url},
                   {"notSecure", s.address.not_secure_lock},
-                  {"bundled", s.address.is_bundled}};
+                  {"bundled", s.address.is_bundled},
+                  {"canCopy", s.address.can_copy},
+                  {"copyShortcut", s.copy_shortcut}};
   Json out = {{"space",
                {{"title", s.space_title},
                 {"private", s.is_private},

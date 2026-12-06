@@ -150,9 +150,9 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 0;
   height: 34px;
-  padding: 0 4px 0 10px;
+  padding: 0 5px 0 10px;
   border-radius: var(--radius-pill);
   background: var(--url-pill);
   font-size: var(--font-md);
@@ -177,10 +177,28 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
 }
 .not-secure {
   flex: none;
+  margin-right: 6px;
   font-size: var(--font-xs);
   font-weight: 600;
   color: var(--not-secure);
 }
+.not-secure[hidden] { display: none; }
+.copy-link {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-left: 4px;
+  border-radius: var(--radius-md);
+  display: grid;
+  place-items: center;
+  color: var(--text-soft);
+}
+.copy-link[hidden] { display: none; }
+.copy-link:hover { background: var(--hover); color: var(--text); }
+.copy-link:active { background: var(--selected); transform: scale(0.94); }
+.copy-link .ic { width: 13px; height: 13px; }
+.site-controls:not([hidden]) { margin-left: 4px; }
+.copy-link:not([hidden]) + .site-controls:not([hidden]) { margin-left: 1px; }
 
 .space-heading {
   flex: 1;
@@ -850,3 +868,16 @@ input.wide { display: block; width: 100%; margin: 0; }
 #sidebar-surface > :not(.top):not(#grain),
 .top button, .top .address, .top input,
 body > :not(#sidebar-surface), dialog, details, .menu { -webkit-app-region: no-drag; }
+#clipboard-copy {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0.001;
+  pointer-events: none;
+  user-select: text;
+  -webkit-user-select: text;
+}

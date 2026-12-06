@@ -449,6 +449,15 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     if (std::optional<std::string> sel = selected_id()) {
       CloseTab(*sel);
     }
+  } else if (id == "tab.copyURL") {
+    engine::Page* page = FindPage();
+    if (!page) return false;
+    const std::string& url = page->committed_url();
+    if (url.empty() || !core::AddressBoxFor(url).can_copy) return false;
+    if (!sidebar_ || !sidebar_->page()->ready()) return false;
+    pending_copy_ = true;
+    sidebar_->CopyText(url);
+    Toast("Link copied");
   } else if (id == "tab.editURL") {
     // A private window edits its address in its own strip, where it shows.
     if (private_strip_ && private_strip_->ready() && HasSelectedTab()) private_strip_->FocusAddress(AddressForEditing());
@@ -857,6 +866,11 @@ void MainWindow::PushSidebar() {
   st.selected_id = sel.value_or(std::string());
   st.address = core::AddressBoxFor(url);
   st.full_url = url.value_or(std::string());
+  {
+    std::string hint = SharedKeys().DisplayAll("tab.copyURL", core::StrokeStyle::kPc);
+    size_t gap = hint.find("   ");
+    st.copy_shortcut = gap == std::string::npos ? hint : hint.substr(0, gap);
+  }
   st.can_go_back = page && page->CanGoBack();
   st.can_go_forward = page && page->CanGoForward();
   st.can_reload = url.has_value();
@@ -993,6 +1007,32 @@ std::string MainWindow::AddressForEditing() const {
   std::optional<std::string> sel = selected_id();
   std::optional<std::string> url = sel ? UrlOf(*sel) : std::nullopt;
   return url ? *url : std::string();
+}
+
+void MainWindow::CopyCurrentUrl() {
+  RunCommand("tab.copyURL");
+}
+
+void MainWindow::CopyClipboardReady() {
+  if (!pending_copy_ || destroyed_ || !sidebar_) return;
+  pending_copy_ = false;
+  sidebar_->page()->Focus();
+  sidebar_->page()->Copy();
+  CefRefPtr<MainWindow> self(this);
+  CefPostDelayedTask(TID_UI, new FnTask([self] {
+    if (self->destroyed_ || self->closing_window_) return;
+    if (self->command_bar_mode() == "new" || self->command_bar_mode() == "edit" ||
+        self->peek_open() || self->find_open() || self->settings_open() ||
+        (self->import_ && self->import_->is_open())) {
+      return;
+    }
+    if (std::optional<std::string> sel = self->selected_id()) {
+      if (engine::Page* p = self->PageFor(*sel)) {
+        self->NoteFocusRequest(*sel);
+        p->Focus();
+      }
+    }
+  }), 150);
 }
 
 }  // namespace birch::ui

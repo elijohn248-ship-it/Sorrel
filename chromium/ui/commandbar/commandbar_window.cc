@@ -147,7 +147,7 @@ std::vector<Accel> AccelsFor(const std::string& stroke) {
 const std::set<std::string>& Supported() {
   static const std::set<std::string> ids = [] {
     std::set<std::string> s = {"window.new", "window.close", "private.new", "tab.new",
-                               "tab.editURL", "tab.close", "tab.reopen", "tab.reload", "tab.hardReload", "nav.back",
+                               "tab.editURL", "tab.copyURL", "tab.close", "tab.reopen", "tab.reload", "tab.hardReload", "nav.back",
                                "nav.forward", "tab.cycleNext", "tab.cyclePrevious",
                                "tab.next", "tab.previous", "space.next", "space.previous",
                                "sidebar.toggle", "mini.expand", "split.add", "split.separate", "split.removeTab",
@@ -221,12 +221,14 @@ core::Keybindings& MainWindow::SharedKeys() { return Keys(); }
 void MainWindow::ReloadKeys(bool read_disk) {
   if (read_disk) ReadKeysFromDisk(&Keys());
   RegisterShortcuts();
+  ScheduleSidebarRebuild();
 }
 
 void MainWindow::ReloadConfig() {
   ReadKeysFromDisk(&Keys());
   ReadBangsFromDisk(&core::SharedBangs());
   RegisterShortcuts();
+  ScheduleSidebarRebuild();
 }
 
 // ---- the command bar -----------------------------------------------------------------------

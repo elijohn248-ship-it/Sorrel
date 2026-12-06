@@ -463,6 +463,13 @@ BIRCH_TEST_SCENARIO(private) {
   });
   LoadStep("private on shared host", P,
            shared + "/storage?role=privshared&nonce=" + nonce, is_storage);
+  Then("private window allows Copy Link", [P] {
+    Expect("private", "tab.copyURL succeeds in private window", "yes",
+           YesNo(P()->RunCommand("tab.copyURL")));
+    Expect("private", "private Copy Link shows toast", "Link copied",
+           P()->last_toast());
+  });
+  Sleep(300);
   EvalStep("private reads shared host", P, "pshared",
            "(document.cookie.indexOf('birchprivshared_')>=0?'own':'-')+'|'+"
            "(document.cookie.indexOf('birchnormalshared_')>=0?'normal':'-')");

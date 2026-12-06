@@ -42,6 +42,9 @@ class WindowActions {
   virtual void CancelAddress() = 0;
   // The full address of the selected tab, for editing.
   virtual std::string AddressForEditing() const = 0;
+  // Copy Link button in the sidebar pill, and browser-side Copy() readiness.
+  virtual void CopyCurrentUrl() {}
+  virtual void CopyClipboardReady() {}
 };
 
 }  // namespace birch::ui

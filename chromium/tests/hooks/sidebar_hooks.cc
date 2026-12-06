@@ -2,8 +2,20 @@
 // These scenarios use only a fresh BIRCH_HOME and the local fixture server.
 #include "tests/hooks/hooks.h"
 
+#include <atomic>
+#include <cstdio>
+#include <cstdlib>
+#include <mutex>
+#include <thread>
+
+#if defined(_WIN32)
+#include <windows.h>
+#endif
+
 #include "app/shell.h"
 #include "core/codec.h"
+#include "engine/ui_page.h"
+#include "include/cef_values.h"
 #include "platform/platform.h"
 #include "ui/main_window.h"
 
@@ -51,6 +63,84 @@ constexpr char kReadSharedCookie[] =
     "document.cookie.split('; ').includes('birchSpaceFixture=shared')";
 constexpr char kReadLabCookie[] =
     "document.cookie.split('; ').includes('birchSpaceFixture=lab')";
+
+void MoveSidebarMouse(int x, int y) {
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  params->SetString("type", "mouseMoved");
+  params->SetInt("x", x);
+  params->SetInt("y", y);
+  if (engine::UiPage* ui = Main()->sidebar_page()) {
+    ui->DevToolsForTest("Input.dispatchMouseEvent", params, [](bool, const std::string&) {});
+  }
+}
+
+void EmulateSidebarScheme(const char* scheme) {
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  CefRefPtr<CefListValue> list = CefListValue::Create();
+  CefRefPtr<CefDictionaryValue> feature = CefDictionaryValue::Create();
+  feature->SetString("name", "prefers-color-scheme");
+  feature->SetString("value", scheme);
+  list->SetDictionary(0, feature);
+  params->SetList("features", list);
+  if (engine::UiPage* ui = Main()->sidebar_page()) {
+    ui->DevToolsForTest("Emulation.setEmulatedMedia", params, [](bool, const std::string&) {});
+  }
+}
+
+std::string ReadClipboardSync() {
+#if defined(_WIN32)
+  if (!OpenClipboard(nullptr)) return {};
+  std::string out;
+  if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) {
+    if (const wchar_t* ws = static_cast<const wchar_t*>(GlobalLock(h))) {
+      int bytes = WideCharToMultiByte(CP_UTF8, 0, ws, -1, nullptr, 0, nullptr, nullptr);
+      if (bytes > 1) {
+        out.resize(static_cast<size_t>(bytes - 1));
+        WideCharToMultiByte(CP_UTF8, 0, ws, -1, out.data(), bytes, nullptr, nullptr);
+      }
+      GlobalUnlock(h);
+    }
+  }
+  CloseClipboard();
+  return out;
+#else
+  const char* cmd =
+      "if command -v xclip >/dev/null 2>&1; then "
+      "xclip -selection clipboard -o 2>/dev/null; "
+      "else GDK_BACKEND=x11 python3 -c \"import gi; gi.require_version('Gtk','3.0'); "
+      "from gi.repository import Gtk, Gdk; "
+      "print(Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text() or '', end='')\" 2>/dev/null; fi";
+  FILE* pipe = popen(cmd, "r");
+  if (!pipe) return {};
+  std::string out;
+  char buf[512];
+  while (size_t n = std::fread(buf, 1, sizeof(buf), pipe)) {
+    out.append(buf, n);
+  }
+  pclose(pipe);
+  return out;
+#endif
+}
+
+// Reads the OS clipboard on a worker thread so the CEF UI thread stays free to
+// answer X11 SelectionRequest events while Birch owns the CLIPBOARD selection.
+void ReadClipboardStep(const std::string& name, const std::shared_ptr<std::string>& out) {
+  auto done = std::make_shared<std::atomic<bool>>(false);
+  auto mu = std::make_shared<std::mutex>();
+  Do(name,
+     [out, done, mu] {
+       done->store(false);
+       std::thread([out, done, mu] {
+         std::string text = ReadClipboardSync();
+         {
+           std::lock_guard<std::mutex> lock(*mu);
+           *out = std::move(text);
+         }
+         done->store(true);
+       }).detach();
+     },
+     [done] { return done->load(); }, 10000);
+}
 
 }  // namespace
 
@@ -254,6 +344,116 @@ BIRCH_TEST_SCENARIO(sidebar) {
     Then("show sidebar for screenshot", [] { platform::Log("sidebar: hold"); });
     Sleep(std::stoi(hold) * 1000);
   }
+
+  // ---- Copy Link button, hover fade, toast, clipboard and Ctrl+Shift+C ----
+  const auto pill_pos = std::make_shared<std::pair<int, int>>(120, 60);
+  const auto clip = std::make_shared<std::string>();
+  const auto blank_id = std::make_shared<std::string>();
+  SidebarEvalStep("check copy button hidden at rest and locate pill", Main, "copy-rest",
+                  "(()=>{const p=document.getElementById('address-pill').getBoundingClientRect();"
+                  "const b=document.getElementById('copy-link');"
+                  "return (b.hidden?'hidden':'shown')+'|'+Math.round(p.left+p.width/2)+'|'+Math.round(p.top+p.height/2);})()");
+  Then("verify copy button is hidden at rest", [pill_pos] {
+    const std::string v = Value("copy-rest");
+    Expect("sidebar", "copy button is hidden at rest", "yes",
+           YesNo(StartsWith(v, "hidden|")));
+    size_t a = v.find('|'), b = a == std::string::npos ? std::string::npos : v.find('|', a + 1);
+    if (a != std::string::npos && b != std::string::npos) {
+      pill_pos->first = std::atoi(v.c_str() + a + 1);
+      pill_pos->second = std::atoi(v.c_str() + b + 1);
+    }
+  });
+  Then("hover over address pill", [pill_pos] {
+    MoveSidebarMouse(pill_pos->first, pill_pos->second);
+  });
+  Sleep(250);
+  SidebarEvalStep("check copy button visible and geometry on hover", Main, "copy-hover",
+                  "(()=>{const b=document.getElementById('copy-link');"
+                  "const inp=document.getElementById('address').getBoundingClientRect();"
+                  "const r=b.getBoundingClientRect();"
+                  "const sc=document.getElementById('site-controls');"
+                  "const sr=sc&&!sc.hidden?sc.getBoundingClientRect():null;"
+                  "const gapIn=Math.round(r.left-inp.right);"
+                  "const gapOut=sr?Math.round(sr.left-r.right):1;"
+                  "return [!b.hidden,getComputedStyle(b).opacity,b.getAttribute('aria-label'),"
+                  "b.title,Math.round(r.width),Math.round(r.height),gapIn,gapOut,"
+                  "document.documentElement.classList.contains('dark')].join('|');})()");
+  Then("verify copy button geometry, tooltip and light appearance", [] {
+    Expect("sidebar", "copy button hover state, geometry and tooltip",
+           "true|1|Copy link|Copy link (Ctrl+Shift+C)|24|24|4|1|false",
+           Value("copy-hover"));
+  });
+  if (!hold.empty()) {
+    Then("hover screenshot (light)", [] { platform::Log("sidebar: hover-light"); });
+    Sleep(1200);
+    Then("switch sidebar to dark for hover screenshot", [] { EmulateSidebarScheme("dark"); });
+    Sleep(400);
+    SidebarEvalStep("verify dark class on hover", Main, "copy-hover-dark",
+                    "document.documentElement.classList.contains('dark')+'|'+(!document.getElementById('copy-link').hidden)");
+    Then("hover screenshot (dark)", [] {
+      Expect("sidebar", "copy button stays visible in dark mode", "true|true", Value("copy-hover-dark"));
+      platform::Log("sidebar: hover-dark");
+    });
+    Sleep(1200);
+    Then("restore light scheme", [] { EmulateSidebarScheme("light"); });
+    Sleep(200);
+  }
+  Then("move pointer off address pill", [] { MoveSidebarMouse(4, 4); });
+  Sleep(250);
+  SidebarEvalStep("check copy button hides on pointer leave", Main, "copy-leave",
+                  "document.getElementById('copy-link').hidden?'hidden':'shown'");
+  Then("verify copy button hidden after leave", [] {
+    Expect("sidebar", "copy button fades out on leave", "hidden", Value("copy-leave"));
+  });
+
+  Then("hover address pill to click copy button", [pill_pos] {
+    MoveSidebarMouse(pill_pos->first, pill_pos->second);
+  });
+  Sleep(250);
+  SidebarClickStep("click copy link button", Main, "copy-click", "#copy-link");
+  SidebarEvalStep("wait for Link copied toast", Main, "copy-toast",
+                  "new Promise(done=>{let n=0;(function go(){const t=document.getElementById('toast');"
+                  "if((!t||t.hidden)&&n++<30){setTimeout(go,50);return}"
+                  "done(t&&!t.hidden?t.textContent:'hidden');})()})");
+  Sleep(150);
+  ReadClipboardStep("read clipboard after clicking copy button", clip);
+  Then("verify click copied exact URL and showed toast", [clip, page2] {
+    Expect("sidebar", "toast text after clicking copy button", "Link copied", Value("copy-toast"));
+    Expect("sidebar", "clipboard holds active URL after click", page2, *clip);
+  });
+  Then("move pointer away after copy click", [] { MoveSidebarMouse(4, 4); });
+
+  Do("switch to favorite for Ctrl+Shift+C check", [ids] { Main()->SelectTab(ids->favorite); },
+     [ids] { return SelectedAndSettled(ids->favorite); });
+  Then("press Ctrl+Shift+C on another page", [] {
+    Check("Ctrl+Shift+C handled", Main()->HandleStroke("ctrl+shift+c"));
+    Expect("sidebar", "Ctrl+Shift+C shows Link copied toast", "Link copied", Main()->last_toast());
+  });
+  Sleep(150);
+  ReadClipboardStep("read clipboard after Ctrl+Shift+C", clip);
+  Then("verify Ctrl+Shift+C copied exact URL", [clip, page1] {
+    Expect("sidebar", "clipboard holds favorite URL after Ctrl+Shift+C", page1, *clip);
+  });
+
+  Do("open blank tab for absent copy button check",
+     [blank_id] { *blank_id = Main()->NewTab("about:blank", true); },
+     [blank_id] { return Main()->selected_id() == *blank_id && SelectedPage(Main()) && SelectedPage(Main())->HasBrowser(); });
+  Sleep(250);
+  Then("hover address pill on blank tab", [pill_pos] {
+    MoveSidebarMouse(pill_pos->first, pill_pos->second);
+  });
+  Sleep(250);
+  SidebarEvalStep("check copy button absent on blank tab", Main, "copy-blank",
+                  "document.getElementById('copy-link').hidden?'hidden':'shown'");
+  Then("verify copy button absent and tab.copyURL ignored on blank tab", [blank_id, ids] {
+    Expect("sidebar", "copy button absent on blank tab hover", "hidden", Value("copy-blank"));
+    Check("tab.copyURL returns false on blank tab", !Main()->RunCommand("tab.copyURL"));
+    MoveSidebarMouse(4, 4);
+    Main()->CloseTab(*blank_id);
+    Main()->SelectTab(ids->pinned);
+  });
+  Do("wait for pinned tab before continuing", [] {},
+     [ids] { return SelectedAndSettled(ids->pinned); });
 
   Do("collapse the folder through the UI", [ids] {
     SidebarClick(Main(), "folder-click", "#tabs li.folder[data-item=\"" + ids->folder + "\"]");

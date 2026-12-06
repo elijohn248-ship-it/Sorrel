@@ -44,6 +44,10 @@ class SidebarHost : public engine::UiPageObserver {
   // Ctrl+L: the address field with the full address, selected.
   void FocusAddress();
   void EndAddressEditing();
+  // Option (b) clipboard write: places |text| in the sidebar page's off-screen
+  // readonly field; once the page answers with clipboard.ready, the window
+  // calls engine::UiPage::Copy() (CefFrame::Copy) without enabling JS clipboard access.
+  void CopyText(const std::string& text);
   bool new_tab_mode() const { return new_tab_mode_; }
 
   // What the app last gave the sidebar (tests compare the page's DOM to it).

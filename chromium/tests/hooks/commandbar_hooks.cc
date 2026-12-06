@@ -231,6 +231,15 @@ BIRCH_TEST_SCENARIO(commandbar) {
   Then("the command row", [] {
     Expect("commandbar", "a command is listed with its Ctrl shortcut", "Reload Page|Ctrl+R", Value("cmdrow"));
   });
+  BarEval("type copy link", "copytyped", Type("copy link"));
+  BarEval("copy link row", "copyrow", WaitFor("[].some.call(document.querySelectorAll('#results .row .title'),function(e){return e.textContent==='Copy Link'})",
+          "[].filter.call(document.querySelectorAll('#results .row'),function(r){return r.querySelector('.title').textContent==='Copy Link'})"
+          ".map(function(r){return r.querySelector('.title').textContent+'|'+r.querySelector('.hint').textContent})[0]"));
+  Then("the copy link command row", [] {
+    Expect("commandbar", "Copy Link is listed with Ctrl+Shift+C", "Copy Link|Ctrl+Shift+C", Value("copyrow"));
+  });
+  BarEval("retype reload page", "reloadagain", Type("reload page"));
+  BarEval("wait reload row", "reloadwait", WaitFor("[].some.call(document.querySelectorAll('#results .row .title'),function(e){return e.textContent==='Reload Page'})", "'ok'"));
   BarEval("pick the command", "cmdpick", "(function(){var rows=[...document.querySelectorAll('#results .row[data-key]')];"
           "var at=rows.findIndex(r=>r.querySelector('.title').textContent==='Reload Page');"
           "var i=document.getElementById('text');for(var k=0;k<at;k++)i.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));"
