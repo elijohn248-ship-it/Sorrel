@@ -55,6 +55,11 @@ void SidebarHost::EndAddressEditing() {
 void SidebarHost::CopyText(const std::string& text) {
   page_->Send("clipboard.copy", "{\"text\":" + uc::JsonQuote(text) + "}");
 }
+void SidebarHost::BeginRename(const std::string& id) {
+  if (id.empty()) return;
+  page_->Focus();
+  page_->Send("row.rename", "{\"id\":" + uc::JsonQuote(id) + "}");
+}
 void SidebarHost::SendFocus() {
   page_->Focus();
   focus_pending_ = !page_->ready();
@@ -87,6 +92,25 @@ bool SidebarHost::IsShownTab(const std::string& id) const {
   return false;
 }
 
+bool SidebarHost::IsShownFolder(const std::string& id) const {
+  for (const core::SidebarRow& r : state_.rows) {
+    if (r.kind == core::SidebarRow::Kind::kFolder && r.item_id == id) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool SidebarHost::IsShownItem(const std::string& id) const {
+  for (const core::SidebarRow& r : state_.rows) {
+    if (r.kind == core::SidebarRow::Kind::kSeparator) continue;
+    if (r.item_id == id || (!r.target_id.empty() && r.target_id == id)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool SidebarHost::IsShownPane(const std::string& split_id,
                               const std::string& pane_id) const {
   for (const core::SidebarRow& r : state_.rows) {
@@ -110,6 +134,16 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
             (m.action == "split.removeTab" && !IsShownPane(m.id, m.target)) ||
             (m.action == "split.open" && !m.target.empty() && !IsShownTab(m.target))) {
           platform::Log("sidebar: row action on an item it doesn't show ignored");
+          break;
+        }
+      } else if (m.action == "item.rename") {
+        if (!IsShownItem(m.id)) {
+          platform::Log("sidebar: rename on an item it doesn't show ignored");
+          break;
+        }
+      } else if (m.action == "folder.ungroup" || m.action == "folder.createInside") {
+        if (!IsShownFolder(m.id)) {
+          platform::Log("sidebar: folder action on a folder it doesn't show ignored");
           break;
         }
       }

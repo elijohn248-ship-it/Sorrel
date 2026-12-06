@@ -48,6 +48,7 @@ class SidebarHost : public engine::UiPageObserver {
   // readonly field; once the page answers with clipboard.ready, the window
   // calls engine::UiPage::Copy() (CefFrame::Copy) without enabling JS clipboard access.
   void CopyText(const std::string& text);
+  void BeginRename(const std::string& id);
   bool new_tab_mode() const { return new_tab_mode_; }
 
   // What the app last gave the sidebar (tests compare the page's DOM to it).
@@ -55,6 +56,8 @@ class SidebarHost : public engine::UiPageObserver {
   bool not_secure_shown() const { return state_.address.not_secure_lock; }
   std::vector<std::string> RowTitles() const;
   bool IsShownTab(const std::string& id) const;
+  bool IsShownFolder(const std::string& id) const;
+  bool IsShownItem(const std::string& id) const;
   bool IsShownPane(const std::string& split_id, const std::string& pane_id) const;
 
   // engine::UiPageObserver

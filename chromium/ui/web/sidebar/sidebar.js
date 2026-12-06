@@ -396,6 +396,12 @@
       li.addEventListener("click", () => {
         Birch.send("tab.select", { id: rowId() });
       });
+      if (row.kind === "pinned" || row.kind === "today") {
+        li.addEventListener("dblclick", (e) => {
+          if (e.target.closest(".close, .rename-input")) return;
+          beginRename(li);
+        });
+      }
       if (row.kind === "pinned" || row.kind === "today" || row.kind === "split") {
         const close = document.createElement("button");
         close.type = "button";
@@ -421,6 +427,10 @@
     } else if (row.kind === "folder") {
       li.className = "folder";
       li.addEventListener("click", () => action("folder.toggle", { id: row.id }));
+      li.addEventListener("dblclick", (e) => {
+        if (e.target.closest(".rename-input")) return;
+        beginRename(li);
+      });
     } else {
       control.disabled = true;
     }
@@ -545,7 +555,101 @@
     close.setAttribute("aria-label", label);
   }
 
+  let activeRename = null;
+  let renderingRows = false;
+
+  function finishRename(commit, restoreFocus = false) {
+    if (!activeRename) return;
+    const { li, row, input, wasDraggable } = activeRename;
+    activeRename = null;
+    const value = input.value;
+    li.classList.remove("renaming");
+    li.draggable = wasDraggable;
+    input.remove();
+    updateHoverHold();
+    if (commit && li.isConnected) {
+      action("item.rename", { id: row.id || row.target, text: value });
+    }
+    if (restoreFocus && li.isConnected) {
+      li.querySelector(".row-main")?.focus({ preventScroll: true });
+    }
+  }
+
+  function beginRename(li) {
+    const row = li?._row;
+    if (!row || (row.kind !== "today" && row.kind !== "pinned" && row.kind !== "folder")) return;
+    const id = row.id || row.target;
+    if (!id) return;
+    if (activeRename) {
+      if (activeRename.li === li) {
+        activeRename.input.focus();
+        activeRename.input.select();
+        return;
+      }
+      finishRename(true, false);
+    }
+    const main = li.querySelector(".row-main");
+    if (!main) return;
+    const wasDraggable = li.draggable;
+    li.classList.add("renaming");
+    li.draggable = false;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "rename-input";
+    input.spellcheck = false;
+    input.autocomplete = "off";
+    input.maxLength = 96;
+    input.value = String(row.title || "");
+    input.setAttribute("aria-label", row.kind === "folder" ? "Rename folder" : "Rename tab");
+    main.after(input);
+    activeRename = { li, row, input, wasDraggable };
+    updateHoverHold();
+    input.addEventListener("click", (e) => e.stopPropagation());
+    input.addEventListener("dblclick", (e) => e.stopPropagation());
+    input.addEventListener("keydown", (e) => {
+      if (e.isComposing) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        finishRename(true, true);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        finishRename(false, true);
+      }
+    });
+    input.addEventListener("blur", () => {
+      if (renderingRows) return;
+      finishRename(true, false);
+    });
+    li.scrollIntoView({ block: "nearest" });
+    input.focus();
+    input.select();
+  }
+
+  window.BirchRowRename = (row) => {
+    if (!row) return;
+    const li = Array.from(tabsEl.children).find(
+      (el) => el.dataset.kind === row.kind &&
+        (el.dataset.item || "") === (row.id || "") &&
+        (el.dataset.target || "") === (row.target || "") &&
+        !el.classList.contains("leaving")
+    );
+    if (li) beginRename(li);
+  };
+
+  Birch.on("row.rename", (msg) => {
+    const id = msg && typeof msg.id === "string" ? msg.id : "";
+    if (!id) return;
+    const li = Array.from(tabsEl.children).find(
+      (el) => (el.dataset.item || "") === id && !el.classList.contains("leaving")
+    );
+    if (li) beginRename(li);
+  });
+
   function renderRows(rows, selected) {
+    renderingRows = true;
+    try {
     // Favorites: icon tiles, as many columns as there are, up to four.
     const favorites = rows.filter((row) => row.kind === "favorite").length;
     tabsEl.style.setProperty("--cols", String(Math.max(1, Math.min(4, favorites))));
@@ -601,6 +705,9 @@
     }
     for (const [key, li] of existing) {
       if (keep.has(key)) continue;
+      if (activeRename && activeRename.li === li) {
+        finishRename(false, false);
+      }
       if (spaceDirection) {
         li.remove();
         continue;
@@ -608,6 +715,12 @@
       li.classList.add("leaving");
       li.inert = true;
       BirchMotion.leave(li, () => li.remove(), BirchMotion.timings.row, "out");
+    }
+    if (activeRename && activeRename.li.isConnected && document.activeElement !== activeRename.input) {
+      activeRename.input.focus();
+    }
+    } finally {
+      renderingRows = false;
     }
   }
 
@@ -1481,7 +1594,8 @@
   // another way (its exit strip), so a repeated value is not stale.
   function updateHoverHold() {
     const menuOpen = !document.getElementById("row-menu")?.hidden;
-    const value = Number(Boolean(drag) || menuOpen || editors.some((editor) => editor.open)) |
+    const renaming = Boolean(tabsEl.querySelector("li.renaming"));
+    const value = Number(Boolean(drag) || menuOpen || renaming || editors.some((editor) => editor.open)) |
       (pointerInside || overMoveArea ? 2 : 0);
     action("sidebar.hold", { value });
   }

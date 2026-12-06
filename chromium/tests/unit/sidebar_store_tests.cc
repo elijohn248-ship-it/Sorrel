@@ -276,6 +276,78 @@ void RowMenuStoreHelpers() {
         pinned_row != rows.end() && pinned_row->pinned && !pinned_row->favorite);
 }
 
+void RenameAndFolderMenuHelpers() {
+  Store store(SeedState());
+  const std::string home = store.state().current_space_id;
+  const std::string folder = store.AddFolder(home, "Projects");
+  const std::string nested = store.AddFolder(home, "Subfolder", folder);
+  Check("AddFolder creates nested folder inside parent and expands parent",
+        !nested.empty() && store.FindItem(folder)->expanded &&
+        store.FindItem(folder)->children.size() == 1 &&
+        store.FindItem(folder)->children.front().id == nested);
+
+  const std::string tab = store.AddTab(home, "https://docs.example/", "Docs");
+  Check("MoveItem places tab inside nested folder",
+        store.MoveItem(tab, {SidebarSection::kFolder, home, nested}));
+
+  Check("RenameItem sets trimmed custom_title on tab",
+        store.RenameItem(tab, "  My Docs  ") &&
+        store.FindItem(tab)->custom_title == "My Docs" &&
+        store.FindItem(tab)->DisplayTitle() == "My Docs");
+
+  store.UpdatePage(tab, "https://docs.example/v2", "Docs V2");
+  Check("UpdatePage keeps custom_title intact",
+        store.FindItem(tab)->title == "Docs V2" &&
+        store.FindItem(tab)->custom_title == "My Docs" &&
+        store.FindItem(tab)->DisplayTitle() == "My Docs");
+
+  Check("RenameItem matching page title clears custom_title",
+        store.RenameItem(tab, "Docs V2") &&
+        !store.FindItem(tab)->custom_title.has_value() &&
+        store.FindItem(tab)->DisplayTitle() == "Docs V2");
+
+  Check("RenameItem sets custom_title then empty/spaces restores page title",
+        store.RenameItem(tab, "Custom") &&
+        store.FindItem(tab)->custom_title == "Custom" &&
+        store.RenameItem(tab, "   ") &&
+        !store.FindItem(tab)->custom_title.has_value() &&
+        store.FindItem(tab)->DisplayTitle() == "Docs V2");
+
+  Check("RenameItem renames folder and ignores empty folder name",
+        store.RenameItem(folder, "  Work  ") &&
+        store.FindItem(folder)->title == "Work" &&
+        store.RenameItem(folder, "   ") &&
+        store.FindItem(folder)->title == "Work");
+
+  // RenameItem refuses splits and unknown ids.
+  const std::string t1 = store.AddTab(home, "https://one.example/", "One");
+  const std::string t2 = store.AddTab(home, "https://two.example/", "Two");
+  WindowSession win = store.RestoreWindows().front();
+  const std::string split_id = store.MakeSplit(win, t1, t2, false, std::nullopt, std::nullopt, 10.0);
+  Check("RenameItem refuses split and unknown ids",
+        !split_id.empty() && !store.RenameItem(split_id, "Split") &&
+        !store.RenameItem("00000000-0000-4000-8000-000000000000", "Nope"));
+
+  // Round-trip renamed tab customTitle and folder title through state.json.
+  Check("RenameItem before round-trip", store.RenameItem(tab, "Saved Tab"));
+  AppState decoded;
+  std::string err;
+  Check("state with renamed tab round-trips",
+        DecodeAppState(EncodeAppState(store.state()), &decoded, &err) &&
+        Store(decoded).FindItem(tab)->custom_title == "Saved Tab" &&
+        Store(decoded).FindItem(folder)->title == "Work");
+
+  // Ungroup nested folder keeps its child tab in place inside parent folder.
+  const std::string sibling = store.AddTab(home, "https://sib.example/", "Sibling");
+  Check("MoveItem places sibling after nested folder",
+        store.MoveItem(sibling, {SidebarSection::kFolder, home, folder}));
+  Check("Ungroup keeps children in place at folder position",
+        store.Ungroup(nested) && !store.FindItem(nested) &&
+        store.FindItem(folder)->children.size() == 2 &&
+        store.FindItem(folder)->children[0].id == tab &&
+        store.FindItem(folder)->children[1].id == sibling);
+}
+
 }  // namespace
 
 int main() {
@@ -284,6 +356,7 @@ int main() {
   SplitEditingAndArchive();
   SleepGuards();
   RowMenuStoreHelpers();
+  RenameAndFolderMenuHelpers();
   std::printf("sidebar-store: %d/%d passed\n", checks - failed, checks);
   return failed == 0 ? 0 : 1;
 }

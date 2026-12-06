@@ -485,7 +485,7 @@ BIRCH_TEST_SCENARIO(sidebar) {
                   "})()");
   Then("verify normal tab menu items match Mac", [] {
     Expect("sidebar", "normal tab row menu matches Mac",
-           "Open in Split View|---|Copy Link|Duplicate|---|Pin Tab|Add to Favorites|Move to Space|Rename\xE2\x80\xA6[disabled]|---|Put Tab to Sleep|Put Other Tabs to Sleep|Close Tab",
+           "Open in Split View|---|Copy Link|Duplicate|---|Pin Tab|Add to Favorites|Move to Space|Rename\xE2\x80\xA6|---|Put Tab to Sleep|Put Other Tabs to Sleep|Close Tab",
            Value("menu-normal"));
   });
 
@@ -607,7 +607,7 @@ BIRCH_TEST_SCENARIO(sidebar) {
                   "})()");
   Then("verify pinned tab row menu matches Mac", [] {
     Expect("sidebar", "pinned tab row menu matches Mac",
-           "Open in Split View|---|Copy Link|Duplicate|---|Unpin Tab|Add to Favorites|Move to Space|Rename\xE2\x80\xA6[disabled]|Go Back to Pinned Page|Pin This Page Instead|---|Put Other Tabs to Sleep|Put Tab to Sleep|Close and Unpin",
+           "Open in Split View|---|Copy Link|Duplicate|---|Unpin Tab|Add to Favorites|Move to Space|Rename\xE2\x80\xA6|Go Back to Pinned Page|Pin This Page Instead|---|Put Other Tabs to Sleep|Put Tab to Sleep|Close and Unpin",
            Value("menu-pinned"));
   });
   Then("test Go Back to Pinned Page and Pin This Page Instead", [rm2] {
@@ -709,6 +709,221 @@ BIRCH_TEST_SCENARIO(sidebar) {
   });
   Sleep(250);
 
+  // ---- Folder context menu & inline rename (tabs + folders) ------------------
+  SidebarEvalStep("open folder context menu on Experiments", Main, "menu-folder",
+                  "(() => {"
+                  "const li = [...document.querySelectorAll('#tabs li.folder')].find(e => e.querySelector('.title')?.textContent === 'Experiments');"
+                  "if (!li) return 'NO_FOLDER';"
+                  "const r = li.getBoundingClientRect();"
+                  "li.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:Math.round(r.left+20),clientY:Math.round(r.top+r.height/2)}));"
+                  "const m = document.getElementById('row-menu');"
+                  "if (!m || m.hidden) return 'HIDDEN';"
+                  "return [...m.children].map(el => el.getAttribute('role')==='separator'?'---':el.textContent+(el.disabled?'[disabled]':'')).join('|');"
+                  "})()");
+  Then("verify folder menu items match Mac", [] {
+    Expect("sidebar", "folder row menu matches Mac",
+           "New Folder Inside|Rename\xE2\x80\xA6|---|Remove Folder (Keep Tabs)",
+           Value("menu-folder"));
+  });
+  if (!hold.empty()) {
+    Then("folder menu screenshot (light)", [] { platform::Log("sidebar: foldermenu-light"); });
+    Sleep(1200);
+    Then("switch sidebar to dark for folder menu screenshot", [] { EmulateSidebarScheme("dark"); });
+    Sleep(400);
+    SidebarEvalStep("verify dark class with folder menu open", Main, "foldermenu-dark-check",
+                    "document.documentElement.classList.contains('dark')+'|'+(!document.getElementById('row-menu').hidden)");
+    Then("folder menu screenshot (dark)", [] {
+      Expect("sidebar", "folder menu stays visible in dark mode", "true|true", Value("foldermenu-dark-check"));
+      platform::Log("sidebar: foldermenu-dark");
+    });
+    Sleep(1200);
+    Then("restore light scheme after folder menu", [] { EmulateSidebarScheme("light"); });
+    Sleep(200);
+  }
+
+  const auto sub_folder = std::make_shared<std::string>();
+  const auto tmp_tab = std::make_shared<std::string>();
+  SidebarEvalStep("click New Folder Inside", Main, "folder-inside",
+                  "(() => {"
+                  "const btn = [...document.querySelectorAll('#row-menu button')].find(b=>b.textContent==='New Folder Inside');"
+                  "btn?.click(); return btn?'clicked':'missing';"
+                  "})()");
+  Do("wait for nested folder and inline rename input", [] {}, [ids, sub_folder] {
+    const auto* f = Main()->store().FindItem(ids->folder);
+    if (f) {
+      for (const auto& ch : f->children) {
+        if (ch.is_folder) *sub_folder = ch.id;
+      }
+    }
+    return !sub_folder->empty();
+  });
+  SidebarEvalStep("commit nested folder rename via Enter", Main, "nested-enter",
+                  "new Promise(done => {"
+                  "let n = 0;"
+                  "(function wait() {"
+                  "  const inp = document.querySelector('#tabs li.folder.renaming input.rename-input');"
+                  "  if (!inp && n++ < 40) { setTimeout(wait, 25); return; }"
+                  "  if (!inp) { done('NO_INPUT'); return; }"
+                  "  const initial = inp.value;"
+                  "  inp.value = '  Nested  ';"
+                  "  inp.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));"
+                  "  done(initial + '|' + Boolean(document.querySelector('#tabs li.folder.renaming')));"
+                  "})();"
+                  "})");
+  Do("wait for nested folder rename saved", [] {}, [sub_folder] {
+    const auto* f = Main()->store().FindItem(*sub_folder);
+    return f && f->title == "Nested";
+  });
+  Then("verify New Folder Inside created and renamed subfolder", [sub_folder] {
+    Expect("sidebar", "folder menu clicked", "clicked", Value("folder-inside"));
+    Expect("sidebar", "New Folder Inside opened inline rename with New Folder",
+           "New Folder|false", Value("nested-enter"));
+    const auto* f = Main()->store().FindItem(*sub_folder);
+    Check("nested folder renamed to Nested", f && f->title == "Nested");
+  });
+
+  // Put a temporary pinned tab inside Nested, then Remove Folder (Keep Tabs).
+  Do("create and move temp tab into Nested", [tmp_tab, sub_folder, page1] {
+    *tmp_tab = Main()->NewTab(page1, false);
+    core::SidebarDestination dest{core::SidebarSection::kFolder, Main()->session().current_space_id, *sub_folder};
+    Main()->store().MoveItem(*tmp_tab, dest);
+    Main()->SynchronizeSidebar();
+  }, [tmp_tab, sub_folder] {
+    const auto* f = Main()->store().FindItem(*sub_folder);
+    return f && f->children.size() == 1 && f->children.front().id == *tmp_tab;
+  });
+  Sleep(150);
+  SidebarEvalStep("click Remove Folder (Keep Tabs) on Nested", Main, "folder-ungroup",
+                  "(() => {"
+                  "const li = [...document.querySelectorAll('#tabs li.folder')].find(e => e.querySelector('.title')?.textContent === 'Nested');"
+                  "if (!li) return 'NO_SUB';"
+                  "const r = li.getBoundingClientRect();"
+                  "li.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:20,clientY:Math.round(r.top+r.height/2)}));"
+                  "const btn = [...document.querySelectorAll('#row-menu button')].find(b=>b.textContent==='Remove Folder (Keep Tabs)');"
+                  "btn?.click(); return btn?'clicked':'missing';"
+                  "})()");
+  Do("wait for ungroup", [] {}, [sub_folder] { return Main()->store().FindItem(*sub_folder) == nullptr; });
+  Then("verify Remove Folder (Keep Tabs) kept temp tab in Experiments and remove temp tab", [ids, tmp_tab] {
+    Expect("sidebar", "Remove Folder clicked", "clicked", Value("folder-ungroup"));
+    const auto* parent = Main()->store().FindItem(ids->folder);
+    Check("ungroup kept child tab inside parent folder",
+          parent && parent->children.size() == 2 && parent->children[1].id == *tmp_tab);
+    Action("tab.closeUnpin", *tmp_tab);
+  });
+  Do("wait for temp tab removed", [] {}, [tmp_tab] { return Main()->store().FindItem(*tmp_tab) == nullptr; });
+
+  // Double-click tab row to inline rename, Escape cancels, empty restores page title, Enter commits.
+  SidebarEvalStep("folder Rename menu item + Escape cancels", Main, "folder-esc",
+                  "(() => {"
+                  "const li = [...document.querySelectorAll('#tabs li.folder')].find(e => e.querySelector('.title')?.textContent === 'Experiments');"
+                  "if (!li) return 'NO_FOLDER';"
+                  "const r = li.getBoundingClientRect();"
+                  "li.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:20,clientY:Math.round(r.top+r.height/2)}));"
+                  "const btn = [...document.querySelectorAll('#row-menu button')].find(b=>b.textContent==='Rename\\u2026');"
+                  "btn?.click();"
+                  "const inp = li.querySelector('input.rename-input');"
+                  "if (!inp) return 'NO_INPUT';"
+                  "const initial = inp.value;"
+                  "inp.value = 'Canceled Name';"
+                  "inp.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));"
+                  "return initial + '|' + li.classList.contains('renaming') + '|' + li.querySelector('.title').textContent;"
+                  "})()");
+  Then("verify Escape canceled folder rename", [ids] {
+    Expect("sidebar", "Escape cancels folder rename", "Experiments|false|Experiments", Value("folder-esc"));
+    Expect("sidebar", "store kept Experiments folder title", "Experiments",
+           Main()->store().FindItem(ids->folder)->title);
+  });
+
+  SidebarEvalStep("double-click folder row to rename and restore", Main, "folder-dbl",
+                  "(() => {"
+                  "const li = [...document.querySelectorAll('#tabs li.folder')].find(e => e.querySelector('.title')?.textContent === 'Experiments');"
+                  "if (!li) return 'NO_FOLDER';"
+                  "li.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,cancelable:true}));"
+                  "const inp = li.querySelector('input.rename-input');"
+                  "if (!inp) return 'NO_INPUT';"
+                  "const sameFont = getComputedStyle(inp).fontSize === getComputedStyle(li).fontSize;"
+                  "inp.value = '  Renamed Folder  ';"
+                  "inp.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));"
+                  "return String(sameFont);"
+                  "})()");
+  Do("wait for folder renamed to Renamed Folder", [] {}, [ids] {
+    const auto* f = Main()->store().FindItem(ids->folder);
+    return f && f->title == "Renamed Folder";
+  });
+  Then("rename folder back to Experiments", [ids] {
+    Expect("sidebar", "rename input inherits row font size", "true", Value("folder-dbl"));
+    Action("item.rename", ids->folder, "", "Experiments");
+  });
+  Do("wait for folder restored to Experiments", [] {}, [ids] {
+    const auto* f = Main()->store().FindItem(ids->folder);
+    return f && f->title == "Experiments";
+  });
+
+  SidebarEvalStep("double-click pinned tab to start inline rename", Main, "tab-dbl-open",
+                  "(() => {"
+                  "const li = document.querySelector('#tabs li.tab[data-kind=\"pinned\"]');"
+                  "if (!li) return 'NO_TAB';"
+                  "li.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,cancelable:true}));"
+                  "const inp = li.querySelector('input.rename-input');"
+                  "return inp ? (document.activeElement===inp) + '|' + li.draggable : 'NO_INPUT';"
+                  "})()");
+  Then("verify double-click opened focused rename input on tab", [] {
+    Expect("sidebar", "tab double-click focuses input and disables drag", "true|false", Value("tab-dbl-open"));
+  });
+  if (!hold.empty()) {
+    Then("inline rename screenshot (light)", [] { platform::Log("sidebar: rename-light"); });
+    Sleep(1200);
+    Then("switch sidebar to dark for inline rename screenshot", [] { EmulateSidebarScheme("dark"); });
+    Sleep(400);
+    SidebarEvalStep("verify dark class with inline rename open", Main, "rename-dark-check",
+                    "document.documentElement.classList.contains('dark')+'|'+Boolean(document.querySelector('#tabs li.renaming input.rename-input'))");
+    Then("inline rename screenshot (dark)", [] {
+      Expect("sidebar", "inline rename stays visible in dark mode", "true|true", Value("rename-dark-check"));
+      platform::Log("sidebar: rename-dark");
+    });
+    Sleep(1200);
+    Then("restore light scheme after inline rename", [] { EmulateSidebarScheme("light"); });
+    Sleep(200);
+  }
+  SidebarEvalStep("commit custom tab title via Enter", Main, "tab-rename-enter",
+                  "(() => {"
+                  "const inp = document.querySelector('#tabs li.tab.renaming input.rename-input');"
+                  "if (!inp) return 'NO_INPUT';"
+                  "inp.value = '  Custom Tab  ';"
+                  "inp.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));"
+                  "return 'sent';"
+                  "})()");
+  Do("wait for tab custom_title Custom Tab", [] {}, [ids] {
+    const auto* it = Main()->store().FindItem(ids->pinned);
+    return it && it->custom_title == "Custom Tab";
+  });
+  SidebarEvalStep("verify tab DOM shows custom title and empty restores page title", Main, "tab-rename-empty",
+                  "(() => {"
+                  "const li = document.querySelector('#tabs li.tab[data-kind=\"pinned\"]');"
+                  "if (!li) return 'NO_TAB';"
+                  "const shown = li.querySelector('.title').textContent;"
+                  "li.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,cancelable:true}));"
+                  "const inp = li.querySelector('input.rename-input');"
+                  "if (!inp) return shown + '|NO_INPUT';"
+                  "inp.value = '   ';"
+                  "inp.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));"
+                  "return shown;"
+                  "})()");
+  Do("wait for empty rename to restore page title", [] {}, [ids] {
+    const auto* it = Main()->store().FindItem(ids->pinned);
+    return it && !it->custom_title.has_value();
+  });
+  Then("verify custom title displayed and empty restored page title, then set persisted rename", [ids] {
+    Expect("sidebar", "tab DOM showed custom title", "Custom Tab", Value("tab-rename-empty"));
+    const auto* it = Main()->store().FindItem(ids->pinned);
+    Check("empty name restored page title", it && !it->custom_title.has_value() && !it->title.empty());
+    Action("item.rename", ids->pinned, "", "Pinned Persisted");
+  });
+  Do("wait for Pinned Persisted", [] {}, [ids] {
+    const auto* it = Main()->store().FindItem(ids->pinned);
+    return it && it->custom_title == "Pinned Persisted";
+  });
+
   Do("collapse the folder through the UI", [ids] {
     SidebarClick(Main(), "folder-click", "#tabs li.folder[data-item=\"" + ids->folder + "\"]");
   }, [ids] {
@@ -803,7 +1018,9 @@ BIRCH_TEST_SCENARIO(sidebarrestore) {
     Check("folder contents and collapsed state restored", lab.pinned.size() == 1 &&
           lab.pinned.front().title == "Experiments" && !lab.pinned.front().expanded &&
           lab.pinned.front().children.size() == 1 &&
-          lab.pinned.front().children.front().pinned_url == Site("a") + "/page2.html");
+          lab.pinned.front().children.front().pinned_url == Site("a") + "/page2.html" &&
+          lab.pinned.front().children.front().custom_title == "Pinned Persisted" &&
+          lab.pinned.front().children.front().DisplayTitle() == "Pinned Persisted");
     Check("favorite restored outside both spaces", Main()->store().state().favorites.size() == 1 &&
           Main()->store().state().favorites.front().pinned_url == Site("a") + "/page1.html");
     Check("active window restores Lab and its tab", Main()->session().current_space_id == lab.id &&

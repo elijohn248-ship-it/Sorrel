@@ -297,6 +297,25 @@
     return items;
   }
 
+  function buildFolderMenu(row) {
+    return [
+      {
+        label: "New Folder Inside",
+        run: () => action("folder.createInside", row.id),
+      },
+      {
+        label: "Rename\u2026",
+        disabled: typeof window.BirchRowRename !== "function",
+        run: () => window.BirchRowRename?.(row),
+      },
+      { type: "separator" },
+      {
+        label: "Remove Folder (Keep Tabs)",
+        run: () => action("folder.ungroup", row.id),
+      },
+    ];
+  }
+
   function buildSplitMenu(row) {
     const pinned = Boolean(row.pinned);
     const stacked = Boolean(row.stacked);
@@ -354,12 +373,14 @@
   });
 
   tabsEl.addEventListener("contextmenu", (event) => {
-    const li = event.target.closest && event.target.closest("li.tab");
+    const li = event.target.closest && event.target.closest("li.tab, li.folder");
     if (!li) return;
     const row = findRowForElement(li);
     if (!row) return;
     const items =
-      row.kind === "split"
+      row.kind === "folder"
+        ? buildFolderMenu(row)
+        : row.kind === "split"
         ? buildSplitMenu(row)
         : row.kind === "today" || row.kind === "pinned" || row.kind === "favorite"
         ? buildTabMenu(row)

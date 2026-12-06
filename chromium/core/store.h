@@ -124,6 +124,7 @@ class Store {
   std::string AddFolder(const std::string& space_id,
                         const std::string& title = "New Folder",
                         const std::string& parent_folder_id = {});
+  bool RenameItem(const std::string& item_id, const std::string& text);
   bool SetFolderExpanded(const std::string& folder_id, bool expanded);
   // The index is the final slot within the destination, after removal.
   // With no index the item goes at the end. Panes move with their split

@@ -837,6 +837,53 @@ int main() {
   Check("sidebar.action unknown tab action", "refused",
         Verdict("sidebar.action", side_msg("tab.eval", id)));
 
+  // Rename and folder context menu sidebar.action schemas.
+  Check("sidebar.action item.rename accepted", "accepted",
+        Verdict("sidebar.action", side_msg("item.rename", id, "", "My Tab")));
+  Check("sidebar.action item.rename empty text accepted", "accepted",
+        Verdict("sidebar.action", side_msg("item.rename", id, "", "")));
+  Check("sidebar.action item.rename 96 ASCII chars accepted", "accepted",
+        Verdict("sidebar.action", side_msg("item.rename", id, "", std::string(96, 'a'))));
+  {
+    std::string utf8_96;
+    for (int i = 0; i < 96; ++i) utf8_96 += "\xC3\xA9";  // 96 'é' chars (192 bytes)
+    Check("sidebar.action item.rename 96 UTF-8 chars accepted", "accepted",
+          Verdict("sidebar.action", side_msg("item.rename", id, "", utf8_96)));
+    utf8_96 += "\xC3\xA9";
+    Check("sidebar.action item.rename 97 UTF-8 chars refused", "refused",
+          Verdict("sidebar.action", side_msg("item.rename", id, "", utf8_96)));
+  }
+  Check("sidebar.action item.rename 97 ASCII chars refused", "refused",
+        Verdict("sidebar.action", side_msg("item.rename", id, "", std::string(97, 'a'))));
+  Check("sidebar.action item.rename control char refused", "refused",
+        Verdict("sidebar.action", side_msg("item.rename", id, "", "bad\\nname")));
+  Check("sidebar.action item.rename bad uuid refused", "refused",
+        Verdict("sidebar.action", side_msg("item.rename", "\"not-a-uuid\"", "", "Ok")));
+  Check("sidebar.action item.rename extra target refused", "refused",
+        Verdict("sidebar.action", side_msg("item.rename", id, tid, "Ok")));
+  Check("sidebar.action item.rename extra extra refused", "refused",
+        Verdict("sidebar.action", side_msg("item.rename", id, "", "Ok", "x")));
+  Check("sidebar.action item.rename extra index refused", "refused",
+        Verdict("sidebar.action", side_msg("item.rename", id, "", "Ok", "", 1)));
+  Check("sidebar.action item.rename extra value refused", "refused",
+        Verdict("sidebar.action", side_msg("item.rename", id, "", "Ok", "", 0, 1)));
+  for (const char* act : {"folder.ungroup", "folder.createInside"}) {
+    Check(std::string("sidebar.action ") + act + " accepted", "accepted",
+          Verdict("sidebar.action", side_msg(act, id)));
+    Check(std::string("sidebar.action ") + act + " bad uuid refused", "refused",
+          Verdict("sidebar.action", side_msg(act, "\"bad\"")));
+    Check(std::string("sidebar.action ") + act + " extra target refused", "refused",
+          Verdict("sidebar.action", side_msg(act, id, tid)));
+    Check(std::string("sidebar.action ") + act + " extra text refused", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "x")));
+    Check(std::string("sidebar.action ") + act + " extra extra refused", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "", "x")));
+    Check(std::string("sidebar.action ") + act + " extra index refused", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "", "", 1)));
+    Check(std::string("sidebar.action ") + act + " extra value refused", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "", "", 0, 1)));
+  }
+
   std::printf("ui-channel: summary checks=%d failed=%d\n", g_checks, g_failed);
   return g_failed == 0 ? 0 : 1;
 }

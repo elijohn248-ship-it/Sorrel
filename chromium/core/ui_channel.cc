@@ -141,6 +141,14 @@ bool TextOk(const std::string& s) {
   return true;
 }
 
+size_t Utf8Chars(const std::string& s) {
+  size_t count = 0;
+  for (unsigned char c : s) {
+    if ((c & 0xC0) != 0x80) ++count;
+  }
+  return count;
+}
+
 ParseResult Refuse(const std::string& why) {
   ParseResult r;
   r.error = why;
@@ -216,7 +224,7 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
 #if defined(__linux__)
       "window.minimize", "window.maximize", "window.close",
 #endif
-      "space.move", "folder.create", "folder.toggle", "item.move", "sidebar.mode", "sidebar.settings", "sidebar.hold", "archive.now", "archive.show", "archive.restore", "archive.remove", "tabs.sleepNow",
+      "space.move", "folder.create", "folder.createInside", "folder.toggle", "folder.ungroup", "item.move", "item.rename", "sidebar.mode", "sidebar.settings", "sidebar.hold", "archive.now", "archive.show", "archive.restore", "archive.remove", "tabs.sleepNow",
       "tab.pin", "tab.favorite", "tab.duplicate", "tab.copyURL", "tab.moveToSpace", "tab.sleep", "tab.sleepOthers", "tab.closeUnpin", "tab.backToPinned", "tab.pinHere",
       "split.open", "split.separate", "split.stacked", "split.swap", "split.rotate", "split.removeTab", "split.pin", "split.moveToSpace",
       "import.open", "settings.open"};
@@ -263,6 +271,36 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
         if (val != 0.0 && val != 1.0) return Refuse("bad split.open value");
       } else if (val != 0.0) {
         return Refuse("unexpected value argument");
+      }
+    } else if (act == "item.rename") {
+      std::string upper_id;
+      const std::string id = a["id"].get<std::string>();
+      if (id.size() != 36 || !ParseUuid(id, &upper_id)) {
+        return Refuse("item.rename needs an id");
+      }
+      a["id"] = upper_id;
+      if (Utf8Chars(a["text"].get<std::string>()) > 96) {
+        return Refuse("item.rename text too long");
+      }
+      if (!a["target"].get<std::string>().empty() ||
+          !a["extra"].get<std::string>().empty() ||
+          a["index"].get<size_t>() != 0 ||
+          a["value"].get<double>() != 0.0) {
+        return Refuse("unexpected item.rename arguments");
+      }
+    } else if (act == "folder.ungroup" || act == "folder.createInside") {
+      std::string upper_id;
+      const std::string id = a["id"].get<std::string>();
+      if (id.size() != 36 || !ParseUuid(id, &upper_id)) {
+        return Refuse("folder action needs an id");
+      }
+      a["id"] = upper_id;
+      if (!a["target"].get<std::string>().empty() ||
+          !a["text"].get<std::string>().empty() ||
+          !a["extra"].get<std::string>().empty() ||
+          a["index"].get<size_t>() != 0 ||
+          a["value"].get<double>() != 0.0) {
+        return Refuse("unexpected folder arguments");
       }
     }
     Message m; m.kind = Kind::kSidebarAction; m.name = name;

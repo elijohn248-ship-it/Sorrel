@@ -563,9 +563,34 @@ void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
     ctx_.store->EditSpace(m.id,m.text,icon,theme);
   } else if (m.action == "folder.create") {
     ctx_.store->AddFolder(current,m.text.empty()?"New Folder":m.text,m.target);
+  } else if (m.action == "folder.createInside") {
+    if (ctx_.is_private || (sidebar_ && !sidebar_->IsShownFolder(m.id))) return;
+    const std::string created = ctx_.store->AddFolder(current, "New Folder", m.id);
+    if (!created.empty()) {
+      SynchronizeSidebar();
+      ctx_.host->StoreChanged(this);
+      Refresh();
+      if (sidebar_) sidebar_->BeginRename(created);
+    }
+    return;
+  } else if (m.action == "folder.ungroup") {
+    if (ctx_.is_private || (sidebar_ && !sidebar_->IsShownFolder(m.id))) return;
+    if (ctx_.store->Ungroup(m.id)) {
+      SynchronizeSidebar();
+      ctx_.host->StoreChanged(this);
+      Refresh();
+    }
+    return;
   } else if (m.action == "folder.toggle") {
     const auto* item=ctx_.store->FindItem(m.id);
     if (item && item->is_folder) ctx_.store->SetFolderExpanded(m.id,!item->expanded);
+  } else if (m.action == "item.rename") {
+    if (sidebar_ && !sidebar_->IsShownItem(m.id)) return;
+    if (ctx_.store->RenameItem(m.id, m.text)) {
+      ctx_.host->StoreChanged(this);
+      Refresh();
+    }
+    return;
   } else if (m.action == "item.move") {
     // Moving an open page between storage identities must close it first.
     // Reject while any normal window owns it; the user can sleep it then move.

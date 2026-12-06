@@ -486,10 +486,32 @@ BIRCH_TEST_SCENARIO(private) {
                   "})()");
   Then("verify private row menu hides pin, favorite, move to space", [P] {
     Expect("private", "private row menu omits pin/favorite/moveToSpace",
-           "Copy Link|Duplicate|---|Rename\xE2\x80\xA6[disabled]|---|Put Other Tabs to Sleep[disabled]|Close Tab",
+           "Copy Link|Duplicate|---|Rename\xE2\x80\xA6|---|Put Other Tabs to Sleep[disabled]|Close Tab",
            Value("priv-menu"));
     Expect("private", "tab.duplicate works in private window", "yes",
            YesNo(P()->RunCommand("tab.duplicate")));
+  });
+  SidebarEvalStep("rename private tab in memory via row menu", P, "priv-rename",
+                  "(() => {"
+                  "const li = document.querySelector('#tabs li.tab');"
+                  "if (!li) return 'NO_ROW';"
+                  "const r = li.getBoundingClientRect();"
+                  "li.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:20,clientY:Math.round(r.top+r.height/2)}));"
+                  "const btn = [...document.querySelectorAll('#row-menu button')].find(b=>b.textContent==='Rename\\u2026');"
+                  "btn?.click();"
+                  "const inp = li.querySelector('input.rename-input');"
+                  "if (!inp) return 'NO_INPUT';"
+                  "inp.value = 'PrivateRenamedTab';"
+                  "inp.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));"
+                  "return li.dataset.target;"
+                  "})()");
+  Sleep(200);
+  Then("verify private rename updated store in memory only", [P] {
+    const std::string tid = Value("priv-rename");
+    const auto* item = P()->store().FindItem(tid);
+    Expect("private", "private tab renamed in memory", "yes",
+           YesNo(item && item->custom_title == "PrivateRenamedTab" &&
+                 item->DisplayTitle() == "PrivateRenamedTab"));
   });
   Sleep(300);
   EvalStep("private reads shared host", P, "pshared",
@@ -515,6 +537,8 @@ BIRCH_TEST_SCENARIO(private) {
     core::ReadFileUtf8Path(ProfileFile("state.json"), &text);
     Expect("private", "state.json mentions the private site", "no",
            YesNo(Has(text, "private.birch.test")));
+    Expect("private", "state.json mentions the private rename", "no",
+           YesNo(Has(text, "PrivateRenamedTab")));
     core::AppState s;
     std::string error;
     bool ok = core::DecodeAppState(text, &s, &error);

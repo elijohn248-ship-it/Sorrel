@@ -390,6 +390,30 @@ std::string Store::AddFolder(const std::string& space_id,
   return list->back().id;
 }
 
+bool Store::RenameItem(const std::string& item_id, const std::string& text) {
+  Item* it = MutableItem(item_id);
+  if (!it || it->IsSplit()) {
+    return false;
+  }
+  const std::string trimmed = TrimSpaces(text);
+  if (it->is_folder) {
+    if (!trimmed.empty() && it->title != trimmed) {
+      it->title = trimmed;
+      dirty_ = true;
+    }
+    return true;
+  }
+  const std::optional<std::string> next =
+      (trimmed.empty() || trimmed == it->title)
+          ? std::nullopt
+          : std::optional<std::string>(trimmed);
+  if (it->custom_title != next) {
+    it->custom_title = next;
+    dirty_ = true;
+  }
+  return true;
+}
+
 bool Store::SetFolderExpanded(const std::string& folder_id, bool expanded) {
   Item* folder = MutableItem(folder_id);
   if (!folder || !folder->is_folder) {

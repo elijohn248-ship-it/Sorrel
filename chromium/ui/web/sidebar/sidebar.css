@@ -347,10 +347,33 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
 .tabs li.tab:active {
   transform: scale(0.985);
 }
+.tabs li.tab.renaming:active {
+  transform: none;
+}
 .tabs li.folder {
   font-weight: 500;
 }
 .tabs li.folder:hover { background: var(--hover); }
+.tabs li.renaming .row-main { flex: none; }
+.tabs li.renaming .title,
+.tabs li.renaming .close { display: none; }
+.rename-input {
+  flex: 1;
+  min-width: 0;
+  margin-inline-start: 7px;
+  padding: 2px 5px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--pill-focus);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.25;
+  cursor: text;
+}
+.rename-input:focus {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 0;
+}
 
 .tabs li.section {
   color: var(--text-soft);

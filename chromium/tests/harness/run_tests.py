@@ -323,6 +323,14 @@ def test_sidebar():
                 time.sleep(0.4)
                 p = os.path.abspath(os.path.join(A.out, f"sidebar-rowmenu-{name}-{A.platform}.png"))
                 out[name] = screenshot(p)
+        for name, marker in (("foldermenu-light", "sidebar: foldermenu-light"),
+                             ("foldermenu-dark", "sidebar: foldermenu-dark"),
+                             ("rename-light", "sidebar: rename-light"),
+                             ("rename-dark", "sidebar: rename-dark")):
+            if wait_marker(proc, proc.birch_log, marker, timeout=60):
+                time.sleep(0.4)
+                p = os.path.abspath(os.path.join(A.out, f"sidebar-{name}-{A.platform}.png"))
+                out[name] = screenshot(p)
         return out
 
     scratch, home = new_home()
