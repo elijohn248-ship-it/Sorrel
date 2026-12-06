@@ -1,5 +1,5 @@
 # Birch, Chromium edition (the macOS UX pass, branch cx-macos-ui-match, and since 2026-12-05 the long-lived
-# Chromium branch, chromium; copied from cx-commandbar.yml, only the branches changed). Builds chromium/ on
+# Chromium branch, chromium, and its task branch cx-visual-match; copied from cx-commandbar.yml, only the branches changed). Builds chromium/ on
 # Windows x64 and Linux x64 (Ubuntu 24.04, the owner's Zorin OS 18.1 base) against the pinned CEF distribution, runs core's
 # spec-fixture tests and the app tests against local fixtures, and uploads a
 # Windows zip and a Zorin/Ubuntu test .deb as CI artifacts (not a
@@ -9,7 +9,7 @@ name: cx-macos-ui-match
 
 on:
   push:
-    branches: [cx-macos-ui-match, chromium]
+    branches: [cx-macos-ui-match, chromium, cx-visual-match]
   workflow_dispatch:
 
 permissions:
@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   windows:
-    if: github.ref == 'refs/heads/cx-macos-ui-match' || github.ref == 'refs/heads/chromium'
+    if: github.ref == 'refs/heads/cx-macos-ui-match' || github.ref == 'refs/heads/chromium' || github.ref == 'refs/heads/cx-visual-match'
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -96,7 +96,7 @@ jobs:
           retention-days: 14
 
   linux:
-    if: github.ref == 'refs/heads/cx-macos-ui-match' || github.ref == 'refs/heads/chromium'
+    if: github.ref == 'refs/heads/cx-macos-ui-match' || github.ref == 'refs/heads/chromium' || github.ref == 'refs/heads/cx-visual-match'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
