@@ -42,7 +42,7 @@ class InertDelegate : public CefButtonDelegate {
 }  // namespace
 CefSize MainWindow::GetPreferredSize(CefRefPtr<CefView> view) {
   if(sidebar_spacer_ && view->IsSame(sidebar_spacer_))
-    return CefSize(sidebar_mode_=="pinned" ? std::clamp(static_cast<int>(ctx_.store->state().sidebar_width),180,480):HoverInset(),1);
+    return CefSize(sidebar_mode_=="pinned" ? SidebarWidth():HoverInset(),1);
   return CefWindowDelegate::GetPreferredSize(view);
 }
 #if defined(__linux__)
@@ -101,9 +101,9 @@ void MainWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect&) {
 }
 void MainWindow::LayoutSidebar() {
   if (!window_ || !sidebar_spacer_ || !sidebar_overlay_) return;
-  int width = std::clamp(static_cast<int>(ctx_.store->state().sidebar_width),180,480);
+  int width = SidebarWidth();
   int reserved = sidebar_mode_ == "pinned" ? width : HoverInset();
-  if (reserved) sidebar_spacer_->InvalidateLayout();
+  if (sidebar_spacer_->GetSize().width != reserved) sidebar_spacer_->InvalidateLayout();
   sidebar_spacer_->SetVisible(reserved > 0);
 #if defined(__linux__)
   constexpr int top = kLinuxTopStrip;  // the same thin border as the other sides
@@ -150,6 +150,7 @@ void MainWindow::LayoutSidebar() {
       !sidebar_sliding_ && sidebar_mode_ != "peeking", window_bounds.width,
       window_bounds.height, page_x, top, card_known ? card_origin.y : 0,
       card_known ? card_origin.y + card_height : 0, RoundedCard::radius()));
+  PlaceSidebarResizeHandle(bounds);
   PlaceFloatShadow(bounds, sidebar_mode_ == "peeking" && !sidebar_sliding_);
   // Mid-slide only the sidebar moves (one view per step): the move area and
   // the sensors are placed where it lands.
@@ -182,6 +183,10 @@ void MainWindow::ApplyDragRegions() {
   if (private_strip_) {
     for (const CefDraggableRegion& r : private_strip_->DragRegions()) out.push_back(r);
   }
+  if (sidebar_resize_handle_) {
+    const CefRect handle = sidebar_resize_handle_->bounds();
+    if (!handle.IsEmpty()) out.push_back({handle, false});
+  }
   window_->SetDraggableRegions(out);
 #endif
 }
@@ -195,7 +200,7 @@ int MainWindow::SidebarSlideMs() const {
 // "peeking" until it has landed.
 void MainWindow::StartSidebarSlide(bool hide) {
   if (!sidebar_overlay_ || !window_) return;
-  const int width = std::clamp(static_cast<int>(ctx_.store->state().sidebar_width),180,480);
+  const int width = SidebarWidth();
   const int from = sidebar_sliding_ ? sidebar_slide_width_ : sidebar_overlay_->GetBounds().width;
   const int to = hide ? HoverInset() : width;
   sidebar_hiding_ = hide;
@@ -370,7 +375,7 @@ void MainWindow::CreateHoverSensor() {
 void MainWindow::PlaceHoverSensor() {
   if (!hover_sensor_overlay_ || !window_) return;
   const auto& settings = *ctx_.settings;
-  const int width = std::clamp(static_cast<int>(ctx_.store->state().sidebar_width),180,480);
+  const int width = SidebarWidth();
   const int edge = std::clamp(static_cast<int>(settings.sidebarHoverEdgeWidth), 2, 80);
   const int tolerance = std::clamp(static_cast<int>(settings.sidebarExitTolerance), 0, 120);
   const bool maximized = window_->IsMaximized() || window_->IsFullscreen();
@@ -811,6 +816,10 @@ void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
     sidebar_tween_.Cancel(); sidebar_sliding_=false; sidebar_hiding_=false;
     const bool was_collapsed=ctx_.store->state().sidebar_collapsed;
     const bool pinned_changed = (sidebar_mode_ == "pinned") != (m.text == "pinned");
+    if (pinned_changed) {
+      sidebar_resize_start_.reset();
+      sidebar_resize_width_.reset();
+    }
     sidebar_mode_=m.text;
     if(m.text!="peeking") ctx_.store->SetSidebarCollapsed(m.text=="hidden");
     LayoutSidebar();

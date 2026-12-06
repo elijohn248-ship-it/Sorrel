@@ -809,6 +809,13 @@ Item* Store::MutableItem(const std::string& item_id) {
 }  // namespace birch::core
 
 namespace birch::core {
+bool Store::SetSidebarWidth(int width) {
+  if (state_.sidebar_width == width) return false;
+  state_.sidebar_width = width;
+  dirty_ = true;
+  return true;
+}
+
 void Store::SetSidebarCollapsed(bool collapsed) {
   if(state_.sidebar_collapsed!=collapsed) {state_.sidebar_collapsed=collapsed;dirty_=true;}
 }

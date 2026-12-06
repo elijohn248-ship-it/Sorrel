@@ -39,6 +39,7 @@ Linux frameless caption controls are specific to the Linux Chromium window. Hard
 Chromium Library supports History, Downloads, and individual Archive restore and remove. The follow-up below records the remaining difference in bulk clearing.
 
 The Linux caption strip and floating sidebar repair the Chromium frameless host. The Mac already floats its hover sidebar. The Chromium web animation follows the shared motion and reduced-motion settings.
+- Chromium catch-up (`cx-sidebar-resize`, 2026-12-05) ports the Mac’s pinned-only sidebar drag and 190–420 pt clamp. This is desktop window layout work with no Mac or iOS catch-up owed.
 - Chromium catch-up (Wave 3b native): row sleeping/loading state fields and the split focus ring match existing Mac behaviour; no Mac/iOS rows owed. Divergence: the ring has no unfocused 0.5 px hairline (Mac draws one).
 - Chromium catch-up (`cx-rename`, 2026-12-05): inline row rename and folder context menu port existing Mac behaviour (`Store::RenameItem`, `Ungroup`, `AddFolder` inside folder; no Mac/iOS rows owed). Deliberate Chromium-only difference: double-clicking either a tab row (non-favorite, non-split) or a folder row starts inline rename, whereas the Mac's `rowDoubleClicked` starts inline rename only on folders (tabs rename via the menu's `Rename…`).
 - Chromium Linux drag/hover round (2026-11-30): the move area and the Wayland hover sensor are specific to the frameless Linux window; the Mac already moves by its background and reveals on hover. The non-resizing slide is shared Chromium code. No Mac/iOS rows owed.

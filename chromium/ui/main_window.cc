@@ -146,10 +146,8 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   row.horizontal = true;
   CefRefPtr<CefBoxLayout> layout = window_->SetToBoxLayout(row);
 
-  int width = static_cast<int>(ctx_.store->state().sidebar_width);
   sidebar_mode_ = ctx_.store->state().sidebar_collapsed ? "hidden" : "pinned";
-  sidebar_ = std::make_unique<SidebarHost>(this, std::clamp(width, 180, 480),
-                                           ctx_.is_private);
+  sidebar_ = std::make_unique<SidebarHost>(this, SidebarWidth(), ctx_.is_private);
   // One backdrop (the space's gradient and grain) behind the whole window, as
   // the Mac's: the page card sits inset on it, and the sidebar on it too.
   backdrop_ = std::make_unique<Backdrop>();
@@ -196,6 +194,7 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   sidebar_overlay_->SetVisible(true);
   CreateFloatShadow();
   CreateHoverSensor();
+  CreateSidebarResizeHandle();
   bar_ = std::make_unique<CommandBarHost>(this, ctx_.is_private);
   bar_overlay_ = window_->AddOverlayView(bar_->view(), CEF_DOCKING_MODE_CUSTOM, true);
   bar_overlay_->SetVisible(false);
@@ -510,6 +509,7 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
     }
     if (sensor_alive_) *sensor_alive_ = false;
     sidebar_->page()->CloseDetached();
+    sidebar_resize_handle_->BeginClose();
     if (bar_overlay_) {
       bar_overlay_->Destroy();
       bar_overlay_ = nullptr;
@@ -564,7 +564,7 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
     bool r = split_->closed();
     ready = r && ready;
   }
-  return ready;
+  return ready && sidebar_resize_handle_->closed();
 }
 
 void MainWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
@@ -573,6 +573,7 @@ void MainWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
   sidebar_holder_ = nullptr; hover_sensor_overlay_ = nullptr; hover_sensor_ = nullptr;
   page_sensor_overlay_ = nullptr; page_sensor_ = nullptr;
   if (sensor_alive_) *sensor_alive_ = false;
+  sidebar_resize_handle_.reset();
   split_.reset();
   rounded_card_.reset();
   find_.reset();
@@ -936,7 +937,7 @@ void MainWindow::PushSidebar() {
   // The app decides reveal and hide itself: from the global cursor (X11,
   // Windows) or from its hover sensor and the page's pointer bit (Wayland).
   st.native_hover = SidebarCursor().has_value() || UsesHoverSensor();
-  st.width = std::clamp(static_cast<int>(ctx_.store->state().sidebar_width), 180, 480);
+  st.width = SidebarWidth();
   st.reveal_width = ctx_.settings->sidebarHoverEdgeWidth;
   st.overshoot = ctx_.settings->sidebarOvershootReach;
   st.hide_delay = ctx_.settings->sidebarHideDelay;
@@ -976,6 +977,7 @@ void MainWindow::ApplySurroundColor() {
   if (!frame_ || !window_) {
     return;
   }
+  bool theme_changed = false;
   if (backdrop_) {
     std::array<core::RGB, 16> stops;
     double angle = 0, grain = 0;
@@ -987,9 +989,11 @@ void MainWindow::ApplySurroundColor() {
       angle = theme.angle;
       grain = core::GrainAmount(theme);
     }
-    if (backdrop_->SetTheme(stops, angle, grain) && rounded_card_) rounded_card_->BackdropChanged();
+    theme_changed = backdrop_->SetTheme(stops, angle, grain);
+    if (theme_changed && rounded_card_) rounded_card_->BackdropChanged();
   }
   std::string color = ThemeSurround();
+  if (sidebar_resize_handle_) sidebar_resize_handle_->UpdateBackdrop(color, theme_changed);
   if (color == surround_) {
     return;
   }

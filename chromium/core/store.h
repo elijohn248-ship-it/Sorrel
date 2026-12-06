@@ -105,6 +105,7 @@ class Store {
   bool IsFavorite(const std::string& item_id) const;
   bool IsPinned(const std::string& item_id) const;
   void SetSidebarCollapsed(bool collapsed);
+  bool SetSidebarWidth(int width);
   // Rows for the plain sidebar: favorites, pinned (folders expanded),
   // separator, today.
   std::vector<SidebarRow> SidebarRows(const std::string& space_id) const;

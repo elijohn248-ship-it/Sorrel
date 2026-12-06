@@ -797,4 +797,121 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
 #endif
 }
 
+#if defined(__linux__)
+BIRCH_TEST_SCENARIO(sidebarresize) {
+  auto width_before = std::make_shared<int>();
+  auto page_width = [] {
+    const auto selected = Main()->selected_id();
+    const auto* page = selected ? Main()->PageFor(*selected) : nullptr;
+    return page && page->view() ? page->view()->GetSize().width : 0;
+  };
+  auto check_width = [](int width) {
+    return Main()->sidebar_overlay_bounds().width == width;
+  };
+  auto width_saved = [](int width) {
+    return Main()->store().state().sidebar_width == width;
+  };
+
+  Do("open a page beside the pinned sidebar",
+     [] { Main()->NewTab("birch://welcome", true); },
+     [page_width] { return page_width() > 0; }, 10000);
+  Then("report the client origin and size for xdotool", [width_before, page_width] {
+    *width_before = page_width();
+    platform::Log("sidebarresize: drag from " + BoundsText(ClientBounds()));
+  });
+  Do("grow the sidebar with the button still down", [] {},
+     [check_width] { return check_width(340); }, 15000);
+  Then("verify live layout before release", [width_before, page_width, width_saved] {
+    Expect(kArea, "page narrows during a sidebar drag", "90",
+           std::to_string(*width_before - page_width()));
+    Expect(kArea, "drag preview has not changed the stored width", "yes", YesNo(width_saved(250)));
+  });
+  SidebarEvalStep("read the live sidebar surface width", Main, "live-sidebar-width", R"JS(
+    new Promise(resolve => {
+      const surface = document.getElementById("sidebar-surface");
+      const start = performance.now();
+      function read() {
+        const width = Math.round(surface.getBoundingClientRect().width);
+        if (width === 340 || performance.now() - start > 2000) resolve(String(width));
+        else requestAnimationFrame(read);
+      }
+      read();
+    })
+  )JS");
+  Then("verify the sidebar itself relayouts before release", [] {
+    Expect(kArea, "sidebar controls span the full live width", "340", Value("live-sidebar-width"));
+    platform::Log("sidebarresize: live preview checked");
+  });
+  Do("release the new width", [] {}, [width_saved] { return width_saved(340); }, 10000);
+  Then("first release", [] { platform::Log("sidebarresize: width 340"); });
+  Do("drag beyond the maximum", [] {}, [check_width, width_saved] {
+    return check_width(420) && width_saved(420);
+  }, 10000);
+  Then("maximum width reached", [] { platform::Log("sidebarresize: width 420"); });
+  Do("drag below the minimum", [] {}, [check_width, width_saved] {
+    return check_width(190) && width_saved(190);
+  }, 10000);
+  Then("minimum width reached", [] { platform::Log("sidebarresize: width 190"); });
+
+  auto window_width = std::make_shared<int>();
+  Then("record the width before dragging its resize border", [window_width] {
+    *window_width = ClientBounds().width;
+    platform::Log("sidebarresize: window edge " + BoundsText(ClientBounds()));
+  });
+  Do("resize the window at its actual right edge", [] {}, [window_width] {
+    return ClientBounds().width < *window_width;
+  }, 10000);
+  Then("the window edge left the sidebar width alone", [width_saved] {
+    Expect(kArea, "window resize preserves sidebar width", "yes", YesNo(width_saved(190)));
+    Main()->RunCommand("sidebar.toggle");
+  });
+  CheckMode("sidebar hides after resizing", "hidden");
+  Then("ready to hover from the window edge", [] {
+    platform::Log("sidebarresize: hover edge " + BoundsText(ClientBounds()));
+  });
+  CheckMode("sidebar reveals after resizing", "peeking");
+  Do("wait for the floating sidebar to land", [] {}, [check_width] {
+    return check_width(190);
+  }, 3000);
+  Then("report the floating sidebar bounds", [] {
+    platform::Log("sidebarresize: floating " +
+                  BoundsText(Main()->sidebar_page()->view()->GetBoundsInScreen()));
+  });
+  Sleep(1800);
+  Then("the floating sidebar cannot be resized", [width_saved] {
+    Expect(kArea, "floating drag preserves sidebar width", "yes", YesNo(width_saved(190)));
+  });
+  Then("pin for relaunch", [] { Main()->RunCommand("sidebar.toggle"); });
+
+  auto private_window = std::make_shared<CefRefPtr<ui::MainWindow>>();
+  Do("open a private window", [private_window] {
+    *private_window = app::Shell::Get().OpenPrivate("birch://welcome");
+  }, [private_window] {
+    return *private_window && (*private_window)->sidebar_page()->ready();
+  }, 10000);
+  Then("pin the private sidebar and report its edge", [private_window] {
+    (*private_window)->RunCommand("sidebar.toggle");
+    const CefRect bounds = (*private_window)->cef_window()->GetClientAreaBoundsInScreen();
+    platform::Log("sidebarresize: private " + BoundsText(bounds));
+  });
+  Do("drag the pinned private sidebar", [] {}, [private_window] {
+    return (*private_window)->store().state().sidebar_width == 310 &&
+           (*private_window)->sidebar_overlay_bounds().width == 310;
+  }, 10000);
+  Then("private drag stays in its own store", [width_saved] {
+    Expect(kArea, "private drag preserves the normal window's stored width", "yes",
+           YesNo(width_saved(190)));
+  });
+}
+
+BIRCH_TEST_SCENARIO(sidebarresizerestore) {
+  Then("verify restored sidebar width", [] {
+    Expect(kArea, "resized sidebar width survives relaunch", "190",
+           std::to_string(static_cast<int>(Main()->store().state().sidebar_width)));
+    Expect(kArea, "restored width is applied to the pinned sidebar", "190",
+           std::to_string(Main()->sidebar_overlay_bounds().width));
+  });
+}
+#endif
+
 }  // namespace birch::tests

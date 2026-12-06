@@ -373,6 +373,72 @@ def test_sidebar_layout():
     record("sidebar hover dismissal and layout through native window state changes",
            "PASS" if passed(run) else "FAIL", check_lines(run) + (run["during"] or []))
 
+    if (A.platform == "linux" and os.environ.get("BIRCH_TEST_WAYLAND") != "1"
+            and shutil.which("xdotool")):
+        test_sidebar_resize()
+
+
+def test_sidebar_resize():
+    def drag_sidebar(proc):
+        def bounds(marker):
+            if not wait_marker(proc, proc.birch_log, marker, timeout=8):
+                raise ValueError(f"missing {marker}")
+            with open(proc.birch_log, encoding="utf-8") as log:
+                match = re.search(re.escape(marker) + r" (-?\d+),(-?\d+) (\d+)x(\d+)", log.read())
+            if not match:
+                raise ValueError(f"missing coordinates for {marker}")
+            return tuple(map(int, match.groups()))
+
+        def pointer(*args):
+            subprocess.run(["xdotool", *map(str, args)], check=True, timeout=3)
+
+        def start(x, y):
+            pointer("mousemove", x, y, "mousedown", 1)
+
+        def drag(x, y, dx):
+            start(x, y)
+            pointer("mousemove", x + dx, y, "sleep", 0.12, "mouseup", 1)
+
+        shot = os.path.abspath(os.path.join(A.out, "sidebar-resizing-linux.png"))
+        try:
+            x, y, _, h = bounds("sidebarresize: drag from")
+            y += h // 2
+            start(x + 247, y)
+            pointer("mousemove", x + 337, y)
+            if not wait_marker(proc, proc.birch_log, "sidebarresize: live preview checked", timeout=8):
+                raise ValueError("the page did not relayout during the drag")
+            captured = screenshot(shot)
+            pointer("mouseup", 1)
+            for current, dx in ((340, 240), (420, -300)):
+                if not wait_marker(proc, proc.birch_log, f"sidebarresize: width {current}", timeout=8):
+                    raise ValueError(f"width {current} did not settle")
+                drag(x + current - 3, y, dx)
+            x, y, w, h = bounds("sidebarresize: window edge")
+            drag(x + w - 2, y + h // 2, -60)
+            x, y, _, h = bounds("sidebarresize: hover edge")
+            pointer("mousemove", x + 3, y + h // 2)
+            x, y, w, h = bounds("sidebarresize: floating")
+            drag(x + w - 3, y + h // 2, 60)
+            x, y, _, h = bounds("sidebarresize: private")
+            drag(x + 247, y + h // 2, 60)
+            return {"ok": True, "screenshot": shot if captured else None}
+        except (ValueError, subprocess.SubprocessError) as err:
+            pointer("mouseup", 1)
+            return {"ok": False, "error": str(err)}
+
+    run = run_app("sidebarresize", {"BIRCH_TEST": "sidebarresize", "BIRCH_PERSIST": "1"}, 95,
+                  marker="sidebarresize: drag from", during=drag_sidebar)
+    ok = passed(run) and bool(run["during"] and run["during"]["ok"])
+    ev = check_lines(run) + [f"xdotool: {run['during']}"]
+    if ok:
+        with tempfile.TemporaryDirectory(prefix="birch-sidebar-resize-relaunch.") as scratch:
+            restored = run_app("sidebarresizerestore", {"BIRCH_TEST": "sidebarresizerestore",
+                               "BIRCH_PERSIST": "1"}, 45, home=run["home"], scratch=scratch)
+        ok = passed(restored)
+        ev += check_lines(restored)
+    record("sidebar resize: real drag, clamps, window border, hover and relaunch",
+           "PASS" if ok else "FAIL", ev)
+
 
 def test_commandbar():
     """Command bar, bangs, keybindings and Control+Tab (agent 6)."""

@@ -487,6 +487,35 @@ class MainWindow : public CefWindowDelegate,
   void PushSidebar();
   void ApplySurroundColor();
   void LayoutSidebar();
+  int SidebarWidth() const;
+  class SidebarResizeHandle : public engine::UiPageObserver {
+   public:
+    SidebarResizeHandle(MainWindow* window, bool is_private);
+    void Attach(CefRefPtr<CefWindow> window);
+    void Place(const CefRect& bounds);
+    void UpdateBackdrop(const std::string& color, bool theme_changed);
+    void BeginClose();
+    bool closed() const { return page_->closed(); }
+    CefRect bounds() const;
+
+   private:
+    void OnUiMessage(const core::ui_channel::Message& message) override;
+    void OnUiCrashed() override;
+    void OnUiClosed() override;
+    void PushStyle(bool force = false);
+
+    MainWindow* window_;
+    std::unique_ptr<engine::UiPage> page_;
+    CefRefPtr<CefOverlayController> overlay_;
+    std::string color_;
+    CefRect painted_bounds_;
+    CefSize painted_window_;
+    float painted_scale_ = 0;
+  };
+  void CreateSidebarResizeHandle();
+  void PlaceSidebarResizeHandle(const CefRect& sidebar);
+  void ResizeSidebar(const std::string& phase, double delta);
+  void ApplySidebarResizeFrame();
   void WatchSidebar();
   std::string ThemeSurround() const;
   bool SystemIsDark() const;
@@ -590,6 +619,11 @@ class MainWindow : public CefWindowDelegate,
   // only the visible part is on screen and the UI browser is never resized
   // mid-slide. Visible width while sliding, and whether a hide is under way
   // (the mode stays "peeking" until it lands).
+  std::unique_ptr<SidebarResizeHandle> sidebar_resize_handle_;
+  std::optional<int> sidebar_resize_start_;
+  std::optional<int> sidebar_resize_width_;
+  int sidebar_resize_target_ = 0;
+  bool sidebar_resize_frame_pending_ = false;
   motion::Tween sidebar_tween_;
   std::vector<CefDraggableRegion> drag_regions_;
   bool sidebar_sliding_ = false, sidebar_hiding_ = false, sidebar_slide_done_ = false;

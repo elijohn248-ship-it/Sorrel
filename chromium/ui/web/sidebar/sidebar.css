@@ -18,6 +18,10 @@ body { display: flex; justify-content: flex-end; }
   color: var(--text);
 }
 
+/* The pinned view resizes with its native holder. Hidden and floating views
+   keep the stored surface width while the holder clips their slide. */
+body[data-mode="pinned"] #sidebar-surface { width: 100%; }
+
 #grain {
   position: absolute;
   inset: 0;

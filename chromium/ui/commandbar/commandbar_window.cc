@@ -270,7 +270,7 @@ CefRect MainWindow::BarPanelBounds() const {
 #if defined(__linux__)
   const int reserved = sidebar_spacer_->GetBounds().width;
 #else
-  const int width = std::clamp(static_cast<int>(ctx_.store->state().sidebar_width), 180, 480);
+  const int width = SidebarWidth();
   const int reserved = sidebar_mode_ == "pinned" ? width : 0;
 #endif
   const int rows = static_cast<int>(bar_->row_count());
