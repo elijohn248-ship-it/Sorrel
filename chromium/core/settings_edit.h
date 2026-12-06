@@ -24,6 +24,12 @@ bool NumberInRange(const std::string& name, double value);
 bool ApplyBool(Settings* s, const std::string& name, bool value);
 bool ApplyNumber(Settings* s, const std::string& name, double value);
 bool GetBool(const Settings& s, const std::string& name);
+// Site lists (settings.list.add / .remove): only peekExcludedSites. The site
+// must pass ValidSite; adding a listed site or removing a missing one
+// changes nothing (ListRemove then returns false).
+bool IsListSetting(const std::string& name);
+bool ListAdd(Settings* s, const std::string& list, const std::string& site);
+bool ListRemove(Settings* s, const std::string& list, const std::string& site);
 double GetNumber(const Settings& s, const std::string& name);
 
 // Search engine: a display name (1-48 printable characters) and an address
@@ -83,6 +89,9 @@ struct SettingsView {
   bool message_ok = false;
   bool recording = false;
   std::vector<ShortcutRow> shortcuts;
+  size_t zoom_sites = 0;            // sites keeping a zoom of their own
+  size_t history_pages = 0;         // pages in the history
+  std::string cache;                // the cache row's status ("" or "Emptying…")
 };
 std::string SettingsStateJson(const SettingsView& view);
 

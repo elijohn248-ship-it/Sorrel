@@ -405,6 +405,12 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
       if (import_ && import_->is_open()) import_->Close(false);
       settings_->Show(id == "settings.storage" ? "memory" : "");
     }
+  } else if (id == "view.zoomIn" || id == "view.zoomOut" || id == "view.zoomReset") {
+    // Page zoom: the selected page (or focused pane); its site keeps the
+    // level, Ctrl+0 returns to Settings ▸ Websites ▸ Default page zoom.
+    engine::Page* page = FindPage();
+    if (!page || !page->Zoom(id == "view.zoomIn" ? 1 : id == "view.zoomOut" ? -1 : 0)) return false;
+    if (settings_) settings_->Refresh();
   } else if (id == "tab.new") {
     StartNewTab();
   } else if (id == "tab.cycleNext" || id == "tab.cyclePrevious") {

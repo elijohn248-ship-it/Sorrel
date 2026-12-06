@@ -45,6 +45,11 @@ std::string RendererKeyOf(CefRefPtr<CefFrame> frame);
 // Runs |fn| on the UI thread (after |delay_ms|).
 void PostUI(std::function<void()> fn, int64_t delay_ms = 0);
 
+// Page display preferences (SetPageDisplay) for a context that just
+// initialized; |ui|: Birch's own UI context, which always keeps 100 % and
+// no minimum font size.
+void ApplyDisplayPrefs(CefRefPtr<CefRequestContext> context, bool ui);
+
 // Browser bookkeeping for LiveBrowserCount().
 void NoteBrowserCreated();
 void NoteBrowserClosed();

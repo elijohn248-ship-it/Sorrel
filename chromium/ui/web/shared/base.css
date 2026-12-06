@@ -90,12 +90,49 @@
   --mono-8: #be185d;
   --mono-text: #ffffff;
 
-  /* Type scale. */
+  /* The Settings window (the Mac's SettingsWindow Look, spec/visual
+     look-settings.*): window, translucent sidebar (flat here), cards and
+     their lines, the sidebar's hover and selection, key caps, a search
+     match's wash, the switch track, the faint labels, and each page's tile
+     colour (the tile's top is this blended 22 % toward --tile-glyph). */
+  --set-window: #f4f3f2;
+  --set-sidebar: #ebeaea;
+  --set-card: #ffffff;
+  --set-card-line: rgba(0, 0, 0, 0.07);
+  --set-hairline: rgba(0, 0, 0, 0.075);
+  --set-hover: rgba(0, 0, 0, 0.045);
+  --set-selection: rgba(0, 0, 0, 0.085);
+  --set-keycap: rgba(0, 0, 0, 0.06);
+  --set-item-text: rgba(0, 0, 0, 0.7);
+  --set-faint: #bfbfbf;
+  --set-match: rgba(0, 122, 255, 0.11);
+  --set-field: rgba(0, 0, 0, 0.055);
+  --set-switch: rgba(0, 0, 0, 0.1);
+  --set-field-line: rgba(0, 0, 0, 0.12);
+  --set-token: rgba(0, 122, 255, 0.14);
+  --set-control: #ffffff;
+  --set-input: #ffffff;
+  --tile-glyph: #ffffff;
+  --clear-x: #ffffff;
+  --tile-general: #85868a;
+  --tile-privacy: #3170ed;
+  --tile-websites: #58a6bb;
+  --tile-tabs: #e79338;
+  --tile-sidebar: #9855c4;
+  --tile-memory: #d3a042;
+  --tile-extensions: #e24459;
+  --tile-shortcuts: #5e5cc8;
+  --tile-updates: #4f8669;
+
+  /* Type scale. --font-detail and --font-2xl are the Mac Settings window's
+     row explanations (11.5 pt) and page titles (20 pt). */
   --font-xs: 11px;
+  --font-detail: 11.5px;
   --font-sm: 12px;
   --font-md: 13px;
   --font-lg: 15px;
   --font-xl: 18px;
+  --font-2xl: 20px;
 
   /* Radius scale. */
   --radius-xs: 4px;
@@ -103,9 +140,14 @@
   --radius-md: 8px;
   --radius-lg: 10px;
   --radius-xl: 12px;
-  /* Two Mac-specific ones: the URL pill (9 pt) and a space icon (7 pt). */
+  /* Mac-specific ones: the URL pill (9 pt), a space icon (7 pt), the
+     Settings sidebar's selection (7 pt), small tiles, key caps and push
+     buttons (5 pt), and a page's 38 pt tile (9.5 pt). */
   --radius-pill: 9px;
   --radius-space: 7px;
+  --radius-row: 7px;
+  --radius-key: 5px;
+  --radius-tile: 9.5px;
 
   /* Two shadows, and the floating panel's (the Mac command bar: 30 px blur,
      10 px down, at 35 %, with a 0.5 px line; used only where the page is
@@ -152,6 +194,32 @@
   --group-box: rgba(255, 255, 255, 0.04);
   --group-line: rgba(255, 255, 255, 0.08);
   --stripe: rgba(255, 255, 255, 0.04);
+  --set-window: #1f1f21;
+  --set-sidebar: #323030;
+  --set-card: rgba(255, 255, 255, 0.055);
+  --set-card-line: rgba(255, 255, 255, 0.075);
+  --set-hairline: rgba(255, 255, 255, 0.075);
+  --set-hover: rgba(255, 255, 255, 0.055);
+  --set-selection: rgba(255, 255, 255, 0.11);
+  --set-keycap: rgba(255, 255, 255, 0.1);
+  --set-item-text: rgba(255, 255, 255, 0.9);
+  --set-faint: #414141;
+  --set-field: rgba(255, 255, 255, 0.05);
+  --set-switch: rgba(255, 255, 255, 0.1);
+  --set-field-line: rgba(255, 255, 255, 0.12);
+  --set-token: rgba(10, 132, 255, 0.3);
+  --set-control: rgba(255, 255, 255, 0.25);
+  --set-input: rgba(0, 0, 0, 0.18);
+  --clear-x: #2b2b2d;
+  --tile-general: #a5a5aa;
+  --tile-privacy: #448ef8;
+  --tile-websites: #73d2ea;
+  --tile-tabs: #f1ad43;
+  --tile-sidebar: #be6cf4;
+  --tile-memory: #ce9b3e;
+  --tile-extensions: #e5546d;
+  --tile-shortcuts: #6361e1;
+  --tile-updates: #447b5e;
   --updown: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23d8d8de' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 6 3-3 3 3M5 10l3 3 3-3'/%3E%3C/svg%3E");
   color-scheme: dark;
 }

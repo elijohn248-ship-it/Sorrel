@@ -4,7 +4,7 @@
 //   BirchMotion.enter(el)            a row/card arriving (rise + fade in)
 //   BirchMotion.leave(el, done)      going (sink + fade out), then done()
 //   BirchMotion.fadeIn(el) / fadeOut(el)   opacity only (the fade durations)
-//   BirchMotion.animate(el, frames, "settle"|"leave"|"glide"|"spring", ms)
+//   BirchMotion.animate(el, frames, "settle"|"leave"|"glide"|"spring", ms, delay)
 //   BirchMotion.slide(outgoing, incoming, direction)  a page sliding to the next
 // With Reduce Motion, transforms are dropped and only opacity animates.
 "use strict";
@@ -21,7 +21,10 @@
   };
   const durations = { settle: 220, leave: 140, glide: 180, spring: 560 };
   // The Mac's own timings for some interactions (motion.css, spec/visual/motion.md).
-  const timings = { space: 300, library: 280, toast: 300, row: 200, switcher: 220 };
+  const timings = { space: 300, library: 280, toast: 300, row: 200, switcher: 220,
+    // The Settings window (motion.css --*-settings-*).
+    settingsRise: 340, settingsTitle: 300, settingsPill: 300, settingsRow: 260,
+    settingsHeader: 180, settingsMatch: 220, settingsStagger: 40 };
   const fades = { in: 140, out: 120, glide: 160, theme: 420 }; // motion.css --fade-*
   const query = window.matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -29,7 +32,8 @@
     return query.matches;
   }
 
-  function animate(el, frames, curve, ms) {
+  // |delay|: ms before it starts, holding the first frame meanwhile.
+  function animate(el, frames, curve, ms, delay = 0) {
     const kind = curves[curve] ? curve : "glide";
     let list = frames;
     if (reduced()) {
@@ -49,6 +53,7 @@
     }
     return el.animate(list, {
       duration: ms || durations[kind],
+      delay: delay > 0 ? delay : 0,
       easing: curves[kind],
       fill: "both",
     });

@@ -25,6 +25,7 @@
 #include "include/views/cef_view.h"
 
 #include "core/asks.h"
+#include "core/zoom_store.h"
 
 namespace birch::engine {
 
@@ -81,6 +82,10 @@ class Profile {
   void NoteOrigin(const std::string& origin) { if (!private_) origins_.insert(origin); }
   const std::set<std::string>& visited_origins() const { return origins_; }
   std::set<Page*>& live_pages() { return pages_; }
+  // Per-site zoom for this profile's pages: the app's zoom.json store
+  // (SetZoomStore) for normal and separate-login profiles; a store of its
+  // own, in memory only, for a private one (gone with the profile).
+  core::ZoomStore* zoom_store();
 
   Profile(bool is_private, CefRefPtr<CefRequestContext> context)
       : private_(is_private), context_(context) {}
@@ -88,6 +93,7 @@ class Profile {
  private:
   bool private_;
   CefRefPtr<CefRequestContext> context_;
+  std::unique_ptr<core::ZoomStore> own_zoom_;
   std::set<std::string> origins_;
   std::set<Page*> pages_;
 };
@@ -268,6 +274,17 @@ class Page {
   // frame ("" if unknown); UI pages must never share one with a web page.
   std::string RendererKeyForTest() const;
 
+  // Page zoom (Settings ▸ Websites; the Mac's view.zoomIn / zoomOut /
+  // zoomReset): +1 in, -1 out (x1.1 steps between 30 and 300 %), 0 back to
+  // the default page zoom. The level is remembered for the page's site in
+  // its profile's store and every open page on that site follows. False
+  // when the page has no browser yet.
+  bool Zoom(int direction);
+  // The zoom Chromium is showing, as a factor (UI thread; 1 if unknown).
+  double zoom_factor() const;
+  // Sets the zoom its site should show now (after a store or default change).
+  void RefreshZoom();
+
   class Client;  // engine/cef/page.cc
 
  private:
@@ -366,6 +383,29 @@ struct NavigationPolicy {
   bool strip_tracking_parameters = true;
 };
 void SetNavigationPolicy(const NavigationPolicy& policy);
+
+// Settings ▸ Websites ▸ Page Display, for every web context and open page
+// (never Birch's own UI pages): Chromium's default zoom level and minimum
+// font size preferences of each context ("partition.default_zoom_level",
+// "webkit.webprefs.minimum_font_size"), then each open page's zoom (its
+// site's own level, or the new default). Set from settings.json at launch
+// and on every change; UI thread.
+struct PageDisplay {
+  double default_zoom = 1;    // a factor; 1 = 100 %
+  int minimum_font_size = 0;  // CSS px; 0 = none
+};
+void SetPageDisplay(const PageDisplay& display);
+const PageDisplay& CurrentPageDisplay();
+// The store normal and separate-login profiles share (the app's zoom.json).
+// Set once, before the first page.
+void SetZoomStore(core::ZoomStore* store);
+// Settings ▸ Websites ▸ Reset All: every remembered site zoom of normal
+// profiles is forgotten (Birch's store and Chromium's own per-host copy);
+// open pages go back to the default.
+void ResetSiteZooms();
+// Test runs only: Chromium's own per-host zoom list of the normal profile,
+// as JSON ("{}" when empty).
+std::string ChromiumHostZoomsForTest();
 
 // The address of Birch's own error page for a failed load ("cert", "net",
 // "crash"); no part of the failed page goes into it.

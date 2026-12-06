@@ -18,7 +18,7 @@ namespace {
 
 enum class Type { kUuid, kText, kBool, kShortText, kSection, kNumber, kPhase, kImportSource,
                   kSettingBool, kSettingNumber, kSearchName, kSearchTemplate, kSite, kCommand, kStroke,
-                  kSettingsSection };
+                  kSettingsSection, kSettingList };
 
 struct Field {
   const char* key;
@@ -108,6 +108,14 @@ const std::vector<Schema>& Schemas() {
       {"shortcut.reset", Kind::kShortcutReset, {{"command", Type::kCommand}}},
       {"shortcut.resetall", Kind::kShortcutResetAll, {}},
       {"shortcut.record", Kind::kShortcutRecord, {{"enabled", Type::kBool}}},
+      // Websites ▸ Reset All (per-site zooms), the Link Previews exclusions
+      // (a fixed list name and one site key), Memory & Storage's History
+      // Show and Cache Empty. Nothing else travels.
+      {"settings.zoom.resetall", Kind::kSettingsZoomReset, {}},
+      {"settings.list.add", Kind::kSettingsListAdd, {{"list", Type::kSettingList}, {"site", Type::kSite}}},
+      {"settings.list.remove", Kind::kSettingsListRemove, {{"list", Type::kSettingList}, {"site", Type::kSite}}},
+      {"settings.history", Kind::kSettingsHistory, {}},
+      {"settings.cache.empty", Kind::kSettingsEmptyCache, {}},
   };
   return schemas;
 }
@@ -305,11 +313,15 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
         break;
       }
       case Type::kSettingsSection:
-        if (v != "general" && v != "privacy" && v != "memory" && v != "tabs" && v != "sidebar" &&
-            v != "shortcuts") {
+        if (v != "general" && v != "privacy" && v != "websites" && v != "tabs" && v != "sidebar" &&
+            v != "memory" && v != "extensions" && v != "shortcuts" && v != "updates") {
           return Refuse("not a settings section");
         }
         m.text = v;
+        break;
+      case Type::kSettingList:
+        if (!settings_edit::IsListSetting(v)) return Refuse("not a settings list");
+        m.target = v;
         break;
       case Type::kPhase:
         if (v != "start" && v != "move" && v != "end") {

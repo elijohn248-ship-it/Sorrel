@@ -49,6 +49,7 @@ class UiContextHandler : public CefRequestContextHandler {
   void OnRequestContextInitialized(
       CefRefPtr<CefRequestContext> context) override {
     privacy::ApplyProfilePrefs(context, "ui");
+    ApplyDisplayPrefs(context, true);
   }
 
  private:

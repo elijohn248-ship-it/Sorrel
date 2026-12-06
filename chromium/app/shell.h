@@ -77,6 +77,11 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   std::string ChangeSettingNumber(const std::string& name, double value) override;
   std::string ChangeSearchEngine(const std::string& name, const std::string& tmpl) override;
   void UnblockSite(const std::string& site) override;
+  std::string ChangeSettingList(const std::string& list, const std::string& site, bool add) override;
+  size_t SiteZoomCount() const override { return zoom_ ? zoom_->site_count() : 0; }
+  void ResetSiteZooms() override;
+  void EmptyCache(std::function<void()> done) override;
+  core::ZoomStore* zoom_store() { return zoom_.get(); }
   void KeybindingsChanged() override;
   void CheckForUpdates() override {if(updater_) updater_->Check();}
   void InstallUpdate() override {if(updater_) updater_->Install();}
@@ -123,6 +128,7 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   std::unique_ptr<core::Store> store_;
   // Site icons for normal windows (never private ones).
   std::unique_ptr<core::FaviconStore> favicons_;
+  std::unique_ptr<core::ZoomStore> zoom_;  // zoom.json: per-site zoom
   // Private windows each have their own store, never saved.
   std::vector<std::unique_ptr<core::Store>> private_stores_;
   std::vector<CefRefPtr<ui::MainWindow>> windows_;

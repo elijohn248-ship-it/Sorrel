@@ -10,6 +10,7 @@
 #include "core/codec.h"
 #include "core/commands.h"
 #include "core/keybindings.h"
+#include "app/library_data.h"
 #include "engine/extensions/ubol_page.h"
 
 namespace birch::ui {
@@ -85,6 +86,30 @@ void MainWindow::SettingsOpenUbol() {
 void MainWindow::SettingsFreeMemory() {
   if (ctx_.is_private) return;
   ctx_.host->FreeUpMemory(this);
+}
+
+std::string MainWindow::SettingsListChange(const std::string& list, const std::string& site, bool add) {
+  return ctx_.is_private ? "Settings are not available in a private window."
+                         : ctx_.host->ChangeSettingList(list, site, add);
+}
+
+size_t MainWindow::SettingsZoomSites() { return ctx_.is_private ? 0 : ctx_.host->SiteZoomCount(); }
+
+void MainWindow::SettingsZoomReset() {
+  if (!ctx_.is_private) ctx_.host->ResetSiteZooms();
+}
+
+size_t MainWindow::SettingsHistoryPages() { return ctx_.is_private ? 0 : app::library::History().Count(); }
+
+void MainWindow::SettingsOpenHistory() {
+  if (ctx_.is_private) return;
+  if (settings_) settings_->Close(false);
+  ShowLibrary("history");
+}
+
+void MainWindow::SettingsEmptyCache(std::function<void()> done) {
+  if (ctx_.is_private) return;
+  ctx_.host->EmptyCache(std::move(done));
 }
 
 std::vector<se::ShortcutRow> MainWindow::SettingsShortcuts() {

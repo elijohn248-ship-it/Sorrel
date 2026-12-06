@@ -14,6 +14,7 @@
 #include "core/keybindings.h"
 #include "core/settings_edit.h"
 #include "core/ui_channel.h"
+#include "core/zoom_store.h"
 
 namespace {
 
@@ -244,7 +245,7 @@ int main() {
     Check("downloads state JSON", "yes",
           ok && j["running"] == 1 && j["rows"].size() == 1 ? "yes" : "no");
   }
-  Check("names listed", "66", std::to_string(uc::Names().size()));
+  Check("names listed", "71", std::to_string(uc::Names().size()));
   {
     uc::ParseResult r =
         Parse("tab.select", "{\"id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}");
@@ -632,10 +633,44 @@ int main() {
       Check(std::string(name) + " takes nothing", "accepted", accepted(name, "{}"));
       Check(std::string(name) + " refuses arguments", "refused", accepted(name, "{\"path\":\"/tmp/x\"}"));
     }
-    for (const char* sec : {"general", "privacy", "memory", "tabs", "sidebar", "shortcuts"}) {
+    for (const char* sec : {"general", "privacy", "websites", "tabs", "sidebar", "memory", "extensions", "shortcuts", "updates"}) {
       Check(std::string("settings.section ") + sec, "accepted", accepted("settings.section", std::string("{\"section\":\"") + sec + "\"}"));
     }
-    Check("settings.section unknown", "refused", accepted("settings.section", "{\"section\":\"extensions\"}"));
+    Check("settings.section unknown", "refused", accepted("settings.section", "{\"section\":\"downloads\"}"));
+    Check("settings.section the Mac's id for Memory & Storage", "refused", accepted("settings.section", "{\"section\":\"memory-storage\"}"));
+    // Websites ▸ Page Display (spec 3.0.0) and Link Previews.
+    Check("settings.number default zoom", "accepted", accepted("settings.number", "{\"setting\":\"defaultPageZoom\",\"value\":1.25}"));
+    Check("settings.number default zoom too small", "refused", accepted("settings.number", "{\"setting\":\"defaultPageZoom\",\"value\":0.2}"));
+    Check("settings.number default zoom too large", "refused", accepted("settings.number", "{\"setting\":\"defaultPageZoom\",\"value\":4}"));
+    Check("settings.number minimum font size", "accepted", accepted("settings.number", "{\"setting\":\"minimumFontSize\",\"value\":16}"));
+    Check("settings.number minimum font size none", "accepted", accepted("settings.number", "{\"setting\":\"minimumFontSize\",\"value\":0}"));
+    Check("settings.number minimum font size negative", "refused", accepted("settings.number", "{\"setting\":\"minimumFontSize\",\"value\":-1}"));
+    Check("settings.number minimum font size too large", "refused", accepted("settings.number", "{\"setting\":\"minimumFontSize\",\"value\":73}"));
+    Check("settings.bool previews from every tab", "accepted", accepted("settings.bool", "{\"setting\":\"peekLinksFromAllTabs\",\"enabled\":false}"));
+    Check("settings.bool previews from pinned tabs", "accepted", accepted("settings.bool", "{\"setting\":\"peekLinksFromPinnedTabs\",\"enabled\":true}"));
+    Check("settings.zoom.resetall", "accepted", accepted("settings.zoom.resetall", "{}"));
+    Check("settings.zoom.resetall with a site", "refused", accepted("settings.zoom.resetall", "{\"site\":\"a.example\"}"));
+    for (const char* name : {"settings.history", "settings.cache.empty"}) {
+      Check(std::string(name) + " takes nothing", "accepted", accepted(name, "{}"));
+      Check(std::string(name) + " refuses arguments", "refused", accepted(name, "{\"path\":\"/tmp/x\"}"));
+    }
+    for (const char* name : {"settings.list.add", "settings.list.remove"}) {
+      const std::string n = name;
+      Check(n + " a site", "accepted", accepted(name, "{\"list\":\"peekExcludedSites\",\"site\":\"example.org\"}"));
+      Check(n + " a bare name", "accepted", accepted(name, "{\"list\":\"peekExcludedSites\",\"site\":\"google\"}"));
+      Check(n + " another list", "refused", accepted(name, "{\"list\":\"blockingDisabledSites\",\"site\":\"example.org\"}"));
+      Check(n + " a list that does not exist", "refused", accepted(name, "{\"list\":\"../x\",\"site\":\"example.org\"}"));
+      Check(n + " an address", "refused", accepted(name, "{\"list\":\"peekExcludedSites\",\"site\":\"https://example.org/\"}"));
+      Check(n + " a path", "refused", accepted(name, "{\"list\":\"peekExcludedSites\",\"site\":\"/etc/passwd\"}"));
+      Check(n + " uppercase", "refused", accepted(name, "{\"list\":\"peekExcludedSites\",\"site\":\"Example.org\"}"));
+      Check(n + " a script", "refused", accepted(name, "{\"list\":\"peekExcludedSites\",\"site\":\"alert(1)\"}"));
+      Check(n + " missing the site", "refused", accepted(name, "{\"list\":\"peekExcludedSites\"}"));
+      Check(n + " an extra key", "refused", accepted(name, "{\"list\":\"peekExcludedSites\",\"site\":\"a.org\",\"x\":1}"));
+      Check(n + " the site as a number", "refused", accepted(name, "{\"list\":\"peekExcludedSites\",\"site\":5}"));
+    }
+    Check("settings.list.add keeps list and site", "peekExcludedSites|example.org",
+          [] { auto r = Parse("settings.list.add", "{\"list\":\"peekExcludedSites\",\"site\":\"example.org\"}");
+               return r.message ? r.message->target + "|" + r.message->text : std::string("x"); }());
     Check("shortcut.set", "accepted", accepted("shortcut.set", "{\"command\":\"tab.new\",\"stroke\":\"ctrl+shift+j\"}"));
     Check("shortcut.set keeps both", "tab.new|ctrl+shift+j",
           [] { auto r = Parse("shortcut.set", "{\"command\":\"tab.new\",\"stroke\":\"ctrl+shift+j\"}"); return r.message ? r.message->target + "|" + r.message->text : std::string("x"); }());
@@ -657,6 +692,46 @@ int main() {
     Check("sidebar.action settings.open with a text", "refused",
           accepted("sidebar.action", "{\"action\":\"settings.open\",\"id\":\"\",\"target\":\"\",\"text\":\"x\",\"extra\":\"\",\"index\":0,\"value\":0}"));
   }
+  // ---- core/zoom_store: per-site zoom (zoom.json) ----
+  {
+    using birch::core::ZoomStore;
+    auto f2 = [](double v) { char b[16]; std::snprintf(b, sizeof b, "%.3f", v); return std::string(b); };
+    ZoomStore z;  // memory only
+    Check("zoom: a site without its own uses the default", "1.250", f2(z.Level("a.example", 1.25)));
+    Check("zoom: set a level", "yes", z.Set("a.example", 1.375, 1.25) ? "yes" : "no");
+    Check("zoom: the site keeps it", "1.375", f2(z.Level("a.example", 1.25)));
+    Check("zoom: another site keeps the default", "1.250", f2(z.Level("b.example", 1.25)));
+    Check("zoom: one site counted", "1", std::to_string(z.site_count()));
+    Check("zoom: the default itself is not kept", "0", [&] { z.Set("a.example", 1.25, 1.25); return std::to_string(z.site_count()); }());
+    Check("zoom: within 0.01 of the default counts as it", "0", [&] { z.Set("a.example", 1.255, 1.25); return std::to_string(z.site_count()); }());
+    Check("zoom: clamped to 300 %", "3.000", [&] { z.Set("a.example", 9, 1); return f2(z.Level("a.example", 1)); }());
+    Check("zoom: clamped to 30 %", "0.300", [&] { z.Set("a.example", 0.01, 1); return f2(z.Level("a.example", 1)); }());
+    Check("zoom: a host that cannot be a key", "no", z.Set("A.example/x", 1.5, 1) ? "yes" : "no");
+    Check("zoom: an IPv6 host", "yes", z.Set("[::1]", 1.5, 1) ? "yes" : "no");
+    Check("zoom: in by the Mac's step", "1.100", f2(ZoomStore::ZoomIn(1)));
+    Check("zoom: out by the Mac's step", "0.909", f2(ZoomStore::ZoomOut(1)));
+    Check("zoom: never past 300 %", "3.000", f2(ZoomStore::ZoomIn(2.9)));
+    Check("zoom: Chromium's level for 100 %", "0.000", f2(ZoomStore::CefLevel(1)));
+    Check("zoom: Chromium's level for 120 %", "1.000", f2(ZoomStore::CefLevel(1.2)));
+    Check("zoom: back from Chromium's level", "1.250", f2(ZoomStore::FromCefLevel(ZoomStore::CefLevel(1.25))));
+    Check("zoom: Forget This Site takes every host on it", "1", [&] {
+      ZoomStore f;
+      f.Set("www.a.example", 1.5, 1); f.Set("docs.a.example", 1.5, 1); f.Set("b.example", 1.5, 1);
+      f.Forget("a.example");
+      return std::to_string(f.site_count());
+    }());
+    Check("zoom: Reset All", "0", [&] { z.ResetAll(); return std::to_string(z.site_count()); }());
+    std::map<std::string, double> d;
+    Check("zoom.json decodes", "yes", ZoomStore::Decode("{\"a.example\": 1.5, \"b.example\": 0.75}", &d) && d.size() == 2 ? "yes" : "no");
+    Check("zoom.json: a text level fails the file", "no", ZoomStore::Decode("{\"a.example\": \"1.5\"}", &d) ? "yes" : "no");
+    Check("zoom.json: a level out of range fails the file", "no", ZoomStore::Decode("{\"a.example\": 7}", &d) ? "yes" : "no");
+    Check("zoom.json: a bad host fails the file", "no", ZoomStore::Decode("{\"../x\": 1.5}", &d) ? "yes" : "no");
+    Check("zoom.json: not an object", "no", ZoomStore::Decode("[1]", &d) ? "yes" : "no");
+    ZoomStore e;
+    e.Set("a.example", 1.5, 1);
+    Check("zoom.json encodes sorted with the default left out", "{\n  \"a.example\": 1.5\n}\n", e.Encode());
+  }
+
   // ---- core/settings_edit: the rules behind them ----
   {
     namespace se = birch::core::settings_edit;
@@ -667,6 +742,19 @@ int main() {
     Check("apply number out of range keeps the value", "30",
           [&] { se::ApplyNumber(&s, "removeHistoryAfterDays", 99999); return std::to_string(static_cast<int>(s.removeHistoryAfterDays)); }());
     Check("apply number NaN", "no", se::ApplyNumber(&s, "sleepTabsAfterMinutes", std::nan("")) ? "yes" : "no");
+    Check("apply default zoom", "1.25", se::ApplyNumber(&s, "defaultPageZoom", 1.25) ? std::to_string(s.defaultPageZoom).substr(0, 4) : "x");
+    Check("apply minimum font size", "14", se::ApplyNumber(&s, "minimumFontSize", 14) ? std::to_string(static_cast<int>(s.minimumFontSize)) : "x");
+    Check("apply previews off", "no", se::ApplyBool(&s, "peekLinksFromAllTabs", false) && !s.peekLinksFromAllTabs ? "no" : "x");
+    {
+      birch::core::Settings l;
+      const size_t n = l.peekExcludedSites.size();
+      Check("list add", "yes", se::ListAdd(&l, "peekExcludedSites", "example.org") && l.peekExcludedSites.size() == n + 1 ? "yes" : "no");
+      Check("list add twice keeps one", "yes", se::ListAdd(&l, "peekExcludedSites", "example.org") && l.peekExcludedSites.size() == n + 1 ? "yes" : "no");
+      Check("list remove", "yes", se::ListRemove(&l, "peekExcludedSites", "google") && l.peekExcludedSites.size() == n ? "yes" : "no");
+      Check("list remove a site not there", "no", se::ListRemove(&l, "peekExcludedSites", "google") ? "yes" : "no");
+      Check("list add to another list", "no", se::ListAdd(&l, "blockingDisabledSites", "a.org") ? "yes" : "no");
+      Check("list add an address", "no", se::ListAdd(&l, "peekExcludedSites", "https://a.org/") ? "yes" : "no");
+    }
     Check("site valid", "yes", se::ValidSite("sub.example-site.co.uk") ? "yes" : "no");
     Check("site with a slash", "no", se::ValidSite("a.com/b") ? "yes" : "no");
     Check("site with a leading dot", "no", se::ValidSite(".a.com") ? "yes" : "no");

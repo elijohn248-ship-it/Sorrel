@@ -10,6 +10,11 @@ Snapshot from supplied documentation (latest recorded publication 2026-11-26). V
 - Visual match, first pass (2026-12-05, branch `cx-visual-match` from `chromium`, local, not pushed): merged the Mac's `spec/visual/` (origin/visual-reference) and fixed the Chromium look it showed (card/Peek corners and line, sidebar colours and geometry, Peek timing; BUGS.md). Second pass the same day: floating sidebar shape (inset, line, native shadow; corners on patched CEF) and the Mac's per-interaction motion timings. Remaining: split pane lines, the command bar's closing animation, and the dump/compare automation.
 - Removed 2026-12-05 (all commits kept in `chromium`): worktrees `birch-baseline`, `birch-linux-frame`, the parity-audit worktree, `birch-site-permissions`. Its uncommitted camera/microphone site-request work is saved as WIP commit 61d9b53 on local branch `site-permissions` (unreviewed, based on 50bfb7b).
 
+## Chromium Settings redesign (2026-12-06, `cx-settings-redesign`)
+
+- Branch `cx-settings-redesign` from `cx-visual-match` (f0a4c25), local, not pushed or merged. Settings rebuilt as the Mac's redesigned window (nine pages, search, grouped cards, Mac motion) and the spec 3.0.0 display settings implemented: default page zoom (Ctrl+= / Ctrl+- / Ctrl+0, per-site zoom.json, Reset All) and minimum font size, live on open pages. Details, evidence and what was left out: BUGS.md. PARITY.md: Chromium removed from the Settings redesign row (iOS remains).
+- Verified on Zorin (private Xvfb + Openbox), stock and patched CEF: zero Birch warnings; unit spec 857, ui-channel 519, sidebar-store 60, commandbar 30, import 157; UI and motion lint clean; GUI shell, channel, sidebar(+restore), private, settings(+relaunch), motion all pass (335 app checks per build). Preview state `tests/preview/states/settings/mac-reference.json` is the Mac's fixture values for measuring.
+
 ## Chromium macOS UX pass: approved gated items (2026-12-05)
 
 - Owner approvals, 2026-12-05 (in chat): the sidebar media player (including the UI-channel widening), real site favicons (new https icon requests, per normal profile, never private), and using the patched see-through CEF for the command bar, switcher and Peek overlays. Not approved or not attempted: sleeping-tab history/scroll snapshots.

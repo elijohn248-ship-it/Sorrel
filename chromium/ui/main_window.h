@@ -90,6 +90,14 @@ class WindowHost {
   virtual std::string ChangeSettingNumber(const std::string& name, double value) = 0;
   virtual std::string ChangeSearchEngine(const std::string& name, const std::string& tmpl) = 0;
   virtual void UnblockSite(const std::string& site) = 0;
+  // A site list (core::settings_edit::IsListSetting) gains or loses |site|.
+  virtual std::string ChangeSettingList(const std::string& list, const std::string& site, bool add) = 0;
+  // Settings ▸ Websites: sites keeping a zoom of their own, and Reset All.
+  virtual size_t SiteZoomCount() const = 0;
+  virtual void ResetSiteZooms() = 0;
+  // Memory & Storage ▸ Cache ▸ Empty: every normal context's HTTP cache;
+  // |done| runs on the UI thread afterwards.
+  virtual void EmptyCache(std::function<void()> done) = 0;
   // keybindings.json changed: every window rereads it and registers its keys.
   virtual void KeybindingsChanged() = 0;
   virtual void UpdateSidebarSettings(double edge,double overshoot,double delay,double speed) = 0;
@@ -373,6 +381,12 @@ class MainWindow : public CefWindowDelegate,
   void SettingsOpenImport() override;
   void SettingsOpenUbol() override;
   void SettingsFreeMemory() override;
+  std::string SettingsListChange(const std::string& list, const std::string& site, bool add) override;
+  size_t SettingsZoomSites() override;
+  void SettingsZoomReset() override;
+  size_t SettingsHistoryPages() override;
+  void SettingsOpenHistory() override;
+  void SettingsEmptyCache(std::function<void()> done) override;
   std::vector<core::settings_edit::ShortcutRow> SettingsShortcuts() override;
   core::settings_edit::ShortcutCheck SettingsShortcutChange(ShortcutOp op, const std::string& command,
                                                             const std::string& stroke) override;

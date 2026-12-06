@@ -51,7 +51,14 @@ void Shell::Load(const std::string& profile_dir) {
   site_controls::Init(&settings_, profile_dir_);
   library::Init(profile_dir_);
   favicons_ = std::make_unique<core::FaviconStore>(core::JoinPath(profile_dir_, "favicons"));
+  zoom_ = std::make_unique<core::ZoomStore>(core::JoinPath(profile_dir_, "zoom.json"));
+  zoom_->Load();
+  engine::SetZoomStore(zoom_.get());
   SetIconClearer([this](int64_t since, const std::string& site_key) -> size_t {
+    // Forget This Site also forgets the site's own zoom (the Mac's ZoomStore.forget).
+    if (!site_key.empty() && zoom_ && zoom_->Forget(site_key) > 0) {
+      for (ui::MainWindow* w : windows()) w->SettingsChanged();
+    }
     const size_t n = favicons_ ? favicons_->Forget(since, site_key) : 0;
     if (n > 0) IconsChanged();
     return n;
@@ -88,6 +95,9 @@ void Shell::OnEngineReady() {
       else window->RefreshHistory();
     }
   });
+  // Settings ▸ Websites: the default zoom and minimum font size, before the
+  // first page.
+  engine::SetPageDisplay({settings_.defaultPageZoom, static_cast<int>(settings_.minimumFontSize)});
   std::vector<core::WindowSession> sessions = store_->RestoreWindows();
   for (const auto& session : sessions) {
     ui::WindowContext ctx;
@@ -608,6 +618,12 @@ std::string Shell::ChangeSettingNumber(const std::string& name, double value) {
   const std::string error = SaveSettingsChange();
   platform::Log("settings: " + name + " changed");
   if (name == "removeHistoryAfterDays") library::PruneHistory(settings_.removeHistoryAfterDays);
+  if (name == "defaultPageZoom" || name == "minimumFontSize") {
+    // Every open page takes the new minimum font size, and the new default
+    // zoom unless its site keeps a zoom of its own (the Mac's
+    // applyDisplaySettings).
+    engine::SetPageDisplay({settings_.defaultPageZoom, static_cast<int>(settings_.minimumFontSize)});
+  }
   if (name == "sleepTabsAfterMinutes" || name == "archiveAfterHours") {
     // The new limit counts now, not at the next five-minute check.
     const std::vector<CefRefPtr<ui::MainWindow>> windows = windows_;
@@ -636,6 +652,30 @@ void Shell::UnblockSite(const std::string& site) {
   std::string key;
   if (!core::settings_edit::ValidSite(site) || !site_controls::SetOff(site, false, false, &key)) return;
   NotifySettingsChanged();
+}
+
+std::string Shell::ChangeSettingList(const std::string& list, const std::string& site, bool add) {
+  const bool changed = add ? core::settings_edit::ListAdd(&settings_, list, site)
+                           : core::settings_edit::ListRemove(&settings_, list, site);
+  if (!changed) return add ? "That is not a site name." : std::string();
+  const std::string error = SaveSettingsChange();
+  platform::Log("settings: " + list + (add ? " gained a site" : " lost a site"));
+  NotifySettingsChanged();
+  return error;
+}
+
+void Shell::ResetSiteZooms() {
+  engine::ResetSiteZooms();
+  NotifySettingsChanged();
+}
+
+void Shell::EmptyCache(std::function<void()> done) {
+  engine::ClearScope scope;
+  scope.cache = true;
+  engine::ClearStoredData(scope, [done](const engine::ClearOutcome& outcome) {
+    platform::Log(std::string("settings: cache emptied=") + (outcome.cache_cleared ? "yes" : "no"));
+    if (done) done();
+  });
 }
 
 void Shell::KeybindingsChanged() {

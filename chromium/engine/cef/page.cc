@@ -7,6 +7,7 @@
 // without a user gesture are blocked; another app is never launched (CEF's
 // default for external protocols is to refuse).
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <mutex>
 #include <set>
@@ -40,6 +41,26 @@ namespace {
 int g_live_browsers = 0;
 EngineStats g_stats;
 NavigationPolicy g_policy;
+PageDisplay g_display;
+core::ZoomStore* g_zoom_store = nullptr;
+// Empties Chromium's own per-host zoom list of a context (see ApplyZoom).
+void ClearChromiumHostZooms(CefRefPtr<CefRequestContext> context) {
+  if (!context) return;
+  CefRefPtr<CefValue> current = context->GetPreference("partition.per_host_zoom_levels");
+  if (current && current->GetType() == VTYPE_DICTIONARY && current->GetDictionary()->GetSize() == 0) return;
+  CefRefPtr<CefValue> empty = CefValue::Create();
+  empty->SetDictionary(CefDictionaryValue::Create());
+  CefString error;
+  if (!context->SetPreference("partition.per_host_zoom_levels", empty, error)) {
+    platform::Log("display: Chromium's per-host zoom list not emptied: " + error.ToString());
+  }
+}
+
+// Private profiles, so a display change reaches their contexts too.
+std::vector<std::weak_ptr<Profile>>& PrivateProfiles() {
+  static std::vector<std::weak_ptr<Profile>> list;
+  return list;
+}
 PopupHandler g_popup_handler;
 
 // What the person said yes to (other apps, page-started downloads) until
@@ -188,6 +209,7 @@ class PrivateContextHandler : public CefRequestContextHandler {
       CefRefPtr<CefRequestContext> context) override {
     RegisterBirchSchemeHandler(context);
     privacy::ApplyProfilePrefs(context, "private");
+    ApplyDisplayPrefs(context, false);
   }
 
  private:
@@ -205,6 +227,96 @@ void SetNavigationPolicy(const NavigationPolicy& policy) {
   platform::Log(std::string("nav: policy https-first=") +
                 (policy.https_first ? "on" : "off") + " clean-urls=" +
                 (policy.strip_tracking_parameters ? "on" : "off"));
+}
+
+// ---- page display: default zoom and minimum font size -------------------------------------
+
+namespace {
+
+// Every web context with its profile (normal, separate-login spaces, the
+// private ones still alive).
+std::vector<std::shared_ptr<Profile>> WebProfiles() {
+  std::vector<std::shared_ptr<Profile>> all = Profile::AllStored();
+  for (const auto& weak : PrivateProfiles()) {
+    if (auto p = weak.lock()) all.push_back(p);
+  }
+  return all;
+}
+
+void SetPref(CefRefPtr<CefRequestContext> context, const char* name, CefRefPtr<CefValue> value,
+             const char* label) {
+  CefString error;
+  if (!context->SetPreference(name, value, error)) {
+    platform::Log(std::string("display: pref ") + name + " (" + label + ") not set: " + error.ToString());
+  }
+}
+
+}  // namespace
+
+void ApplyDisplayPrefs(CefRefPtr<CefRequestContext> context, bool ui) {
+  if (!context) return;
+  const char* label = ui ? "ui" : "web";
+  CefRefPtr<CefValue> font = CefValue::Create();
+  font->SetInt(ui ? 0 : g_display.minimum_font_size);
+  SetPref(context, "webkit.webprefs.minimum_font_size", font, label);
+  // Chromium's default zoom for the default storage partition (the key
+  // Chromium 158 files it under is "x", as its own per-host list shows). It
+  // takes effect from the next launch only; Birch sets each page's zoom
+  // itself meanwhile (Client::ApplyZoom).
+  CefRefPtr<CefDictionaryValue> partitions = CefDictionaryValue::Create();
+  partitions->SetDouble("x", ui ? 0.0 : core::ZoomStore::CefLevel(g_display.default_zoom));
+  CefRefPtr<CefValue> zoom = CefValue::Create();
+  zoom->SetDictionary(partitions);
+  SetPref(context, "partition.default_zoom_level", zoom, label);
+}
+
+void SetPageDisplay(const PageDisplay& display) {
+  g_display.default_zoom = core::ZoomStore::Clamp(display.default_zoom);
+  g_display.minimum_font_size = std::clamp(display.minimum_font_size, 0, 72);
+  for (const auto& profile : WebProfiles()) {
+    ApplyDisplayPrefs(profile->context(), false);
+    for (Page* page : profile->live_pages()) {
+      page->RefreshZoom();
+    }
+  }
+  platform::Log("display: default zoom " + std::to_string(static_cast<int>(g_display.default_zoom * 100 + 0.5)) +
+                "%, minimum font " + std::to_string(g_display.minimum_font_size));
+}
+
+const PageDisplay& CurrentPageDisplay() { return g_display; }
+
+void SetZoomStore(core::ZoomStore* store) { g_zoom_store = store; }
+
+void ResetSiteZooms() {
+  if (g_zoom_store) g_zoom_store->ResetAll();
+  for (const auto& profile : Profile::AllStored()) {
+    for (Page* page : profile->live_pages()) {
+      page->RefreshZoom();
+    }
+    ClearChromiumHostZooms(profile->context());
+  }
+  platform::Log("display: every site zoom reset");
+}
+
+std::string ChromiumHostZoomsForTest() {
+  if (!platform::IsTestRun()) return "{}";
+  CefRefPtr<CefValue> v =
+      Profile::Normal()->context()->GetPreference("partition.per_host_zoom_levels");
+  if (!v || v->GetType() != VTYPE_DICTIONARY) return "{}";
+  CefRefPtr<CefDictionaryValue> partitions = v->GetDictionary();
+  std::string out = "{";
+  CefDictionaryValue::KeyList keys;
+  partitions->GetKeys(keys);
+  for (const CefString& key : keys) {
+    CefRefPtr<CefDictionaryValue> hosts = partitions->GetDictionary(key);
+    if (!hosts) continue;
+    CefDictionaryValue::KeyList names;
+    hosts->GetKeys(names);
+    for (const CefString& name : names) {
+      out += (out.size() > 1 ? "," : "") + std::string("\"") + name.ToString() + "\"";
+    }
+  }
+  return out + "}";
 }
 
 void PostUI(std::function<void()> fn, int64_t delay_ms) {
@@ -251,9 +363,20 @@ std::shared_ptr<Profile> Profile::NewPrivate() {
   extensions::PrepareBuiltInBlocking();  // uBOL doesn't run off the record
   // An empty cache_path makes Chromium's off-the-record storage.
   CefRequestContextSettings settings;
-  return std::make_shared<Profile>(
+  auto profile = std::make_shared<Profile>(
       true, CefRequestContext::CreateContext(settings,
                                              new PrivateContextHandler()));
+  auto& list = PrivateProfiles();
+  list.erase(std::remove_if(list.begin(), list.end(), [](const auto& w) { return w.expired(); }),
+             list.end());
+  list.push_back(profile);
+  return profile;
+}
+
+core::ZoomStore* Profile::zoom_store() {
+  if (!private_) return g_zoom_store;
+  if (!own_zoom_) own_zoom_ = std::make_unique<core::ZoomStore>();  // memory only
+  return own_zoom_.get();
 }
 
 namespace {
@@ -343,6 +466,30 @@ class Page::Client : public CefClient,
     return true;
   }
 
+  // The zoom this page's site should show (its own level in the profile's
+  // store, or the default page zoom), set when it differs from what
+  // Chromium shows. Called on every main-frame commit and load end, and
+  // when the default or a site's level changes.
+  void ApplyZoom() {
+    if (!browser_ || !profile_) return;
+    const std::string host = HostOf(committed_url_);
+    const double factor = host.empty() || !profile_->zoom_store()
+                              ? core::ZoomStore::Clamp(g_display.default_zoom)
+                              : profile_->zoom_store()->Level(host, g_display.default_zoom);
+    const double level = core::ZoomStore::CefLevel(factor);
+    CefRefPtr<CefBrowserHost> host_ptr = browser_->GetHost();
+    if (std::fabs(host_ptr->GetZoomLevel() - level) <= 1e-3) return;
+    host_ptr->SetZoomLevel(level);
+    // CEF's zoom is Chromium's per-host zoom, which Chromium also writes to
+    // its own preferences, and a preference cannot move Chromium's live
+    // default (checked: "partition.default_zoom_level" changes nothing until
+    // a relaunch). So every site Birch shows at a default other than 100 %
+    // would land in that list, a record of visited sites Clear Browsing Data
+    // would not reach. Birch's store is the only record: Chromium's list is
+    // emptied after each change (private contexts keep theirs in memory).
+    if (!private_) ClearChromiumHostZooms(browser_->GetHost()->GetRequestContext());
+  }
+
   // CefDisplayHandler
   void OnAddressChange(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
                        const CefString& url) override {
@@ -366,6 +513,7 @@ class Page::Client : public CefClient,
       }
     }
     if (profile_) profile_->NoteOrigin(Origin(committed_url_));
+    ApplyZoom();
     if (IsShowingWarning()) {
       display_url_ = warning_http_url_;
       // Birch's "not secure" page shows under the http address (spec S5):
@@ -404,6 +552,7 @@ class Page::Client : public CefClient,
     loading_ = loading;
     can_back_ = back;
     can_forward_ = forward;
+    if (!loading) ApplyZoom();
     if (observer_) {
       observer_->OnPageLoading(loading, back, forward);
     }
@@ -1693,6 +1842,42 @@ void Page::Stop() {
     client_->browser_->StopLoad();
   }
 }
+bool Page::Zoom(int direction) {
+  if (!client_ || !client_->browser_ || !profile_) return false;
+  const double now = zoom_factor();
+  const double next = direction > 0   ? core::ZoomStore::ZoomIn(now)
+                      : direction < 0 ? core::ZoomStore::ZoomOut(now)
+                                      : core::ZoomStore::Clamp(g_display.default_zoom);
+  const std::string host = HostOf(client_->committed_url_);
+  core::ZoomStore* store = profile_->zoom_store();
+  if (host.empty() || !store || !store->Set(host, next, g_display.default_zoom)) {
+    // No site to remember it for (about:blank): this page alone.
+    client_->browser_->GetHost()->SetZoomLevel(core::ZoomStore::CefLevel(next));
+    return true;
+  }
+  // Every open page sharing the store follows its site's new level.
+  std::vector<std::shared_ptr<Profile>> profiles;
+  if (profile_->is_private()) profiles.push_back(profile_);
+  else profiles = Profile::AllStored();
+  for (const auto& profile : profiles) {
+    for (Page* page : profile->live_pages()) {
+      page->RefreshZoom();
+    }
+  }
+  platform::Log("zoom: " + std::string(direction > 0 ? "in" : direction < 0 ? "out" : "reset") + " to " +
+                std::to_string(static_cast<int>(next * 100 + 0.5)) + "%");
+  return true;
+}
+
+void Page::RefreshZoom() {
+  if (client_) client_->ApplyZoom();
+}
+
+double Page::zoom_factor() const {
+  if (!client_ || !client_->browser_) return 1;
+  return core::ZoomStore::FromCefLevel(client_->browser_->GetHost()->GetZoomLevel());
+}
+
 void Page::Focus() {
   if (client_->view_) {
     client_->view_->RequestFocus();
