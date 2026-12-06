@@ -276,13 +276,14 @@ BIRCH_TEST_SCENARIO(motion) {
            HelperNormal(), L("sidebar-helper"));
   });
   EvalStep("sidebar: transitions", sidebar, "sidebar-tx",
-           TransitionProbe({".tabs li.tab", ".tabs li.tab .close", "#back", "#library-button .ring-fill",
+           TransitionProbe({".tabs li.tab.selected", ".tabs li.tab .close", "#back", "#library-button .ring-fill",
                             ".library-tabs button", ".site-block", "#ask-card button", "#clear-card button"}));
   Then("check the sidebar's transitions", [] {
-    // Row: background fades 160 ms and the press scale 180 ms; the close x
+    // The selected row: its highlight fades in over the Mac's 220 ms (a row
+    // losing it takes 100 ms) and the press scale 180 ms; the close x
     // fades in 140 ms; buttons crossfade 160 ms; the download ring moves 180 ms.
-    Expect("motion", "sidebar tab row transitions (fade-glide, move-glide) on the glide curve",
-           ".tabs li.tab=160,180|glide", L("sidebar-tx").substr(0, L("sidebar-tx").find(" ; ")));
+    Expect("motion", "the selected row's highlight fades in over the Mac's 220 ms (fade-select), press move-glide",
+           ".tabs li.tab.selected=220,180|glide", L("sidebar-tx").substr(0, L("sidebar-tx").find(" ; ")));
     const std::string tx = L("sidebar-tx");
     platform::Log("motion: sidebar transitions: " + tx);
     Expect("motion", "the close x fades in with fade-in", "yes",
@@ -305,13 +306,13 @@ BIRCH_TEST_SCENARIO(motion) {
   EmulateStep("sidebar: emulate Reduce Motion", sidebar, true);
   EvalStep("sidebar: helper probe (reduced)", sidebar, "sidebar-helper-r", kHelperProbe);
   EvalStep("sidebar: transitions (reduced)", sidebar, "sidebar-tx-r",
-           TransitionProbe({".tabs li.tab", "#library-button .ring-fill", "#back"}));
+           TransitionProbe({".tabs li.tab.selected", "#library-button .ring-fill", "#back"}));
   EmulateStep("sidebar: clear the emulation", sidebar, false);
   Then("check Reduce Motion in the sidebar", [] {
     Expect("motion", "Reduce Motion: movement tokens 0, fades kept, helpers drop transform",
            HelperReduced(), L("sidebar-helper-r"));
     Expect("motion", "Reduce Motion: the row's press scale and the ring stop moving, the fade stays",
-           ".tabs li.tab=160,0|glide ; #library-button .ring-fill=0|glide ; #back=160,160,160,0|glide",
+           ".tabs li.tab.selected=220,0|glide ; #library-button .ring-fill=0|glide ; #back=160,160,160,0|glide",
            L("sidebar-tx-r"));
   });
 

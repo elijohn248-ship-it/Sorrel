@@ -61,7 +61,7 @@
     }
     if (!dialog.open) {
       dialog.showModal();
-      BirchMotion.enter(dialog);
+      BirchMotion.enter(dialog, BirchMotion.timings.library);
     }
     if (navigationFocused) $("lib-tab-" + section).focus();
     else if (section === "history") $("history-search").focus();

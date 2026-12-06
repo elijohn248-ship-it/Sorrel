@@ -45,5 +45,16 @@ inline constexpr double kCardLineAlpha = 0x26 / 255.0;
 void PaintCardLine(double card_x, double card_y, double card_w, double card_h, double radius,
                    double scale, int x0, int y0, int w, int h, std::vector<unsigned char>* rgba);
 
+// The Mac's floating sidebar shadow (spec/visual, `sidebar` while peeking:
+// black at 0x4D, 24 pt blur, 6 pt down), as CSS box-shadow draws it: a
+// Gaussian (sigma = blur / 2) blurred copy of the box (x, y, w, h, points,
+// window coordinates) moved by the offset. Writes straight RGBA (black with
+// that alpha) for device pixels [x0, x0+w) × [y0, y0+h) at |scale|.
+inline constexpr double kFloatShadowAlpha = 0x4D / 255.0;
+inline constexpr double kFloatShadowBlur = 24;
+inline constexpr double kFloatShadowOffsetY = 6;
+void PaintFloatShadow(double box_x, double box_y, double box_w, double box_h, double scale,
+                      int x0, int y0, int w, int h, std::vector<unsigned char>* rgba);
+
 std::string Sha256(const std::vector<unsigned char>& bytes);
 }

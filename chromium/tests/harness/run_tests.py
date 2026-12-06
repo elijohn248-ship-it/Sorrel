@@ -333,7 +333,7 @@ def test_sidebar():
 def test_sidebar_layout():
     def shots(proc):
         paths = []
-        stages = ("short", "maximized", "fullscreen", "midslide") if A.platform == "linux" else (
+        stages = ("short", "maximized", "fullscreen", "floating", "midslide") if A.platform == "linux" else (
             "short", "fullscreen")
         for stage in stages:
             if stage != "short" and not wait_marker(

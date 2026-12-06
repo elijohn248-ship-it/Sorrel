@@ -15,9 +15,13 @@
     leave: "cubic-bezier(0.4, 0, 1, 1)",
     glide: "cubic-bezier(0.4, 0, 0.2, 1)",
     // motion.css --ease-spring: a critically damped spring for page moves.
+    // AppKit's easeOut (motion.css --ease-out): rows added or removed.
+    out: "cubic-bezier(0, 0, 0.58, 1)",
     spring: "linear(0, 0.048, 0.155, 0.282, 0.407, 0.521, 0.619, 0.701, 0.768, 0.821, 0.863, 0.896, 0.921, 0.941, 0.956, 0.967, 0.975, 0.982, 0.986, 0.99, 0.993, 0.995, 0.996, 0.997, 1)",
   };
   const durations = { settle: 220, leave: 140, glide: 180, spring: 560 };
+  // The Mac's own timings for some interactions (motion.css, spec/visual/motion.md).
+  const timings = { space: 300, library: 280, toast: 300, row: 200, switcher: 220 };
   const fades = { in: 140, out: 120, glide: 160, theme: 420 }; // motion.css --fade-*
   const query = window.matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -50,27 +54,32 @@
     });
   }
 
-  function enter(el) {
+  // |ms|: a Mac timing from `timings` instead of the curve's own duration;
+  // |curve|: another curve (rows use "out", as AppKit's table does).
+  function enter(el, ms, curve = "settle") {
     return animate(
       el,
       [
         { opacity: 0, transform: "translateY(-4px) scale(0.98)" },
         { opacity: 1, transform: "none" },
       ],
-      "settle"
+      curve,
+      ms
     );
   }
 
-  function leave(el, done) {
+  function leave(el, done, ms, curve = "leave") {
     const a = animate(
       el,
       [
         { opacity: 1, transform: "none" },
         { opacity: 0, transform: "scale(0.97)" },
       ],
-      "leave"
+      curve,
+      ms
     );
     a.finished.then(done, done);
+    return a;
   }
 
   // Opacity only: movement never enters, so Reduce Motion changes nothing.
@@ -89,18 +98,22 @@
   // Reduce Motion: a crossfade.
   // `incoming` is one element or a list (the rows of a page whose other
   // rows hold still); `width` is the page's width in px when it is a list.
-  function slide(outgoing, incoming, direction, offset = 0, width = 0) {
+  // |settle|: a switch by click or key, the Mac's 300 ms on the settle
+  // curve; otherwise (a swipe let go) the spring.
+  function slide(outgoing, incoming, direction, offset = 0, width = 0, settle = false) {
     const d = direction < 0 ? -1 : 1;
     const travel = (sign) => (width ? `${sign * width}px` : `${sign * 100}%`);
+    const curve = settle ? "settle" : "spring";
+    const ms = settle ? timings.space : undefined;
     const out = animate(outgoing, [
       { opacity: 1, transform: `translateX(${offset}px)` },
       { opacity: 0, transform: `translateX(${travel(-d)})` },
-    ], "spring");
+    ], curve, ms);
     const list = Array.isArray(incoming) ? incoming : [incoming];
     const into = list.map((el) => animate(el, [
       { opacity: 0.4, transform: `translateX(calc(${travel(d)} + ${offset}px))` },
       { opacity: 1, transform: "none" },
-    ], "spring"));
+    ], curve, ms));
     return Promise.all([out.finished, ...into.map((a) => a.finished)]).then(() => {
       for (const a of into) a.cancel?.();
     }, () => {});
@@ -110,6 +123,7 @@
     slide,
     curves: Object.freeze(curves),
     durations: Object.freeze(durations),
+    timings: Object.freeze(timings),
     fades: Object.freeze(fades),
     fadeIn,
     fadeOut,

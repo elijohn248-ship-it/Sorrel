@@ -12,3 +12,6 @@ The Mac files in this folder are the reference (`README.md`). This list is the C
 | Vibrancy | `NSVisualEffectView` materials (command bar, find bar, switcher, Settings) | flat `--surface` colours, or the patched CEF's see-through overlays | No behind-window blur in CEF. |
 | Scrollbars, menus, text cursors, standard controls' insides | AppKit's | Chromium's / GTK's | Platform chrome; the README already leaves these out of the dump. |
 | Bundled-page icon | `sparkles` symbol at 55 % | Birch leaf | Different icon sets; same slot, size and tint. |
+| Floating sidebar corners on stock CEF | 8 pt on all four corners | left corners rounded (the card's corner masks), right corners square; all four rounded on the patched see-through CEF | An opaque CEF browser view can't show the page through its corners. |
+| Floating sidebar shadow | grows and fades with the slide | appears when the reveal lands, goes when the hide starts | A native image overlay; redrawing it every frame of a slide would cost more than it shows. |
+| Floating sidebar inset on Linux | 8 pt | 4 px, the card's Linux inset | Follows the card's inset (above). |

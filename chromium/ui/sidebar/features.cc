@@ -19,6 +19,23 @@ namespace {
 // poll (X11, Windows) reveals from the screen edge; without it (Wayland) the
 // HTML hover strip inside this thin view does.
 constexpr int HoverInset() { return kCardBorder; }
+// Floating (revealed from hidden, or sliding), the sidebar sits inset from
+// the window's edges by the card's inset, as the Mac's (spec/visual,
+// window.sidebar-peeking: 8 pt from the left, top and bottom).
+constexpr int FloatInset() { return kCardBorder; }
+// The shadow's band beside the floating sidebar: where a 24 pt blur fades out.
+constexpr int kShadowBand = 28;
+// The shadow view acts on nothing; CEF's image views need a delegate, and it
+// puts an opaque default background back on theme changes.
+class InertDelegate : public CefButtonDelegate {
+ public:
+  void OnButtonPressed(CefRefPtr<CefButton>) override {}
+  void OnThemeChanged(CefRefPtr<CefView> view) override {
+    view->SetBackgroundColor(CefColorSetARGB(0, 0, 0, 0));
+  }
+ private:
+  IMPLEMENT_REFCOUNTING(InertDelegate);
+};
 }  // namespace
 CefSize MainWindow::GetPreferredSize(CefRefPtr<CefView> view) {
   if(sidebar_spacer_ && view->IsSame(sidebar_spacer_))
@@ -94,8 +111,13 @@ void MainWindow::LayoutSidebar() {
   // Compositor slide: the view is full width (see-through) while it moves.
   if (sidebar_sliding_) visible = sidebar_compositor_ ? width : sidebar_slide_width_;
   visible = std::clamp(visible, 1, width);
-  const int height = std::max(1, window_->GetBounds().height - top);
-  const CefRect bounds(0, top, visible, height);
+  // Floating: the Mac's inset from the window's left, top and bottom edges;
+  // its own gradient, line and shadow. At rest hidden or pinned: flush.
+  const bool floating = sidebar_sliding_ || sidebar_mode_ == "peeking";
+  const int window_height = window_->GetBounds().height;
+  const int y = floating ? std::max(top, FloatInset()) : top;
+  const int height = std::max(1, window_height - y - (floating ? FloatInset() : 0));
+  const CefRect bounds(floating ? FloatInset() : 0, y, visible, height);
   if (sidebar_overlay_->GetBounds() != bounds) { sidebar_overlay_->SetBounds(bounds); ++sidebar_bounds_sets_; }
   // The browser keeps its full width and only moves, so sliding never
   // resizes (relays out) the sidebar page; the holder clips the rest. A
@@ -125,6 +147,7 @@ void MainWindow::LayoutSidebar() {
       !sidebar_sliding_ && sidebar_mode_ != "peeking", window_bounds.width,
       window_bounds.height, page_x, top, card_known ? card_origin.y : 0,
       card_known ? card_origin.y + card_height : 0, RoundedCard::radius()));
+  PlaceFloatShadow(bounds, sidebar_mode_ == "peeking" && !sidebar_sliding_);
   // Mid-slide only the sidebar moves (one view per step): the move area and
   // the sensors are placed where it lands.
   if (sidebar_sliding_) return;
@@ -279,6 +302,47 @@ void MainWindow::LandCompositorSlideLater(int generation, bool hide, int ms) {
 
 // Only where there is no global cursor (native Wayland): X11 and Windows
 // keep their pointer poll, which also reaches past the window edge.
+void MainWindow::CreateFloatShadow() {
+  if (!window_) return;
+  // CEF's image-bearing view is a LabelButton; disabled, unfocusable, inert.
+  float_shadow_ = CefLabelButton::CreateLabelButton(new InertDelegate(), "");
+  float_shadow_->SetEnabled(false);
+  float_shadow_->SetFocusable(false);
+  float_shadow_->SetInkDropEnabled(false);
+  float_shadow_->SetInsets(CefInsets(0, 0, 0, 0));
+  float_shadow_->SetBackgroundColor(CefColorSetARGB(0, 0, 0, 0));
+  float_shadow_overlay_ = window_->AddOverlayView(float_shadow_, CEF_DOCKING_MODE_CUSTOM, false);
+  float_shadow_overlay_->SetVisible(false);
+}
+// The shadow's part beside the sidebar's right edge (the rest is under the
+// sidebar or off the window), redrawn only when the sidebar's place changes.
+void MainWindow::PlaceFloatShadow(const CefRect& sidebar, bool show) {
+  if (!float_shadow_overlay_ || !float_shadow_overlay_->IsValid() || !window_) return;
+  const int window_height = window_->GetBounds().height;
+  const CefRect band(sidebar.x + sidebar.width, sidebar.y, kShadowBand,
+                     std::max(1, std::min(window_height - sidebar.y, sidebar.height + kShadowBand / 2)));
+  show = show && sidebar.width > 0 && sidebar.height > 0;
+  if (show) {
+    CefRefPtr<CefDisplay> display = window_->GetDisplay();
+    const float scale = display && display->GetDeviceScaleFactor() > 0 ? display->GetDeviceScaleFactor() : 1.0f;
+    if (band != float_shadow_painted_ || scale != float_shadow_scale_) {
+      float_shadow_painted_ = band;
+      float_shadow_scale_ = scale;
+      const int x0 = static_cast<int>(std::lround(band.x * scale));
+      const int y0 = static_cast<int>(std::lround(band.y * scale));
+      const int w = std::max(1, static_cast<int>(std::lround((band.x + band.width) * scale)) - x0);
+      const int h = std::max(1, static_cast<int>(std::lround((band.y + band.height) * scale)) - y0);
+      std::vector<unsigned char> rgba;
+      core::PaintFloatShadow(sidebar.x, sidebar.y, sidebar.width, sidebar.height, scale, x0, y0, w, h, &rgba);
+      CefRefPtr<CefImage> image = CefImage::CreateImage();
+      image->AddBitmap(scale, w, h, CEF_COLOR_TYPE_RGBA_8888, CEF_ALPHA_TYPE_POSTMULTIPLIED,
+                       rgba.data(), rgba.size());
+      float_shadow_->SetImage(CEF_BUTTON_STATE_DISABLED, image);
+    }
+    if (float_shadow_overlay_->GetBounds() != band) float_shadow_overlay_->SetBounds(band);
+  }
+  if (float_shadow_overlay_->IsVisible() != show) float_shadow_overlay_->SetVisible(show);
+}
 void MainWindow::CreateHoverSensor() {
   if (!window_ || SidebarCursor().has_value()) return;
   sensor_alive_ = std::make_shared<bool>(true);
@@ -322,7 +386,7 @@ void MainWindow::PlaceHoverSensor() {
     bounds = CefRect(start, top, std::max(2, edge - start), height);
     show = at_edge = true;
   } else if (sidebar_mode_ == "peeking" && !sidebar_hiding_ && tolerance > 0) {
-    bounds = CefRect(width, top, tolerance, height);
+    bounds = CefRect(FloatInset() + width, top, tolerance, height);
     show = true;
   }
   bool replaced = false;
@@ -345,7 +409,7 @@ void MainWindow::PlaceHoverSensor() {
     if (!show) sensor_hovered_ = false;
   }
   if (!page_sensor_overlay_) return;
-  const int page_x = width + tolerance;
+  const int page_x = FloatInset() + width + tolerance;
   const int page_width = window_->GetBounds().width - page_x;
   const bool page_show = sidebar_mode_ == "peeking" && !sidebar_hiding_ && !sidebar_hold_ &&
                          !ask_open_ && page_width > 0;
@@ -655,7 +719,7 @@ void MainWindow::WatchSidebar() {
       bool beside=y>=-1 && y<=bounds.height+1;
       bool reveal=beside && x>=-reach && x<=settings.sidebarHoverEdgeWidth;
       bool inside=beside && x>=-std::max(1.0,reach) &&
-        x<=self->ctx_.store->state().sidebar_width+settings.sidebarExitTolerance;
+        x<=FloatInset()+self->ctx_.store->state().sidebar_width+settings.sidebarExitTolerance;
       core::ui_channel::Message message;message.action="sidebar.mode";
       if(self->sidebar_mode_=="hidden" && reveal) {
         message.text="peeking";self->SidebarAction(message);

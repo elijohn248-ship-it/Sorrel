@@ -280,6 +280,11 @@ class MainWindow : public CefWindowDelegate,
   std::string LayoutForTest() const;
   // Test runs: native SetBounds calls on the sidebar overlay so far.
   int SidebarBoundsSetsForTest() const { return sidebar_bounds_sets_; }
+  // Tests: the floating sidebar's shadow overlay (empty while hidden).
+  CefRect float_shadow_bounds_for_test() const {
+    return float_shadow_overlay_ && float_shadow_overlay_->IsValid() && float_shadow_overlay_->IsVisible()
+               ? float_shadow_overlay_->GetBounds() : CefRect();
+  }
   std::vector<std::string> sidebar_titles() const {
     return sidebar_->RowTitles();
   }
@@ -586,6 +591,10 @@ class MainWindow : public CefWindowDelegate,
   // the revealed sidebar. The app then decides reveal and hide itself.
   CefRefPtr<CefButton> hover_sensor_;
   CefRefPtr<CefOverlayController> hover_sensor_overlay_;
+  CefRefPtr<CefLabelButton> float_shadow_;
+  CefRefPtr<CefOverlayController> float_shadow_overlay_;
+  CefRect float_shadow_painted_;
+  float float_shadow_scale_ = 0;
   // Revealed (Wayland): the page beyond the exit tolerance. The pointer on it
   // is outside the sidebar for certain, however fast it got there (a flick
   // can skip the narrow tolerance strip, and the page cannot see the pointer
@@ -597,6 +606,10 @@ class MainWindow : public CefWindowDelegate,
   int64_t sensor_placed_ms_ = 0;
   int hide_generation_ = 0;
   void CreateHoverSensor();
+  // The floating sidebar's shadow (the Mac's, beside its right edge): an
+  // inert image overlay, shown while it rests revealed.
+  void CreateFloatShadow();
+  void PlaceFloatShadow(const CefRect& sidebar, bool show);
   bool UsesHoverSensor() const { return static_cast<bool>(hover_sensor_overlay_); }
   void PlaceHoverSensor();
   void UpdateSensorHide();

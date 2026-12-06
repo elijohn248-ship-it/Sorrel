@@ -487,7 +487,7 @@
       if (li !== before) tabsEl.insertBefore(li, before);
       else before = before.nextSibling;
       if (fresh && state && !spaceDirection) {
-        const animation = BirchMotion.enter(li);
+        const animation = BirchMotion.enter(li, BirchMotion.timings.row, "out");
         animation.finished.then(() => animation.cancel?.(), () => {});
       }
     }
@@ -499,7 +499,7 @@
       }
       li.classList.add("leaving");
       li.inert = true;
-      BirchMotion.leave(li, () => li.remove());
+      BirchMotion.leave(li, () => li.remove(), BirchMotion.timings.row, "out");
     }
   }
 
@@ -1466,7 +1466,9 @@
       // Favorites belong to every space: they hold still while the space's
       // own rows (its name, pinned and open tabs) slide, as on the Mac.
       const rows = [...tabsEl.children].filter((li) => !li.classList.contains("favorite") && !li.classList.contains("leaving"));
-      BirchMotion.slide(ghost, rows, spaceDirection, swipeOffset, tabsEl.clientWidth).then(() => ghost.remove());
+      // A swipe let go lands on the spring; a click or key on the Mac's 300 ms settle.
+      BirchMotion.slide(ghost, rows, spaceDirection, swipeOffset, tabsEl.clientWidth, swipeOffset === 0)
+        .then(() => ghost.remove());
       swipeOffset = 0;
     }
     if (currentSpaceChanged) spaceDirection = 0;

@@ -74,11 +74,12 @@
   Birch.on("toast", (msg) => {
     toast.textContent = String((msg && msg.text) || "");
     toast.hidden = false;
-    if (window.BirchMotion) BirchMotion.enter(toast);
+    // The Mac's toast: 300 ms in and out, gone by itself after 2.6 s.
+    if (window.BirchMotion) BirchMotion.enter(toast, BirchMotion.timings.toast);
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
-      if (window.BirchMotion) BirchMotion.leave(toast, () => { toast.hidden = true; });
+      if (window.BirchMotion) BirchMotion.leave(toast, () => { toast.hidden = true; }, BirchMotion.timings.toast);
       else toast.hidden = true;
-    }, 3500);
+    }, 2600);
   });
 })();

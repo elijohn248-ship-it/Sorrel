@@ -31,6 +31,8 @@
   --hairline: rgba(255, 255, 255, 0.12);
   /* The page card's 0.5 pt line (ContentCard), the same in dark. */
   --card-line: rgba(0, 0, 0, 0.149);
+  /* The floating sidebar's 0.5 pt line (sidebar.floatingBackground). */
+  --float-line: rgba(0, 0, 0, 0.2);
 
   /* Overlay cards (command bar, find, Peek, Settings, Import): the Mac's
      popover material over windowBackgroundColor, a neutral grey. */

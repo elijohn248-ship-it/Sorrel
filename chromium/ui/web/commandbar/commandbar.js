@@ -214,12 +214,13 @@
     glass = Boolean(msg && msg.glass);
     document.documentElement.classList.toggle("floating", glass);
   });
+  // The command bar over 300 ms, the switcher over 220 (TabSwitcher.swift).
   function arrive(el) {
     if (glass) {
       BirchMotion.animate(el, [
         { opacity: 0, transform: "translateY(-6px) scale(0.95)" },
         { opacity: 1, transform: "none" },
-      ], "settle", 300);
+      ], "settle", el === switcher ? BirchMotion.timings.switcher : 300);
     } else {
       BirchMotion.fadeIn(el);
     }

@@ -277,7 +277,9 @@ void CheckMode(const std::string& label, const std::string& mode) {
 #endif
 }
 
-void CheckLayout(const std::string& label, bool require_overflow) {
+// |floating|: revealed from hidden, the Mac's floating sidebar, inset from
+// the window's left, top and bottom edges by the card's inset.
+void CheckLayout(const std::string& label, bool require_overflow, bool floating = false) {
   SidebarEvalStep(label, Main, label, R"JS(
     new Promise(resolve => {
       const start = performance.now();
@@ -303,21 +305,26 @@ void CheckLayout(const std::string& label, bool require_overflow) {
       read();
     })
   )JS");
-  Then("verify " + label, [label, require_overflow] {
+  Then("verify " + label, [label, require_overflow, floating] {
 #if defined(__linux__)
     const auto sidebar = Main()->sidebar_page()->view()->GetBoundsInScreen();
     const auto client = ClientBounds();
-    constexpr int top = ui::kLinuxTopStrip;
-    Expect(kArea, label + " sidebar starts below the drag strip", BoundsText(CefRect(client.x,client.y+top,sidebar.width,client.height-top)), BoundsText(sidebar));
+    const int top = floating ? std::max(ui::kLinuxTopStrip, ui::kCardBorder) : ui::kLinuxTopStrip;
+    const int left = floating ? ui::kCardBorder : 0;
+    const int bottom = floating ? ui::kCardBorder : 0;
+    Expect(kArea, label + (floating ? " floating sidebar inset like the card" : " sidebar starts below the drag strip"),
+           BoundsText(CefRect(client.x + left, client.y + top, sidebar.width, client.height - top - bottom)),
+           BoundsText(sidebar));
 #else
-    constexpr int top = 0;
+    const int top = floating ? ui::kCardBorder : 0;
+    const int bottom = floating ? ui::kCardBorder : 0;
 #endif
     const auto result = Value(label);
     const auto separator = result.find('|');
     const auto width = std::clamp(
         static_cast<int>(Main()->store().state().sidebar_width), 180, 480);
     Expect(kArea, label + " viewport size",
-           std::to_string(width) + "x" + std::to_string(ClientBounds().height - top),
+           std::to_string(width) + "x" + std::to_string(ClientBounds().height - top - bottom),
            result.substr(0, separator));
     Expect(kArea, label + " footer controls within viewport", "yes",
            YesNo(result.find("|fits|") != std::string::npos));
@@ -585,7 +592,17 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
   });
   Sleep(450);
   CheckMode("sidebar stays open under the pointer", "peeking");
-  CheckLayout("hover overlay", true);
+  CheckLayout("hover overlay", true, true);
+  Then("the floating sidebar casts the Mac's shadow beside it", [] {
+    const CefRect sidebar = Main()->sidebar_overlay_bounds();
+    const CefRect shadow = Main()->float_shadow_bounds_for_test();
+    Expect(kArea, "shadow band starts at the floating sidebar's right edge", "yes",
+           YesNo(shadow.width > 0 && shadow.x == sidebar.x + sidebar.width && shadow.y == sidebar.y));
+  });
+#if defined(__linux__)
+  Then("mark the floating screenshot", [] { platform::Log("sidebarlayout: floating screenshot"); });
+  Sleep(500);
+#endif
   SidebarEvalStep("read reveal frame intervals", Main, "frame-intervals", R"JS(
     (() => {
       const intervals = window.hoverIntervals.slice().sort((a,b) => a-b);

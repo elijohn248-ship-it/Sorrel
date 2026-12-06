@@ -47,6 +47,14 @@ body[data-backdrop="window"][data-mode] { background: none; }
 body[data-backdrop="window"] #sidebar-surface { background: none; }
 body[data-backdrop="window"] #grain { display: none; }
 body[data-backdrop="window"] #hover-strip { background: none; z-index: 2; }
+/* Floating (revealed from hidden, or sliding): the Mac's floating sidebar,
+   inset from the window's edges by the app, with a 0.5 pt line; on a
+   see-through view (patched CEF) its 8 pt corners too. The shadow beside it
+   is native (MainWindow::PlaceFloatShadow). */
+body[data-backdrop="own"] #sidebar-surface { box-shadow: inset 0 0 0 0.5px var(--float-line); }
+body.compositor[data-backdrop="own"] { background: transparent; }
+body.compositor[data-backdrop="own"] #sidebar-surface,
+body.compositor[data-backdrop="own"] #grain { border-radius: var(--radius-md); }
 /* Hidden: above the parked surface (compositor), under the hover strip. */
 body[data-backdrop="window"][data-mode="hidden"] #backdrop { z-index: 1; }
 
@@ -302,8 +310,10 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
   border-block: 1px solid transparent;
   background-clip: padding-box;
   border-radius: var(--radius-md);
+  /* The Mac's row highlight: a row losing it fades over 100 ms, the one
+     gaining it over 220 (sidebar.outline.row.*.highlight). */
   transition:
-    background-color var(--fade-glide) var(--ease-glide),
+    background-color var(--fade-deselect) var(--ease-glide),
     transform var(--move-glide) var(--ease-glide);
 }
 .tabs li.tab:hover {
@@ -312,6 +322,9 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
 .tabs li.tab.selected {
   background: var(--selected);
   box-shadow: var(--selected-shadow);
+  transition:
+    background-color var(--fade-select) var(--ease-glide),
+    transform var(--move-glide) var(--ease-glide);
 }
 .tabs li.tab:active {
   transform: scale(0.985);
@@ -547,11 +560,13 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
   border-radius: var(--radius-space);
   font-size: var(--font-md);
   opacity: 0.45;
+  /* The Mac's space icons: 220 ms fades, a 90 ms press to 93 %. */
   transition:
-    background-color var(--fade-glide) var(--ease-glide),
-    opacity var(--fade-glide) var(--ease-glide),
-    transform var(--move-glide) var(--ease-glide);
+    background-color var(--fade-space-icon) var(--ease-glide),
+    opacity var(--fade-space-icon) var(--ease-glide),
+    transform var(--move-press) var(--ease-glide);
 }
+.spaces button:active { transform: scale(0.93); }
 .spaces button:hover { opacity: 0.85; }
 .spaces button[aria-pressed="true"] { background: var(--space-chosen); opacity: 1; }
 

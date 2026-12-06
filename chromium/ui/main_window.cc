@@ -194,6 +194,7 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   sidebar_holder_->AddChildView(sidebar_->view());
   sidebar_overlay_ = window_->AddOverlayView(sidebar_holder_, CEF_DOCKING_MODE_CUSTOM, true);
   sidebar_overlay_->SetVisible(true);
+  CreateFloatShadow();
   CreateHoverSensor();
   bar_ = std::make_unique<CommandBarHost>(this, ctx_.is_private);
   bar_overlay_ = window_->AddOverlayView(bar_->view(), CEF_DOCKING_MODE_CUSTOM, true);

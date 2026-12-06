@@ -100,4 +100,27 @@ void PaintCardLine(double card_x, double card_y, double card_w, double card_h, d
     }
   }
 }
+
+void PaintFloatShadow(double box_x, double box_y, double box_w, double box_h, double scale,
+                      int x0, int y0, int w, int h, std::vector<unsigned char>* rgba) {
+  rgba->assign(static_cast<size_t>(std::max(0, w)) * static_cast<size_t>(std::max(0, h)) * 4, 0);
+  if (w <= 0 || h <= 0 || scale <= 0 || box_w <= 0 || box_h <= 0) return;
+  const double sigma = kFloatShadowBlur / 2;
+  auto phi = [sigma](double d) { return 0.5 * (1 + std::erf(d / (sigma * std::sqrt(2.0)))); };
+  const double top = box_y + kFloatShadowOffsetY, bottom = top + box_h;
+  std::vector<double> across(static_cast<size_t>(w));
+  for (int x = 0; x < w; ++x) {
+    const double px = (x0 + x + 0.5) / scale;
+    across[static_cast<size_t>(x)] = phi(px - box_x) - phi(px - (box_x + box_w));
+  }
+  for (int y = 0; y < h; ++y) {
+    const double py = (y0 + y + 0.5) / scale;
+    const double down = phi(py - top) - phi(py - bottom);
+    for (int x = 0; x < w; ++x) {
+      const double a = kFloatShadowAlpha * down * across[static_cast<size_t>(x)];
+      (*rgba)[(static_cast<size_t>(y) * static_cast<size_t>(w) + static_cast<size_t>(x)) * 4 + 3] =
+          static_cast<unsigned char>(std::lround(std::clamp(a, 0.0, 1.0) * 255));
+    }
+  }
+}
 }

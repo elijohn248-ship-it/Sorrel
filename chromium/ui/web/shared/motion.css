@@ -21,6 +21,19 @@
   --fade-glide: 160ms;
   /* A space's colours crossfading into the next space's. */
   --fade-theme: 420ms;
+  /* Interactions the Mac times on their own (spec/visual/motion.md): a row's
+     highlight arriving / leaving, a space icon's fade and press, a space
+     switch by click or key (swipes use the spring), the Library arriving,
+     a toast in and out, and rows added or removed (AppKit's easeOut). */
+  --fade-select: 220ms;
+  --fade-deselect: 100ms;
+  --fade-space-icon: 220ms;
+  --move-press: 90ms;
+  --move-space: 300ms;
+  --move-library: 280ms;
+  --move-toast: 300ms;
+  --move-row: 200ms;
+  --ease-out: cubic-bezier(0, 0, 0.58, 1);
   /* One turn of a loading spinner (only while a row is loading). */
   --spin: 800ms;
 }
@@ -31,6 +44,11 @@
     --move-leave: 0ms;
     --move-glide: 0ms;
     --move-page: 0ms;
+    --move-press: 0ms;
+    --move-space: 0ms;
+    --move-library: 0ms;
+    --move-toast: 0ms;
+    --move-row: 0ms;
   }
 }
 
