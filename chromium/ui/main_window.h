@@ -80,6 +80,9 @@ class WindowHost {
   virtual bool UpdateInstalling() const = 0;
   virtual std::string UpdateStatus() const = 0;
   virtual void OpenNormalWindow() = 0;
+  // window.show: the first normal window comes forward, or one opens when
+  // only private windows remain.
+  virtual void ShowMainWindow() = 0;
   virtual void OpenBlankMiniWindow(MainWindow* source) = 0;
   // Site icons (core::FaviconStore) for normal windows; nullptr = none.
   virtual core::FaviconStore* Favicons() { return nullptr; }
@@ -246,6 +249,8 @@ class MainWindow : public CefWindowDelegate,
   // A short message in the sidebar ("Favorites can’t go in a split view").
   void Toast(const std::string& text);
   const std::string& last_toast() const { return last_toast_; }
+  // Test runs: the last system action a command took ("folder" for config.open).
+  const std::string& last_action() const { return last_action_; }
   // Find on page (ui/find/find_window.cc): Ctrl+F, Ctrl+G, F3 ...
   FindBar* find_bar() const { return find_.get(); }
   bool find_open() const { return find_ && find_->is_open(); }
@@ -491,6 +496,7 @@ class MainWindow : public CefWindowDelegate,
   // selected tab's site, Clear Browsing Data, Forget This Site.
   void PushSiteControls();
   void ShowClearData();
+  bool RunBrowserCommand(const std::string& id);
 
   void ShowPage(const std::string& item_id);
   // Split view (ui/split/split_window.cc).
@@ -638,7 +644,7 @@ class MainWindow : public CefWindowDelegate,
   CefRefPtr<CefPanel> area_;     // inside it: every page view, placed by LayoutPanes
   std::unique_ptr<SplitView> split_;
   std::vector<double> drag_base_;
-  std::string last_toast_;
+  std::string last_toast_, last_action_;
   bool bar_split_ = false, prepare_pending_ = false;
   bool pending_copy_ = false;
   // The pane the app last asked to take the keyboard, and when: a pane that

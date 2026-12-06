@@ -56,6 +56,8 @@ void SetLinkHandler(std::function<void(const std::vector<std::string>&)> handler
 
 // Browsers still alive (pages not yet torn down), for shutdown.
 int LiveBrowserCount();
+// Test runs: how many Page::Print requests were made (none opens a dialog).
+int PrintRequestsForTest();
 // Called (UI thread) each time a browser finishes closing.
 void SetBrowserClosedListener(std::function<void()> listener);
 
@@ -201,6 +203,10 @@ class Page {
   void Forward();
   void Reload(bool ignore_cache = false);
   void Stop();
+  // tab.print: Chromium's own print dialog for this page (CefBrowserHost::Print).
+  // Test runs record the request instead of opening a dialog. False when the
+  // page has no browser yet.
+  bool Print();
   void Focus();
   // The page's view has the keyboard (tests; the window decides focus).
   bool HasFocus() const;

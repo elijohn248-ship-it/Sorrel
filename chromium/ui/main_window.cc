@@ -386,7 +386,11 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     core::ui_channel::Message message;message.action="sidebar.mode";
     message.text=sidebar_mode_=="pinned"?"hidden":"pinned";SidebarAction(message);
   } else if (id == "data.clear" || id == "data.clearRecent" || id == "history.clear") {
+    if (ctx_.is_private) return false;
     ShowClearData();
+  } else if (id == "tab.print" || id == "window.show" || id == "config.open" || id == "cache.empty" ||
+             id == "blocking.toggleSite" || id == "updates.check") {
+    return RunBrowserCommand(id);
   } else if (id == "tabs.sleepSpace") {
     const size_t slept = ctx_.host->SleepSpace(this, ctx_.session.current_space_id);
     Toast(slept == 0 ? "No other tabs in this space to put to sleep" :
@@ -404,7 +408,7 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     if (find_open()) find_->Close(false);
     if (settings_open()) settings_->Close(false);
     import_->Show();
-  } else if (id == "settings.open" || id == "settings.storage") {
+  } else if (id == "settings.open" || id == "settings.storage" || id == "extensions.manage") {
     // Settings: a card in normal windows only. Ctrl+, again closes it.
     if (!settings_ || destroyed_ || closing_window_) return false;
     if (settings_->is_open() && id == "settings.open") {
@@ -413,7 +417,7 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
       ClosePeek();
       if (find_open()) find_->Close(false);
       if (import_ && import_->is_open()) import_->Close(false);
-      settings_->Show(id == "settings.storage" ? "memory" : "");
+      settings_->Show(id == "settings.storage" ? "memory" : id == "extensions.manage" ? "extensions" : "");
     }
   } else if (id == "view.zoomIn" || id == "view.zoomOut" || id == "view.zoomReset") {
     // Page zoom: the selected page (or focused pane); its site keeps the

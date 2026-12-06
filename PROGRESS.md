@@ -67,6 +67,9 @@ Snapshot from supplied documentation (latest recorded publication 2026-11-26). V
 ## Remaining Chromium work
 Consult current `docs/chromium-agents.md` and verify actual branch contents for remaining command bar, bangs, keybindings, Control+Tab, Peek, split, Library/history/downloads, blocking/extensions, permission prompts, HTTPS-first, settings and production packaging/updating. Do not infer completion from a green early shell test.
 
+## cx-commands (2026-12-06, from main 69269a2)
+Chromium now runs and lists tab.print, window.show, config.open, cache.empty, blocking.toggleSite, extensions.manage, updates.check (Linux only) and data.clear/history.clear (private windows hide all but tab.print, window.show and blocking.toggleSite). Verified on Linux (xvfb+Openbox): commandbar 72/72, private 23/23, settings 93/93 + relaunch 20/20, sitecontrols 39/39 (+lab 8, ubol 10), blocking 7/7. **Left out:** tab.openInFallback and the Backup browser setting, awaiting the owner's explicit approval to launch another browser (the approval field in the task was a blank template). cache.empty toasts "Cache emptied" without the Mac's freed-bytes figure (no live storage measurement yet). Not re-run: Windows, other groups.
+
 ## Outstanding verification and limitations
 - Zorin actual installer/authentication, keyboard/mouse/hover/swipe/drag, animation, DPI/multi-monitor and signed-in behavior.
 - Native Wayland overshoot outside window unsupported in documented implementation; media sleep conservative; no CEF history/scroll snapshot on sleep; native memory-pressure notification delivery not wired.

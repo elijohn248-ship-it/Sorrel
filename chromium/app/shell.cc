@@ -485,6 +485,10 @@ ui::MainWindow* Shell::OpenNormal() {
   CefRefPtr<ui::MainWindow> window=new ui::MainWindow(ctx);
   windows_.push_back(window);window->Open();return window.get();
 }
+void Shell::ShowMainWindow() {
+  if (ui::MainWindow* w = main_window()) w->Activate();
+  else OpenNormal();
+}
 void Shell::UpdateSidebarSettings(double edge,double overshoot,double delay,double speed) {
   settings_.sidebarHoverEdgeWidth=edge;settings_.sidebarOvershootReach=overshoot;
   settings_.sidebarHideDelay=delay;settings_.sidebarAnimationDuration=speed;

@@ -9,6 +9,7 @@
 
 #include "app/clear_data.h"
 #include "app/site_controls.h"
+#include "core/codec.h"
 #include "core/clear_data.h"
 #include "core/site_controls.h"
 #include "engine/extensions/ubol_page.h"
@@ -55,6 +56,78 @@ void MainWindow::ShowClearData() {
     message.text = "peeking";
     SidebarAction(message);
   }
+}
+
+// The Mac's commands that act on the active page or on the app: print, the
+// settings folder, Empty Cache, ad blocking for this site, Check for Updates,
+// Show Main Window. False when the command cannot run here.
+bool MainWindow::RunBrowserCommand(const std::string& id) {
+  if (destroyed_ || closing_window_) return false;
+  if (id == "window.show") {
+    ctx_.host->ShowMainWindow();
+    return true;
+  }
+  if (id == "tab.print") {
+    // The selected page (or focused split pane); never one of Birch's own
+    // pages and never a preview.
+    engine::Page* page = peek_open() ? nullptr : FindPage();
+    const std::string& url = page ? page->committed_url() : std::string();
+    if (!page || url.empty() || url.rfind("birch:", 0) == 0) return false;
+    return page->Print();
+  }
+  if (id == "config.open") {
+    if (ctx_.is_private) return false;
+    last_action_ = "folder";
+    if (platform::IsTestRun()) {
+      platform::Log("config: would show the settings folder");
+      return true;
+    }
+    // The file manager action opens the folder of the path it is given.
+    if (!platform::ShowInFileManager(core::JoinPath(platform::ProfileDir(), "settings.json"))) {
+      Toast("Birch can't open the settings folder.");
+      return false;
+    }
+    return true;
+  }
+  if (id == "cache.empty") {
+    if (ctx_.is_private) return false;
+    SettingsEmptyCache([this] {
+      if (!destroyed_) Toast("Cache emptied");
+    });
+    return true;
+  }
+  if (id == "updates.check") {
+    // The Linux test updater (Windows has none: the command is not listed).
+#if defined(__linux__)
+    if (ctx_.is_private) return false;
+    CheckForUpdates();
+    if (settings_ && !destroyed_) {
+      ClosePeek();
+      if (find_open()) find_->Close(false);
+      settings_->Show("updates");
+    }
+    return true;
+#else
+    return false;
+#endif
+  }
+  if (id == "blocking.toggleSite") {
+    // The site shield's change (siteblock.set) for the selected page's site.
+    std::optional<std::string> sel = selected_id();
+    std::optional<std::string> url = sel ? UrlOf(*sel) : std::nullopt;
+    if (!url || !IsWebAddress(*url)) {
+      Toast("Open a website first");
+      return false;
+    }
+    const bool was_off = app::site_controls::IsOff(*url, ctx_.is_private);
+    std::string site;
+    if (!app::site_controls::SetOff(*url, !was_off, ctx_.is_private, &site)) return false;
+    Reload();  // as the Mac: the page loads again under the new rule
+    PushSiteControls();
+    Toast(std::string("Ad blocking is ") + (was_off ? "on" : "off") + " for " + site);
+    return true;
+  }
+  return false;
 }
 
 void MainWindow::SiteControl(const core::ui_channel::Message& m) {
