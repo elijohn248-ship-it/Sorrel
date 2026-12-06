@@ -450,14 +450,17 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
       CloseTab(*sel);
     }
   } else if (id == "tab.copyURL") {
-    engine::Page* page = FindPage();
-    if (!page) return false;
-    const std::string& url = page->committed_url();
-    if (url.empty() || !core::AddressBoxFor(url).can_copy) return false;
-    if (!sidebar_ || !sidebar_->page()->ready()) return false;
-    pending_copy_ = true;
-    sidebar_->CopyText(url);
-    Toast("Link copied");
+    std::optional<std::string> sel = selected_id();
+    return sel && CopyTabUrl(*sel);
+  } else if (id == "tab.togglePin") {
+    std::optional<std::string> sel = selected_id();
+    return sel && TogglePinItem(*sel);
+  } else if (id == "tab.toggleFavorite") {
+    std::optional<std::string> sel = selected_id();
+    return sel && ToggleFavoriteItem(*sel);
+  } else if (id == "tab.duplicate") {
+    std::optional<std::string> sel = selected_id();
+    return sel && DuplicateTab(*sel);
   } else if (id == "tab.editURL") {
     // A private window edits its address in its own strip, where it shows.
     if (private_strip_ && private_strip_->ready() && HasSelectedTab()) private_strip_->FocusAddress(AddressForEditing());
@@ -821,20 +824,71 @@ void MainWindow::Refresh() {
 
 void MainWindow::FillRowLiveState(std::vector<core::SidebarRow>* rows) const {
   std::optional<std::string> sel = selected_id();
+  const std::set<std::string> visible = VisibleTabs();
+  const core::Space& current = ctx_.store->CurrentSpace(ctx_.session);
+  auto has_other_live = [&](const core::Space* sp, const std::string& exclude) {
+    if (!sp) return false;
+    std::function<bool(const std::vector<core::Item>&)> scan =
+        [&](const std::vector<core::Item>& items) {
+          for (const core::Item& it : items) {
+            if (it.IsTab()) {
+              if (it.id != exclude && PageFor(it.id) != nullptr) return true;
+            } else if (scan(it.children)) {
+              return true;
+            }
+          }
+          return false;
+        };
+    return scan(sp->pinned) || scan(sp->today);
+  };
   for (core::SidebarRow& row : *rows) {
     if (row.target_id.empty()) continue;
-    std::string tab = row.target_id;
-    if (row.kind == core::SidebarRow::Kind::kSplit && sel &&
-        std::find(row.panes.begin(), row.panes.end(), *sel) != row.panes.end()) {
-      tab = *sel;
+    if (row.kind == core::SidebarRow::Kind::kSplit) {
+      std::string tab = row.target_id;
+      if (sel && std::find(row.panes.begin(), row.panes.end(), *sel) != row.panes.end()) {
+        tab = *sel;
+      }
+      bool any_loaded = false;
+      bool any_on_screen = false;
+      for (const std::string& pane : row.panes) {
+        if (PageFor(pane) != nullptr) any_loaded = true;
+        if (visible.count(pane) > 0) any_on_screen = true;
+      }
+      row.loaded = any_loaded;
+      row.asleep = !any_loaded;
+      row.on_screen = any_on_screen;
+      engine::Page* live = PageFor(tab);
+      row.loading = live && live->IsLoading();
+      core::AddressBox box = core::AddressBoxFor(UrlOf(tab));
+      if (!box.is_bundled) {
+        if (std::optional<std::string> h = core::SiteDisplay(box.host)) row.host = *h;
+      }
+      continue;
     }
+    const std::string& tab = row.target_id;
     engine::Page* live = PageFor(tab);
-    row.asleep = live == nullptr;
+    row.loaded = live != nullptr;
+    row.asleep = !row.loaded;
     row.loading = live && live->IsLoading();
-    core::AddressBox box = core::AddressBoxFor(UrlOf(tab));
+    row.on_screen = visible.count(tab) > 0;
+    std::optional<std::string> url = UrlOf(tab);
+    core::AddressBox box = core::AddressBoxFor(url);
     if (!box.is_bundled) {
       if (std::optional<std::string> h = core::SiteDisplay(box.host)) row.host = *h;
     }
+    row.can_copy = box.can_copy;
+    row.can_duplicate = url && !url->empty();
+    row.can_split = ctx_.store->CanSplit(tab);
+    const core::Item* item = ctx_.store->FindItem(tab);
+    if ((row.favorite || row.pinned) && item && item->pinned_url && url) {
+      row.pinned_url_differs =
+          (core::bundled_page::Saved(*url) != *item->pinned_url);
+    }
+    if (live && !row.favorite && !row.pinned && !row.on_screen) {
+      row.can_sleep = TabCanSleepNow(tab);
+    }
+    const core::Space* owner = ctx_.store->SpaceOf(tab);
+    row.other_loaded = has_other_live(owner ? owner : &current, tab);
   }
 }
 
@@ -875,6 +929,11 @@ void MainWindow::PushSidebar() {
   st.can_go_forward = page && page->CanGoForward();
   st.can_reload = url.has_value();
   st.loading = page && page->IsLoading();
+  if (sel && ctx_.store->CanSplit(*sel)) {
+    const core::Item* sp = ctx_.store->SplitOf(*sel);
+    st.selected_can_split =
+        !sp || sp->children.size() < core::SplitLayout::kMaxPanes;
+  }
   const std::vector<core::SidebarRow> rows = st.rows;
   sidebar_->Update(std::move(st));
   PushIcons(rows);

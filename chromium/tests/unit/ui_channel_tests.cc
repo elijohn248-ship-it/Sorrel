@@ -764,12 +764,78 @@ int main() {
     s.address = birch::core::AddressBoxFor(std::string("https://example.com/a"));
     s.full_url = "https://example.com/a";
     s.copy_shortcut = "Ctrl+Shift+C";
+    s.selected_can_split = true;
+    birch::core::SidebarRow r;
+    r.kind = birch::core::SidebarRow::Kind::kSplit;
+    r.item_id = "0F8FAD5B-D9CB-469F-A165-70867728950E";
+    r.target_id = "11111111-1111-4111-8111-111111111111";
+    r.pinned = true;
+    r.loaded = true;
+    r.on_screen = true;
+    r.stacked = true;
+    r.pane_titles = {"One", "Two"};
+    s.rows.push_back(r);
     Json j;
     birch::core::ParseJson(uc::SidebarStateJson(s), &j);
     Check("SidebarStateJson includes canCopy", "true", j["address"]["canCopy"].dump());
     Check("SidebarStateJson includes copyShortcut", "Ctrl+Shift+C",
           j["address"]["copyShortcut"].get<std::string>());
+    Check("SidebarStateJson includes selectedCanSplit", "true", j["selectedCanSplit"].dump());
+    Check("SidebarStateJson includes row pinned", "true", j["rows"][0]["pinned"].dump());
+    Check("SidebarStateJson includes row stacked", "true", j["rows"][0]["stacked"].dump());
+    Check("SidebarStateJson includes row paneTitles", "[\"One\",\"Two\"]",
+          j["rows"][0]["paneTitles"].dump());
   }
+
+  // Row-menu sidebar.action validation (bad UUID, unknown action, extra args).
+  auto side_msg = [&](const std::string& act, const std::string& aid,
+                      const std::string& target = "", const std::string& text = "",
+                      const std::string& extra = "", int index = 0, double value = 0) {
+    return std::string("{\"action\":\"") + act + "\",\"id\":" + aid +
+           ",\"target\":" + (target.empty() ? "\"\"" : target) +
+           ",\"text\":\"" + text + "\",\"extra\":\"" + extra +
+           "\",\"index\":" + std::to_string(index) + ",\"value\":" +
+           (value == 1.0 ? "1" : (value == 2.0 ? "2" : "0")) + "}";
+  };
+  const std::string tid = "\"11111111-1111-4111-8111-111111111111\"";
+  for (const char* act : {"tab.pin", "tab.favorite", "tab.duplicate", "tab.copyURL",
+                          "tab.sleep", "tab.sleepOthers", "tab.closeUnpin",
+                          "tab.backToPinned", "tab.pinHere",
+                          "split.separate", "split.stacked", "split.swap",
+                          "split.rotate", "split.pin"}) {
+    Check(std::string("sidebar.action ") + act + " accepted", "accepted",
+          Verdict("sidebar.action", side_msg(act, id)));
+    Check(std::string("sidebar.action ") + act + " bad uuid", "refused",
+          Verdict("sidebar.action", side_msg(act, "\"not-a-uuid\"")));
+    Check(std::string("sidebar.action ") + act + " extra text", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "x")));
+    Check(std::string("sidebar.action ") + act + " extra target", "refused",
+          Verdict("sidebar.action", side_msg(act, id, tid)));
+    Check(std::string("sidebar.action ") + act + " extra index", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "", "", 1)));
+    Check(std::string("sidebar.action ") + act + " extra value", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "", "", 0, 1)));
+  }
+  for (const char* act : {"tab.moveToSpace", "split.moveToSpace", "split.removeTab"}) {
+    Check(std::string("sidebar.action ") + act + " accepted", "accepted",
+          Verdict("sidebar.action", side_msg(act, id, tid)));
+    Check(std::string("sidebar.action ") + act + " missing target", "refused",
+          Verdict("sidebar.action", side_msg(act, id)));
+    Check(std::string("sidebar.action ") + act + " bad target", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "\"bad\"")));
+    Check(std::string("sidebar.action ") + act + " extra extra", "refused",
+          Verdict("sidebar.action", side_msg(act, id, tid, "", "x")));
+  }
+  Check("sidebar.action split.open stacked=1", "accepted",
+        Verdict("sidebar.action", side_msg("split.open", id, "", "", "", 0, 1)));
+  Check("sidebar.action split.open with target", "accepted",
+        Verdict("sidebar.action", side_msg("split.open", id, tid, "", "", 0, 0)));
+  Check("sidebar.action split.open bad target", "refused",
+        Verdict("sidebar.action", side_msg("split.open", id, "\"bad\"", "", "", 0, 0)));
+  Check("sidebar.action split.open bad value", "refused",
+        Verdict("sidebar.action", side_msg("split.open", id, "", "", "", 0, 2)));
+  Check("sidebar.action unknown tab action", "refused",
+        Verdict("sidebar.action", side_msg("tab.eval", id)));
 
   std::printf("ui-channel: summary checks=%d failed=%d\n", g_checks, g_failed);
   return g_failed == 0 ? 0 : 1;

@@ -813,14 +813,43 @@ input.wide { display: block; width: 100%; margin: 0; }
 #archive-rows button:hover:not(:disabled) { background: var(--hover); }
 #archive-message:empty { display: none; }
 
-/* Split view: the tab rows' context menu and the refusal toast. */
+/* Tab/split/favorite rows' context menu and the refusal toast. */
 .row-menu {
   position: fixed;
   inset-block-start: auto;
   right: auto;
   z-index: 20;
+  max-width: calc(100vw - 8px);
+  background: var(--surface);
+  border: 1px solid var(--surface-line);
 }
-.row-menu[hidden], #toast[hidden] { display: none; }
+.row-menu:focus { outline: none; }
+.row-submenu {
+  z-index: 21;
+}
+.row-menu[hidden], .row-submenu[hidden], #toast[hidden] { display: none; }
+.row-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.row-menu .menu-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row-menu .menu-arrow {
+  width: 12px;
+  height: 12px;
+  color: var(--text-soft);
+}
+.menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--surface-line);
+}
 .row-menu button:disabled { opacity: 0.45; }
 #toast {
   position: fixed;

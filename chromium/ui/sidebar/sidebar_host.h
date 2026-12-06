@@ -54,6 +54,8 @@ class SidebarHost : public engine::UiPageObserver {
   std::string address_text() const;
   bool not_secure_shown() const { return state_.address.not_secure_lock; }
   std::vector<std::string> RowTitles() const;
+  bool IsShownTab(const std::string& id) const;
+  bool IsShownPane(const std::string& split_id, const std::string& pane_id) const;
 
   // engine::UiPageObserver
   void OnUiMessage(const core::ui_channel::Message& message) override;
@@ -62,7 +64,6 @@ class SidebarHost : public engine::UiPageObserver {
   void OnUiDragRegions(const std::vector<CefDraggableRegion>& r) override { actions_->SidebarDragRegions(r); }
 
  private:
-  bool IsShownTab(const std::string& id) const;
   void SendFocus();
 
   WindowActions* actions_;

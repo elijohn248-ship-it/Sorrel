@@ -171,6 +171,7 @@ struct SidebarState {
   bool can_go_forward = false;
   bool can_reload = false;
   bool loading = false;
+  bool selected_can_split = false;
 };
 // {"space":{…},"rows":[…],"selected":…,"address":{…},"nav":{…}}
 std::string SidebarStateJson(const SidebarState& state);

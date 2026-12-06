@@ -246,6 +246,36 @@ void FreeUpMemoryAndPressure() {
                                                        now - 99999, now, 120, SleepTrigger::kCriticalPressure));
 }
 
+void RowMenuStoreHelpers() {
+  Store store(SeedState());
+  const std::string home = store.state().current_space_id;
+  const std::string a = store.AddTab(home, "https://a.example/", "A");
+  const std::string b = store.AddTab(home, "https://b.example/", "B");
+  // Today list is [b, a, ...]; duplicating b inserts right after b, before a.
+  const std::string dup_b = store.AddTabAfter(home, "https://b.example/", "B", b);
+  const auto& today = store.FindSpace(home)->today;
+  Check("AddTabAfter inserts right after source",
+        today.size() >= 3 && today[0].id == b && today[1].id == dup_b && today[2].id == a);
+
+  Check("SetPinnedUrl refuses unpinned tab", !store.SetPinnedUrl(b, "https://b.example/2"));
+  Check("ResetToPinnedUrl refuses unpinned tab", !store.ResetToPinnedUrl(b));
+  Check("TogglePin pins tab", store.TogglePin(b) && store.IsPinned(b));
+  const std::string dup_pinned = store.AddTabAfter(home, "https://b.example/", "B", b);
+  Check("AddTabAfter on pinned tab inserts at top of today",
+        store.FindSpace(home)->today.front().id == dup_pinned);
+  Check("SetPinnedUrl updates pinned_url and normalizes bundled url",
+        store.SetPinnedUrl(b, "birch://welcome/") &&
+        store.FindItem(b)->pinned_url == "birch://welcome");
+  store.UpdatePage(b, "https://moved.example/", "Moved");
+  Check("ResetToPinnedUrl restores pinned_url",
+        store.ResetToPinnedUrl(b) && store.FindItem(b)->url == "birch://welcome");
+  const auto rows = store.SidebarRows(home);
+  const auto pinned_row = std::find_if(rows.begin(), rows.end(),
+                                       [&](const SidebarRow& r) { return r.item_id == b; });
+  Check("SidebarRows populates pinned/favorite flags",
+        pinned_row != rows.end() && pinned_row->pinned && !pinned_row->favorite);
+}
+
 }  // namespace
 
 int main() {
@@ -253,6 +283,7 @@ int main() {
   SidebarEditing();
   SplitEditingAndArchive();
   SleepGuards();
+  RowMenuStoreHelpers();
   std::printf("sidebar-store: %d/%d passed\n", checks - failed, checks);
   return failed == 0 ? 0 : 1;
 }

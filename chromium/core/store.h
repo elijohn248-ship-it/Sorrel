@@ -53,6 +53,19 @@ struct SidebarRow {
   bool asleep = false;   // selectable but has no live engine page
   bool loading = false;
   std::string host;      // display host of the target; empty for folders and bundled pages
+  // Row-menu & action-button facts (filled by Store::SidebarRows and MainWindow).
+  bool pinned = false;
+  bool favorite = false;
+  bool loaded = false;
+  bool on_screen = false;
+  bool can_sleep = false;
+  bool can_copy = false;
+  bool can_duplicate = false;
+  bool can_split = false;
+  bool pinned_url_differs = false;
+  bool other_loaded = false;
+  bool stacked = false;
+  std::vector<std::string> pane_titles;
 };
 
 enum class SidebarSection { kFavorites, kPinned, kToday, kFolder };
@@ -123,6 +136,12 @@ class Store {
   // A new unpinned tab at the top of |space_id|'s today list. Returns its id.
   std::string AddTab(const std::string& space_id, const std::string& url,
                      const std::string& title);
+  // A new unpinned tab right after |after_id| in |space_id|'s today list (or
+  // at the top when |after_id| is pinned, a favorite, or not in |space_id|).
+  std::string AddTabAfter(const std::string& space_id, const std::string& url,
+                          const std::string& title, const std::string& after_id);
+  bool SetPinnedUrl(const std::string& item_id, const std::string& url);
+  bool ResetToPinnedUrl(const std::string& item_id);
   enum class CloseResult { kRemoved, kKeptPinned, kNotFound };
   // Unpinned tabs and favorites-free tabs are removed; pinned tabs and
   // favorites stay in the sidebar (the app unloads their page).

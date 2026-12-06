@@ -468,6 +468,28 @@ BIRCH_TEST_SCENARIO(private) {
            YesNo(P()->RunCommand("tab.copyURL")));
     Expect("private", "private Copy Link shows toast", "Link copied",
            P()->last_toast());
+    Expect("private", "tab.togglePin refused in private window", "no",
+           YesNo(P()->RunCommand("tab.togglePin")));
+    Expect("private", "tab.toggleFavorite refused in private window", "no",
+           YesNo(P()->RunCommand("tab.toggleFavorite")));
+  });
+  SidebarEvalStep("private row menu hides persisting actions", P, "priv-menu",
+                  "(() => {"
+                  "const li = document.querySelector('#tabs li.tab');"
+                  "if (!li) return 'NO_ROW';"
+                  "const r = li.getBoundingClientRect();"
+                  "li.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:20,clientY:Math.round(r.top+r.height/2)}));"
+                  "const m = document.getElementById('row-menu');"
+                  "const list = [...m.children].map(el => el.getAttribute('role')==='separator'?'---':el.textContent+(el.disabled?'[disabled]':'')).join('|');"
+                  "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));"
+                  "return list;"
+                  "})()");
+  Then("verify private row menu hides pin, favorite, move to space", [P] {
+    Expect("private", "private row menu omits pin/favorite/moveToSpace",
+           "Copy Link|Duplicate|---|Rename\xE2\x80\xA6[disabled]|---|Put Other Tabs to Sleep[disabled]|Close Tab",
+           Value("priv-menu"));
+    Expect("private", "tab.duplicate works in private window", "yes",
+           YesNo(P()->RunCommand("tab.duplicate")));
   });
   Sleep(300);
   EvalStep("private reads shared host", P, "pshared",

@@ -322,6 +322,16 @@ class MainWindow : public CefWindowDelegate,
   void MaintainTabs(bool manual_archive = false, bool manual_sleep = false, bool include_sleep = true);
   std::set<std::string> VisibleTabs() const;
   void SleepPage(const std::string& id);
+  bool TabCanSleepNow(const std::string& id) const;
+  bool CanMoveAcrossProfiles(const std::string& item_id,
+                             const std::optional<std::string>& target_profile) const;
+  bool TogglePinItem(const std::string& item_id);
+  bool ToggleFavoriteItem(const std::string& item_id);
+  bool DuplicateTab(const std::string& item_id);
+  bool CopyTabUrl(const std::string& item_id);
+  bool MoveItemToSpace(const std::string& item_id, const std::string& space_id);
+  void SleepItem(const std::string& item_id);
+  void SleepOtherTabs(const std::string& item_id);
   void CloseTab(const std::string& item_id) override;
   void StartNewTab() override;
   void GoBack() override;

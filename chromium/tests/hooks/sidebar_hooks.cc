@@ -455,6 +455,260 @@ BIRCH_TEST_SCENARIO(sidebar) {
   Do("wait for pinned tab before continuing", [] {},
      [ids] { return SelectedAndSettled(ids->pinned); });
 
+  // ---- Row context menus (normal, pinned, favorite) & −/× button -------------
+  const auto rm1 = std::make_shared<std::string>();
+  const auto rm2 = std::make_shared<std::string>();
+  const auto dup_id = std::make_shared<std::string>();
+  const std::string rm_url1 = Site("b") + "/page1.html";
+  const std::string rm_url2 = Site("b") + "/page2.html";
+
+  Do("create rm1 and settle",
+     [rm1, rm_url1] { *rm1 = Main()->NewTab(rm_url1, true); },
+     [rm1] { return SelectedAndSettled(*rm1); });
+  Do("create rm2 and settle",
+     [rm2, rm_url2] { *rm2 = Main()->NewTab(rm_url2, true); },
+     [rm2] { return SelectedAndSettled(*rm2); });
+  Do("select rm1 so rm2 is loaded and off-screen",
+     [rm1] { Main()->SelectTab(*rm1); },
+     [rm1] { return SelectedAndSettled(*rm1); });
+  Sleep(250);
+
+  SidebarEvalStep("open row menu on normal tab rm2", Main, "menu-normal",
+                  "(() => {"
+                  "const li = document.querySelector('#tabs li.tab[data-kind=\"today\"]:not(.selected)');"
+                  "if (!li) return 'NO_ROW';"
+                  "const r = li.getBoundingClientRect();"
+                  "li.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:Math.round(r.left+20),clientY:Math.round(r.top+r.height/2)}));"
+                  "const m = document.getElementById('row-menu');"
+                  "if (!m || m.hidden) return 'HIDDEN';"
+                  "return [...m.children].map(el => el.getAttribute('role')==='separator'?'---':el.textContent+(el.disabled?'[disabled]':'')).join('|');"
+                  "})()");
+  Then("verify normal tab menu items match Mac", [] {
+    Expect("sidebar", "normal tab row menu matches Mac",
+           "Open in Split View|---|Copy Link|Duplicate|---|Pin Tab|Add to Favorites|Move to Space|Rename\xE2\x80\xA6[disabled]|---|Put Tab to Sleep|Put Other Tabs to Sleep|Close Tab",
+           Value("menu-normal"));
+  });
+
+  if (!hold.empty()) {
+    Then("row menu screenshot (light)", [] { platform::Log("sidebar: rowmenu-light"); });
+    Sleep(1200);
+    Then("switch sidebar to dark for row menu screenshot", [] { EmulateSidebarScheme("dark"); });
+    Sleep(400);
+    SidebarEvalStep("verify dark class with row menu open", Main, "menu-dark-check",
+                    "document.documentElement.classList.contains('dark')+'|'+(!document.getElementById('row-menu').hidden)");
+    Then("row menu screenshot (dark)", [] {
+      Expect("sidebar", "row menu stays visible in dark mode", "true|true", Value("menu-dark-check"));
+      platform::Log("sidebar: rowmenu-dark");
+    });
+    Sleep(1200);
+    Then("restore light scheme after row menu", [] { EmulateSidebarScheme("light"); });
+    Sleep(200);
+  }
+
+  SidebarEvalStep("test keyboard navigation and submenu in row menu", Main, "menu-keys",
+                  "(() => {"
+                  "const m = document.getElementById('row-menu');"
+                  "document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));"
+                  "const active1 = document.activeElement?.textContent;"
+                  "document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));"
+                  "const sub = m.querySelector('.row-submenu');"
+                  "const subOpen = Boolean(sub && !sub.hidden);"
+                  "const subFirst = sub ? sub.querySelector('button')?.textContent : '';"
+                  "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));"
+                  "const subClosed = !m.querySelector('.row-submenu');"
+                  "document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));"
+                  "const active2 = document.activeElement?.textContent;"
+                  "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));"
+                  "return [active1, subOpen, subFirst, subClosed, active2, m.hidden].join('|');"
+                  "})()");
+  Then("verify row menu keyboard navigation", [] {
+    Expect("sidebar", "row menu keyboard and submenu navigation",
+           "Open in Split View|true|Beside Current Tab|true|Copy Link|true",
+           Value("menu-keys"));
+  });
+
+  SidebarEvalStep("click Copy Link in row menu for unselected rm2", Main, "menu-copy",
+                  "(() => {"
+                  "const li = document.querySelector('#tabs li.tab[data-kind=\"today\"]:not(.selected)');"
+                  "const r = li.getBoundingClientRect();"
+                  "li.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:20,clientY:Math.round(r.top+r.height/2)}));"
+                  "const btn = [...document.querySelectorAll('#row-menu button')].find(b=>b.textContent==='Copy Link');"
+                  "btn?.click(); return btn?'clicked':'missing';"
+                  "})()");
+  Sleep(150);
+  ReadClipboardStep("read clipboard after row menu Copy Link", clip);
+  Then("verify row menu Copy Link copied rm2 URL", [clip, rm_url2] {
+    Expect("sidebar", "row menu Copy Link clicked", "clicked", Value("menu-copy"));
+    Expect("sidebar", "row menu Copy Link toast", "Link copied", Main()->last_toast());
+    Expect("sidebar", "clipboard holds rm2 URL", rm_url2, *clip);
+  });
+
+  SidebarEvalStep("click Duplicate in row menu for rm2", Main, "menu-dup",
+                  "(() => {"
+                  "const li = document.querySelector('#tabs li.tab[data-kind=\"today\"]:not(.selected)');"
+                  "const r = li.getBoundingClientRect();"
+                  "li.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:20,clientY:Math.round(r.top+r.height/2)}));"
+                  "const btn = [...document.querySelectorAll('#row-menu button')].find(b=>b.textContent==='Duplicate');"
+                  "btn?.click(); return btn?'clicked':'missing';"
+                  "})()");
+  Do("wait for duplicated tab to settle", [dup_id] {
+    *dup_id = Main()->selected_id().value_or("");
+  }, [dup_id, rm2] {
+    return !dup_id->empty() && *dup_id != *rm2 && SelectedAndSettled(*dup_id);
+  });
+  Then("verify Duplicate inserted right after source and close dup", [rm2, dup_id, rm_url2] {
+    const auto* lab = Main()->store().FindSpace(Main()->session().current_space_id);
+    bool right_after = false;
+    if (lab) {
+      for (size_t i = 0; i + 1 < lab->today.size(); ++i) {
+        if (lab->today[i].id == *rm2 && lab->today[i + 1].id == *dup_id) {
+          right_after = true;
+        }
+      }
+    }
+    Check("Duplicate opens right after source tab", right_after);
+    const auto* dup_item = Main()->store().FindItem(*dup_id);
+    Expect("sidebar", "duplicated tab URL matches source", rm_url2,
+           dup_item && dup_item->url ? *dup_item->url : "");
+    Main()->CloseTab(*dup_id);
+    Main()->SelectTab(*rm2);
+  });
+  Do("wait for rm2 selected before Ctrl+D", [] {}, [rm2] { return SelectedAndSettled(*rm2); });
+  Then("Ctrl+D pins rm2", [rm2] {
+    Check("Ctrl+D toggles pin on rm2", Main()->HandleStroke("ctrl+d"));
+    Check("rm2 is now pinned", Main()->store().IsPinned(*rm2));
+  });
+  Sleep(250);
+  SidebarEvalStep("check minus action button on loaded pinned rm2", Main, "btn-unload",
+                  "(() => {"
+                  "const b = document.querySelector('#tabs li.tab[data-kind=\"pinned\"].selected .close');"
+                  "return b ? [b.dataset.mode, b.title, b.querySelector('use')?.getAttribute('href')].join('|') : 'MISSING';"
+                  "})()");
+  Then("verify loaded pinned tab button is unload minus", [] {
+    Expect("sidebar", "loaded pinned tab action button is minus / Unload Tab",
+           "unload|Unload Tab|shared/icons.svg#minimize", Value("btn-unload"));
+  });
+
+  // Move pinned rm2 away from pinned_url so Go Back / Pin Instead show up.
+  EvalPageStep("navigate pinned rm2 to page1", [] { return SelectedPage(Main()); }, "rm2-nav",
+               "location.href='/page1.html';'nav'");
+  Do("rm2 settled on page1", [] {}, [rm_url1] {
+    return SelectedPage(Main()) && SelectedPage(Main())->committed_url() == rm_url1 && Settled(SelectedPage(Main()));
+  }, 15000);
+  SidebarEvalStep("open row menu on moved pinned tab rm2", Main, "menu-pinned",
+                  "(() => {"
+                  "const li = document.querySelector('#tabs li.tab[data-kind=\"pinned\"].selected');"
+                  "const r = li.getBoundingClientRect();"
+                  "li.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:20,clientY:Math.round(r.top+r.height/2)}));"
+                  "const m = document.getElementById('row-menu');"
+                  "const list = [...m.children].map(el => el.getAttribute('role')==='separator'?'---':el.textContent+(el.disabled?'[disabled]':'')).join('|');"
+                  "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));"
+                  "return list;"
+                  "})()");
+  Then("verify pinned tab row menu matches Mac", [] {
+    Expect("sidebar", "pinned tab row menu matches Mac",
+           "Open in Split View|---|Copy Link|Duplicate|---|Unpin Tab|Add to Favorites|Move to Space|Rename\xE2\x80\xA6[disabled]|Go Back to Pinned Page|Pin This Page Instead|---|Put Other Tabs to Sleep|Put Tab to Sleep|Close and Unpin",
+           Value("menu-pinned"));
+  });
+  Then("test Go Back to Pinned Page and Pin This Page Instead", [rm2] {
+    Action("tab.backToPinned", *rm2);
+  });
+  Do("rm2 returns to pinned_url page2", [] {}, [rm2, rm_url2] {
+    return SelectedPage(Main()) && SelectedPage(Main())->committed_url() == rm_url2 && Settled(SelectedPage(Main()));
+  }, 15000);
+  EvalPageStep("navigate rm2 to page1 again for Pin This Page Instead", [] { return SelectedPage(Main()); }, "rm2-nav2",
+               "location.href='/page1.html';'nav'");
+  Do("rm2 settled on page1 again", [] {}, [rm_url1] {
+    return SelectedPage(Main()) && SelectedPage(Main())->committed_url() == rm_url1 && Settled(SelectedPage(Main()));
+  }, 15000);
+  Then("Pin This Page Instead updates pinned_url", [rm2, rm_url1] {
+    Action("tab.pinHere", *rm2);
+    const auto* item = Main()->store().FindItem(*rm2);
+    Expect("sidebar", "pinned_url updated to current page", rm_url1,
+           item && item->pinned_url ? *item->pinned_url : "");
+  });
+  Sleep(200);
+
+  // Click "−" to unload pinned rm2, test 350ms cooldown, then click "×" to Close and Unpin.
+  SidebarEvalStep("click minus and immediately double-click within cooldown", Main, "btn-cooldown",
+                  "new Promise(done => {"
+                  "const rows = [...document.querySelectorAll('#tabs li.tab[data-kind=\"pinned\"]')];"
+                  "const li = rows[rows.length - 1];"
+                  "const b = li ? li.querySelector('.close') : null;"
+                  "if (!b) { done('MISSING'); return; }"
+                  "const obs = new MutationObserver(() => {"
+                  "  if (b.dataset.mode === 'close') {"
+                  "    obs.disconnect();"
+                  "    b.click();"
+                  "    done([b.dataset.mode, b.title, b.querySelector('use')?.getAttribute('href')].join('|'));"
+                  "  }"
+                  "});"
+                  "obs.observe(b, { attributes: true, attributeFilter: ['data-mode'] });"
+                  "b.click();"
+                  "})");
+  Sleep(100);
+  Then("verify minus unloaded rm2 and cooldown protected x", [rm2] {
+    Expect("sidebar", "asleep pinned tab button flipped to x / Close and Unpin",
+           "close|Close and Unpin|shared/icons.svg#close-sm", Value("btn-cooldown"));
+    Check("minus unloaded rm2 page", Main()->PageFor(*rm2) == nullptr);
+    Check("cooldown ignored immediate click within 350ms", Main()->store().IsPinned(*rm2));
+  });
+  Sleep(450);
+  Do("click x after cooldown to Close and Unpin rm2", [rm2] {
+    SidebarClick(Main(), "click-unpin", "#tabs li.tab[data-target=\"" + *rm2 + "\"] .close");
+  }, [rm2] { return Main()->store().FindItem(*rm2) == nullptr; }, 10000);
+  Then("verify x after cooldown closed and unpinned rm2", [rm2] {
+    Check("Close and Unpin removed rm2 from store", Main()->store().FindItem(*rm2) == nullptr);
+  });
+
+  // Favorite tile menu check.
+  SidebarEvalStep("open row menu on favorite tile", Main, "menu-fav",
+                  "(() => {"
+                  "const li = document.querySelector('#tabs li.tab.favorite');"
+                  "if (!li) return 'NO_FAV';"
+                  "const r = li.getBoundingClientRect();"
+                  "li.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:Math.round(r.left+10),clientY:Math.round(r.top+10)}));"
+                  "const m = document.getElementById('row-menu');"
+                  "const list = [...m.children].map(el => el.getAttribute('role')==='separator'?'---':el.textContent+(el.disabled?'[disabled]':'')).join('|');"
+                  "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));"
+                  "return list;"
+                  "})()");
+  Then("verify favorite tile row menu matches Mac", [] {
+    Expect("sidebar", "favorite tile row menu matches Mac",
+           "Copy Link|Duplicate|---|Remove from Favorites|---|Put Other Tabs to Sleep|Put Tab to Sleep",
+           Value("menu-fav"));
+  });
+
+  // Cross-profile Move to Space: refused while live, succeeds after Put Tab to Sleep.
+  Then("cross-profile Move to Space refused while rm1 is live", [rm1, ids] {
+    Action("tab.moveToSpace", *rm1, ids->home);
+    Check("live rm1 stayed in Lab", Main()->store().SpaceOf(*rm1) &&
+                                        Main()->store().SpaceOf(*rm1)->id == ids->lab);
+    Main()->SelectTab(ids->pinned);
+  });
+  Do("select pinned before sleeping rm1", [] {}, [ids] { return SelectedAndSettled(ids->pinned); });
+  Then("Put Tab to Sleep unloads rm1 and allows Move to Space", [rm1, ids] {
+    Action("tab.sleep", *rm1);
+    Check("tab.sleep unloaded rm1", Main()->PageFor(*rm1) == nullptr);
+    Check("rm1 remains in sidebar", Main()->store().FindItem(*rm1) != nullptr);
+    Action("tab.moveToSpace", *rm1, ids->home);
+    Check("asleep rm1 moved to Home", Main()->store().SpaceOf(*rm1) &&
+                                         Main()->store().SpaceOf(*rm1)->id == ids->home);
+    app::Shell::Get().SaveNow();
+    std::string state_json;
+    core::ReadFileUtf8Path(core::JoinPath(platform::ProfileDir(), "state.json"), &state_json);
+    Check("state.json saved after Move to Space", state_json.find(*rm1) != std::string::npos);
+    Main()->CloseTab(*rm1);
+  });
+  Then("Put Other Tabs to Sleep sleeps remaining background tabs", [ids] {
+    Action("tab.sleepOthers", ids->pinned);
+    Check("tab.sleepOthers keeps pinned selected", Main()->selected_id() == ids->pinned);
+    Check("tab.sleepOthers showed sleep toast",
+          Main()->last_toast() == "The other tabs are already asleep" ||
+          EndsWith(Main()->last_toast(), " asleep"));
+  });
+  Sleep(250);
+
   Do("collapse the folder through the UI", [ids] {
     SidebarClick(Main(), "folder-click", "#tabs li.folder[data-item=\"" + ids->folder + "\"]");
   }, [ids] {

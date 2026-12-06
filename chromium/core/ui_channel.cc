@@ -217,7 +217,9 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
       "window.minimize", "window.maximize", "window.close",
 #endif
       "space.move", "folder.create", "folder.toggle", "item.move", "sidebar.mode", "sidebar.settings", "sidebar.hold", "archive.now", "archive.show", "archive.restore", "archive.remove", "tabs.sleepNow",
-      "split.open", "split.separate", "import.open", "settings.open"};
+      "tab.pin", "tab.favorite", "tab.duplicate", "tab.copyURL", "tab.moveToSpace", "tab.sleep", "tab.sleepOthers", "tab.closeUnpin", "tab.backToPinned", "tab.pinHere",
+      "split.open", "split.separate", "split.stacked", "split.swap", "split.rotate", "split.removeTab", "split.pin", "split.moveToSpace",
+      "import.open", "settings.open"};
     if (!actions.count(a["action"].get<std::string>())) return Refuse("unknown sidebar action");
     // Import and Settings open their window only: nothing else may ride along.
     if (a["action"].get<std::string>() == "import.open" || a["action"].get<std::string>() == "settings.open") {
@@ -225,12 +227,43 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
         if (!a[key].get<std::string>().empty()) return Refuse("that action takes no arguments");
       }
     }
-    // Split view's menu items act on one tab or split, named by its id.
-    if (a["action"].get<std::string>().rfind("split.", 0) == 0) {
-      std::string upper;
+    // Row menu actions (tab.* and split.*) act on one shown tab/split id (plus
+    // an optional/required target UUID where needed); no arbitrary text/paths.
+    const std::string& act = a["action"].get<std::string>();
+    const bool is_tab_or_split =
+        act.rfind("tab.", 0) == 0 || act.rfind("split.", 0) == 0;
+    if (is_tab_or_split) {
+      std::string upper_id;
       const std::string id = a["id"].get<std::string>();
-      if (id.size() != 36 || !ParseUuid(id, &upper)) return Refuse("split action needs an id");
-      a["id"] = upper;
+      if (id.size() != 36 || !ParseUuid(id, &upper_id)) {
+        return Refuse("tab/split action needs an id");
+      }
+      a["id"] = upper_id;
+      if (!a["text"].get<std::string>().empty() ||
+          !a["extra"].get<std::string>().empty() ||
+          a["index"].get<size_t>() != 0) {
+        return Refuse("unexpected tab/split arguments");
+      }
+      const std::string target = a["target"].get<std::string>();
+      const bool needs_target =
+          (act == "tab.moveToSpace" || act == "split.moveToSpace" ||
+           act == "split.removeTab");
+      const bool optional_target = (act == "split.open");
+      if (needs_target || (optional_target && !target.empty())) {
+        std::string upper_target;
+        if (target.size() != 36 || !ParseUuid(target, &upper_target)) {
+          return Refuse("tab/split action needs a target id");
+        }
+        a["target"] = upper_target;
+      } else if (!target.empty()) {
+        return Refuse("unexpected target argument");
+      }
+      const double val = a["value"].get<double>();
+      if (act == "split.open") {
+        if (val != 0.0 && val != 1.0) return Refuse("bad split.open value");
+      } else if (val != 0.0) {
+        return Refuse("unexpected value argument");
+      }
     }
     Message m; m.kind = Kind::kSidebarAction; m.name = name;
     m.action = a["action"]; m.id = a["id"]; m.target = a["target"];
@@ -380,7 +413,13 @@ std::string SidebarStateJson(const SidebarState& s) {
                     {"title", r.title},
                     {"depth", r.depth}, {"parent",r.parent_id}, {"index",r.index},
                     {"expanded",r.expanded}, {"section",r.section}, {"panes", r.panes},
-                    {"asleep", r.asleep}, {"loading", r.loading}, {"host", r.host}});
+                    {"asleep", r.asleep}, {"loading", r.loading}, {"host", r.host},
+                    {"pinned", r.pinned}, {"favorite", r.favorite}, {"loaded", r.loaded},
+                    {"onScreen", r.on_screen}, {"canSleep", r.can_sleep},
+                    {"canCopy", r.can_copy}, {"canDuplicate", r.can_duplicate},
+                    {"canSplit", r.can_split}, {"pinnedUrlDiffers", r.pinned_url_differs},
+                    {"otherLoaded", r.other_loaded}, {"stacked", r.stacked},
+                    {"paneTitles", r.pane_titles}});
   }
   Json colors = Json::array();
   for (const std::string& c : s.colors) {
@@ -414,6 +453,7 @@ std::string SidebarStateJson(const SidebarState& s) {
   out["windowControls"] = true;
 #endif
   out["spaces"] = spaces; out["currentSpace"] = s.current_space; out["sidebarMode"] = s.sidebar_mode;
+  out["selectedCanSplit"] = s.selected_can_split;
   out["settings"] = {{"sidebarHoverEdgeWidth",s.reveal_width},{"sidebarOvershootReach",s.overshoot},
     {"sidebarHideDelay",s.hide_delay},{"sidebarAnimationDuration",s.slide_speed},{"nativeHover",s.native_hover},{"sidebarWidth",s.width}};
   out["theme"] = {{"colors",s.theme.colors},{"angle",s.theme.angle},{"intensity",s.theme.intensity},

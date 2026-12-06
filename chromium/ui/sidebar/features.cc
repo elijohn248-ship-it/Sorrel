@@ -9,7 +9,10 @@
 #include "ui/sidebar/pointer.h"
 #include "include/views/cef_display.h"
 #include "platform/platform.h"
+#include "core/codec.h"
 #include "core/json.h"
+#include "core/lifecycle.h"
+#include "core/site.h"
 
 namespace birch::ui {
 namespace {
@@ -568,19 +571,9 @@ void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
     // Reject while any normal window owns it; the user can sleep it then move.
     // Preserve live pages for reorder within one storage identity. Cross-store
     // moves require all descendant pages asleep, including other windows.
-    const auto* source=ctx_.store->SpaceOf(m.id);
     const auto* target=ctx_.store->FindSpace(m.extra.empty()?current:m.extra);
-    auto source_profile=source?source->profile_id:std::nullopt;
     auto target_profile=m.target=="favorites"?std::nullopt:(target?target->profile_id:std::nullopt);
-    if (source_profile!=target_profile) {
-      std::function<bool(const core::Item&)> live=[&](const core::Item& item) {
-        if (ctx_.host->HasLiveTab(item.id)) return true;
-        for(const auto& child:item.children) if(live(child)) return true;
-        return false;
-      };
-      const auto* item=ctx_.store->FindItem(m.id);
-      if (item && live(*item)) return;
-    }
+    if (!CanMoveAcrossProfiles(m.id, target_profile)) return;
     core::SidebarDestination dest;
     dest.space_id=m.extra.empty()?current:m.extra;
     if (m.target=="favorites") dest.section=core::SidebarSection::kFavorites;
@@ -588,14 +581,89 @@ void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
     else if (m.target=="today") dest.section=core::SidebarSection::kToday;
     else { dest.section=core::SidebarSection::kFolder; dest.folder_id=m.target; }
     ctx_.store->MoveItem(m.id,dest,m.index);
-  } else if (m.action == "split.open") {
-    // Right-click a tab > Open in Split View: it joins the selected tab.
-    const std::optional<std::string> base = selected_id();
-    if (base && m.id != *base) MakeSplitOf(*base, m.id);
-    else Toast("Those tabs can\xE2\x80\x99t be split");
-    return;
-  } else if (m.action == "split.separate") {
-    SeparateSplit(m.id);
+  } else if (m.action.rfind("tab.", 0) == 0 || m.action.rfind("split.", 0) == 0) {
+    if (sidebar_ && (!sidebar_->IsShownTab(m.id) ||
+        (m.action == "split.removeTab" && !sidebar_->IsShownPane(m.id, m.target)) ||
+        (m.action == "split.open" && !m.target.empty() && !sidebar_->IsShownTab(m.target)))) {
+      return;
+    }
+    if (m.action == "split.open") {
+      const std::optional<std::string> base =
+          m.target.empty() ? selected_id() : std::optional<std::string>(m.target);
+      const std::optional<bool> stacked =
+          m.value == 1.0 ? std::optional<bool>(true) : std::nullopt;
+      if (base && m.id != *base) MakeSplitOf(*base, m.id, false, stacked);
+      else Toast("Those tabs can\xE2\x80\x99t be split");
+      return;
+    } else if (m.action == "split.separate") {
+      SeparateSplit(m.id);
+      return;
+    } else if (m.action == "split.stacked") {
+      const core::Item* split = ctx_.store->FindItem(m.id);
+      if (!split || !split->IsSplit()) return;
+      ctx_.store->SetSplitStacked(split->id, !split->split->stacked);
+      AfterSplitChange(selected_id());
+      return;
+    } else if (m.action == "split.swap" || m.action == "split.rotate") {
+      const core::Item* split = ctx_.store->FindItem(m.id);
+      if (!split || !split->IsSplit()) return;
+      ctx_.store->RotatePanes(split->id);
+      AfterSplitChange(selected_id());
+      return;
+    } else if (m.action == "split.removeTab") {
+      const core::Item* split = ctx_.store->SplitOf(m.target);
+      if (!split || split->id != m.id) return;
+      core::WindowSession scratch = ctx_.session;
+      const double now = std::chrono::duration<double>(
+          std::chrono::system_clock::now().time_since_epoch()).count();
+      if (!ctx_.store->RemoveFromSplit(scratch, m.target, now)) return;
+      AfterSplitChange(scratch.SelectedIn(ctx_.store->CurrentSpace(scratch).id));
+      return;
+    } else if (m.action == "split.pin" || m.action == "tab.pin") {
+      TogglePinItem(m.id);
+      return;
+    } else if (m.action == "split.moveToSpace" || m.action == "tab.moveToSpace") {
+      MoveItemToSpace(m.id, m.target);
+      return;
+    } else if (m.action == "tab.favorite") {
+      ToggleFavoriteItem(m.id);
+      return;
+    } else if (m.action == "tab.duplicate") {
+      DuplicateTab(m.id);
+      return;
+    } else if (m.action == "tab.copyURL") {
+      CopyTabUrl(m.id);
+      return;
+    } else if (m.action == "tab.sleep") {
+      SleepItem(m.id);
+      return;
+    } else if (m.action == "tab.sleepOthers") {
+      SleepOtherTabs(m.id);
+      return;
+    } else if (m.action == "tab.closeUnpin") {
+      CloseAndUnpinItem(m.id);
+      return;
+    } else if (m.action == "tab.backToPinned") {
+      if (ctx_.store->ResetToPinnedUrl(m.id)) {
+        const core::Item* it = ctx_.store->FindItem(m.id);
+        if (it && it->url) {
+          if (engine::Page* p = PageFor(m.id)) {
+            p->Load(core::bundled_page::Current(*it->url));
+          }
+        }
+        ctx_.host->StoreChanged(this);
+        Refresh();
+      }
+      return;
+    } else if (m.action == "tab.pinHere") {
+      if (std::optional<std::string> url = UrlOf(m.id); url && !url->empty()) {
+        if (ctx_.store->SetPinnedUrl(m.id, *url)) {
+          ctx_.host->StoreChanged(this);
+          Refresh();
+        }
+      }
+      return;
+    }
     return;
   } else if (m.action == "import.open") {
     RunCommand("import.browser");
@@ -735,5 +803,233 @@ void MainWindow::WatchSidebar() {
     }
     self->WatchSidebar();
   }),40);
+}
+
+bool MainWindow::CanMoveAcrossProfiles(
+    const std::string& item_id,
+    const std::optional<std::string>& target_profile) const {
+  const core::Space* source = ctx_.store->SpaceOf(item_id);
+  const auto source_profile = source ? source->profile_id : std::nullopt;
+  if (source_profile == target_profile) return true;
+  std::function<bool(const core::Item&)> live = [&](const core::Item& item) {
+    if (ctx_.host->HasLiveTab(item.id)) return true;
+    for (const core::Item& child : item.children) {
+      if (live(child)) return true;
+    }
+    return false;
+  };
+  const core::Item* item = ctx_.store->FindItem(item_id);
+  return !(item && live(*item));
+}
+
+bool MainWindow::TabCanSleepNow(const std::string& id) const {
+  engine::Page* page = PageFor(id);
+  if (!page) return false;
+  const core::Item* item = ctx_.store->FindItem(id);
+  core::SleepPageState st;
+  st.has_page = true;
+  st.on_screen = VisibleTabs().count(id) > 0;
+  st.loading = page->IsLoading();
+  st.playing_media = !page->SafeToSleep();
+  st.url = page->committed_url();
+  return core::ShouldSleep(st, item ? item->last_active : 0, core::NowSeconds(),
+                           ctx_.settings->sleepTabsAfterMinutes,
+                           core::SleepTrigger::kManual);
+}
+
+bool MainWindow::TogglePinItem(const std::string& item_id) {
+  if (ctx_.is_private) return false;
+  if (!ctx_.store->TogglePin(item_id)) return false;
+  ctx_.host->StoreChanged(this);
+  Refresh();
+  return true;
+}
+
+bool MainWindow::ToggleFavoriteItem(const std::string& item_id) {
+  if (ctx_.is_private) return false;
+  const core::Item* item = ctx_.store->FindItem(item_id);
+  if (!item || item->is_folder || item->IsSplit()) return false;
+  const std::optional<std::string> target_profile =
+      ctx_.store->IsFavorite(item_id)
+          ? ctx_.store->CurrentSpace(ctx_.session).profile_id
+          : std::nullopt;
+  if (!CanMoveAcrossProfiles(item_id, target_profile)) return false;
+  const bool was_in_split = ctx_.store->SplitOf(item_id) != nullptr;
+  const double now = std::chrono::duration<double>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  if (!ctx_.store->ToggleFavorite(ctx_.session, item_id, now)) return false;
+  if (was_in_split) {
+    AfterSplitChange(selected_id());
+  } else {
+    ctx_.host->StoreChanged(this);
+    Refresh();
+  }
+  return true;
+}
+
+bool MainWindow::DuplicateTab(const std::string& item_id) {
+  const core::Item* item = ctx_.store->FindItem(item_id);
+  if (!item || !item->IsTab()) return false;
+  std::optional<std::string> url = UrlOf(item_id);
+  if (!url || url->empty()) return false;
+  const core::Space* sp = ctx_.store->SpaceOf(item_id);
+  const std::string space_id =
+      sp ? sp->id : ctx_.store->CurrentSpace(ctx_.session).id;
+  const std::string new_id =
+      ctx_.store->AddTabAfter(space_id, *url, item->title, item_id);
+  if (new_id.empty()) return false;
+  ctx_.host->StoreChanged(this);
+  SelectTab(new_id);
+  return true;
+}
+
+bool MainWindow::CopyTabUrl(const std::string& item_id) {
+  std::optional<std::string> url;
+  if (engine::Page* page = PageFor(item_id);
+      page && !page->committed_url().empty()) {
+    url = page->committed_url();
+  } else {
+    url = UrlOf(item_id);
+  }
+  if (!url || url->empty() || !core::AddressBoxFor(*url).can_copy) return false;
+  if (!sidebar_ || !sidebar_->page()->ready()) return false;
+  pending_copy_ = true;
+  sidebar_->CopyText(*url);
+  Toast("Link copied");
+  return true;
+}
+
+bool MainWindow::MoveItemToSpace(const std::string& item_id,
+                                 const std::string& space_id) {
+  if (ctx_.is_private) return false;
+  const core::Item* item = ctx_.store->FindItem(item_id);
+  const core::Space* source = ctx_.store->SpaceOf(item_id);
+  const core::Space* target = ctx_.store->FindSpace(space_id);
+  if (!item || item->is_folder || !source || !target ||
+      source->id == target->id) {
+    return false;
+  }
+  if (!CanMoveAcrossProfiles(item_id, target->profile_id)) return false;
+  const bool was_pinned = ctx_.store->IsPinned(item_id);
+  const std::vector<std::string> panes = ctx_.store->PanesOf(item_id);
+  const std::optional<std::string> sel = selected_id();
+  const bool was_selected =
+      sel && std::find(panes.begin(), panes.end(), *sel) != panes.end();
+  std::optional<std::string> next;
+  if (was_selected) {
+    const auto has_page = [this](const std::string& id) {
+      return pages_.count(id) > 0;
+    };
+    next = ctx_.store->MostRecentLoaded(
+        ctx_.session, std::set<std::string>(panes.begin(), panes.end()),
+        has_page);
+  }
+  core::SidebarDestination dest;
+  dest.space_id = target->id;
+  dest.section = was_pinned ? core::SidebarSection::kPinned
+                            : core::SidebarSection::kToday;
+  const std::optional<size_t> slot =
+      was_pinned ? std::nullopt : std::optional<size_t>(0);
+  if (!ctx_.store->MoveItem(item_id, dest, slot)) return false;
+  if (was_selected) {
+    ctx_.session.SetSelected(source->id, std::nullopt);
+    if (next) SelectTab(*next);
+    else LayoutPanes();
+  }
+  ctx_.host->StoreChanged(this);
+  Refresh();
+  return true;
+}
+
+void MainWindow::SleepItem(const std::string& item_id) {
+  const core::Item* item = ctx_.store->FindItem(item_id);
+  if (!item || item->is_folder) return;
+  if (item->IsSplit()) {
+    if (!ctx_.store->IsPinned(item_id)) return;
+    std::set<std::string> gone;
+    std::vector<std::string> panes;
+    for (const core::Item& pane : item->children) {
+      gone.insert(pane.id);
+      panes.push_back(pane.id);
+    }
+    const std::optional<std::string> sel = selected_id();
+    const bool was_selected = sel && gone.count(*sel) > 0;
+    for (const std::string& pid : panes) {
+      ctx_.store->ResetToPinnedUrl(pid);
+      SleepPage(pid);
+    }
+    if (was_selected) {
+      const auto has_page = [this](const std::string& id) {
+        return pages_.count(id) > 0;
+      };
+      if (auto next = ctx_.store->MostRecentLoaded(ctx_.session, gone, has_page)) {
+        SelectTab(*next);
+        return;
+      }
+      ctx_.session.SetSelected(ctx_.store->CurrentSpace(ctx_.session).id,
+                               std::nullopt);
+      LayoutPanes();
+    }
+    ctx_.host->StoreChanged(this);
+    Refresh();
+    return;
+  }
+  if (ctx_.store->IsFavorite(item_id) || ctx_.store->IsPinned(item_id)) {
+    const std::optional<std::string> sel = selected_id();
+    const bool was_selected = (sel == std::optional<std::string>(item_id));
+    const std::string space_id = ctx_.store->CurrentSpace(ctx_.session).id;
+    ctx_.store->CloseTab(item_id);
+    SleepPage(item_id);
+    if (was_selected) {
+      const auto has_page = [this](const std::string& id) {
+        return pages_.count(id) > 0;
+      };
+      if (auto next = ctx_.store->MostRecentLoaded(ctx_.session, {item_id}, has_page)) {
+        SelectTab(*next);
+        return;
+      }
+      ctx_.session.SetSelected(space_id, std::nullopt);
+      LayoutPanes();
+    }
+    ctx_.host->StoreChanged(this);
+    Refresh();
+    return;
+  }
+  if (VisibleTabs().count(item_id) == 0 && TabCanSleepNow(item_id)) {
+    SleepPage(item_id);
+    Refresh();
+  }
+}
+
+void MainWindow::SleepOtherTabs(const std::string& item_id) {
+  const core::Space* owner = ctx_.store->SpaceOf(item_id);
+  const core::Space& space =
+      owner ? *owner : ctx_.store->CurrentSpace(ctx_.session);
+  std::vector<std::string> candidates;
+  std::function<void(const std::vector<core::Item>&)> collect =
+      [&](const std::vector<core::Item>& items) {
+        for (const core::Item& it : items) {
+          if (it.IsTab()) {
+            if (it.id != item_id) candidates.push_back(it.id);
+          } else {
+            collect(it.children);
+          }
+        }
+      };
+  collect(space.pinned);
+  collect(space.today);
+  const std::set<std::string> protected_ids = ctx_.host->ProtectedTabs(false);
+  size_t slept = 0;
+  for (const std::string& cid : candidates) {
+    if (protected_ids.count(cid) == 0 && TabCanSleepNow(cid)) {
+      SleepPage(cid);
+      ++slept;
+    }
+  }
+  Refresh();
+  Toast(slept == 0
+            ? "The other tabs are already asleep"
+            : (slept == 1 ? "1 tab asleep"
+                          : std::to_string(slept) + " tabs asleep"));
 }
 }

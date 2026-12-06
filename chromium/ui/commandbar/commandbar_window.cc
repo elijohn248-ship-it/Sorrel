@@ -147,7 +147,7 @@ std::vector<Accel> AccelsFor(const std::string& stroke) {
 const std::set<std::string>& Supported() {
   static const std::set<std::string> ids = [] {
     std::set<std::string> s = {"window.new", "window.close", "private.new", "tab.new",
-                               "tab.editURL", "tab.copyURL", "tab.close", "tab.reopen", "tab.reload", "tab.hardReload", "nav.back",
+                               "tab.editURL", "tab.copyURL", "tab.togglePin", "tab.toggleFavorite", "tab.duplicate", "tab.close", "tab.reopen", "tab.reload", "tab.hardReload", "nav.back",
                                "nav.forward", "tab.cycleNext", "tab.cyclePrevious",
                                "tab.next", "tab.previous", "space.next", "space.previous",
                                "sidebar.toggle", "mini.expand", "split.add", "split.separate", "split.removeTab",
@@ -414,7 +414,8 @@ core::SuggestInput MainWindow::BarSuggestInput(const std::string& text) {
         (ctx_.is_private && (id == "library.archive" || id == "history.show" ||
                             id == "import.browser" || id == "settings.open" ||
                             id == "settings.storage" || id == "data.clearRecent" ||
-                            id == "mini.new" || id == "space.new"))) continue;
+                            id == "mini.new" || id == "space.new" ||
+                            id == "tab.togglePin" || id == "tab.toggleFavorite"))) continue;
     std::string hint = Keys().DisplayAll(c.id, core::StrokeStyle::kPc);
     size_t gap = hint.find("   ");
     in.commands.push_back({c.id, c.title, gap == std::string::npos ? hint : hint.substr(0, gap)});

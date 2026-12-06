@@ -78,8 +78,22 @@ std::vector<std::string> SidebarHost::RowTitles() const {
 
 bool SidebarHost::IsShownTab(const std::string& id) const {
   for (const core::SidebarRow& r : state_.rows) {
-    if (!r.target_id.empty() && (r.target_id == id || r.item_id == id)) {
-      return true;
+    if (r.target_id.empty()) continue;
+    if (r.target_id == id || r.item_id == id) return true;
+    for (const std::string& pane : r.panes) {
+      if (pane == id) return true;
+    }
+  }
+  return false;
+}
+
+bool SidebarHost::IsShownPane(const std::string& split_id,
+                              const std::string& pane_id) const {
+  for (const core::SidebarRow& r : state_.rows) {
+    if (r.kind == core::SidebarRow::Kind::kSplit && r.item_id == split_id) {
+      for (const std::string& pane : r.panes) {
+        if (pane == pane_id) return true;
+      }
     }
   }
   return false;
@@ -91,6 +105,14 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kUpdateCheck: actions_->CheckForUpdates(); break;
     case uc::Kind::kUpdateInstall: actions_->InstallUpdate(); break;
     case uc::Kind::kSidebarAction:
+      if (m.action.rfind("tab.", 0) == 0 || m.action.rfind("split.", 0) == 0) {
+        if (!IsShownTab(m.id) ||
+            (m.action == "split.removeTab" && !IsShownPane(m.id, m.target)) ||
+            (m.action == "split.open" && !m.target.empty() && !IsShownTab(m.target))) {
+          platform::Log("sidebar: row action on an item it doesn't show ignored");
+          break;
+        }
+      }
       actions_->SidebarAction(m);
       break;
     case uc::Kind::kUiReady:

@@ -118,6 +118,8 @@ void AddRows(const std::vector<Item>& items, SidebarRow::Kind kind, int depth,
     row.parent_id = parent_id;
     row.index = index;
     row.section = section;
+    row.pinned = (section == "pinned");
+    row.favorite = (kind == SidebarRow::Kind::kFavorite);
     if (it.is_folder) {
       row.kind = SidebarRow::Kind::kFolder;
       row.expanded = it.expanded;
@@ -130,7 +132,11 @@ void AddRows(const std::vector<Item>& items, SidebarRow::Kind kind, int depth,
     if (it.IsSplit()) {
       row.kind = SidebarRow::Kind::kSplit;
       row.target_id = it.children.empty() ? std::string() : it.children[0].id;
-      for (const Item& pane : it.children) row.panes.push_back(pane.id);
+      row.stacked = it.split ? it.split->stacked : false;
+      for (const Item& pane : it.children) {
+        row.panes.push_back(pane.id);
+        row.pane_titles.push_back(pane.DisplayTitle());
+      }
     } else {
       row.kind = kind;
       row.target_id = it.id;
@@ -442,16 +448,64 @@ bool Store::MoveItem(const std::string& item_id,
 
 std::string Store::AddTab(const std::string& space_id, const std::string& url,
                           const std::string& title) {
+  return AddTabAfter(space_id, url, title, {});
+}
+
+std::string Store::AddTabAfter(const std::string& space_id,
+                               const std::string& url,
+                               const std::string& title,
+                               const std::string& after_id) {
   for (Space& sp : state_.spaces) {
     if (sp.id == space_id) {
       Item tab = Item::NewTab(bundled_page::Current(url), title);
       std::string id = tab.id;
-      sp.today.insert(sp.today.begin(), std::move(tab));
+      auto pos = sp.today.begin();
+      if (!after_id.empty()) {
+        const Item* split = SplitWithPane(sp.today, after_id);
+        const std::string& unit_id = split ? split->id : after_id;
+        auto it = std::find_if(sp.today.begin(), sp.today.end(),
+                               [&](const Item& item) { return item.id == unit_id; });
+        if (it != sp.today.end()) {
+          pos = it + 1;
+        }
+      }
+      sp.today.insert(pos, std::move(tab));
       dirty_ = true;
       return id;
     }
   }
   return std::string();
+}
+
+bool Store::SetPinnedUrl(const std::string& item_id, const std::string& url) {
+  if (!IsFavorite(item_id) && !IsPinned(item_id)) {
+    return false;
+  }
+  Item* it = MutableItem(item_id);
+  if (!it || !it->IsTab()) {
+    return false;
+  }
+  const std::string saved = bundled_page::Saved(url);
+  if (it->pinned_url != saved) {
+    it->pinned_url = saved;
+    dirty_ = true;
+  }
+  return true;
+}
+
+bool Store::ResetToPinnedUrl(const std::string& item_id) {
+  if (!IsFavorite(item_id) && !IsPinned(item_id)) {
+    return false;
+  }
+  Item* it = MutableItem(item_id);
+  if (!it || !it->IsTab() || !it->pinned_url) {
+    return false;
+  }
+  if (it->url != it->pinned_url) {
+    it->url = it->pinned_url;
+    dirty_ = true;
+  }
+  return true;
 }
 
 Store::CloseResult Store::CloseTab(const std::string& item_id) {

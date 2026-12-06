@@ -396,15 +396,25 @@
       li.addEventListener("click", () => {
         Birch.send("tab.select", { id: rowId() });
       });
-      if (row.kind === "today" || row.kind === "split") {
+      if (row.kind === "pinned" || row.kind === "today" || row.kind === "split") {
         const close = document.createElement("button");
+        close.type = "button";
         close.className = "close";
         close.append(BirchIcons.icon("close-sm"));
-        close.title = "Close Tab";
-        close.setAttribute("aria-label", "Close Tab");
+        close.title = row.kind === "split" ? "Close Split View" : "Close";
+        close.setAttribute("aria-label", close.title);
         close.addEventListener("click", (e) => {
           e.stopPropagation();
-          Birch.send("tab.close", { id: rowId() });
+          if (close._changedAt && performance.now() - close._changedAt <= 350) return;
+          const current = li._row || row;
+          const id = rowId();
+          if (close.dataset.mode === "unload") {
+            action("tab.sleep", { id });
+          } else if (current.pinned || current.kind === "pinned") {
+            action("tab.closeUnpin", { id });
+          } else {
+            Birch.send("tab.close", { id });
+          }
         });
         li.append(close);
       }
@@ -513,6 +523,28 @@
     }
   }
 
+  function updateCloseButton(li, row, fresh) {
+    const close = li.querySelector(".close");
+    if (!close) return;
+    const isSplit = row.kind === "split";
+    const isPinned = Boolean(row.pinned) || row.kind === "pinned";
+    const isLoaded = row.loaded === true || (row.loaded === undefined && row.asleep === false);
+    const mode = isPinned && isLoaded ? "unload" : "close";
+    const prevMode = close.dataset.mode || "";
+    if (!fresh && prevMode && prevMode !== mode) {
+      close._changedAt = performance.now();
+    }
+    if (prevMode !== mode) {
+      close.dataset.mode = mode;
+      close.replaceChildren(BirchIcons.icon(mode === "unload" ? "minimize" : "close-sm"));
+    }
+    const label = isSplit
+      ? (mode === "unload" ? "Unload Split View" : (isPinned ? "Close and Unpin Split View" : "Close Split View"))
+      : (mode === "unload" ? "Unload Tab" : (isPinned ? "Close and Unpin" : "Close"));
+    close.title = label;
+    close.setAttribute("aria-label", label);
+  }
+
   function renderRows(rows, selected) {
     // Favorites: icon tiles, as many columns as there are, up to four.
     const favorites = rows.filter((row) => row.kind === "favorite").length;
@@ -543,6 +575,7 @@
         if (row.kind === "favorite") li.setAttribute("aria-label", text);
       }
       updateIcon(li, row);
+      updateCloseButton(li, row, fresh);
       if (row.kind === "folder") {
         li.querySelector("button").setAttribute("aria-expanded", String(Boolean(row.expanded)));
         li.classList.toggle("expanded", Boolean(row.expanded));
@@ -1447,12 +1480,15 @@
   // Sent on every pointer crossing: the app may learn the pointer left by
   // another way (its exit strip), so a repeated value is not stale.
   function updateHoverHold() {
-    const value = Number(Boolean(drag) || editors.some((editor) => editor.open)) |
+    const menuOpen = !document.getElementById("row-menu")?.hidden;
+    const value = Number(Boolean(drag) || menuOpen || editors.some((editor) => editor.open)) |
       (pointerInside || overMoveArea ? 2 : 0);
     action("sidebar.hold", { value });
   }
   const editorObserver = new MutationObserver(updateHoverHold);
   for (const editor of editors) editorObserver.observe(editor, { attributes: true, attributeFilter: ["open"] });
+  const rowMenuEl = document.getElementById("row-menu");
+  if (rowMenuEl) editorObserver.observe(rowMenuEl, { attributes: true, attributeFilter: ["hidden"] });
 
   // ---- space switching -------------------------------------------------------------------
 

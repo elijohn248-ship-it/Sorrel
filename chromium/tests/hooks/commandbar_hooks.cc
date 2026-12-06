@@ -238,6 +238,20 @@ BIRCH_TEST_SCENARIO(commandbar) {
   Then("the copy link command row", [] {
     Expect("commandbar", "Copy Link is listed with Ctrl+Shift+C", "Copy Link|Ctrl+Shift+C", Value("copyrow"));
   });
+  BarEval("type pin or unpin", "pintyped", Type("pin or unpin"));
+  BarEval("pin command row", "pinrow", WaitFor("[].some.call(document.querySelectorAll('#results .row .title'),function(e){return e.textContent==='Pin or Unpin Tab'})",
+          "[].filter.call(document.querySelectorAll('#results .row'),function(r){return r.querySelector('.title').textContent==='Pin or Unpin Tab'})"
+          ".map(function(r){return r.querySelector('.title').textContent+'|'+r.querySelector('.hint').textContent})[0]"));
+  Then("the pin command row", [] {
+    Expect("commandbar", "Pin or Unpin Tab is listed with Ctrl+D", "Pin or Unpin Tab|Ctrl+D", Value("pinrow"));
+  });
+  BarEval("type duplicate tab", "duptyped", Type("duplicate tab"));
+  BarEval("duplicate command row", "duprow", WaitFor("[].some.call(document.querySelectorAll('#results .row .title'),function(e){return e.textContent==='Duplicate Tab'})",
+          "[].filter.call(document.querySelectorAll('#results .row'),function(r){return r.querySelector('.title').textContent==='Duplicate Tab'})"
+          ".map(function(r){return r.querySelector('.title').textContent})[0]"));
+  Then("the duplicate command row", [] {
+    Expect("commandbar", "Duplicate Tab is listed in command bar", "Duplicate Tab", Value("duprow"));
+  });
   BarEval("retype reload page", "reloadagain", Type("reload page"));
   BarEval("wait reload row", "reloadwait", WaitFor("[].some.call(document.querySelectorAll('#results .row .title'),function(e){return e.textContent==='Reload Page'})", "'ok'"));
   BarEval("pick the command", "cmdpick", "(function(){var rows=[...document.querySelectorAll('#results .row[data-key]')];"
