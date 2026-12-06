@@ -1992,6 +1992,13 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
         window?.contentView?.layoutSubtreeIfNeeded()
     }
 
+    /// Types into the search field as a person would (SORREL_LOOKDUMP); "" clears the search.
+    func debugSearch(_ text: String) {
+        finder.stringValue = text
+        searchChanged()
+        window?.contentView?.layoutSubtreeIfNeeded()
+    }
+
     /// The control of the row with this title on the current page (tests).
     func debugControl(titled title: String) -> NSControl? {
         guard current >= 0 else { return nil }

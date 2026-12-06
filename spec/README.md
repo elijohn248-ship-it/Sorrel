@@ -57,7 +57,7 @@ Per case:
    - Other numbers (minutes, hours, widths): exact.
    - Error strings in `*-decode` fixtures are informative; compare only `decodes` (true/false) and, where you report it, the failing field.
 4. CI fails on any mismatch that is not `informative`. Fixtures are never edited by hand to make an edition pass: if Birch's behaviour should change, change the Mac app, regenerate, bump the version, and update both editions.
-5. Behaviour that can't be a fixture (layout, motion, prompts, sandboxing) is stated in the Markdown files as rules with "How to test" lines; editions add their own hooks for those.
+5. Behaviour that can't be a fixture (layout, motion, prompts, sandboxing) is stated in the Markdown files as rules with "How to test" lines; editions add their own hooks for those. Look and motion now have their own reference in [visual/](visual/README.md) (view trees per named state, animation logs, screenshots), versioned separately by `visual_version`.
 
 ## Version numbers
 

@@ -1,0 +1,7 @@
+{"generated_by":"SORREL_MOTIONDUMP (Sources/Sorrel/MotionDump.swift)","reduced_motion":false,"scenario":"toast.in-out","visual_version":"1.0.0","steps":[
+  {"action":"show a toast (it leaves by itself after 2.6 s)","step":0,"t_ms":0,"wait_ms":3400}
+],"events":[
+  {"curve":"settle","duration_ms":300,"from":0,"key":"opacity","layer_key":"popIn","node":"toast","site":"MainWindow.swift:744","spring":null,"step":0,"t_ms":0,"to":1},
+  {"curve":"settle","duration_ms":300,"from":{"affine":[0.94,0,0,0.94,3.45,-9.07]},"key":"transform","layer_key":"popIn","node":"toast","site":"MainWindow.swift:744","spring":null,"step":0,"t_ms":0,"to":{"affine":[1,0,0,1,0,0]}},
+  {"curve":"leave","duration_ms":300,"from":1,"key":"opacity","layer_key":"opacity","node":"toast","site":"MainWindow.swift:747","spring":null,"step":0,"t_ms":0,"to":0,"to_source":"model"}
+]}

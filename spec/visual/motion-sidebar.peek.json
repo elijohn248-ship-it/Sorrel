@@ -1,0 +1,7 @@
+{"generated_by":"SORREL_MOTIONDUMP (Sources/Sorrel/MotionDump.swift)","reduced_motion":false,"scenario":"sidebar.peek","visual_version":"1.0.0","steps":[
+  {"action":"cursor reaches the left edge (peek in)","step":0,"t_ms":0,"wait_ms":1000},
+  {"action":"cursor leaves the sidebar (peek out after the hide delay)","step":1,"t_ms":1000,"wait_ms":1120}
+],"events":[
+  {"curve":"settle","duration_ms":260,"from":-290,"key":"constraint.leading to window.leading","layer_key":null,"node":"sidebar","site":"MainWindow.swift:813","spring":null,"step":0,"t_ms":0,"to":8,"to_source":"model","unit":"pt"},
+  {"curve":"glide","duration_ms":200,"from":8,"key":"constraint.leading to window.leading","layer_key":null,"node":"sidebar","site":"MainWindow.swift:813","spring":null,"step":1,"t_ms":1000,"to":-290,"to_source":"model","unit":"pt"}
+]}

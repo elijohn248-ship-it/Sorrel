@@ -1,0 +1,15 @@
+{"generated_by":"SORREL_MOTIONDUMP (Sources/Sorrel/MotionDump.swift)","reduced_motion":false,"scenario":"peek.open-expand","visual_version":"1.0.0","steps":[
+  {"action":"open a link preview","step":0,"t_ms":0,"wait_ms":1000},
+  {"action":"expand it into a tab (⌘O)","step":1,"t_ms":1000,"wait_ms":1000}
+],"events":[
+  {"curve":"settle","duration_ms":200,"from":0,"key":"opacity","layer_key":"opacity","node":"peek","site":"Peek.swift:102","spring":null,"step":0,"t_ms":0,"to":1,"to_source":"model"},
+  {"curve":"settle","duration_ms":340,"from":{"affine":[0.96,0,0,0.96,19.08,2.32]},"key":"transform","layer_key":"popIn","node":"peek.panel","site":"Peek.swift:103","spring":null,"step":0,"t_ms":0,"to":{"affine":[1,0,0,1,0,0]}},
+  {"curve":"settle","duration_ms":340,"from":{"affine":[0.96,0,0,0.96,19.08,2.32]},"key":"transform","layer_key":"popIn","node":"peek.shadowHost","site":"Peek.swift:103","spring":null,"step":0,"t_ms":0,"to":{"affine":[1,0,0,1,0,0]}},
+  {"curve":"easeOut","duration_ms":200,"from":0,"key":"opacity","layer_key":"opacity","node":"window.?","site":"func SidebarView.","spring":null,"step":1,"t_ms":1000,"to":1,"to_source":"model"},
+  {"curve":"easeOut","duration_ms":200,"from":[0,260],"key":"position","layer_key":"position","node":"sidebar.outline.row.9","site":"func SidebarView.","spring":null,"step":1,"t_ms":1000,"to":[0,294],"to_source":"model"},
+  {"curve":"easeOut","duration_ms":200,"from":[0,294],"key":"position","layer_key":"position","node":"sidebar.outline.row.10","site":"func SidebarView.","spring":null,"step":1,"t_ms":1000,"to":[0,328],"to_source":"model"},
+  {"curve":"easeOut","duration_ms":200,"from":[0,328],"key":"position","layer_key":"position","node":"sidebar.outline.row.11","site":"func SidebarView.","spring":null,"step":1,"t_ms":1000,"to":[0,362],"to_source":"model"},
+  {"curve":"easeOut","duration_ms":200,"from":[0,362],"key":"position","layer_key":"position","node":"sidebar.outline.row.12","site":"func SidebarView.","spring":null,"step":1,"t_ms":1000,"to":[0,396],"to_source":"model"},
+  {"curve":"easeOut","duration_ms":200,"from":[0,396],"key":"position","layer_key":"position","node":"sidebar.outline.row.13","site":"func SidebarView.","spring":null,"step":1,"t_ms":1000,"to":[0,430],"to_source":"model"},
+  {"curve":"glide","duration_ms":220,"from":"#FFFFFFD9","key":"backgroundColor","layer_key":"backgroundColor","node":"sidebar.outline.row.9.highlight","site":"Sidebar.swift:94","spring":null,"step":1,"t_ms":1000,"to":"#FFFFFF00","to_source":"model"}
+]}

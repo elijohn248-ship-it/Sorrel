@@ -429,34 +429,48 @@ enum Motion {
     static let glide = CAMediaTimingFunction(controlPoints: 0.4, 0, 0.2, 1)
 
     /// System ▸ Accessibility ▸ Reduce Motion: fades stay, movement and scaling are dropped.
-    static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    static var reduced: Bool { forcedReduced ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    /// Test build only (SORREL_MOTIONDUMP, MotionDump.swift): Reduce Motion forced on or off; nil follows the system.
+    static var forcedReduced: Bool?
 
     /// Runs `changes` with implicit view animation on, so `animator()` proxies and constraint changes glide.
     static func run(_ duration: TimeInterval, _ timing: CAMediaTimingFunction = settle,
-                    _ changes: () -> Void, done: (() -> Void)? = nil) {
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = duration
-            ctx.timingFunction = timing
-            ctx.allowsImplicitAnimation = true
-            changes()
-        }, completionHandler: done)
+                    _ changes: () -> Void, done: (() -> Void)? = nil,
+                    file: StaticString = #fileID, line: UInt = #line) {
+        MotionLog.tagged(file, line, timing: timing) {
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = duration
+                ctx.timingFunction = timing
+                ctx.allowsImplicitAnimation = true
+                changes()
+            }, completionHandler: done)
+        }
     }
 
     /// Changes layer properties inside one Core Animation transaction of the given length (0 = at once).
-    static func layer(_ duration: TimeInterval, _ timing: CAMediaTimingFunction = glide, _ body: () -> Void) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(duration <= 0)
-        CATransaction.setAnimationDuration(duration)
-        CATransaction.setAnimationTimingFunction(timing)
-        body()
-        CATransaction.commit()
+    static func layer(_ duration: TimeInterval, _ timing: CAMediaTimingFunction = glide,
+                      file: StaticString = #fileID, line: UInt = #line, _ body: () -> Void) {
+        MotionLog.tagged(file, line, timing: timing) {
+            CATransaction.begin()
+            CATransaction.setDisableActions(duration <= 0)
+            CATransaction.setAnimationDuration(duration)
+            CATransaction.setAnimationTimingFunction(timing)
+            body()
+            CATransaction.commit()
+        }
     }
 }
 
 extension CALayer {
     /// Plays an arrival: the layer grows from `scale` around its centre and rises by `rise` points, fading in
     /// unless `fade` is off. Only the picture moves; the layer's own values are left exactly as they are.
-    func popIn(scale: CGFloat = 0.96, rise: CGFloat = 0, fade: Bool = true, duration: TimeInterval = 0.22) {
+    func popIn(scale: CGFloat = 0.96, rise: CGFloat = 0, fade: Bool = true, duration: TimeInterval = 0.22,
+               file: StaticString = #fileID, line: UInt = #line) {
+        MotionLog.tagged(file, line) { popInNow(scale: scale, rise: rise, fade: fade, duration: duration) }
+    }
+
+    private func popInNow(scale: CGFloat, rise: CGFloat, fade: Bool, duration: TimeInterval) {
         removeAnimation(forKey: "popIn")
         var anims: [CAAnimation] = []
         if fade {
@@ -485,8 +499,12 @@ extension CALayer {
 
     /// Shrinks the picture slightly toward the centre while something fades away. It holds its end state,
     /// so remove the layer (or call `clearPopOut`) afterwards.
-    func popOut(scale: CGFloat = 0.97, duration: TimeInterval = 0.14) {
+    func popOut(scale: CGFloat = 0.97, duration: TimeInterval = 0.14, file: StaticString = #fileID, line: UInt = #line) {
         guard !Motion.reduced, scale != 1 else { return }
+        MotionLog.tagged(file, line) { popOutNow(scale: scale, duration: duration) }
+    }
+
+    private func popOutNow(scale: CGFloat, duration: TimeInterval) {
         let c = CGPoint(x: bounds.midX, y: bounds.midY)
         var t = CATransform3DMakeTranslation(c.x, c.y, 0)
         t = CATransform3DScale(t, scale, scale, 1)
@@ -507,7 +525,11 @@ extension CALayer {
 extension NSView {
     /// Fades a view in or out instead of flipping `isHidden`. A view fading out is hidden once it has gone,
     /// and comes back at full strength next time; starting a fade-in cancels a pending hide.
-    func fade(in shown: Bool, duration: TimeInterval = 0.14) {
+    func fade(in shown: Bool, duration: TimeInterval = 0.14, file: StaticString = #fileID, line: UInt = #line) {
+        MotionLog.tagged(file, line) { fadeNow(in: shown, duration: duration) }
+    }
+
+    private func fadeNow(in shown: Bool, duration: TimeInterval) {
         if shown {
             if isHidden { alphaValue = 0; isHidden = false }
             Motion.run(duration, Motion.glide) { animator().alphaValue = 1 }
@@ -524,8 +546,12 @@ extension NSView {
 
 extension CALayer {
     /// A quick squash and release, for a tile or button being clicked.
-    func press(scale: CGFloat = 0.93) {
+    func press(scale: CGFloat = 0.93, file: StaticString = #fileID, line: UInt = #line) {
         guard !Motion.reduced else { return }
+        MotionLog.tagged(file, line) { pressNow(scale: scale) }
+    }
+
+    private func pressNow(scale: CGFloat) {
         let c = CGPoint(x: bounds.midX, y: bounds.midY)
         var t = CATransform3DMakeTranslation(c.x, c.y, 0)
         t = CATransform3DScale(t, scale, scale, 1)
