@@ -155,7 +155,7 @@ const std::set<std::string>& Supported() {
                                "find.show", "find.next", "find.previous", "import.browser",
                                "settings.open", "settings.storage", "data.clearRecent", "mini.new", "space.new",
                                "tab.print", "window.show", "config.open", "cache.empty", "blocking.toggleSite",
-                               "extensions.manage", "data.clear", "history.clear"};
+                               "extensions.manage", "data.clear", "history.clear", "tab.openInFallback"};
 #if defined(__linux__)
     s.insert("updates.check");  // the Linux test updater; Windows has none
 #endif
@@ -419,13 +419,13 @@ core::SuggestInput MainWindow::BarSuggestInput(const std::string& text) {
         (ctx_.is_private && (id == "library.archive" || id == "history.show" ||
                             id == "import.browser" || id == "settings.open" ||
                             id == "settings.storage" || id == "data.clearRecent" ||
-                            id == "config.open" || id == "cache.empty" || id == "extensions.manage" ||
+                            id == "tab.openInFallback" || id == "config.open" || id == "cache.empty" || id == "extensions.manage" ||
                             id == "updates.check" || id == "data.clear" || id == "history.clear" ||
                             id == "mini.new" || id == "space.new" ||
                             id == "tab.togglePin" || id == "tab.toggleFavorite"))) continue;
     std::string hint = Keys().DisplayAll(c.id, core::StrokeStyle::kPc);
     size_t gap = hint.find("   ");
-    in.commands.push_back({c.id, c.title, gap == std::string::npos ? hint : hint.substr(0, gap)});
+    in.commands.push_back({c.id, id == "tab.openInFallback" ? "Open Page in " + ctx_.settings->fallbackBrowser : std::string(c.title), gap == std::string::npos ? hint : hint.substr(0, gap)});
   }
   return in;
 }

@@ -75,6 +75,27 @@ bool MainWindow::RunBrowserCommand(const std::string& id) {
     if (!page || url.empty() || url.rfind("birch:", 0) == 0) return false;
     return page->Print();
   }
+  if (id == "tab.openInFallback") {
+    // The Backup browser (Settings ▸ General) gets the page's address as its
+    // one argument; never from a private window (its pages stay in Birch).
+    if (ctx_.is_private || peek_open()) return false;
+    engine::Page* page = FindPage();
+    const std::string url = page ? page->committed_url() : std::string();
+    if (!IsWebAddress(url)) return false;
+    const std::string name = ctx_.settings->fallbackBrowser;
+    last_action_ = "fallback";
+    switch (platform::OpenInBrowser(name, url)) {
+      case platform::BrowserLaunch::kLaunched:
+        return true;
+      case platform::BrowserLaunch::kNotInstalled:
+        Toast(name + " isn\u2019t installed");
+        return false;
+      case platform::BrowserLaunch::kFailed:
+        Toast("Birch can't open " + name + ".");
+        return false;
+    }
+    return false;
+  }
   if (id == "config.open") {
     if (ctx_.is_private) return false;
     last_action_ = "folder";

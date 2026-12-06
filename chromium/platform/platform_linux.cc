@@ -1,12 +1,16 @@
 // Linux: XDG folders, environment, download origin attributes.
+#include <dirent.h>
 #include <fcntl.h>
 #include <spawn.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <sys/xattr.h>
 #include <unistd.h>
 
+#include <cctype>
 #include <cerrno>
+#include <fstream>
 #include <ctime>
 #include <thread>
 #include <cstdlib>
@@ -165,6 +169,108 @@ bool ShowInFileManager(const std::string& path) {
   size_t slash = path.rfind('/');
   if (path.empty() || path[0] != '/' || slash == std::string::npos) return false;
   return Launch({"xdg-open", slash == 0 ? std::string("/") : path.substr(0, slash)});
+}
+
+namespace {
+std::string Lower(std::string s) {
+  for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  return s;
+}
+bool IsExecutableFile(const std::string& path) {
+  struct stat st;
+  return stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode) && access(path.c_str(), X_OK) == 0;
+}
+std::vector<std::string> SplitOn(const std::string& s, char sep) {
+  std::vector<std::string> out;
+  size_t at = 0;
+  while (at <= s.size()) {
+    size_t next = s.find(sep, at);
+    if (next == std::string::npos) next = s.size();
+    out.push_back(s.substr(at, next - at));
+    at = next + 1;
+  }
+  return out;
+}
+// The program of an installed .desktop launcher whose Name is |name|.
+std::string FromDesktopFiles(const std::string& name) {
+  std::vector<std::string> dirs;
+  const char* home = std::getenv("XDG_DATA_HOME");
+  const char* user_home = std::getenv("HOME");
+  if (home && home[0] == '/') dirs.push_back(home);
+  else if (user_home && user_home[0] == '/') dirs.push_back(std::string(user_home) + "/.local/share");
+  const char* data = std::getenv("XDG_DATA_DIRS");
+  for (const std::string& d : SplitOn(data && data[0] ? data : "/usr/local/share:/usr/share", ':')) {
+    if (!d.empty() && d[0] == '/') dirs.push_back(d);
+  }
+  const std::string want = Lower(name);
+  for (const std::string& dir : dirs) {
+    DIR* d = opendir((dir + "/applications").c_str());
+    if (!d) continue;
+    std::vector<std::string> files;
+    while (dirent* e = readdir(d)) {
+      std::string f = e->d_name;
+      if (f.size() > 8 && f.compare(f.size() - 8, 8, ".desktop") == 0) files.push_back(f);
+    }
+    closedir(d);
+    for (const std::string& f : files) {
+      std::ifstream in(dir + "/applications/" + f);
+      std::string line, found_name, exec;
+      bool in_entry = false;
+      while (std::getline(in, line)) {
+        if (!line.empty() && line[0] == '[') in_entry = line == "[Desktop Entry]";
+        else if (in_entry && line.rfind("Name=", 0) == 0 && found_name.empty()) found_name = line.substr(5);
+        else if (in_entry && line.rfind("Exec=", 0) == 0 && exec.empty()) exec = line.substr(5);
+      }
+      if (Lower(found_name) != want || exec.empty()) continue;
+      // The program is Exec's first word (field codes and arguments dropped).
+      if (exec[0] == '"') {
+        size_t close = exec.find('"', 1);
+        exec = close == std::string::npos ? std::string() : exec.substr(1, close - 1);
+      } else {
+        exec = exec.substr(0, exec.find(' '));
+      }
+      if (!exec.empty() && exec[0] == '/' && IsExecutableFile(exec)) return exec;
+      if (!exec.empty() && exec.find('/') == std::string::npos) return exec;  // looked up on PATH below
+    }
+  }
+  return std::string();
+}
+std::string FindOnPath(const std::string& program) {
+  if (program.empty() || program.find('/') != std::string::npos) return std::string();
+  const char* path = std::getenv("PATH");
+  for (const std::string& dir : SplitOn(path ? path : "", ':')) {
+    if (dir.empty() || dir[0] != '/') continue;
+    const std::string full = dir + "/" + program;
+    if (IsExecutableFile(full)) return full;
+  }
+  return std::string();
+}
+}  // namespace
+
+BrowserLaunch OpenInBrowser(const std::string& name, const std::string& url) {
+  if (url.rfind("http://", 0) != 0 && url.rfind("https://", 0) != 0) return BrowserLaunch::kFailed;
+  if (name.empty() || name.find_first_of("/\\") != std::string::npos) return BrowserLaunch::kNotInstalled;
+  std::string lower = Lower(name), dashed = lower;
+  for (char& c : dashed) if (c == ' ') c = '-';
+  std::string program;
+  for (const std::string& candidate : {name, lower, dashed, dashed + "-browser"}) {
+    program = FindOnPath(candidate);
+    if (!program.empty()) break;
+  }
+  if (program.empty()) {
+    const std::string from_desktop = FromDesktopFiles(name);
+    program = from_desktop.empty() || from_desktop[0] == '/' ? from_desktop : FindOnPath(from_desktop);
+  }
+  if (program.empty()) return BrowserLaunch::kNotInstalled;
+  if (IsTestRun()) {
+    // Under test only a program inside the test profile may start.
+    const std::string home = ProfileDir() + "/";
+    if (program.rfind(home, 0) != 0) {
+      Log("fallback browser: refused to start a program outside the test profile");
+      return BrowserLaunch::kFailed;
+    }
+  }
+  return Launch({program, url}) ? BrowserLaunch::kLaunched : BrowserLaunch::kFailed;
 }
 
 int64_t LocalUtcOffsetSeconds() {

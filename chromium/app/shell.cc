@@ -689,6 +689,18 @@ std::string Shell::ChangeSearchEngine(const std::string& name, const std::string
   return error;
 }
 
+std::string Shell::ChangeFallbackBrowser(const std::string& name) {
+  std::string trimmed = name;
+  trimmed.erase(0, trimmed.find_first_not_of(' '));
+  trimmed.erase(trimmed.find_last_not_of(' ') + 1);
+  if (!core::settings_edit::ValidBrowserName(trimmed)) return "That is not a browser name.";
+  settings_.fallbackBrowser = trimmed;
+  const std::string error = SaveSettingsChange();
+  platform::Log("settings: backup browser changed");
+  NotifySettingsChanged();
+  return error;
+}
+
 void Shell::UnblockSite(const std::string& site) {
   std::string key;
   if (!core::settings_edit::ValidSite(site) || !site_controls::SetOff(site, false, false, &key)) return;

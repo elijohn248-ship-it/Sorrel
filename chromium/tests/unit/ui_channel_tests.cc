@@ -245,7 +245,7 @@ int main() {
     Check("downloads state JSON", "yes",
           ok && j["running"] == 1 && j["rows"].size() == 1 ? "yes" : "no");
   }
-  Check("names listed", "73", std::to_string(uc::Names().size()));
+  Check("names listed", "74", std::to_string(uc::Names().size()));
   {
     uc::ParseResult r =
         Parse("tab.select", "{\"id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}");
@@ -619,6 +619,12 @@ int main() {
     }
     Check("settings.search too long", "refused",
           accepted("settings.search", Json({{"name", "X"}, {"template", "https://a.example/?q=%s&" + std::string(600, 'a')}}).dump()));
+    Check("settings.fallback", "accepted", accepted("settings.fallback", "{\"name\":\"Firefox\"}"));
+    for (const char* bad : {"", "   ", "../firefox", "C:\\x", "a/b", "fire\nfox", "a|b", "a:b"}) {
+      Check(std::string("settings.fallback refuses ") + bad, "refused", accepted("settings.fallback", Json({{"name", bad}}).dump()));
+    }
+    Check("settings.fallback long name", "refused", accepted("settings.fallback", Json({{"name", std::string(49, 'n')}}).dump()));
+    Check("settings.fallback extra field", "refused", accepted("settings.fallback", "{\"name\":\"Firefox\",\"path\":\"/bin/sh\"}"));
     Check("settings.search empty name", "refused", accepted("settings.search", "{\"name\":\"\",\"template\":\"" + good + "\"}"));
     Check("settings.search blank name", "refused", accepted("settings.search", "{\"name\":\"   \",\"template\":\"" + good + "\"}"));
     Check("settings.search long name", "refused", accepted("settings.search", Json({{"name", std::string(49, 'n')}, {"template", good}}).dump()));

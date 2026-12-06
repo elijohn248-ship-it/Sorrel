@@ -198,6 +198,12 @@ void SettingsCard::OnUiMessage(const uc::Message& m) {
       Send();
       break;
     }
+    case uc::Kind::kSettingsFallback: {
+      const std::string error = host_->SettingsSetFallback(m.text);
+      Say("fallback", error.empty() ? "Saved." : error, error.empty());
+      Send();
+      break;
+    }
     case uc::Kind::kSettingsUnblock:
       host_->SettingsUnblock(m.text);
       Send();

@@ -77,6 +77,7 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   std::string ChangeSettingBool(const std::string& name, bool value) override;
   std::string ChangeSettingNumber(const std::string& name, double value) override;
   std::string ChangeSearchEngine(const std::string& name, const std::string& tmpl) override;
+  std::string ChangeFallbackBrowser(const std::string& name) override;
   void UnblockSite(const std::string& site) override;
   std::string ChangeSettingList(const std::string& list, const std::string& site, bool add) override;
   size_t SiteZoomCount() const override { return zoom_ ? zoom_->site_count() : 0; }

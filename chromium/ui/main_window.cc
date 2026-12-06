@@ -389,7 +389,7 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     if (ctx_.is_private) return false;
     ShowClearData();
   } else if (id == "tab.print" || id == "window.show" || id == "config.open" || id == "cache.empty" ||
-             id == "blocking.toggleSite" || id == "updates.check") {
+             id == "blocking.toggleSite" || id == "updates.check" || id == "tab.openInFallback") {
     return RunBrowserCommand(id);
   } else if (id == "tabs.sleepSpace") {
     const size_t slept = ctx_.host->SleepSpace(this, ctx_.session.current_space_id);

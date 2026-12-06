@@ -472,7 +472,7 @@ BIRCH_TEST_SCENARIO(private) {
            YesNo(P()->RunCommand("tab.togglePin")));
     Expect("private", "tab.toggleFavorite refused in private window", "no",
            YesNo(P()->RunCommand("tab.toggleFavorite")));
-    for (const char* id : {"config.open", "cache.empty", "extensions.manage", "updates.check",
+    for (const char* id : {"tab.openInFallback", "config.open", "cache.empty", "extensions.manage", "updates.check",
                            "data.clear", "history.clear"}) {
       Expect("private", std::string(id) + " refused in private window", "no",
              YesNo(P()->RunCommand(id)));

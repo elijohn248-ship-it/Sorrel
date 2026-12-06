@@ -185,6 +185,10 @@ bool ValidSearchName(const std::string& name) {
          Printable(name);
 }
 
+bool ValidBrowserName(const std::string& name) {
+  return ValidSearchName(name) && name.find_first_of("/\\:\"<>|*?") == std::string::npos;
+}
+
 bool ValidSearchTemplate(const std::string& tmpl, std::string* why) {
   auto no = [&](const char* text) {
     if (why) *why = text;
@@ -287,6 +291,7 @@ std::string SettingsStateJson(const SettingsView& v) {
   for (const NumberSetting& n : kNumbers) values[n.name] = v.settings.*(n.member);
   values["searchEngineName"] = v.settings.searchEngineName;
   values["searchEngineURL"] = v.settings.searchEngineURL;
+  values["fallbackBrowser"] = v.settings.fallbackBrowser;
   Json blocked = Json::array();
   for (const std::string& site : v.settings.blockingDisabledSites) blocked.push_back(site);
   Json colors = Json::array();

@@ -93,6 +93,7 @@ class WindowHost {
   virtual std::string ChangeSettingBool(const std::string& name, bool value) = 0;
   virtual std::string ChangeSettingNumber(const std::string& name, double value) = 0;
   virtual std::string ChangeSearchEngine(const std::string& name, const std::string& tmpl) = 0;
+  virtual std::string ChangeFallbackBrowser(const std::string& name) = 0;
   virtual void UnblockSite(const std::string& site) = 0;
   // A site list (core::settings_edit::IsListSetting) gains or loses |site|.
   virtual std::string ChangeSettingList(const std::string& list, const std::string& site, bool add) = 0;
@@ -417,6 +418,7 @@ class MainWindow : public CefWindowDelegate,
   std::string SettingsSetBool(const std::string& name, bool value) override;
   std::string SettingsSetNumber(const std::string& name, double value) override;
   std::string SettingsSetSearch(const std::string& name, const std::string& tmpl) override;
+  std::string SettingsSetFallback(const std::string& name) override;
   void SettingsUnblock(const std::string& site) override;
   void SettingsUpdateCheck() override { CheckForUpdates(); }
   void SettingsUpdateInstall() override { InstallUpdate(); }

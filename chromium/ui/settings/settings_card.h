@@ -46,6 +46,7 @@ class SettingsHost {
   virtual std::string SettingsSetBool(const std::string& name, bool value) = 0;
   virtual std::string SettingsSetNumber(const std::string& name, double value) = 0;
   virtual std::string SettingsSetSearch(const std::string& name, const std::string& tmpl) = 0;
+  virtual std::string SettingsSetFallback(const std::string& name) = 0;
   virtual void SettingsUnblock(const std::string& site) = 0;
   virtual void SettingsUpdateCheck() = 0;
   virtual void SettingsUpdateInstall() = 0;

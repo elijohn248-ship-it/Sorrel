@@ -37,6 +37,9 @@ double GetNumber(const Settings& s, const std::string& name);
 // query, contains %s, is at most 512 characters of plain printable ASCII.
 // The template is data: it is only ever filled with typed text.
 constexpr size_t kMaxSearchNameBytes = 48;
+// The Backup browser's name (Settings ▸ General): printable text without
+// path or drive characters; it is only ever looked up, never run as typed.
+bool ValidBrowserName(const std::string& name);
 constexpr size_t kMaxSearchTemplateBytes = 512;
 bool ValidSearchName(const std::string& name);
 bool ValidSearchTemplate(const std::string& tmpl, std::string* why = nullptr);

@@ -57,6 +57,10 @@ std::string MainWindow::SettingsSetSearch(const std::string& name, const std::st
   return ctx_.is_private ? "Settings are not available in a private window." : ctx_.host->ChangeSearchEngine(name, tmpl);
 }
 
+std::string MainWindow::SettingsSetFallback(const std::string& name) {
+  return ctx_.is_private ? "Settings are not available in a private window." : ctx_.host->ChangeFallbackBrowser(name);
+}
+
 void MainWindow::SettingsUnblock(const std::string& site) {
   if (!ctx_.is_private) ctx_.host->UnblockSite(site);
 }

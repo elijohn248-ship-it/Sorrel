@@ -9,6 +9,9 @@
 #include <cstdlib>
 #include <set>
 
+#include <sys/stat.h>
+
+#include "app/shell.h"
 #include "app/site_controls.h"
 #include "core/codec.h"
 #include "engine/engine.h"
@@ -333,11 +336,23 @@ BIRCH_TEST_SCENARIO(commandbar) {
     return page && EndsWith(page->committed_url(), "/reload-check");
   });
   // ---- commands the Mac has that make sense here (cx-commands) -------------------------------
-  // Each is listed in the bar (found by its title) and runs. tab.openInFallback
-  // is not here: it waits for the owner's approval to launch another browser.
+  // Each is listed in the bar (found by its title) and runs. The fallback
+  // browser is a fake script in the test profile, put first on PATH (the
+  // platform layer refuses to start anything outside the profile under test).
+  Then("a fake backup browser on PATH", [] {
+    const std::string bin = core::JoinPath(platform::ProfileDir(), "fakebin");
+    core::MakeDirectories(bin);
+    const std::string script = core::JoinPath(bin, "fakebrowser");
+    core::WriteFileAtomic(script, "#!/bin/sh\nprintf '%s' \"$1\" > \"" +
+                                      core::JoinPath(platform::ProfileDir(), "fallback.out") + "\"\n");
+    chmod(script.c_str(), 0755);
+    const char* old_path = std::getenv("PATH");
+    setenv("PATH", (bin + ":" + (old_path ? old_path : "")).c_str(), 1);
+    Check("the backup browser name is saved", app::Shell::Get().ChangeFallbackBrowser("Fakebrowser").empty());
+  });
   struct Listed { const char* id; const char* title; };
   static const Listed kListed[] = {
-      {"tab.print", "Print Page…"}, {"window.show", "Show Main Window"},
+      {"tab.openInFallback", "Open Page in Fakebrowser"}, {"tab.print", "Print Page…"}, {"window.show", "Show Main Window"},
       {"config.open", "Open Settings Folder"}, {"cache.empty", "Empty Cache"},
       {"blocking.toggleSite", "Turn Ad Blocking Off or On for This Site"},
       {"extensions.manage", "Manage Extensions…"},
@@ -358,6 +373,19 @@ BIRCH_TEST_SCENARIO(commandbar) {
     Then("listed " + id, [id] { Expect("commandbar", id + " is listed in the bar", "yes", Value("cr_" + id)); });
   }
   Then("close the bar", [] { M()->CloseCommandBar(false); });
+  Then("tab.openInFallback starts the backup browser with the address", [] {
+    Check("tab.openInFallback runs", M()->RunCommand("tab.openInFallback"));
+  });
+  Do("the fake browser received the address", [] {}, [] {
+    std::string got;
+    return core::ReadFileUtf8Path(core::JoinPath(platform::ProfileDir(), "fallback.out"), &got) &&
+           got == SelectedPage(M())->committed_url();
+  });
+  Then("a browser that is not installed", [] {
+    Check("the name is saved", app::Shell::Get().ChangeFallbackBrowser("Nonexistent Browser").empty());
+    Check("tab.openInFallback refuses", !M()->RunCommand("tab.openInFallback"));
+    Expect("commandbar", "the toast names the browser", "Nonexistent Browser isn\u2019t installed", M()->last_toast());
+  });
   Then("tab.print asks Chromium to print the page", [] {
     const int before = engine::PrintRequestsForTest();
     Check("tab.print runs", M()->RunCommand("tab.print"));

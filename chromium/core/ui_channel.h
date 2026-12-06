@@ -105,6 +105,7 @@ enum class Kind {
   // checked (https only, holds %s, length) and only ever filled with typed text.
   kSettingsBool,      // settings.bool   {setting, enabled}   (Message::text, ::enabled)
   kSettingsNumber,    // settings.number {setting, value}     (Message::text, ::value)
+  kSettingsFallback,  // settings.fallback {name}   Backup browser (Message::text = name)
   kSettingsSearch,    // settings.search {name, template}     (Message::target = name, ::text = template)
   kSettingsUnblock,   // settings.blocked.remove {site}       blocking back on for a site (::text)
   kSettingsClose,     // settings.close  {}

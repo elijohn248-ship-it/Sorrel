@@ -17,7 +17,7 @@ namespace birch::core::ui_channel {
 namespace {
 
 enum class Type { kUuid, kText, kBool, kShortText, kSection, kNumber, kPhase, kImportSource,
-                  kSettingBool, kSettingNumber, kSearchName, kSearchTemplate, kSite, kCommand, kStroke,
+                  kSettingBool, kSettingNumber, kSearchName, kBrowserName, kSearchTemplate, kSite, kCommand, kStroke,
                   kSettingsSection, kSettingList };
 
 struct Field {
@@ -97,6 +97,7 @@ const std::vector<Schema>& Schemas() {
       {"settings.bool", Kind::kSettingsBool, {{"setting", Type::kSettingBool}, {"enabled", Type::kBool}}},
       {"settings.number", Kind::kSettingsNumber, {{"setting", Type::kSettingNumber}, {"value", Type::kNumber}}},
       {"settings.search", Kind::kSettingsSearch, {{"name", Type::kSearchName}, {"template", Type::kSearchTemplate}}},
+      {"settings.fallback", Kind::kSettingsFallback, {{"name", Type::kBrowserName}}},
       {"settings.blocked.remove", Kind::kSettingsUnblock, {{"site", Type::kSite}}},
       {"settings.close", Kind::kSettingsClose, {}},
       {"settings.clear", Kind::kSettingsClear, {}},
@@ -382,6 +383,10 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
       case Type::kSearchName:
         if (!settings_edit::ValidSearchName(v)) return Refuse("bad search engine name");
         m.target = v;
+        break;
+      case Type::kBrowserName:
+        if (!settings_edit::ValidBrowserName(v)) return Refuse("bad browser name");
+        m.text = v;
         break;
       case Type::kSearchTemplate:
         if (!settings_edit::ValidSearchTemplate(v)) return Refuse("bad search engine address");

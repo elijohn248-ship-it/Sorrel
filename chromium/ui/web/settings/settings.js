@@ -299,6 +299,8 @@
     }
     const url = $("engine-url");
     if (document.activeElement !== url && index === ENGINES.length) url.value = String(values.searchEngineURL || "");
+    const fallback = $("fallback-browser");
+    if (document.activeElement !== fallback) fallback.value = String(values.fallbackBrowser || "");
     const mode = values.peekLinksFromAllTabs ? 0 : values.peekLinksFromPinnedTabs ? 1 : 2;
     fillSelect($("preview-mode"), PREVIEW.map((t, i) => [i, t]), mode);
     reveal($("excluded-row"), mode !== 2, false);
@@ -647,6 +649,19 @@
   }
   $("engine-url").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveEngine(); } });
   $("engine-url").addEventListener("change", saveEngine);
+
+  // Backup browser: a name, saved with Return or when the field loses focus.
+  function saveFallback() {
+    const name = $("fallback-browser").value.trim();
+    if (!name || (state && state.values && name === state.values.fallbackBrowser)) return;
+    if (/[\/\\:"<>|*?\u0000-\u001f]/.test(name)) {
+      renderStatus({ for: "fallback", text: "Use the browser's name, such as Firefox.", ok: false });
+      return;
+    }
+    Birch.send("settings.fallback", { name });
+  }
+  $("fallback-browser").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveFallback(); } });
+  $("fallback-browser").addEventListener("change", saveFallback);
 
   // Link Previews: the Mac's one menu is two settings.
   $("preview-mode").addEventListener("change", () => {

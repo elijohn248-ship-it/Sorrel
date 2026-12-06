@@ -281,6 +281,7 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kSettingsBool:
     case uc::Kind::kSettingsNumber:
     case uc::Kind::kSettingsSearch:
+    case uc::Kind::kSettingsFallback:
     case uc::Kind::kSettingsUnblock:
     case uc::Kind::kSettingsClose:
     case uc::Kind::kSettingsClear:
