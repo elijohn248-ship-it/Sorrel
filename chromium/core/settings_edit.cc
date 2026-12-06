@@ -1,5 +1,6 @@
 #include "core/settings_edit.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <set>
@@ -29,6 +30,11 @@ const BoolSetting kBools[] = {
     {"controlTabUsesRecency", &Settings::controlTabUsesRecency},
     {"emptyCacheOnQuit", &Settings::emptyCacheOnQuit},
     {"sidebarHoverWhenInactive", &Settings::sidebarHoverWhenInactive},
+    // Websites ▸ Link Previews: the Mac's one menu is these two switches
+    // ("From every tab" = both on, "From pinned tabs and favorites" = only
+    // the second, "Never" = both off); the page sends both.
+    {"peekLinksFromAllTabs", &Settings::peekLinksFromAllTabs},
+    {"peekLinksFromPinnedTabs", &Settings::peekLinksFromPinnedTabs},
 };
 const NumberSetting kNumbers[] = {
     {"sleepTabsAfterMinutes", &Settings::sleepTabsAfterMinutes, 0, 43200},
@@ -38,7 +44,26 @@ const NumberSetting kNumbers[] = {
     {"sidebarOvershootReach", &Settings::sidebarOvershootReach, 0, 300},
     {"sidebarHideDelay", &Settings::sidebarHideDelay, 0, 2},
     {"sidebarAnimationDuration", &Settings::sidebarAnimationDuration, 0, 1},
+    // Websites ▸ Page Display (spec 3.0.0): a zoom factor (1 = 100 %, the
+    // Mac's menu 75-200 %) and a minimum font size in points (0 = none).
+    {"defaultPageZoom", &Settings::defaultPageZoom, 0.5, 3},
+    {"minimumFontSize", &Settings::minimumFontSize, 0, 72},
 };
+
+// Site lists the window edits one site at a time (settings.list.add/remove).
+struct ListSetting {
+  const char* name;
+  StringList Settings::*member;
+};
+const ListSetting kLists[] = {
+    {"peekExcludedSites", &Settings::peekExcludedSites},
+};
+const ListSetting* FindList(const std::string& name) {
+  for (const ListSetting& l : kLists) {
+    if (name == l.name) return &l;
+  }
+  return nullptr;
+}
 
 const BoolSetting* FindBool(const std::string& name) {
   for (const BoolSetting& b : kBools) {
@@ -123,6 +148,25 @@ bool ApplyNumber(Settings* s, const std::string& name, double value) {
   if (!n || !NumberInRange(name, value)) return false;
   s->*(n->member) = value;
   return true;
+}
+
+bool IsListSetting(const std::string& name) { return FindList(name) != nullptr; }
+
+bool ListAdd(Settings* s, const std::string& list, const std::string& site) {
+  const ListSetting* l = FindList(list);
+  if (!l || !ValidSite(site)) return false;
+  StringList& items = s->*(l->member);
+  if (std::find(items.begin(), items.end(), site) == items.end()) items.push_back(site);
+  return true;
+}
+
+bool ListRemove(Settings* s, const std::string& list, const std::string& site) {
+  const ListSetting* l = FindList(list);
+  if (!l || !ValidSite(site)) return false;
+  StringList& items = s->*(l->member);
+  const size_t before = items.size();
+  items.erase(std::remove(items.begin(), items.end(), site), items.end());
+  return items.size() != before;
 }
 
 bool GetBool(const Settings& s, const std::string& name) {
@@ -256,6 +300,8 @@ std::string SettingsStateJson(const SettingsView& v) {
     rows.push_back({{"id", r.id}, {"title", r.title}, {"strokes", strokes}, {"shown", r.shown},
                     {"custom", r.customized}});
   }
+  Json excluded = Json::array();
+  for (const std::string& site : v.settings.peekExcludedSites) excluded.push_back(site);
   Json out = {{"private", v.is_private},
               {"colors", colors},
               {"background", v.background},
@@ -267,7 +313,11 @@ std::string SettingsStateJson(const SettingsView& v) {
               {"freed", v.freed},
               {"message", {{"text", v.message}, {"for", v.message_for}, {"ok", v.message_ok}}},
               {"recording", v.recording},
-              {"shortcuts", rows}};
+              {"shortcuts", rows},
+              {"peekExcluded", excluded},
+              {"zoomSites", v.zoom_sites},
+              {"historyPages", v.history_pages},
+              {"cache", v.cache}};
   return out.dump(-1, ' ', false, Json::error_handler_t::replace);
 }
 

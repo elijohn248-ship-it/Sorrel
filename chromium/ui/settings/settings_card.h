@@ -18,6 +18,7 @@
 #ifndef BIRCH_UI_SETTINGS_SETTINGS_CARD_H_
 #define BIRCH_UI_SETTINGS_SETTINGS_CARD_H_
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -53,6 +54,15 @@ class SettingsHost {
   virtual void SettingsOpenImport() = 0;
   virtual void SettingsOpenUbol() = 0;
   virtual void SettingsFreeMemory() = 0;
+  // Websites ▸ Link Previews' exclusions (a fixed list) gain or lose a site.
+  virtual std::string SettingsListChange(const std::string& list, const std::string& site, bool add) = 0;
+  // Websites ▸ Page Display: sites with a zoom of their own, Reset All.
+  virtual size_t SettingsZoomSites() = 0;
+  virtual void SettingsZoomReset() = 0;
+  // Memory & Storage: the history's size and Show, and the cache's Empty.
+  virtual size_t SettingsHistoryPages() = 0;
+  virtual void SettingsOpenHistory() = 0;
+  virtual void SettingsEmptyCache(std::function<void()> done) = 0;
   virtual std::vector<core::settings_edit::ShortcutRow> SettingsShortcuts() = 0;
   enum class ShortcutOp { kSet, kReset, kResetAll };
   virtual core::settings_edit::ShortcutCheck SettingsShortcutChange(
@@ -111,7 +121,7 @@ class SettingsCard : public engine::UiPageObserver {
   CefRefPtr<CefOverlayController> overlay_;
   bool open_ = false, overlay_visible_ = false, closing_ = false, recording_ = false;
   int generation_ = 0;
-  std::string section_ = "general", freed_, message_, message_for_;
+  std::string section_ = "general", freed_, message_, message_for_, cache_;
   bool message_ok_ = false;
   std::vector<std::pair<std::string, std::string>> pending_;  // until ui.ready
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);

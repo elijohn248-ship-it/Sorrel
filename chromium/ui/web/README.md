@@ -13,7 +13,7 @@ loads web content. Rules: CLAUDE.md ▸ Chromium edition ▸ UI host.
 | `peek/`, `split/`, `library/` | `peek/`: the strip above a Peek preview, a mini window's page and a sign-in pop-up (one page, three modes); `split/`: one divider between two split-view panes (the gap and its grip); the Library lives in `sidebar/library.*` | agent 8 |
 | `find/` | the find-on-page bar (Ctrl+F): a floating field, count, previous/next and Done along the bottom of the focused page; one per window | agent 8 |
 | `import/` | the Import from Another Browser card (pick -> choose -> done) in a window overlay, normal windows only | agent 8 |
-| `settings/` | the Settings window (Ctrl+,): General, Privacy, Memory & Storage, Tabs, Sidebar, Shortcuts, one card in a window overlay, normal windows only; an empty reserved place on Privacy for Website permissions (another session) | agent 8 (Extensions page: agent 7) |
+| `settings/` | the Settings window (Ctrl+,), the Mac's redesigned one: a searchable sidebar of the Mac's nine pages (General, Privacy & Security, Websites, Tabs, Sidebar, Memory & Storage, Extensions, Keyboard Shortcuts, Updates) beside grouped cards, as an 820 x 600 card in a window overlay, normal windows only; an empty reserved place on Websites for website permissions (another session) | agent 8 (Extensions page: agent 7) |
 
 Each page:
 - loads only its own files and `shared/<file>` by relative URL
@@ -35,7 +35,10 @@ case in `tests/unit/ui_channel_tests.cc`.
 - `shared/base.css` is the only stylesheet with colour literals. Pages use its
   tokens (`--surface`, `--hover`, `--selected`, `--chosen`, `--accent`,
   `--danger`, `--focus-ring`, ...), the type scale (`--font-xs..xl`: 11, 12, 13,
-  15, 18 px) and the radius scale (`--radius-xs..xl`: 4, 6, 8, 10, 12 px).
+  15, 18 px; plus the Mac Settings window's `--font-detail` 11.5 and
+  `--font-2xl` 20) and the radius scale (`--radius-xs..xl`: 4, 6, 8, 10, 12 px;
+  plus the Mac's `--radius-pill` 9, `--radius-space` and `--radius-row` 7,
+  `--radius-key` 5 and `--radius-tile` 9.5).
 - Overlay pages call `BirchTheme.apply(msg)` from their show/state message, so
   they go dark with the sidebar (private, dark-space or OS dark).
 - Icons come from `shared/icons.svg`: `<svg class="ic"><use href="shared/icons.svg#name"/></svg>`

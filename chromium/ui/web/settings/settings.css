@@ -1,165 +1,278 @@
-/* The Settings window: a card in an overlay the app centres over the window.
-   It is drawn like the Mac's SettingsWindow: a slim title bar, the sections
-   as a segmented tab bar that overlaps the top of an inset group box, and in
-   the box a form whose labels sit right-aligned in their own column with the
-   controls (checkboxes, pop-ups, push buttons) to their right and the help
-   text under the controls. */
-:root {
-  --wash-a: transparent;
-  --wash-b: transparent;
-  --label-col: 34%;
-}
-html, body { background: var(--surface); }
-body { border: 1px solid var(--surface-line); }
+/* The Settings window, drawn as the Mac's redesigned SettingsWindow
+   (spec/visual look-settings.<page>.<light|dark>.json; the Mac's numbers in
+   points, used here as CSS px): an 820 x 600 card in an overlay the app
+   centres over the window. A 224-wide sidebar (search field at 12,42; pages
+   from y 76, 30 tall and 2 apart; the selection a 7-radius pill) and, beside
+   it, the page: a 92-tall header (38 tile, 20 pt title, 12 pt subtitle) over
+   grouped cards (10 radius, 0.5 line) in a column at most 600 wide, 32 in
+   from the sides, sections 26 apart. A row is at least 44 tall: title 13 pt
+   and its explanation 11.5 pt, 14 in from the card, its control 14 from the
+   right; a hairline 14 in from the left between rows. */
 [hidden] { display: none !important; }
+html, body { background: var(--set-window); }
 input, select { user-select: text; -webkit-user-select: text; }
 
-#card {
-  position: relative;
-  display: flex; flex-direction: column; height: 100%; padding: 0 18px 18px; overflow: hidden;
-  outline: none;
+#card { position: relative; height: 100%; outline: none; overflow: hidden; }
+/* The card's edge over the page beneath (the Mac's window has its shadow). */
+#card::after {
+  content: ""; position: absolute; inset: 0; z-index: 5; pointer-events: none;
+  box-shadow: inset 0 0 0 1px var(--surface-line);
 }
 
-/* Title bar: the section's window title centred, close at the end. */
-#head { position: relative; display: flex; align-items: center; justify-content: center; height: 38px; flex: none; }
-#head h1 { margin: 0; font-size: var(--font-md); font-weight: 600; color: var(--text); }
-#close { position: absolute; right: 10px; top: 5px; }
-.icon { width: 28px; height: 28px; border-radius: var(--radius-md); display: grid; place-items: center; }
-.icon:hover { background: var(--hover); }
-.icon .ic { color: var(--text-soft); }
-
-#body { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; }
-
-/* The segmented tab bar (NSTabView's top tabs). */
-#nav {
-  position: relative; z-index: 1; flex: none; display: inline-flex; align-items: center;
-  padding: 1px; border-radius: var(--radius-sm); background: var(--group-box);
-  box-shadow: inset 0 0 0 0.5px var(--group-line);
+/* ---- sidebar ------------------------------------------------------------------------------- */
+#side {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 224px;
+  background: var(--set-sidebar);
 }
-#nav button {
-  position: relative; height: 22px; padding: 0 11px; border-radius: var(--radius-sm);
-  font-size: var(--font-md); white-space: nowrap; color: var(--text);
-  transition:
-    background-color var(--fade-glide) var(--ease-glide),
-    box-shadow var(--fade-glide) var(--ease-glide);
+#side::after {
+  content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 0.5px; background: var(--set-hairline);
 }
-#nav button + button::before {
-  content: ""; position: absolute; left: 0; top: 5px; bottom: 5px; width: 1px; background: var(--group-line);
-  transition: opacity var(--fade-glide) var(--ease-glide);
-}
-#nav button[aria-selected="true"]::before,
-#nav button[aria-selected="true"] + button::before { opacity: 0; }
-#nav button:hover:not([aria-selected="true"]) { background: var(--hover); }
-#nav button[aria-selected="true"] { background: var(--control); box-shadow: var(--control-shadow); }
+/* Where the Mac's traffic lights sit: one close button. */
+#close { position: absolute; left: 6px; top: 4px; }
+.icon { width: 22px; height: 22px; border-radius: var(--radius-sm); display: grid; place-items: center; }
+.icon:hover { background: var(--set-hover); }
+.icon .ic { width: 14px; height: 14px; color: var(--text-soft); }
 
-/* The group box the tab bar sits on. */
-#panes {
-  align-self: stretch; flex: 1; min-height: 0; overflow-y: auto;
-  margin-top: -12px; padding: 26px 20px 14px;
-  border-radius: var(--radius-md); background: var(--group-box); box-shadow: inset 0 0 0 1px var(--group-line);
+.search-field {
+  position: relative; display: flex; align-items: center; height: 22px;
+  border-radius: var(--radius-sm); background: var(--set-field);
 }
-/* The section name is the window's title on the Mac; kept for screen readers. */
-.pane h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
-.group { margin: 0 0 6px; }
-.group:empty { display: none; }
-.group h3 {
-  margin: 10px 0 4px; padding-left: calc(var(--label-col) + 8px);
-  font-size: var(--font-md); font-weight: 600; color: var(--text);
+.search-field > .ic { position: absolute; left: 7px; width: 13px; height: 13px; color: var(--text-soft); pointer-events: none; }
+.search-field input {
+  flex: 1; min-width: 0; height: 22px; padding: 0 24px 0 28px; border: 0; border-radius: inherit;
+  background: transparent; color: var(--text); font: inherit; outline: none;
 }
-.note { margin: 2px 0 6px calc(var(--label-col) + 8px); color: var(--text-soft); font-size: var(--font-xs); line-height: 1.35; }
+.search-field input::placeholder { color: var(--text-faint); }
+.search-field:focus-within { box-shadow: 0 0 0 3px var(--chosen); }
+#finder-box { position: absolute; left: 12px; top: 42px; width: 200px; }
+#finder-clear { position: absolute; right: 4px; top: 4px; width: 14px; height: 14px; display: grid; place-items: center; }
+#finder-clear .ic { width: 14px; height: 14px; color: var(--text-faint); }
 
-/* One form line: [label:] [control] [rest], help text under the control. */
-.row, .field {
-  display: grid; grid-template-columns: var(--label-col) auto 1fr; column-gap: 8px; row-gap: 3px;
-  align-items: center; padding: 5px 0;
+#list { position: absolute; left: 10px; top: 76px; width: 204px; display: flex; flex-direction: column; gap: 2px; outline: none; }
+#pill {
+  position: absolute; left: 0; top: 0; width: 100%; height: 30px; border-radius: var(--radius-row);
+  background: var(--set-selection); opacity: 0; pointer-events: none;
+  transition: transform var(--move-settings-pill) var(--ease-settle), opacity var(--fade-glide) var(--ease-glide);
 }
-.row .text { display: contents; }
-.name { grid-column: 1; grid-row: 1; text-align: right; font-weight: 400; }
-.row:not(label) .name::after, .field .name::after { content: ":"; }
-.sub {
-  grid-column: 2 / -1; grid-row: 2; font-size: var(--font-xs); line-height: 1.35; color: var(--text-soft);
+#pill.still { transition: opacity var(--fade-glide) var(--ease-glide); }
+#pill.gone { transition: opacity var(--move-leave) var(--ease-leave); }
+.item {
+  position: relative; display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 8px;
+  border-radius: var(--radius-row); text-align: left;
+  transition: background-color var(--fade-settings-hover-out) var(--ease-glide), opacity var(--fade-settings-match) var(--ease-glide);
 }
-.sub:empty { display: none; }
-.row > select, .row > .slider, .row > button, .row > input:not(.switch) { grid-column: 2; grid-row: 1; justify-self: start; }
-.row > button + button { grid-column: 3; }
+.item:hover:not([aria-selected="true"]) { background: var(--set-hover); transition-duration: var(--fade-settings-hover-in); }
+.item .label {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--font-md); line-height: 16px; color: var(--set-item-text);
+}
+.item[aria-selected="true"] .label { font-weight: 500; }
+.item.fading { opacity: 0; }
+#no-results {
+  position: absolute; left: 0; width: 224px; top: 86px; margin: 0; text-align: center;
+  font-size: var(--font-sm); line-height: 15px; color: var(--set-faint);
+}
+#version {
+  position: absolute; left: 20px; bottom: 14px; margin: 0;
+  font-size: var(--font-xs); line-height: 13px; color: var(--set-faint);
+}
 
-/* A checkbox line: the box in the control column, its sentence beside it. */
-label.row > input.switch { grid-column: 2; grid-row: 1; }
-label.row > .text > .name { grid-column: 3; text-align: left; }
+/* A page's tile: its colour, lighter at the top, with a white glyph. */
+.tile {
+  flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: var(--radius-key);
+  --tint: var(--tile-general);
+  background: linear-gradient(to top, var(--tint), color-mix(in srgb, var(--tint) 78%, var(--tile-glyph)));
+  color: var(--tile-glyph);
+}
+.tile .glyph { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.tile.big { width: 38px; height: 38px; border-radius: var(--radius-tile); }
+.tile.big .glyph { width: 21px; height: 21px; stroke-width: 1.7; }
+.tile.ext { width: 28px; height: 28px; border-radius: var(--radius-sm); }
+.tile.ext .glyph { width: 16px; height: 16px; }
+.tile.app { width: 44px; height: 44px; border-radius: var(--radius-tile); }
+.tile.app .glyph { width: 26px; height: 26px; stroke-width: 1.6; }
+.tile[data-tint="privacy"] { --tint: var(--tile-privacy); }
+.tile[data-tint="websites"] { --tint: var(--tile-websites); }
+.tile[data-tint="tabs"] { --tint: var(--tile-tabs); }
+.tile[data-tint="sidebar"] { --tint: var(--tile-sidebar); }
+.tile[data-tint="memory"] { --tint: var(--tile-memory); }
+.tile[data-tint="extensions"] { --tint: var(--tile-extensions); }
+.tile[data-tint="shortcuts"] { --tint: var(--tile-shortcuts); }
+.tile[data-tint="updates"] { --tint: var(--tile-updates); }
 
-.field > .inputs { grid-column: 2 / -1; grid-row: 1; }
-.field > .sub { grid-row: 2; }
-.field > .status { grid-column: 2 / -1; grid-row: 3; margin: 0; }
+/* ---- the page ------------------------------------------------------------------------------- */
+#content { position: absolute; left: 224px; right: 0; top: 0; bottom: 0; }
+#header { position: absolute; left: 0; right: 0; top: 0; height: 92px; }
+#header > * { position: absolute; }
+#header-tile { top: 36px; left: max(32px, calc(50% - 300px)); }
+#title, #subtitle { left: calc(max(32px, calc(50% - 300px)) + 50px); right: 32px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#title { top: 33px; font-size: var(--font-2xl); line-height: 24px; font-weight: 600; color: var(--text); }
+#subtitle { top: 58px; font-size: var(--font-sm); line-height: 15px; color: var(--text-soft); }
+#header-line {
+  position: absolute; left: 0; right: 0; top: 91.5px; height: 0.5px; background: var(--set-hairline); opacity: 0;
+  transition: opacity var(--fade-settings-header) var(--ease-glide);
+}
+#header-line.shown { opacity: 1; }
 
-.status { display: block; min-height: 14px; margin: 0 0 2px; font-size: var(--font-xs); color: var(--danger); }
-.status:empty { min-height: 0; }
+#scroll { position: absolute; left: 0; right: 0; top: 92px; bottom: 0; overflow-y: auto; }
+/* Like the Mac's overlay scrollers: the thumb shows only while the pointer
+   is over the scrolling part. */
+#scroll::-webkit-scrollbar-thumb, #shortcuts::-webkit-scrollbar-thumb { background: transparent; }
+#scroll:hover::-webkit-scrollbar-thumb, #shortcuts:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text) 30%, transparent);
+}
+/* The column is placed from the page's width (the window's, less the
+   sidebar), not the scroller's, so a scroll bar lies over the margin as the
+   Mac's overlay scroller does instead of narrowing the cards. */
+.pane {
+  width: min(600px, calc(100vw - 288px)); margin: 0 0 0 max(32px, calc((100vw - 824px) / 2));
+  padding: 4px 0 36px;
+}
+.pane.fills {
+  position: absolute; left: 0; top: 4px; bottom: 20px; padding: 0;
+  display: flex; flex-direction: column;
+}
+.section + .section { margin-top: 26px; }
+.section:empty { display: none; }
+h3 { margin: 0 0 8px; padding-left: 4px; font-size: var(--font-md); line-height: 16px; font-weight: 600; color: var(--text); }
+.footer, .hint { margin: 7px 4px 0; font-size: var(--font-xs); line-height: 14px; color: var(--text-soft); }
+
+.card {
+  position: relative; overflow: hidden; border-radius: var(--radius-lg);
+  background: var(--set-card); box-shadow: inset 0 0 0 0.5px var(--set-card-line);
+}
+
+/* One setting: its name and explanation on the left, the control on the right
+   (or under them, "stacked"); "top" keeps the control level with the name. */
+.row {
+  position: relative; display: flex; align-items: center; gap: 18px;
+  min-height: 44px; padding: 11px 14px;
+}
+.row > .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.row > .control { flex: none; display: flex; align-items: center; gap: 8px; }
+.name { font-size: var(--font-md); line-height: 16px; color: var(--text); }
+.detail { font-size: var(--font-detail); line-height: 14px; color: var(--text-soft); }
+.detail:empty { display: none; }
+.row[data-layout="top"] { align-items: flex-start; padding: 12px 14px; }
+.row[data-layout="top"] > .control { margin-top: -3px; }
+.row[data-layout="stacked"] { flex-direction: column; align-items: stretch; gap: 9px; padding: 11px 14px 12px; }
+.row[data-layout="stacked"] > .control { align-items: flex-start; flex-wrap: wrap; }
+.row > .tile { align-self: flex-start; margin-right: -7px; }
+.row.hero > .tile { align-self: center; margin-top: -5px; margin-bottom: -5px; }
+.row .extras { margin-top: 6px; display: flex; gap: 8px; }
+.badge { margin-left: 8px; font-size: var(--font-xs); color: var(--text-soft); }
+.badge:empty { display: none; }
+.name:has(.badge:not(:empty)) { font-weight: 500; }
+
+/* The hairline between visible rows, and a search match's accent wash. */
+.card > .row:not([hidden]) ~ .row:not([hidden])::before {
+  content: ""; position: absolute; top: 0; left: 14px; right: 0; height: 0.5px; background: var(--set-hairline);
+}
+.row::after {
+  content: ""; position: absolute; inset: 0; background: var(--set-match); opacity: 0; pointer-events: none;
+  transition: opacity var(--fade-settings-match) var(--ease-glide);
+}
+.row.matched::after { opacity: 1; }
+
+.status { display: block; font-size: var(--font-xs); line-height: 14px; color: var(--danger); }
+.status:empty { display: none; }
 .status.ok { color: var(--good); }
 
-/* Push buttons: a raised face, 22 px, the Mac's regular size. */
-.buttons button, .field button, .tools button, #blocked li button, .shortcut-actions button {
-  height: 22px; padding: 0 10px; border-radius: var(--radius-sm); white-space: nowrap;
-  background: var(--control); box-shadow: var(--control-shadow);
+/* ---- controls (the Mac's regular size) ----------------------------------------------------- */
+.push {
+  height: 21px; padding: 0 11px; border-radius: var(--radius-key); white-space: nowrap;
+  background: var(--set-control); box-shadow: var(--control-shadow); font-size: var(--font-md);
 }
-.buttons button:active:not(:disabled), .field button:active:not(:disabled), .tools button:active:not(:disabled),
-#blocked li button:active { background: var(--field); }
-button.primary { background: var(--accent); color: var(--accent-text); box-shadow: var(--control-shadow); }
-button.primary:active:not(:disabled) { background: var(--accent); filter: brightness(0.92); }
+.push:active:not(:disabled) { filter: brightness(0.94); }
+.push.small { height: 19px; padding: 0 8px; border-radius: var(--radius-xs); font-size: var(--font-xs); }
 button:disabled { opacity: 0.45; }
 
-.inputs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.inputs #engine-url { flex: 1 1 220px; }
-input[type="text"], input[type="search"] {
-  height: 22px; padding: 0 6px; border-radius: var(--radius-xs); border: 0;
-  box-shadow: inset 0 0 0 1px var(--surface-line);
-  background-color: var(--control); color: var(--text); font: inherit; min-width: 0;
-}
-input[type="text"]:focus, input[type="search"]:focus { outline: 3px solid var(--chosen); outline-offset: 0; }
-input::placeholder { color: var(--text-faint); }
-
-/* Pop-up buttons: the raised face with the up/down arrows. */
 select {
-  height: 22px; padding: 0 24px 0 8px; border: 0; border-radius: var(--radius-sm);
-  background: var(--control) var(--updown) no-repeat right 5px center / 13px;
+  height: 22px; padding: 0 22px 0 8px; border: 0; border-radius: var(--radius-key);
+  background: var(--set-control) var(--updown) no-repeat right 4px center / 13px;
   box-shadow: var(--control-shadow); color: var(--text); font: inherit; min-width: 0;
 }
 
-/* The Mac's checkbox (a 14 px rounded square; the accent with a tick when on). */
+/* The Mac's small switch: a 32 x 18 track, a white knob. */
 input.switch {
-  appearance: none; -webkit-appearance: none; flex: none; width: 14px; height: 14px; margin: 0;
-  border-radius: var(--radius-xs); background: var(--control); box-shadow: var(--control-shadow);
+  appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 32px; height: 18px; margin: 0;
+  border-radius: 999px; background: var(--set-switch);
   transition: background-color var(--fade-glide) var(--ease-glide);
 }
-input.switch:checked { background: var(--accent) var(--tick) no-repeat center / 12px; }
-input.switch:active { filter: brightness(0.94); }
-
-.slider { display: flex; align-items: center; gap: 10px; }
-.slider input { width: 180px; }
-.slider output { min-width: 48px; color: var(--text-soft); font-size: var(--font-sm); font-variant-numeric: tabular-nums; }
-
-ul.list { list-style: none; margin: 0; padding: 0; }
-#blocked { margin-left: calc(var(--label-col) + 8px); }
-#blocked li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
-#blocked li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-/* Shortcuts: a filter field over a striped table (Command | Shortcut). */
-.pane[data-section="shortcuts"] .group.tools { display: flex; gap: 8px; margin: 0 0 8px; }
-.tools input { flex: 1; height: 24px; }
-#shortcuts {
-  border-radius: var(--radius-xs); background: var(--control); box-shadow: inset 0 0 0 1px var(--group-line);
-  overflow: hidden;
+input.switch::before {
+  content: ""; position: absolute; left: 1px; top: 1px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--knob); box-shadow: var(--knob-shadow);
+  transition: transform var(--move-glide) var(--ease-glide);
 }
-.shortcuts li { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px 0 10px; }
-.shortcuts li:nth-child(even) { background: var(--stripe); }
-.shortcuts li:hover { background: var(--hover); }
-.shortcuts .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shortcuts .keys {
-  width: 38%; height: 20px; padding: 0 6px; border-radius: var(--radius-xs); text-align: left;
-  font-variant-numeric: tabular-nums; white-space: nowrap;
+input.switch:checked { background: var(--accent); }
+input.switch:checked::before { transform: translateX(14px); }
+
+.field {
+  width: 100%; height: 22px; padding: 0 6px; border: 0; border-radius: var(--radius-key);
+  background: var(--set-input); box-shadow: inset 0 0 0 0.5px var(--set-field-line);
+  color: var(--text); font: inherit;
 }
-.shortcuts .keys:hover { background: var(--field); }
-.shortcuts .keys:empty::before { content: "Add"; color: var(--text-faint); }
-.shortcuts li.recording { background: var(--chosen); }
-.shortcuts li.recording .keys { background: var(--accent); color: var(--accent-text); }
-.shortcuts .mini { height: 20px; min-width: 20px; padding: 0 6px; border-radius: var(--radius-xs); color: var(--text-soft); font-size: var(--font-sm); }
-.shortcuts .mini:hover { background: var(--field); color: var(--text); }
-.shortcuts li[data-custom="false"] [data-reset] { visibility: hidden; }
+.field:focus, .token-input:focus { outline: 3px solid var(--chosen); outline-offset: 0; }
+.field::placeholder, .token-input::placeholder { color: var(--text-faint); }
+
+.control.slider { gap: 10px; }
+.control.slider input { width: 168px; }
+.control.slider output, .value {
+  font-size: var(--font-sm); line-height: 15px; color: var(--text-soft); font-variant-numeric: tabular-nums;
+}
+.control.slider output { width: 50px; text-align: right; }
+
+/* A list of sites as tokens (the Mac's token field). */
+.tokens { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 1px 4px; }
+.tokens:empty { display: none; }
+.tokens li {
+  display: flex; align-items: center; gap: 1px; height: 15px; padding: 0 1px 0 6px;
+  border-radius: var(--radius-xs); background: var(--set-token); font-size: var(--font-sm); line-height: 15px;
+}
+.tokens li button { width: 13px; height: 13px; display: grid; place-items: center; border-radius: var(--radius-xs); color: var(--text-soft); }
+.tokens li button:hover { background: var(--set-hover); color: var(--text); }
+.tokens li button .ic { width: 10px; height: 10px; }
+.tokens-field {
+  min-height: 24px; padding: 3px 4px; border-radius: var(--radius-key);
+  background: var(--set-input); box-shadow: inset 0 0 0 0.5px var(--set-field-line);
+}
+.row[data-layout="stacked"] > .tokens-field { align-items: center; gap: 1px 4px; }
+.tokens-field > .tokens { display: contents; }
+.token-input {
+  flex: 1 1 90px; min-width: 90px; height: 15px; padding: 0 4px; border: 0; background: transparent;
+  color: var(--text); font: inherit; font-size: var(--font-sm); border-radius: var(--radius-xs);
+}
+.empty { margin: 0; font-size: var(--font-sm); line-height: 15px; color: var(--text-faint); }
+
+/* ---- Keyboard Shortcuts: a filter, the table in a card, a button bar ------------------------- */
+.pane.fills .search-field { flex: none; background: var(--set-input); box-shadow: inset 0 0 0 0.5px var(--set-field-line); }
+.card.table { flex: 1; min-height: 0; margin-top: 12px; }
+#shortcuts { list-style: none; margin: 0; padding: 5px 0; height: 100%; overflow-y: auto; outline: none; }
+#shortcuts li {
+  display: flex; align-items: center; gap: 8px; height: 30px; margin: 0 10px; padding: 0 14px 0 10px;
+  border-radius: var(--radius-key);
+}
+/* The list's scroll bar takes 6 px; the rows keep the Mac's 24 px from the
+   card's right edge to the key caps. */
+#shortcuts li { margin-right: 4px; }
+#shortcuts li .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#shortcuts .keys { display: flex; gap: 5px; }
+.keycap {
+  padding: 2px 7px; border-radius: var(--radius-key); background: var(--set-keycap);
+  font-size: var(--font-sm); line-height: 16px; font-weight: 500; white-space: nowrap;
+}
+.keys .none { color: var(--text-faint); }
+#shortcuts li[aria-selected="true"] { background: var(--set-selection); }
+#shortcuts:focus-visible li[aria-selected="true"], #shortcuts:focus li[aria-selected="true"] { background: var(--accent); color: var(--accent-text); }
+#shortcuts:focus li[aria-selected="true"] .keycap { background: color-mix(in srgb, var(--accent-text) 22%, transparent); }
+#shortcuts:focus li[aria-selected="true"] .none { color: inherit; }
+#shortcuts li.recording .keycap { color: var(--accent); animation: settings-pulse var(--pulse-record) var(--ease-glide) infinite alternate; }
+#shortcuts:focus li.recording .keycap { color: var(--accent-text); }
+@keyframes settings-pulse { from { opacity: 1; } to { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) {
+  #shortcuts li.recording .keycap { animation: none; }
+}
+.bar { flex: none; display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.bar .spacer { flex: 1; }
+.hint { flex: none; margin: 8px 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hint .status:not(:empty) + .idle { display: none; }

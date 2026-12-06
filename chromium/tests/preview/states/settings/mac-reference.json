@@ -1,0 +1,222 @@
+[
+ {
+  "name": "settings.state",
+  "data": {
+   "private": false,
+   "colors": [],
+   "background": "",
+   "section": "general",
+   "values": {
+    "httpsFirst": true,
+    "stripTrackingParameters": true,
+    "controlTabUsesRecency": true,
+    "emptyCacheOnQuit": false,
+    "sidebarHoverWhenInactive": true,
+    "peekLinksFromAllTabs": true,
+    "peekLinksFromPinnedTabs": true,
+    "sleepTabsAfterMinutes": 120,
+    "archiveAfterHours": 24,
+    "removeHistoryAfterDays": 0,
+    "sidebarHoverEdgeWidth": 14,
+    "sidebarOvershootReach": 90,
+    "sidebarHideDelay": 0.12,
+    "sidebarAnimationDuration": 0.2,
+    "defaultPageZoom": 1,
+    "minimumFontSize": 0,
+    "searchEngineName": "DuckDuckGo",
+    "searchEngineURL": "https://duckduckgo.com/?q=%s"
+   },
+   "blocked": [],
+   "update": {
+    "supported": true,
+    "status": "idle",
+    "message": "Linux test updates",
+    "version": "0.7.0",
+    "build": 12,
+    "canInstall": false,
+    "busy": false,
+    "automatic": true
+   },
+   "ubol": true,
+   "freed": "",
+   "message": {
+    "text": "",
+    "for": "",
+    "ok": false
+   },
+   "recording": false,
+   "shortcuts": [
+    {
+     "id": "window.new",
+     "title": "New Window",
+     "strokes": [
+      "ctrl+n"
+     ],
+     "shown": "Ctrl+N",
+     "custom": false
+    },
+    {
+     "id": "window.close",
+     "title": "Close Window",
+     "strokes": [
+      "ctrl+shift+w"
+     ],
+     "shown": "Ctrl+Shift+W",
+     "custom": false
+    },
+    {
+     "id": "tab.new",
+     "title": "New Tab",
+     "strokes": [
+      "ctrl+t"
+     ],
+     "shown": "Ctrl+T",
+     "custom": false
+    },
+    {
+     "id": "tab.editURL",
+     "title": "Edit Address",
+     "strokes": [
+      "ctrl+l"
+     ],
+     "shown": "Ctrl+L",
+     "custom": false
+    },
+    {
+     "id": "tab.close",
+     "title": "Close Tab",
+     "strokes": [
+      "ctrl+w"
+     ],
+     "shown": "Ctrl+W",
+     "custom": false
+    },
+    {
+     "id": "tab.reopen",
+     "title": "Reopen Closed Tab",
+     "strokes": [
+      "ctrl+shift+t"
+     ],
+     "shown": "Ctrl+Shift+T",
+     "custom": false
+    },
+    {
+     "id": "tab.reload",
+     "title": "Reload Page",
+     "strokes": [
+      "ctrl+r"
+     ],
+     "shown": "Ctrl+R",
+     "custom": false
+    },
+    {
+     "id": "tab.hardReload",
+     "title": "Reload Page Ignoring Cache",
+     "strokes": [
+      "ctrl+shift+r"
+     ],
+     "shown": "Ctrl+Shift+R",
+     "custom": false
+    },
+    {
+     "id": "tab.pin",
+     "title": "Pin or Unpin Tab",
+     "strokes": [
+      "ctrl+d"
+     ],
+     "shown": "Ctrl+D",
+     "custom": false
+    },
+    {
+     "id": "tab.favorite",
+     "title": "Add to or Remove from Favorites",
+     "strokes": [
+      "ctrl+shift+d"
+     ],
+     "shown": "Ctrl+Shift+D",
+     "custom": false
+    },
+    {
+     "id": "tab.copyURL",
+     "title": "Copy Link",
+     "strokes": [
+      "ctrl+shift+c"
+     ],
+     "shown": "Ctrl+Shift+C",
+     "custom": false
+    },
+    {
+     "id": "tab.duplicate",
+     "title": "Duplicate Tab",
+     "strokes": [],
+     "shown": "",
+     "custom": false
+    },
+    {
+     "id": "view.zoomIn",
+     "title": "Zoom In",
+     "strokes": [
+      "ctrl+="
+     ],
+     "shown": "Ctrl+=",
+     "custom": false
+    },
+    {
+     "id": "view.zoomOut",
+     "title": "Zoom Out",
+     "strokes": [
+      "ctrl+-"
+     ],
+     "shown": "Ctrl+-",
+     "custom": false
+    },
+    {
+     "id": "view.zoomReset",
+     "title": "Actual Size",
+     "strokes": [
+      "ctrl+0"
+     ],
+     "shown": "Ctrl+0",
+     "custom": false
+    },
+    {
+     "id": "settings.open",
+     "title": "Settings",
+     "strokes": [
+      "ctrl+,"
+     ],
+     "shown": "Ctrl+,",
+     "custom": false
+    },
+    {
+     "id": "find.show",
+     "title": "Find",
+     "strokes": [
+      "ctrl+f"
+     ],
+     "shown": "Ctrl+F",
+     "custom": false
+    }
+   ],
+   "peekExcluded": [
+    "google",
+    "bing",
+    "yahoo",
+    "yandex",
+    "baidu",
+    "duckduckgo.com",
+    "search.brave.com",
+    "kagi.com",
+    "startpage.com",
+    "ecosia.org",
+    "qwant.com",
+    "perplexity.ai",
+    "mojeek.com",
+    "search.marginalia.nu"
+   ],
+   "zoomSites": 0,
+   "historyPages": 0,
+   "cache": ""
+  }
+ }
+]

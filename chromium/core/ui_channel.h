@@ -112,7 +112,12 @@ enum class Kind {
   kSettingsImport,    // settings.import {}   open Import from Another Browser
   kSettingsUbol,      // settings.ubol   {}   open uBlock Origin Lite's settings page
   kSettingsFreeMemory,  // settings.freememory {}  Free Up Memory
-  kSettingsSection,   // settings.section {section: general|privacy|memory|tabs|sidebar|shortcuts}  (::text)
+  kSettingsSection,   // settings.section {section: general|privacy|websites|tabs|sidebar|memory|extensions|shortcuts|updates}  (::text)
+  kSettingsZoomReset,   // settings.zoom.resetall {}   every site back to the default zoom
+  kSettingsListAdd,     // settings.list.add    {list, site}  (::target = a list from a fixed set, ::text = a site key)
+  kSettingsListRemove,  // settings.list.remove {list, site}
+  kSettingsHistory,     // settings.history {}       open the history (Library)
+  kSettingsEmptyCache,  // settings.cache.empty {}   empty the HTTP cache
   kShortcutSet,       // shortcut.set    {command, stroke}    (::target = command id, ::text = one stroke or "")
   kShortcutReset,     // shortcut.reset  {command}            (::target)
   kShortcutResetAll,  // shortcut.resetall {}

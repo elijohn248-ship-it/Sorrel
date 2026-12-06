@@ -279,6 +279,11 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kSettingsUbol:
     case uc::Kind::kSettingsFreeMemory:
     case uc::Kind::kSettingsSection:
+    case uc::Kind::kSettingsZoomReset:
+    case uc::Kind::kSettingsListAdd:
+    case uc::Kind::kSettingsListRemove:
+    case uc::Kind::kSettingsHistory:
+    case uc::Kind::kSettingsEmptyCache:
     case uc::Kind::kShortcutSet:
     case uc::Kind::kShortcutReset:
     case uc::Kind::kShortcutResetAll:

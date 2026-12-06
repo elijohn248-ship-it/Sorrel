@@ -24,8 +24,10 @@ class FnTask : public CefTask {
 };
 
 constexpr int kLeaveMs = 160;  // how long the card's "leave" runs before the overlay hides
-constexpr int kCardWidth = 660;  // the Mac Settings window's proportions
-constexpr int kCardMaxHeight = 540;
+// The Mac's Settings window: 820 x 600 pt, never smaller than 720 x 480
+// (spec/visual look-settings.*); a smaller Birch window gets a smaller card.
+constexpr int kCardWidth = 820;
+constexpr int kCardMaxHeight = 600;
 
 }  // namespace
 
@@ -50,7 +52,7 @@ void SettingsCard::Place() {
   const CefSize size = window_->GetSize();
   if (size.width <= 0 || size.height <= 0) return;
   const int width = std::clamp(size.width - 32, 360, kCardWidth);
-  const int height = std::clamp(size.height - 48, 280, kCardMaxHeight);
+  const int height = std::clamp(size.height - 32, 280, kCardMaxHeight);
   const int top = std::clamp((size.height - height) / 3, 16, 90);
   overlay_->SetBounds(CefRect((size.width - width) / 2, top, width, std::min(height, size.height - top - 16)));
 }
@@ -148,6 +150,9 @@ void SettingsCard::Send() {
   view.message_ok = message_ok_;
   view.recording = recording_;
   view.shortcuts = host_->SettingsShortcuts();
+  view.zoom_sites = host_->SettingsZoomSites();
+  view.history_pages = host_->SettingsHistoryPages();
+  view.cache = cache_;
   const std::string json = se::SettingsStateJson(view);
   if (page_->ready()) {
     page_->Send("settings.state", json);
@@ -217,6 +222,29 @@ void SettingsCard::OnUiMessage(const uc::Message& m) {
       freed_ = "Working…";
       Send();
       host_->SettingsFreeMemory();
+      break;
+    case uc::Kind::kSettingsZoomReset:
+      host_->SettingsZoomReset();
+      Send();
+      break;
+    case uc::Kind::kSettingsListAdd:
+    case uc::Kind::kSettingsListRemove: {
+      const std::string error = host_->SettingsListChange(m.target, m.text, m.kind == uc::Kind::kSettingsListAdd);
+      Say(m.target, error, false);
+      Send();
+      break;
+    }
+    case uc::Kind::kSettingsHistory:
+      host_->SettingsOpenHistory();
+      break;
+    case uc::Kind::kSettingsEmptyCache:
+      cache_ = "Emptying…";
+      Send();
+      host_->SettingsEmptyCache([this, alive = alive_] {
+        if (!*alive) return;
+        cache_ = "Emptied";
+        Refresh();
+      });
       break;
     case uc::Kind::kUpdateCheck:
       host_->SettingsUpdateCheck();

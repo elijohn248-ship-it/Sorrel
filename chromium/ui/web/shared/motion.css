@@ -36,6 +36,23 @@
   --ease-out: cubic-bezier(0, 0, 0.58, 1);
   /* One turn of a loading spinner (only while a row is loading). */
   --spin: 800ms;
+  /* The Settings window times its own (SettingsWindow.swift; no motion.md
+     scenario): a page's sections rise 6 px into place 40 ms apart over
+     340 ms settle, its title 3 px over 300; the header crossfades 180 ms
+     glide; the selection glides 300 ms settle; a sidebar hover washes in
+     100 / out 180 glide; a search match's wash and the page list's hiding
+     take 220 glide; a row shown or hidden 260 settle; the key cap waiting
+     for a shortcut pulses every 700 ms. */
+  --move-settings-rise: 340ms;
+  --move-settings-title: 300ms;
+  --move-settings-pill: 300ms;
+  --move-settings-row: 260ms;
+  --fade-settings-header: 180ms;
+  --fade-settings-match: 220ms;
+  --fade-settings-hover-in: 100ms;
+  --fade-settings-hover-out: 180ms;
+  --delay-settings-stagger: 40ms;
+  --pulse-record: 700ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -49,6 +66,10 @@
     --move-library: 0ms;
     --move-toast: 0ms;
     --move-row: 0ms;
+    --move-settings-rise: 0ms;
+    --move-settings-title: 0ms;
+    --move-settings-pill: 0ms;
+    --move-settings-row: 0ms;
   }
 }
 

@@ -985,19 +985,39 @@ def test_settings():
     page on the upgradable name only while HTTPS-first was off, and a second
     launch in a fresh profile holding the copied settings.json and
     keybindings.json (BIRCH_SETTINGS_PHASE=relaunch) still has every value,
-    applied at launch and shown by the page. Empty cache on quit ran in both."""
+    applied at launch and shown by the page. Empty cache on quit ran in both.
+    Redesign (cx-settings-redesign): zoom.json holds no site after Reset All
+    (and never the private window's), the default page zoom and minimum font
+    size are saved and applied at the relaunch, and every page is captured in
+    light and dark (settings-<page>-<light|dark>-<os>.png) plus the search."""
     before = len(server_requests())
     scratch, home = new_home()
     shot = os.path.join(A.out, f"settings-{A.platform}.png")
     shot2 = os.path.join(A.out, f"settings-shortcuts-{A.platform}.png")
-    run = run_app("settings", {"BIRCH_TEST": "settings"}, 420, home=home, scratch=scratch,
+    log = os.path.join(scratch, "app.log")
+    pages = ["general", "privacy", "websites", "tabs", "sidebar", "memory", "extensions", "shortcuts", "updates", "search"]
+    wanted = [f"{p}-{look}" for look in ("light", "dark") for p in pages]
+
+    def take_shots():
+        for name in wanted:
+            deadline = time.time() + 600
+            while time.time() < deadline:
+                if os.path.exists(log) and f"settings: shot {name}" in open(log, encoding="utf-8", errors="replace").read():
+                    time.sleep(0.6)
+                    screenshot(os.path.join(A.out, f"settings-{name}-{A.platform}.png"))
+                    break
+                time.sleep(0.2)
+
+    import threading
+    threading.Thread(target=take_shots, daemon=True).start()
+    run = run_app("settings", {"BIRCH_TEST": "settings"}, 600, home=home, scratch=scratch,
                   marker="settings: shot shortcuts", during=lambda _p: screenshot(shot2))
     reqs = server_requests()[before:]
     host = "nohttps.birch-fixture.example.com"
     plain = [r["path"] for r in reqs if r["host"] == host and r["scheme"] == "http"
              and r["path"].endswith(".html")]
     ev = check_lines(run) + grep(run, "settings:", 12)
-    saved, keys, fields = {}, {}, set()
+    saved, keys, fields, zooms = {}, {}, set(), None
     try:
         with open(os.path.join(home, "settings.json"), encoding="utf-8") as f:
             saved = json.load(f)
@@ -1008,13 +1028,21 @@ def test_settings():
             keys = json.load(f)
     except (OSError, ValueError):
         pass
+    try:
+        with open(os.path.join(home, "zoom.json"), encoding="utf-8") as f:
+            zooms = json.load(f)
+    except (OSError, ValueError):
+        pass
     with open(os.path.join(HERE, "..", "..", "core", "settings.h"), encoding="utf-8") as f:
         fields = set(re.findall(r"^\s*X\(\w+,\s*(\w+),", f.read(), re.M))
     values_ok = (saved.get("httpsFirst") is False and saved.get("stripTrackingParameters") is False and
-                 saved.get("sleepTabsAfterMinutes") == 30 and saved.get("archiveAfterHours") == 48 and
+                 saved.get("sleepTabsAfterMinutes") == 30 and saved.get("archiveAfterHours") == 168 and
                  saved.get("removeHistoryAfterDays") == 30 and saved.get("emptyCacheOnQuit") is True and
                  saved.get("controlTabUsesRecency") is False and
-                 saved.get("searchEngineName") == "Fixture Search" and
+                 saved.get("searchEngineName") == "search.birch.test" and
+                 saved.get("defaultPageZoom") == 1.1 and saved.get("minimumFontSize") == 12 and
+                 "example.org" in saved.get("peekExcludedSites", []) and "google" not in saved.get("peekExcludedSites", []) and
+                 saved.get("peekLinksFromAllTabs") is True and
                  saved.get("searchEngineURL") == "https://search.birch.test/find?q=%s" and
                  saved.get("sidebarHideDelay") == 0.5 and saved.get("sidebarHoverEdgeWidth") == 20 and
                  saved.get("sidebarHoverWhenInactive") is False and
@@ -1022,6 +1050,8 @@ def test_settings():
     same_fields = set(saved) == fields
     keys_ok = keys.get("ctrl+shift+j") == "tab.new" and keys.get("ctrl+t") is None and "ctrl+t" in keys
     cache1 = "app: cache emptied before quitting" in run["lines"]
+    zooms_ok = zooms == {}
+    ev.append(f"zoom.json after quit (Reset All, then only a private window zoomed): {zooms}")
     ev.append(f"settings.json after quit: values ok={values_ok}, same fields as core/settings.h={same_fields}; "
               f"keybindings.json: {keys}; plain http requests to {host}: {plain} (expected ['/page2.html'])")
     # A second launch: a fresh profile with the two files copied.
@@ -1029,15 +1059,18 @@ def test_settings():
     for name in ("settings.json", "keybindings.json"):
         if os.path.exists(os.path.join(home, name)):
             shutil.copy(os.path.join(home, name), os.path.join(home2, name))
-    run2 = run_app("settings-relaunch", {"BIRCH_TEST": "settings", "BIRCH_SETTINGS_PHASE": "relaunch"}, 240,
+    run2 = run_app("settings-relaunch", {"BIRCH_TEST": "settings", "BIRCH_SETTINGS_PHASE": "relaunch"}, 300,
                    home=home2, scratch=scratch2, marker="settings: shot relaunch",
                    during=lambda _p: screenshot(shot))
     cache2 = "app: cache emptied before quitting" in run2["lines"]
     ev += check_lines(run2) + [f"relaunch: exit={run2['exit']} clean={run2['clean_exit']}; empty cache on quit ran in both: {cache1} {cache2}"]
-    ok = (passed(run) and passed(run2) and values_ok and same_fields and keys_ok and plain == ["/page2.html"]
+    shots = [n for n in wanted if os.path.exists(os.path.join(A.out, f"settings-{n}-{A.platform}.png"))]
+    ev.append(f"page screenshots: {len(shots)}/{len(wanted)}")
+    ok = (passed(run) and passed(run2) and values_ok and same_fields and keys_ok and zooms_ok and plain == ["/page2.html"]
           and cache1 and cache2 and run["clean_exit"] and run2["clean_exit"])
-    record("Settings window (every section driven through the page; remap, conflicts, reset; invalid values; "
-           "private window; saved and applied again after a relaunch)", "PASS" if ok else "FAIL", ev)
+    record("Settings window (the Mac's nine pages and search driven through the page; default zoom, Ctrl+0, "
+           "Reset All, minimum font size; remap, conflicts, reset; invalid values; private window; saved and "
+           "applied again after a relaunch)", "PASS" if ok else "FAIL", ev)
 
 
 def motion_lint():
@@ -1129,11 +1162,11 @@ def ui_lint():
                 for m in colour.finditer(code):
                     problems.append(f"{rel}: colour literal {m.group(0)}")
                 for m in re.finditer(r"font-size:\s*([^;}]+)", code):
-                    if not re.fullmatch(r"var\(--font-(xs|sm|md|lg|xl)\)|inherit|0", m.group(1).strip()):
+                    if not re.fullmatch(r"var\(--font-(xs|detail|sm|md|lg|xl|2xl)\)|inherit|0", m.group(1).strip()):
                         problems.append(f"{rel}: font-size {m.group(1).strip()} is not a token")
                 for m in re.finditer(r"border-radius:\s*([^;}]+)", code):
                     for v in m.group(1).split():
-                        if not re.fullmatch(r"var\(--radius-(xs|sm|md|lg|xl|pill|space)\)|0|50%|999px|inherit", v):
+                        if not re.fullmatch(r"var\(--radius-(xs|sm|md|lg|xl|pill|space|row|key|tile)\)|0|50%|999px|inherit", v):
                             problems.append(f"{rel}: border-radius {v} is not a token")
             else:
                 for ch in glyphs:

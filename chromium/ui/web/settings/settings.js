@@ -1,43 +1,66 @@
-// The Settings page. Talks to the app only through Birch.send / Birch.on:
+// The Settings page (the Mac's SettingsWindow: Sources/Sorrel/SettingsWindow.swift).
+// Talks to the app only through Birch.send / Birch.on:
 //   settings.bool {setting, enabled}, settings.number {setting, value},
 //   settings.search {name, template}, settings.blocked.remove {site},
-//   settings.close / .clear / .import / .ubol / .freememory {},
-//   settings.section {section}, shortcut.set {command, stroke},
+//   settings.list.add / .remove {list, site}, settings.zoom.resetall {},
+//   settings.close / .clear / .import / .ubol / .freememory / .history /
+//   .cache.empty {}, settings.section {section}, shortcut.set {command, stroke},
 //   shortcut.reset {command}, shortcut.resetall {}, shortcut.record {enabled},
 //   update.check {} / update.install {} / update.automatic {enabled}
 // (names and types are fixed in core/ui_channel.cc; the app checks every
 // value again). It never sends an address except the search template, a path
 // or a script. App data goes in with textContent.
+//
+// Motion (the Mac's, motion.css --*-settings-*): a page's sections rise into
+// place one after another and its title with them; the header crossfades;
+// the selection glides to the page; hover washes fade in and out; a search
+// match's row takes an accent wash. Reduce Motion keeps the fades only.
 "use strict";
 
 (function () {
   const $ = (id) => document.getElementById(id);
   const card = $("card");
-  const SECTIONS = ["general", "privacy", "memory", "tabs", "sidebar", "shortcuts"];
+  const T = BirchMotion.timings;
+  const SECTIONS = ["general", "privacy", "websites", "tabs", "sidebar", "memory", "extensions", "shortcuts", "updates"];
 
   let state = null;
-  let section = "general";
+  let section = "";
   let hideAnimation = null;
-  let recording = ""; // the command whose shortcut is being recorded
+  let recording = "";   // the command whose shortcut is being recorded
+  let chosen = "";      // the selected row of the shortcuts table
   let shortcutsKey = "";
   let blockedKey = "";
+  let excludedKey = "";
+  let query = "";
 
-  const PRESETS = [
+  // The Mac's menus (spec/saved-data.md ▸ Settings UI choices).
+  const ENGINES = [
     ["DuckDuckGo", "https://duckduckgo.com/?q=%s"],
+    ["Google", "https://www.google.com/search?q=%s"],
+    ["Kagi", "https://kagi.com/search?q=%s"],
     ["Brave Search", "https://search.brave.com/search?q=%s"],
     ["Startpage", "https://www.startpage.com/do/search?q=%s"],
-    ["Ecosia", "https://www.ecosia.org/search?q=%s"],
-    ["Kagi", "https://kagi.com/search?q=%s"],
-    ["Google", "https://www.google.com/search?q=%s"],
     ["Bing", "https://www.bing.com/search?q=%s"],
+    ["Ecosia", "https://www.ecosia.org/search?q=%s"],
   ];
   const CHOICES = {
-    sleepTabsAfterMinutes: [[0, "Never"], [15, "15 minutes"], [30, "30 minutes"], [60, "1 hour"], [120, "2 hours"],
-      [240, "4 hours"], [480, "8 hours"], [1440, "1 day"]],
-    archiveAfterHours: [[0, "Never"], [12, "12 hours"], [24, "24 hours"], [48, "2 days"], [168, "7 days"], [720, "30 days"]],
-    removeHistoryAfterDays: [[0, "Never"], [1, "1 day"], [7, "7 days"], [30, "30 days"], [90, "90 days"], [365, "1 year"]],
+    defaultPageZoom: [0.75, 0.85, 0.9, 1, 1.1, 1.15, 1.25, 1.5, 1.75, 2].map((v) => [v, Math.round(v * 100) + "%"]),
+    minimumFontSize: [0, 9, 10, 11, 12, 14, 16, 18, 20, 24].map((v) => [v, v ? v + " pt" : "None"]),
+    archiveAfterHours: [[0, "Never"], [12, "After 12 hours"], [24, "After 24 hours"], [168, "After 7 days"], [720, "After 30 days"]],
+    sleepTabsAfterMinutes: [[0, "Never"], [30, "After 30 minutes"], [60, "After 1 hour"], [120, "After 2 hours"], [360, "After 6 hours"]],
+    removeHistoryAfterDays: [[0, "Never"], [1, "After one day"], [7, "After one week"], [14, "After two weeks"],
+      [30, "After one month"], [365, "After one year"]],
   };
-  const UNITS = { sidebarHoverEdgeWidth: " px", sidebarOvershootReach: " px", sidebarHideDelay: " s", sidebarAnimationDuration: " s" };
+  // A saved value that is not on the menu still shows (and stays) as itself.
+  const CUSTOM = {
+    minimumFontSize: (v) => v + " pt",
+    archiveAfterHours: (v) => "After " + v + " hours",
+    sleepTabsAfterMinutes: (v) => "After " + v + " minutes",
+    removeHistoryAfterDays: (v) => "After " + v + " days",
+  };
+  const PREVIEW = ["From every tab", "From pinned tabs and favorites", "Never"];
+  const UNITS = { sidebarHoverEdgeWidth: [" px", 0], sidebarOvershootReach: [" px", 0],
+    sidebarHideDelay: [" s", 2], sidebarAnimationDuration: [" s", 2] };
 
   function el(tag, className, text) {
     const e = document.createElement(tag);
@@ -45,46 +68,170 @@
     if (text !== undefined) e.textContent = text;
     return e;
   }
-
-  function look(msg) {
-    const root = document.documentElement;
-    BirchTheme.apply(msg);
-    const colors = Array.isArray(msg.colors) ? msg.colors : [];
-    if (colors.length) {
-      root.style.setProperty("--wash-a", colors[0] + "33");
-      root.style.setProperty("--wash-b", colors[colors.length - 1] + "1f");
-    } else {
-      root.style.removeProperty("--wash-a");
-      root.style.removeProperty("--wash-b");
-    }
+  function icon(name) {
+    return BirchIcons.icon(name);
   }
+  // One of the Mac's animations; dropped once it ends (its end is the
+  // element's own style), so page visits never pile animations up.
+  function play(target, frames, curve, ms, delay) {
+    const a = BirchMotion.animate(target, frames, curve, ms, delay);
+    if (a.cancel) a.finished.then(() => a.cancel(), () => {});
+    return a;
+  }
+  const items = () => Array.from(document.querySelectorAll("#list .item"));
+  const itemFor = (name) => document.querySelector('#list .item[data-section="' + name + '"]');
+  const paneFor = (name) => document.querySelector('.pane[data-section="' + name + '"]');
 
-  // ---- sections ------------------------------------------------------------------------
+  // ---- pages ------------------------------------------------------------------------------------
 
-  function showSection(name, tell) {
+  // Shows a page: the selection glides to it, the header crossfades and its
+  // sections rise in one after another (SettingsWindowController.select).
+  function select(name, animated, tell) {
     if (!SECTIONS.includes(name)) name = "general";
     const changed = name !== section;
+    if (changed && section === "shortcuts") stopRecording();
     section = name;
-    for (const b of document.querySelectorAll("#nav button")) {
-      b.setAttribute("aria-selected", String(b.dataset.section === name));
-      b.tabIndex = b.dataset.section === name ? 0 : -1;
-      // The window takes the section's name, as the Mac's Settings window does.
-      if (b.dataset.section === name) $("title").textContent = b.textContent;
+    for (const item of items()) {
+      const on = item.dataset.section === name;
+      item.setAttribute("aria-selected", String(on));
+      item.tabIndex = on ? 0 : -1;
     }
-    for (const p of document.querySelectorAll(".pane")) {
-      const on = p.dataset.section === name;
-      p.hidden = !on;
-      if (on && changed) BirchMotion.animate(p, [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], "settle");
+    if (!changed) {
+      movePill(animated);
+      return;
     }
-    if (changed) stopRecording();
-    if (tell && changed) Birch.send("settings.section", { section: name });
+    const pane = paneFor(name);
+    if (animated) play($("header"), [{ opacity: 0 }, { opacity: 1 }], "glide", T.settingsHeader);
+    const tile = $("header-tile");
+    tile.dataset.tint = name;
+    tile.querySelector("use").setAttribute("href", "shared/icons.svg#" + pane.dataset.icon);
+    $("title").textContent = pane.dataset.title;
+    $("subtitle").textContent = pane.dataset.subtitle;
+    for (const p of document.querySelectorAll(".pane")) p.hidden = p !== pane;
+    $("scroll").scrollTop = 0;  // after the swap, so the new page starts at its top
+    $("header-line").classList.remove("shown");
+    movePill(animated);
+    applyQuery(pane, false);
+    if (animated) animateIn(pane);
+    if (tell) Birch.send("settings.section", { section: name });
   }
 
-  // ---- controls ------------------------------------------------------------------------
+  function animateIn(pane) {
+    const parts = pane.classList.contains("fills")
+      ? Array.from(pane.children)
+      : Array.from(pane.querySelectorAll(":scope > .section")).filter((s) => !s.hidden && s.children.length);
+    parts.forEach((part, i) => {
+      play(part, [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }],
+        "settle", T.settingsRise, i * T.settingsStagger);
+    });
+    play($("title"), [{ opacity: 0, transform: "translateY(3px)" }, { opacity: 1, transform: "none" }],
+      "settle", T.settingsTitle);
+  }
 
-  function fillChoices(select, key, current) {
-    const list = CHOICES[key].slice();
-    if (!list.some((c) => c[0] === current)) list.push([current, "Custom (" + current + ")"]);
+  // The highlight behind the selected page; it glides from one to the next.
+  function movePill(animated) {
+    const pill = $("pill");
+    const item = itemFor(section);
+    if (!item || item.hidden) {
+      pill.className = animated ? "gone" : "still";
+      pill.style.opacity = "0";
+      return;
+    }
+    const appearing = pill.style.opacity !== "1";
+    pill.className = animated && !appearing ? "" : "still";
+    pill.style.transform = "translateY(" + item.offsetTop + "px)";
+    pill.style.opacity = "1";
+  }
+
+  // Arrow keys in the list: the next visible page.
+  function step(by) {
+    const visible = items().filter((i) => !i.hidden).map((i) => i.dataset.section);
+    if (!visible.length) return;
+    const at = visible.indexOf(section);
+    const next = visible[Math.max(0, Math.min(visible.length - 1, (at < 0 ? -1 : at) + by))];
+    select(next, true, true);
+    itemFor(next).focus({ preventScroll: true });
+  }
+
+  // ---- search (the Mac's: every word, ignoring case and accents) -----------------------------------
+
+  const fold = (s) => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const queryWords = () => fold(query).split(/\s+/).filter(Boolean);
+  const matches = (text, words) => {
+    const t = fold(text);
+    return words.every((w) => t.includes(w));
+  };
+  function rowText(row) {
+    const parts = [row.querySelector(".name") ? row.querySelector(".name").textContent : "",
+      row.querySelector(".detail") ? row.querySelector(".detail").textContent : "", row.dataset.keywords || ""];
+    for (const o of row.querySelectorAll("option")) parts.push(o.textContent);
+    return parts.join(" ");
+  }
+  function paneWords(name) {
+    if (name === "shortcuts" && state) return (state.shortcuts || []).map((r) => r.title);
+    if (name === "extensions" && state && state.ubol) return ["uBlock Origin Lite"];
+    return [];
+  }
+  function paneMatches(name) {
+    const words = queryWords();
+    if (!words.length) return true;
+    const pane = paneFor(name);
+    if (matches([pane.dataset.title, pane.dataset.subtitle, pane.dataset.keywords].join(" "), words)) return true;
+    for (const row of pane.querySelectorAll(".row")) {
+      if (!row.hidden && matches(rowText(row), words)) return true;
+    }
+    return paneWords(name).some((w) => matches(w, words));
+  }
+
+  function searchChanged() {
+    query = $("finder").value.trim();
+    $("finder-clear").hidden = $("finder").value === "";
+    const matched = SECTIONS.filter(paneMatches);
+    for (const item of items()) {
+      const show = matched.includes(item.dataset.section);
+      if (show && item.hidden) {
+        item.hidden = false;
+        play(item, [{ opacity: 0 }, { opacity: 1 }], "glide", T.settingsMatch);
+      } else if (!show) {
+        item.hidden = true;
+      }
+    }
+    const none = $("no-results");
+    if (!matched.length && none.hidden) {
+      none.hidden = false;
+      BirchMotion.fadeIn(none);
+    } else if (matched.length) {
+      none.hidden = true;
+    }
+    if (matched.length && !matched.includes(section)) {
+      select(matched[0], true, true);
+    } else {
+      applyQuery(paneFor(section), true);
+      movePill(true);
+    }
+  }
+
+  // Marks the rows of a page that match the search and brings the first into view.
+  function applyQuery(pane, animated) {
+    const words = queryWords();
+    let first = null;
+    for (const row of pane.querySelectorAll(".row")) {
+      const on = words.length > 0 && !row.hidden && matches(rowText(row), words);
+      row.classList.toggle("matched", on);
+      if (on && !first) first = row;
+    }
+    if (pane.dataset.section === "shortcuts" && $("shortcut-filter").value !== query) {
+      $("shortcut-filter").value = query;
+      applyFilter();
+    }
+    if (first && !pane.classList.contains("fills")) {
+      first.scrollIntoView({ block: "nearest", behavior: animated && !BirchMotion.reduced() ? "smooth" : "auto" });
+    }
+  }
+
+  // ---- values ---------------------------------------------------------------------------------------
+
+  function fillSelect(select, list, current) {
     const signature = JSON.stringify(list);
     if (select.dataset.signature !== signature) {
       select.replaceChildren();
@@ -98,13 +245,36 @@
     if (document.activeElement !== select) select.value = String(current);
   }
 
+  function choicesFor(key, current) {
+    const list = CHOICES[key].slice();
+    if (key === "defaultPageZoom") {
+      // The Mac picks the nearest level on its menu.
+      let best = list[0][0];
+      for (const [v] of list) if (Math.abs(v - current) < Math.abs(best - current)) best = v;
+      return [list, best];
+    }
+    if (!list.some((c) => c[0] === current)) list.push([current, CUSTOM[key](current)]);
+    return [list, current];
+  }
+
   function readout(input) {
     const out = document.querySelector('output[data-for="' + input.dataset.setting + '"]');
     if (!out) return;
-    const v = Number(input.value);
-    const unit = UNITS[input.dataset.setting] || "";
-    out.textContent = (Number.isInteger(v) ? String(v) : v.toFixed(2)) + unit;
+    const [unit, digits] = UNITS[input.dataset.setting] || ["", 0];
+    out.textContent = Number(input.value).toFixed(digits) + unit;
     input.setAttribute("aria-valuetext", out.textContent);
+  }
+
+  function engineIndex(values) {
+    const i = ENGINES.findIndex((e) => e[1] === values.searchEngineURL);
+    return i >= 0 ? i : ENGINES.length;
+  }
+
+  // Shows or hides a row that depends on another choice; it fades as it comes.
+  function reveal(row, shown, animated) {
+    if (row.hidden === !shown) return;
+    row.hidden = !shown;
+    if (shown && animated) play(row, [{ opacity: 0 }, { opacity: 1 }], "settle", T.settingsRow);
   }
 
   function renderValues(values) {
@@ -112,148 +282,177 @@
       input.checked = Boolean(values[input.dataset.setting]);
     }
     for (const select of document.querySelectorAll("select[data-setting]")) {
-      fillChoices(select, select.dataset.setting, Number(values[select.dataset.setting]));
+      const [list, current] = choicesFor(select.dataset.setting, Number(values[select.dataset.setting]));
+      fillSelect(select, list, current);
     }
     for (const input of document.querySelectorAll('input[type="range"][data-setting]')) {
       if (document.activeElement !== input) input.value = String(values[input.dataset.setting]);
       readout(input);
     }
-    const name = $("engine-name");
+    const engines = ENGINES.map((e, i) => [i, e[0]]).concat([[ENGINES.length, "Custom…"]]);
+    const preset = $("engine-preset");
+    const index = engineIndex(values);
+    // A custom choice the person has just picked stays until they save one.
+    if (!(preset.value === String(ENGINES.length) && index < ENGINES.length && $("engine-url") === document.activeElement)) {
+      fillSelect(preset, engines, index);
+      reveal($("engine-custom-row"), Number(preset.value) === ENGINES.length, false);
+    }
     const url = $("engine-url");
-    if (document.activeElement !== name) name.value = String(values.searchEngineName || "");
-    if (document.activeElement !== url) url.value = String(values.searchEngineURL || "");
-    syncPreset();
-  }
-
-  function syncPreset() {
-    const preset = $("engine-preset");
-    const index = PRESETS.findIndex((p) => p[1] === $("engine-url").value && p[0] === $("engine-name").value);
-    preset.value = index >= 0 ? String(index) : "custom";
-  }
-
-  function buildPresets() {
-    const preset = $("engine-preset");
-    PRESETS.forEach((p, i) => {
-      const o = el("option", "", p[0]);
-      o.value = String(i);
-      preset.appendChild(o);
-    });
-    const custom = el("option", "", "Custom");
-    custom.value = "custom";
-    preset.appendChild(custom);
+    if (document.activeElement !== url && index === ENGINES.length) url.value = String(values.searchEngineURL || "");
+    const mode = values.peekLinksFromAllTabs ? 0 : values.peekLinksFromPinnedTabs ? 1 : 2;
+    fillSelect($("preview-mode"), PREVIEW.map((t, i) => [i, t]), mode);
+    reveal($("excluded-row"), mode !== 2, false);
   }
 
   function renderStatus(message) {
     for (const s of document.querySelectorAll(".status")) {
-      const mine = message && message.for === s.dataset.for;
-      s.textContent = mine ? String(message.text || "") : "";
+      const mine = message && message.for === s.dataset.for && message.text;
+      s.textContent = mine ? String(message.text) : "";
       s.classList.toggle("ok", Boolean(mine && message.ok));
     }
   }
 
+  function token(site, label, remove) {
+    const li = el("li");
+    li.dataset.site = site;
+    li.appendChild(el("span", "", site));
+    const b = el("button");
+    b.type = "button";
+    b.append(icon("close-sm"));
+    b.setAttribute("aria-label", label + " " + site);
+    b.addEventListener("click", () => remove(site));
+    li.appendChild(b);
+    return li;
+  }
+
   function renderBlocked(sites) {
-    const key = JSON.stringify(sites);
     $("blocked-empty").hidden = sites.length > 0;
-    $("blocked").hidden = sites.length === 0;
+    const key = JSON.stringify(sites);
     if (key === blockedKey) return;
     blockedKey = key;
-    const list = $("blocked");
-    list.replaceChildren();
-    for (const site of sites) {
-      const li = el("li");
-      li.dataset.site = site;
-      li.appendChild(el("span", "", site));
-      const b = el("button", "", "Remove");
-      b.type = "button";
-      b.setAttribute("aria-label", "Turn blocking back on for " + site);
-      b.addEventListener("click", () => Birch.send("settings.blocked.remove", { site }));
-      li.appendChild(b);
-      list.appendChild(li);
-    }
+    $("blocked").replaceChildren(...sites.map((s) => token(s, "Turn blocking back on for",
+      (site) => Birch.send("settings.blocked.remove", { site }))));
+  }
+
+  function renderExcluded(sites) {
+    const key = JSON.stringify(sites);
+    if (key === excludedKey) return;
+    excludedKey = key;
+    $("excluded").replaceChildren(...sites.map((s) => token(s, "Allow previews from",
+      (site) => Birch.send("settings.list.remove", { list: "peekExcludedSites", site }))));
   }
 
   function renderUpdate(update) {
-    const supported = Boolean(update && update.supported);
+    const u = update || {};
+    const supported = Boolean(u.supported);
+    const version = u.version ? " " + String(u.version) : "";
+    $("version").textContent = "Birch" + version;
+    $("update-title").textContent = "Birch" + version;
+    $("update-badge").textContent = u.build ? "build " + String(u.build) : supported ? "Linux test build" : "";
+    $("update-message").textContent = !supported ? "This copy of Birch doesn’t update itself."
+      : u.status === "idle" ? "Not checked yet." : String(u.message || "");
     $("update-group").hidden = !supported;
-    if (!supported) return;
-    $("update-auto").checked = Boolean(update.automatic);
-    const message = $("update-message");
-    message.textContent = update.status === "idle" ? "" : String(update.message || "");
-    $("update-check").disabled = Boolean(update.busy);
-    $("update-check").textContent = update.busy ? "Please wait…" : "Check for updates";
-    $("update-install").hidden = !update.canInstall;
-    $("update-install").disabled = Boolean(update.busy);
+    $("update-auto").checked = Boolean(u.automatic);
+    const check = $("update-check");
+    check.hidden = !supported || Boolean(u.canInstall);
+    check.disabled = Boolean(u.busy);
+    check.textContent = u.busy ? "Checking…" : "Check Now";
+    $("update-install").hidden = !supported || !u.canInstall;
+    $("update-install").disabled = Boolean(u.busy);
   }
 
-  // ---- shortcuts -----------------------------------------------------------------------
+  function renderStorage(msg) {
+    const zooms = Number(msg.zoomSites) || 0;
+    $("zoom-count").textContent = zooms === 0 ? "Every site uses the default zoom."
+      : zooms + (zooms === 1 ? " site keeps its" : " sites keep their") + " own zoom level.";
+    $("zoom-reset").disabled = zooms === 0;
+    const pages = Number(msg.historyPages) || 0;
+    $("history-pages").textContent = pages.toLocaleString("en") + (pages === 1 ? " page" : " pages");
+    $("cache-status").textContent = String(msg.cache || "");
+    $("empty-cache").disabled = msg.cache === "Emptying…";
+    if (msg.freed) $("freed").textContent = String(msg.freed);
+    $("ubol-row").hidden = !msg.ubol;
+    $("no-extensions").hidden = Boolean(msg.ubol);
+  }
+
+  // ---- shortcuts ------------------------------------------------------------------------------------
+
+  function caps(row) {
+    const box = el("span", "keys");
+    if (row.id === recording) {
+      box.appendChild(el("span", "keycap", "Press keys…"));
+      return box;
+    }
+    const strokes = String(row.shown || "").split(/\s{2,}/).filter(Boolean);
+    if (!strokes.length) box.appendChild(el("span", "none", "—"));
+    for (const s of strokes) box.appendChild(el("span", "keycap", s));
+    return box;
+  }
 
   function renderShortcuts(rows) {
-    const key = JSON.stringify(rows);
+    const key = JSON.stringify(rows) + "|" + recording;
     if (key === shortcutsKey) return;
     shortcutsKey = key;
     const list = $("shortcuts");
     list.replaceChildren();
     for (const r of rows) {
       const li = el("li");
+      li.setAttribute("role", "option");
       li.dataset.command = r.id;
       li.dataset.custom = String(Boolean(r.custom));
+      li.dataset.bound = String(r.strokes.length > 0);
       li.appendChild(el("span", "title", r.title));
-      const keys = el("button", "keys", r.shown);
-      keys.type = "button";
-      keys.dataset.record = "";
-      keys.setAttribute("aria-label", "Change the shortcut for " + r.title);
-      keys.addEventListener("click", () => startRecording(r.id));
-      li.appendChild(keys);
-      const remove = el("button", "mini");
-      remove.append(BirchIcons.icon("close-sm"));
-      remove.type = "button";
-      remove.dataset.clear = "";
-      remove.title = "Remove the shortcut";
-      remove.setAttribute("aria-label", "Remove the shortcut for " + r.title);
-      remove.hidden = r.strokes.length === 0;
-      remove.addEventListener("click", () => Birch.send("shortcut.set", { command: r.id, stroke: "" }));
-      li.appendChild(remove);
-      const reset = el("button", "mini", "Reset");
-      reset.type = "button";
-      reset.dataset.reset = "";
-      reset.setAttribute("aria-label", "Reset the shortcut for " + r.title);
-      reset.addEventListener("click", () => Birch.send("shortcut.reset", { command: r.id }));
-      li.appendChild(reset);
+      li.appendChild(caps(r));
+      li.addEventListener("click", () => choose(r.id));
+      li.addEventListener("dblclick", () => startRecording(r.id));
       list.appendChild(li);
     }
+    markChosen();
     applyFilter();
-    markRecording();
+  }
+
+  function markChosen() {
+    for (const li of $("shortcuts").children) {
+      li.setAttribute("aria-selected", String(li.dataset.command === chosen));
+      li.classList.toggle("recording", li.dataset.command === recording);
+    }
+    const li = chosenRow();
+    $("shortcut-record").disabled = !li;
+    $("shortcut-remove").disabled = !li || li.dataset.bound !== "true";
+    $("shortcut-reset").hidden = !li || li.dataset.custom !== "true";
+  }
+  function chosenRow() {
+    return chosen ? document.querySelector('#shortcuts li[data-command="' + chosen + '"]') : null;
+  }
+  function choose(command) {
+    chosen = command;
+    markChosen();
+    const li = chosenRow();
+    if (li) li.scrollIntoView({ block: "nearest" });
   }
 
   function applyFilter() {
-    const q = $("shortcut-filter").value.trim().toLowerCase();
+    const words = fold($("shortcut-filter").value.trim()).split(/\s+/).filter(Boolean);
     for (const li of $("shortcuts").children) {
-      const title = li.querySelector(".title").textContent.toLowerCase();
-      li.hidden = q !== "" && !title.includes(q);
-    }
-  }
-
-  function markRecording() {
-    for (const li of $("shortcuts").children) {
-      const on = li.dataset.command === recording;
-      li.classList.toggle("recording", on);
-      const keys = li.querySelector(".keys");
-      if (on) keys.textContent = "Press keys… (Esc to cancel)";
+      li.hidden = words.length > 0 && !matches(li.querySelector(".title").textContent, words);
     }
   }
 
   function startRecording(command) {
-    if (recording === command) return;
+    if (!command || recording === command) return;
+    chosen = command;
     recording = command;
     Birch.send("shortcut.record", { enabled: true });
-    markRecording();
+    shortcutsKey = "";
+    if (state) renderShortcuts(state.shortcuts || []);
+    $("shortcuts").focus({ preventScroll: true });
   }
 
   function stopRecording() {
     if (!recording) return;
     recording = "";
     Birch.send("shortcut.record", { enabled: false });
-    shortcutsKey = ""; // draw the labels again
+    shortcutsKey = "";
     if (state) renderShortcuts(state.shortcuts || []);
   }
 
@@ -304,23 +503,52 @@
     }
     if (e.key === "Escape") {
       e.preventDefault();
+      // Esc in the search field clears it first, as the Mac's does.
+      if (document.activeElement === $("finder") && $("finder").value) {
+        $("finder").value = "";
+        searchChanged();
+        return;
+      }
       Birch.send("settings.close", {});
+      return;
+    }
+    const inList = document.activeElement === card || (document.activeElement && document.activeElement.closest("#list"));
+    if (inList && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      step(e.key === "ArrowDown" ? 1 : -1);
     }
   }, true);
 
-  // ---- the whole page ---------------------------------------------------------------------
+  $("shortcuts").addEventListener("keydown", (e) => {
+    const visible = Array.from($("shortcuts").children).filter((li) => !li.hidden);
+    const at = visible.findIndex((li) => li.dataset.command === chosen);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const next = visible[Math.max(0, Math.min(visible.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))];
+      if (next) choose(next.dataset.command);
+    } else if (e.key === "Enter" && chosen) {
+      e.preventDefault();
+      startRecording(chosen);
+    } else if ((e.key === "Backspace" || e.key === "Delete") && chosen) {
+      e.preventDefault();
+      Birch.send("shortcut.set", { command: chosen, stroke: "" });
+    }
+  });
+
+  // ---- the whole page ---------------------------------------------------------------------------------
 
   function render(msg) {
-    look(msg);
+    BirchTheme.apply(msg);
     state = msg;
     renderValues(msg.values || {});
     renderBlocked(msg.blocked || []);
+    renderExcluded(msg.peekExcluded || []);
     renderUpdate(msg.update);
-    $("ubol-row").hidden = !msg.ubol;
-    if (msg.freed) $("freed").textContent = msg.freed;
+    renderStorage(msg);
     renderStatus(msg.message);
     renderShortcuts(msg.shortcuts || []);
-    if (msg.section && msg.section !== section) showSection(msg.section, false);
+    // Opening shows the page at once; a later change of page glides.
+    if (msg.section && msg.section !== section) select(msg.section, section !== "", false);
   }
 
   Birch.on("settings.state", (msg) => {
@@ -331,13 +559,19 @@
     }
     const opening = card.hidden;
     card.hidden = false;
-    if (opening) recording = "";
+    if (opening) {
+      recording = "";
+      section = "";
+    }
     render(msg);
     if (opening) {
-      showSection(msg.section || "general", false);
+      if (!section) select(msg.section || "general", false, false);
+      if (query) searchChanged();
       BirchMotion.enter(card);
+      animateIn(paneFor(section));
       // Focus the window, not a control: the Mac shows no ring until the
-      // keyboard moves (Tab reaches the section tabs first).
+      // keyboard moves (arrow keys go through the pages, Tab reaches the
+      // search field first).
       card.focus({ preventScroll: true });
     }
   });
@@ -349,23 +583,21 @@
     hideAnimation.finished.then(() => { if (hideAnimation) card.hidden = true; }, () => {});
   });
 
-  // ---- events --------------------------------------------------------------------------------
+  // ---- events ------------------------------------------------------------------------------------------
 
-  buildPresets();
-  for (const b of document.querySelectorAll("#nav button")) {
-    b.addEventListener("click", () => showSection(b.dataset.section, true));
+  for (const item of items()) {
+    item.addEventListener("click", () => select(item.dataset.section, true, true));
   }
-  $("nav").addEventListener("keydown", (e) => {
-    const i = SECTIONS.indexOf(section);
-    if (["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft"].includes(e.key)) {
-      e.preventDefault();
-      const forward = e.key === "ArrowDown" || e.key === "ArrowRight";
-      const next = SECTIONS[(i + (forward ? 1 : SECTIONS.length - 1)) % SECTIONS.length];
-      showSection(next, true);
-      document.querySelector('#nav button[data-section="' + next + '"]').focus();
-    }
-  });
   $("close").addEventListener("click", () => Birch.send("settings.close", {}));
+  $("finder").addEventListener("input", searchChanged);
+  $("finder-clear").addEventListener("click", () => {
+    $("finder").value = "";
+    searchChanged();
+    $("finder").focus();
+  });
+  $("scroll").addEventListener("scroll", () => {
+    $("header-line").classList.toggle("shown", $("scroll").scrollTop > 2);
+  }, { passive: true });
 
   for (const input of document.querySelectorAll("input.switch[data-setting]")) {
     input.addEventListener("change", () => Birch.send("settings.bool", { setting: input.dataset.setting, enabled: input.checked }));
@@ -378,16 +610,21 @@
     input.addEventListener("change", () => Birch.send("settings.number", { setting: input.dataset.setting, value: input.valueAsNumber }));
   }
 
+  // Search engine: a choice from the menu is saved at once; Custom… shows the
+  // address field, saved with Return or when it loses focus (the Mac's field).
   $("engine-preset").addEventListener("change", () => {
-    const p = PRESETS[Number($("engine-preset").value)];
-    if (!p) return;
-    $("engine-name").value = p[0];
-    $("engine-url").value = p[1];
+    const i = Number($("engine-preset").value);
+    if (i < ENGINES.length) {
+      reveal($("engine-custom-row"), false, true);
+      Birch.send("settings.search", { name: ENGINES[i][0], template: ENGINES[i][1] });
+    } else {
+      reveal($("engine-custom-row"), true, true);
+      $("engine-url").focus();
+    }
   });
-  for (const id of ["engine-name", "engine-url"]) $(id).addEventListener("input", syncPreset);
   // The same rules as the app (core/settings_edit.cc); the app checks again.
   function templateProblem(t) {
-    if (t.length > 512 || /[\s"<>\\`\u0000-\u001f\u007f-\uffff]/.test(t)) return "The address may only use plain characters, with no spaces.";
+    if (t.length > 512 || /[\s"<>\\`\u0000-\u001f\u007f-￿]/.test(t)) return "The address may only use plain characters, with no spaces.";
     if (!t.startsWith("https://")) return "The address must start with https://";
     const authority = t.slice(8).split(/[/?#]/)[0];
     if (!authority) return "The address needs a website name.";
@@ -397,27 +634,66 @@
     return "";
   }
   function saveEngine() {
-    const name = $("engine-name").value.trim();
-    const problem = !name || name.length > 48 ? "Give the search engine a name (up to 48 characters)." : templateProblem($("engine-url").value.trim());
+    const t = $("engine-url").value.trim();
+    if (!t || (state && state.values && t === state.values.searchEngineURL)) return;
+    const problem = templateProblem(t);
     if (problem) {
       renderStatus({ for: "search", text: problem, ok: false });
       return;
     }
-    Birch.send("settings.search", { name: $("engine-name").value.trim(), template: $("engine-url").value.trim() });
+    // The name is the address's website, as on the Mac.
+    const host = t.slice(8).split(/[/?#:]/)[0].toLowerCase().slice(0, 48);
+    Birch.send("settings.search", { name: host, template: t });
   }
-  $("engine-save").addEventListener("click", saveEngine);
-  for (const id of ["engine-name", "engine-url"]) {
-    $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveEngine(); } });
-  }
+  $("engine-url").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveEngine(); } });
+  $("engine-url").addEventListener("change", saveEngine);
 
+  // Link Previews: the Mac's one menu is two settings.
+  $("preview-mode").addEventListener("change", () => {
+    const i = Number($("preview-mode").value);
+    Birch.send("settings.bool", { setting: "peekLinksFromAllTabs", enabled: i === 0 });
+    Birch.send("settings.bool", { setting: "peekLinksFromPinnedTabs", enabled: i <= 1 });
+    reveal($("excluded-row"), i !== 2, true);
+  });
+  // A comma, space or Return finishes a site (the Mac's token field).
+  function addExcluded() {
+    const input = $("excluded-add");
+    const sites = input.value.split(/[\s,]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+    input.value = "";
+    for (const site of sites) {
+      if (/^[a-z0-9-][a-z0-9.-]{0,252}$/.test(site) && !site.endsWith(".")) {
+        Birch.send("settings.list.add", { list: "peekExcludedSites", site });
+      } else {
+        renderStatus({ for: "peekExcludedSites", text: "“" + site + "” is not a site name.", ok: false });
+      }
+    }
+  }
+  $("excluded-add").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === "," || e.key === " ") {
+      e.preventDefault();
+      addExcluded();
+    } else if (e.key === "Backspace" && !$("excluded-add").value && state && (state.peekExcluded || []).length) {
+      const list = state.peekExcluded;
+      Birch.send("settings.list.remove", { list: "peekExcludedSites", site: list[list.length - 1] });
+    }
+  });
+  $("excluded-add").addEventListener("change", addExcluded);
+
+  $("zoom-reset").addEventListener("click", () => Birch.send("settings.zoom.resetall", {}));
   $("update-auto").addEventListener("change", (e) => Birch.send("update.automatic", { enabled: e.target.checked }));
   $("update-check").addEventListener("click", () => Birch.send("update.check", {}));
   $("update-install").addEventListener("click", () => Birch.send("update.install", {}));
   $("open-import").addEventListener("click", () => Birch.send("settings.import", {}));
   $("open-clear").addEventListener("click", () => Birch.send("settings.clear", {}));
+  $("open-clear-2").addEventListener("click", () => Birch.send("settings.clear", {}));
   $("open-ubol").addEventListener("click", () => Birch.send("settings.ubol", {}));
+  $("open-history").addEventListener("click", () => Birch.send("settings.history", {}));
+  $("empty-cache").addEventListener("click", () => Birch.send("settings.cache.empty", {}));
   $("free-memory").addEventListener("click", () => Birch.send("settings.freememory", {}));
   $("shortcut-filter").addEventListener("input", applyFilter);
+  $("shortcut-record").addEventListener("click", () => startRecording(chosen));
+  $("shortcut-remove").addEventListener("click", () => { if (chosen) Birch.send("shortcut.set", { command: chosen, stroke: "" }); });
+  $("shortcut-reset").addEventListener("click", () => { if (chosen) Birch.send("shortcut.reset", { command: chosen }); });
   $("shortcuts-reset-all").addEventListener("click", () => Birch.send("shortcut.resetall", {}));
 
   Birch.send("ui.ready", {});

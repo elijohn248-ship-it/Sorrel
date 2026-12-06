@@ -1,8 +1,13 @@
-// BIRCH_TEST=settings: the Settings window (cx-peek-split-library). The page
-// is driven through its own DOM handlers (clicks, value changes, key events),
-// so every change travels the UI channel; results are read from the app's
-// live settings, the files on disk and the page's DOM.
+// BIRCH_TEST=settings: the Settings window (cx-peek-split-library; redesigned
+// as the Mac's on cx-settings-redesign). The page is driven through its own
+// DOM handlers (clicks, value changes, key events), so every change travels
+// the UI channel; results are read from the app's live settings, the files on
+// disk, the pages' DOM and Chromium's own zoom.
 //
+//  * the Mac's nine pages in its order and names; arrow keys move through
+//    them; searching filters the pages as the Mac's does (every word,
+//    ignoring case and accents), marks matching rows, shows "No Results",
+//    and Esc in the field clears it;
 //  * opens from Ctrl+, (closes again with it), the command bar, the sidebar's
 //    menu action and Esc closes; the sidebar menu has "Settings…" and no
 //    longer carries the old Sidebar Settings dialog;
@@ -16,14 +21,24 @@
 //    Free Up Memory and its result line; "remove history after" drops old pages;
 //  * tabs and sidebar settings; blocked sites list and its Remove buttons;
 //    the website-permissions place is reserved and empty;
+//  * Websites: the default page zoom applies at once to an open page; Ctrl+=
+//    gives a site its own level (zoom.json, every page on it follows, other
+//    sites keep the default), Ctrl+0 returns to the default, Reset All
+//    forgets every site; Chromium keeps no per-host list of its own; the
+//    minimum font size applies at once to an open page; Link Previews'
+//    menu and its exclusions list;
+//  * screenshots of every page in light and dark and of the search;
 //  * shortcuts: remap by recording a key (accelerators are off while recording,
 //    keybindings.json updated, re-registered at once), conflicts, reserved keys,
 //    keys without Ctrl/Alt and Escape are refused, reset one, reset all;
 //  * invalid values sent through the channel are refused and change nothing;
 //  * a private window has no card and no menu item and refuses the commands;
+//    its zoom is its own, never written to zoom.json;
 //  * BIRCH_SETTINGS_PHASE=relaunch (a fresh profile holding the copied
 //    settings.json and keybindings.json): every value is still there, applied
 //    at launch, and the page shows it.
+#include <algorithm>
+#include <cmath>
 #include <memory>
 #include <string>
 
@@ -70,6 +85,16 @@ core::Settings OnDisk() {
   }
   return s;
 }
+std::string ZoomFile() {
+  std::string text;
+  core::ReadFileUtf8Path(core::JoinPath(platform::ProfileDir(), "zoom.json"), &text);
+  return text;
+}
+double PageZoom() {
+  engine::Page* p = SelectedPage(M());
+  return p ? p->zoom_factor() : 0;
+}
+bool ZoomIs(double factor) { return std::fabs(PageZoom() - factor) < 0.005; }
 std::string KeysFile() {
   std::string text;
   core::ReadFileUtf8Path(core::JoinPath(platform::ProfileDir(), "keybindings.json"), &text);
@@ -87,6 +112,30 @@ void Dom(const std::string& name, const std::string& key, const std::string& exp
 std::string Poll(const std::string& cond, const std::string& result) {
   return "new Promise(function(done){var n=0;(function go(){if(!(" + cond + ")&&n++<40){setTimeout(go,100);return}done(" +
          result + ")})()})";
+}
+// Picks a row of the shortcuts table and presses one of the buttons under it.
+void ShortcutButton(const std::string& name, const std::string& command, const std::string& button) {
+  Dom(name, "shortcut:" + name,
+      "(function(){var li=document.querySelector('#shortcuts li[data-command=\"" + command +
+          "\"]');if(!li)return 'missing';li.click();var b=document.getElementById(" + Js(button) +
+          ");if(!b||b.hidden||b.disabled)return 'no button';b.click();return 'clicked'})()");
+}
+void Record(const std::string& name, const std::string& command) { ShortcutButton(name, command, "shortcut-record"); }
+void Page(const std::string& section) {
+  Dom("page " + section, "page:" + section,
+      "(function(){var e=document.querySelector('#list .item[data-section=" + section +
+          "]');if(!e)return 'missing';e.click();return 'clicked'})()");
+}
+// Types into the sidebar's search field; answers the visible pages, the
+// selected one, the page's matching rows and its title.
+void Search(const std::string& name, const std::string& key, const std::string& text) {
+  Dom(name, key,
+      "(function(){var f=document.getElementById('finder');f.value=" + Js(text) +
+          ";f.dispatchEvent(new Event('input',{bubbles:true}));"
+          "return [...document.querySelectorAll('#list .item:not([hidden]) .label')].map(function(e){return e.textContent}).join(',')+'|'+"
+          "document.querySelector('#list .item[aria-selected=true]').dataset.section+'|'+"
+          "[...document.querySelectorAll('.pane:not([hidden]) .row.matched .name')].map(function(e){return e.firstChild.textContent.trim()}).join(',')+'|'+"
+          "document.getElementById('title').textContent+'|'+!document.getElementById('no-results').hidden})()");
 }
 void Click(const std::string& name, const std::string& selector) {
   Dom(name, "click:" + name,
@@ -142,14 +191,17 @@ BIRCH_TEST_SCENARIO(settings) {
       Expect("settings", "https-first off at launch", "no", YesNo(s.httpsFirst));
       Expect("settings", "tracking parameters off", "no", YesNo(s.stripTrackingParameters));
       Expect("settings", "sleep after 30 minutes", "30", std::to_string(static_cast<int>(s.sleepTabsAfterMinutes)));
-      Expect("settings", "archive after 48 hours", "48", std::to_string(static_cast<int>(s.archiveAfterHours)));
+      Expect("settings", "archive after 7 days", "168", std::to_string(static_cast<int>(s.archiveAfterHours)));
       Expect("settings", "remove history after 30 days", "30", std::to_string(static_cast<int>(s.removeHistoryAfterDays)));
       Expect("settings", "empty cache on quit", "yes", YesNo(s.emptyCacheOnQuit));
       Expect("settings", "recency off", "no", YesNo(s.controlTabUsesRecency));
-      Expect("settings", "search engine name", "Fixture Search", s.searchEngineName);
+      Expect("settings", "search engine name (the address's website, as on the Mac)", "search.birch.test", s.searchEngineName);
       Expect("settings", "search engine template", kEngineTemplate, s.searchEngineURL);
       Expect("settings", "hide delay", "0.5", std::to_string(s.sidebarHideDelay).substr(0, 3));
       Expect("settings", "update checks stay on", "yes", YesNo(s.checkForUpdates));
+      Expect("settings", "default page zoom 110 %", "1.10", [&] { char b[16]; std::snprintf(b, sizeof b, "%.2f", s.defaultPageZoom); return std::string(b); }());
+      Expect("settings", "minimum font size 12", "12", std::to_string(static_cast<int>(s.minimumFontSize)));
+      Expect("settings", "no site keeps its own zoom", "0", std::to_string(app::Shell::Get().SiteZoomCount()));
       Expect("settings", "the remapped shortcut is registered", "yes", YesNo(M()->accelerator_strokes().count("ctrl+shift+j") > 0));
       Expect("settings", "the old default is not", "no", YesNo(M()->accelerator_strokes().count("ctrl+t") > 0));
     });
@@ -157,21 +209,28 @@ BIRCH_TEST_SCENARIO(settings) {
     LoadStep("plain http with https-first off from the file", M, NoHttps("/page2.html"),
              [](const std::string& u) { return u == NoHttps("/page2.html"); });
     Then("loaded directly", [] { Expect("settings", "https-first off applied at launch", NoHttps("/page2.html"), Committed()); });
+    LoadStep("the fonts page", M, Site("zoom-relaunch") + "/fonts.html", [](const std::string& u) { return EndsWith(u, "/fonts.html"); });
+    Wait("the default zoom from the file is applied", [] { return ZoomIs(1.1); });
+    EvalStep("the page at launch", M, "launchfonts",
+             "window.devicePixelRatio.toFixed(2)+'|'+(document.getElementById('tiny').getBoundingClientRect().height>=12)");
+    Then("display settings applied at launch", [] {
+      Expect("settings", "the page shows 110 % and the 12 pt minimum from the file", "1.10|true", Value("launchfonts"));
+    });
     Open("ctrl+,");
     Dom("page values", "values",
         "(function(){function c(s){return document.querySelector('[data-setting='+s+']')}"
         "return [c('httpsFirst').checked,c('stripTrackingParameters').checked,c('sleepTabsAfterMinutes').value,"
         "c('archiveAfterHours').value,c('removeHistoryAfterDays').value,c('emptyCacheOnQuit').checked,"
-        "c('controlTabUsesRecency').checked,document.getElementById('engine-name').value,"
-        "document.getElementById('engine-url').value,c('sidebarHideDelay').value].join('|')})()");
+        "c('controlTabUsesRecency').checked,document.getElementById('engine-preset').selectedOptions[0].textContent,"
+        "document.getElementById('engine-url').value,c('sidebarHideDelay').value,c('defaultPageZoom').value,c('minimumFontSize').value].join('|')})()");
     Dom("shortcut row", "row",
         "document.querySelector('li[data-command=\"tab.new\"] .keys').textContent+'|'+document.querySelector('li[data-command=\"tab.new\"]').dataset.custom");
     Then("page shows them", [] {
       Expect("settings", "the page shows every saved value",
-             std::string("false|false|30|48|30|true|false|Fixture Search|") + kEngineTemplate + "|0.5", Value("values"));
+             std::string("false|false|30|168|30|true|false|Custom…|") + kEngineTemplate + "|0.5|1.1|12", Value("values"));
       Expect("settings", "the page shows the saved shortcut", "Ctrl+Shift+J|true", Value("row"));
     });
-    Click("Memory & Storage section", "#nav [data-section=memory]");
+    Page("memory");
     Sleep(600);
     Then("screenshot marker", [] { platform::Log("settings: shot relaunch"); });
     Sleep(4000);
@@ -181,15 +240,46 @@ BIRCH_TEST_SCENARIO(settings) {
   // ---- opening ---------------------------------------------------------------------------------------------
   Open("ctrl+,");
   Dom("first look", "look",
-      "(function(){var sel=document.querySelector('#nav [aria-selected=true]');"
+      "(function(){var sel=document.querySelector('#list .item[aria-selected=true] .label');"
       "return document.getElementById('card').getAttribute('role')+'|'+(sel?sel.textContent:'none')+'|'+"
-      "document.querySelectorAll('#nav button').length+'|'+"
+      "[...document.querySelectorAll('#list .item .label')].map(function(e){return e.textContent}).join(',')+'|'+"
+      "document.getElementById('title').textContent+'|'+"
       "document.getElementById('website-permissions').children.length+'|'+document.getElementById('website-permissions').dataset.reserved})()");
   Then("check the first look", [] {
     Expect("settings", "Ctrl+, opens the card", "yes", YesNo(Card() && Card()->is_open()));
-    Expect("settings", "a dialog on General with six sections, an empty reserved permissions place (the updater group depends on the package)",
-           "dialog|General|6|0|website-permissions", Value("look"));
+    Expect("settings", "a dialog on General; the Mac's nine pages in its order and names; an empty reserved permissions place",
+           "dialog|General|General,Privacy & Security,Websites,Tabs,Sidebar,Memory & Storage,Extensions,Keyboard Shortcuts,Updates|General|0|website-permissions",
+           Value("look"));
   });
+  // Arrow keys move through the pages (the Mac's sidebar list).
+  Dom("arrow down from General", "arrow",
+      "(function(){document.getElementById('card').focus();document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));"
+      "return document.querySelector('#list .item[aria-selected=true]').dataset.section+'|'+(document.activeElement.dataset.section||'none')+'|'+document.getElementById('title').textContent})()");
+  Wait("the app heard the page change", [] { return Card() && Card()->section() == "privacy"; });
+  Dom("arrow up again", "arrowup",
+      "(function(){document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true,cancelable:true}));"
+      "return document.querySelector('#list .item[aria-selected=true]').dataset.section})()");
+  Then("check the arrow keys", [] {
+    Expect("settings", "ArrowDown selects and focuses Privacy & Security, and the header follows", "privacy|privacy|Privacy & Security", Value("arrow"));
+    Expect("settings", "ArrowUp goes back to General", "general", Value("arrowup"));
+  });
+  // Search: the Mac's matching (every word, ignoring case and accents).
+  Search("search for zoom", "zoom", "zoom");
+  Search("search for two words with accents and capitals", "words", "Trâcking CÖDES");
+  Search("search for nothing that exists", "nothing", "xyzzy");
+  Dom("Esc in the search field clears it", "escsearch",
+      "(function(){var f=document.getElementById('finder');f.focus();document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));"
+      "return f.value+'|'+document.querySelectorAll('#list .item:not([hidden])').length+'|'+document.getElementById('no-results').hidden})()");
+  Then("check the search", [] {
+    Expect("settings", "\"zoom\" leaves Websites and Keyboard Shortcuts, selects Websites and marks its two zoom rows",
+           "Websites,Keyboard Shortcuts|websites|Default page zoom,Sites with their own zoom|Websites|false", Value("zoom"));
+    Expect("settings", "every word must match, ignoring case and accents",
+           "Privacy & Security|privacy|Remove tracking codes from links|Privacy & Security|false", Value("words"));
+    Expect("settings", "no page matches: none listed, the page stays, No Results shows", "|privacy||Privacy & Security|true", Value("nothing"));
+    Expect("settings", "Esc empties the field and every page is back; the card stays open", "|9|true", Value("escsearch"));
+    Expect("settings", "...still open", "yes", YesNo(Card() && Card()->is_open()));
+  });
+  Page("general");
   Then("Ctrl+, again", [] { M()->HandleStroke("ctrl+,"); });
   Wait("Ctrl+, closes it", [] { return Card() && !Card()->is_open(); });
   Open("command bar");
@@ -227,24 +317,26 @@ BIRCH_TEST_SCENARIO(settings) {
   Then("check tracking", [] { Expect("settings", "settings.json has tracking removal off", "no", YesNo(OnDisk().stripTrackingParameters)); });
 
   // ---- search engine -----------------------------------------------------------------------------------------
-  Dom("set the engine fields", "engine",
-      std::string("(function(){var n=document.getElementById('engine-name'),u=document.getElementById('engine-url');"
-                  "n.value='Fixture Search';u.value=") + Js(kEngineTemplate) +
-          ";n.dispatchEvent(new Event('input',{bubbles:true}));u.dispatchEvent(new Event('input',{bubbles:true}));"
-          "document.getElementById('engine-save').click();return 'saved'})()");
-  WaitSettings("the engine changed", [](const core::Settings& s) { return s.searchEngineName == "Fixture Search"; });
+  Page("general");
+  Dom("choose Custom… and type an address", "engine",
+      std::string("(function(){var p=document.getElementById('engine-preset');p.value=String(p.options.length-1);"
+                  "p.dispatchEvent(new Event('change',{bubbles:true}));var shown=!document.getElementById('engine-custom-row').hidden;"
+                  "var u=document.getElementById('engine-url');u.value=") + Js(kEngineTemplate) +
+          ";u.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));return String(shown)})()");
+  WaitSettings("the engine changed", [](const core::Settings& s) { return s.searchEngineURL == kEngineTemplate; });
   Dom("status", "searchstatus", Poll(StatusFor("search") + "!==''", StatusFor("search")));
   Then("typed text now searches the new engine", [] {
+    Expect("settings", "Custom… shows the address field", "true", Value("engine"));
     Expect("settings", "the page says Saved.", "Saved.", Value("searchstatus"));
     M()->SubmitAddress("hello world", false);
     Expect("settings", "typed text resolves to the new engine's address",
            core::SearchUrl(kEngineTemplate, "hello world"), M()->last_load_for_test());
-    Expect("settings", "...with the new name and template on disk", std::string("Fixture Search|") + kEngineTemplate,
+    Expect("settings", "...with the website as its name and the template on disk", std::string("search.birch.test|") + kEngineTemplate,
            OnDisk().searchEngineName + "|" + OnDisk().searchEngineURL);
   });
   Dom("a template that is not https", "badengine",
       "(function(){var u=document.getElementById('engine-url');u.value='http://search.birch.test/?q=%s';"
-      "document.getElementById('engine-save').click();return 'sent'})()");
+      "u.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));return 'sent'})()");
   Dom("the refusal", "badstatus", Poll(StatusFor("search") + ".indexOf('https')>=0", StatusFor("search")));
   Then("check the refused template", [] {
     Expect("settings", "the page explains", "The address must start with https://", Value("badstatus"));
@@ -256,17 +348,18 @@ BIRCH_TEST_SCENARIO(settings) {
       "Birch.send('settings.search',{name:'X',template:'https://%s.example/'});setTimeout(function(){done('sent')},700)})");
   Then("check the channel", [] {
     Expect("settings", "the engine still did not change", kEngineTemplate, S().searchEngineURL);
-    Expect("settings", "the name did not either", "Fixture Search", S().searchEngineName);
+    Expect("settings", "the name did not either", "search.birch.test", S().searchEngineName);
     g_refused = engine::UiStats().refused_message;
   });
 
   // ---- memory and storage --------------------------------------------------------------------------------------
-  Click("Memory & Storage section", "#nav [data-section=memory]");
+  Page("tabs");
   Choose("sleep after 30 minutes", "select[data-setting=sleepTabsAfterMinutes]", "30");
-  Choose("archive after 48 hours", "select[data-setting=archiveAfterHours]", "48");
-  WaitSettings("sleep and archive changed", [](const core::Settings& s) { return s.sleepTabsAfterMinutes == 30 && s.archiveAfterHours == 48; });
+  Choose("archive after 7 days", "select[data-setting=archiveAfterHours]", "168");
+  WaitSettings("sleep and archive changed", [](const core::Settings& s) { return s.sleepTabsAfterMinutes == 30 && s.archiveAfterHours == 168; });
+  Page("memory");
   Then("check limits", [] {
-    Expect("settings", "settings.json holds the sleep and archive limits", "30/48",
+    Expect("settings", "settings.json holds the sleep and archive limits", "30/168",
            std::to_string(static_cast<int>(OnDisk().sleepTabsAfterMinutes)) + "/" + std::to_string(static_cast<int>(OnDisk().archiveAfterHours)));
     // Old and new history entries; removal applies at once.
     app::library::SetClockForTest(core::NowSeconds() - 100 * 86400);
@@ -281,7 +374,17 @@ BIRCH_TEST_SCENARIO(settings) {
   Then("check history", [] {
     Expect("settings", "the old page was forgotten at once", "no", YesNo(app::library::History().Find("https://old.birch.test/") != nullptr));
     Expect("settings", "the recent page stays", "yes", YesNo(app::library::History().Find("https://new.birch.test/") != nullptr));
+    M()->SettingsChanged();
   });
+  Dom("the history row", "historyrow",
+      Poll("document.getElementById('history-pages').textContent!==''", "document.getElementById('history-pages').textContent"));
+  Then("check the history row", [] {
+    Expect("settings", "Storage ▸ History counts the pages", std::to_string(app::library::History().Count()) +
+           (app::library::History().Count() == 1 ? " page" : " pages"), Value("historyrow"));
+  });
+  Click("empty the cache", "#empty-cache");
+  Dom("the cache row", "cacherow", Poll("document.getElementById('cache-status').textContent==='Emptied'", "document.getElementById('cache-status').textContent"));
+  Then("check the cache row", [] { Expect("settings", "Storage ▸ Cache ▸ Empty empties it and says so", "Emptied", Value("cacherow")); });
   Click("empty the cache on quit", "input[data-setting=emptyCacheOnQuit]");
   WaitSettings("cache on quit", [](const core::Settings& s) { return s.emptyCacheOnQuit; });
   Then("check cache on quit", [] { Expect("settings", "settings.json holds it", "yes", YesNo(OnDisk().emptyCacheOnQuit)); });
@@ -293,10 +396,10 @@ BIRCH_TEST_SCENARIO(settings) {
   });
 
   // ---- tabs and sidebar ----------------------------------------------------------------------------------------------
-  Click("Tabs section", "#nav [data-section=tabs]");
+  Page("tabs");
   Click("recency off", "input[data-setting=controlTabUsesRecency]");
   WaitSettings("recency off", [](const core::Settings& s) { return !s.controlTabUsesRecency; });
-  Click("Sidebar section", "#nav [data-section=sidebar]");
+  Page("sidebar");
   Dom("slide the hide delay", "slider",
       "(function(){var r=document.querySelector('[data-setting=sidebarHideDelay]');r.value='0.5';r.dispatchEvent(new Event('input',{bubbles:true}));"
       "r.dispatchEvent(new Event('change',{bubbles:true}));return document.querySelector('output[data-for=sidebarHideDelay]').textContent})()");
@@ -312,8 +415,114 @@ BIRCH_TEST_SCENARIO(settings) {
                std::to_string(static_cast<int>(OnDisk().sidebarHoverEdgeWidth)) + "/" + (OnDisk().sidebarHoverWhenInactive ? "yes" : "no"));
   });
 
+  // ---- Websites: default zoom, a site's own zoom, Ctrl+0, Reset All, minimum font size -----------------------------------
+  LoadStep("a page to zoom", M, Site("zoom-a") + "/fonts.html", [](const std::string& u) { return EndsWith(u, "/fonts.html"); });
+  EvalStep("the page before", M, "before",
+           "String(window.devicePixelRatio)+'|'+Math.round(document.getElementById('tiny').getBoundingClientRect().height)");
+  Then("check the page before", [] {
+    Expect("settings", "the page starts at 100 % with its 6 px text small", "yes",
+           YesNo(ZoomIs(1) && StartsWith(Value("before"), "1|") && std::atoi(Value("before").substr(2).c_str()) < 10));
+  });
+  Page("websites");
+  Choose("default page zoom 125 %", "select[data-setting=defaultPageZoom]", "1.25");
+  WaitSettings("the default zoom is 1.25", [](const core::Settings& s) { return std::fabs(s.defaultPageZoom - 1.25) < 1e-9; });
+  Wait("the open page follows at once", [] { return ZoomIs(1.25); });
+  EvalStep("the page's own view of it", M, "dpr125", "window.devicePixelRatio.toFixed(2)");
+  Then("check the default zoom", [] {
+    Expect("settings", "the open page shows 125 % (Chromium's zoom and the page's devicePixelRatio)", "1.25", Value("dpr125"));
+    Expect("settings", "settings.json holds it", "yes", YesNo(std::fabs(OnDisk().defaultPageZoom - 1.25) < 1e-9));
+    Expect("settings", "no site has a zoom of its own yet", "0", std::to_string(app::Shell::Get().SiteZoomCount()));
+    Expect("settings", "Chromium keeps no per-host zoom list of its own", "{}", engine::ChromiumHostZoomsForTest());
+  });
+  Then("Ctrl+= on the page", [] { M()->HandleStroke("ctrl+="); });
+  Wait("the site zooms in by the Mac's step", [] { return ZoomIs(1.375); });
+  Dom("the Websites page counts it", "zoomcount",
+      Poll("document.getElementById('zoom-count').textContent.indexOf('1 site')===0",
+           "document.getElementById('zoom-count').textContent+'|'+document.getElementById('zoom-reset').disabled"));
+  Then("check the site's own zoom", [] {
+    Expect("settings", "Ctrl+= runs Zoom In", "view.zoomIn", M()->last_command());
+    Expect("settings", "zoom.json keeps the site's level", "yes", YesNo(Has(ZoomFile(), "\"zoom-a.birch.test\": 1.375")));
+    Expect("settings", "Settings counts one site and Reset All is enabled", "1 site keeps its own zoom level.|false", Value("zoomcount"));
+  });
+  LoadStep("another site", M, Site("zoom-b") + "/fonts.html", [](const std::string& u) { return Has(u, "zoom-b.birch.test") && EndsWith(u, "/fonts.html"); });
+  Wait("another site uses the default", [] { return ZoomIs(1.25); });
+  Then("check Chromium's list", [] {
+    Expect("settings", "visiting a site at the default leaves nothing in Chromium's per-host list", "no",
+           YesNo(Has(engine::ChromiumHostZoomsForTest(), "zoom-b")));
+  });
+  LoadStep("back to the zoomed site", M, Site("zoom-a") + "/fonts.html", [](const std::string& u) { return Has(u, "zoom-a.birch.test"); });
+  Wait("it keeps its own level", [] { return ZoomIs(1.375); });
+  Then("Ctrl+0 on the page", [] { M()->HandleStroke("ctrl+0"); });
+  Wait("Ctrl+0 returns to the default zoom", [] { return ZoomIs(1.25); });
+  Then("check Ctrl+0", [] {
+    Expect("settings", "Ctrl+0 runs Actual Size", "view.zoomReset", M()->last_command());
+    Expect("settings", "...and the site is forgotten", "0|no", std::to_string(app::Shell::Get().SiteZoomCount()) + "|" + YesNo(Has(ZoomFile(), "zoom-a")));
+  });
+  Then("Ctrl+- on the page", [] { M()->HandleStroke("ctrl+-"); });
+  Wait("the site zooms out", [] { return std::fabs(PageZoom() - 1.25 / 1.1) < 0.005; });
+  Wait("Settings shows one site again", [] { return app::Shell::Get().SiteZoomCount() == 1; });
+  Click("Reset All", "#zoom-reset");
+  Wait("Reset All puts the page back to the default", [] { return ZoomIs(1.25); });
+  Dom("the count after Reset All", "zoomreset",
+      Poll("document.getElementById('zoom-count').textContent.indexOf('Every')===0",
+           "document.getElementById('zoom-count').textContent+'|'+document.getElementById('zoom-reset').disabled"));
+  Then("check Reset All", [] {
+    Expect("settings", "every site is forgotten (zoom.json, Chromium's list) and the button is off", "0|yes|{}|Every site uses the default zoom.|true",
+           std::to_string(app::Shell::Get().SiteZoomCount()) + "|" + YesNo(!Has(ZoomFile(), "birch.test")) + "|" +
+               engine::ChromiumHostZoomsForTest() + "|" + Value("zoomreset"));
+  });
+  // The minimum font size reaches the open page without a reload.
+  Choose("minimum font size 16 pt", "select[data-setting=minimumFontSize]", "16");
+  WaitSettings("the minimum font size is 16", [](const core::Settings& s) { return s.minimumFontSize == 16; });
+  EvalStep("the open page's small text", M, "fontafter",
+           "new Promise(function(done){var n=0;(function go(){var h=document.getElementById('tiny').getBoundingClientRect().height;"
+           "if(h<16&&n++<50){setTimeout(go,100);return}done(String(Math.round(h)>=16))})()})");
+  Then("check the minimum font size", [] {
+    Expect("settings", "6 px text on the open page is drawn at least 16 px tall now", "true", Value("fontafter"));
+    Expect("settings", "settings.json holds it", "16", std::to_string(static_cast<int>(OnDisk().minimumFontSize)));
+  });
+  // Link Previews: the Mac's menu is two settings; its exclusions are one site at a time.
+  Choose("previews from pinned tabs only", "#preview-mode", "1");
+  WaitSettings("pinned only", [](const core::Settings& s) { return !s.peekLinksFromAllTabs && s.peekLinksFromPinnedTabs; });
+  Choose("no previews", "#preview-mode", "2");
+  WaitSettings("never", [](const core::Settings& s) { return !s.peekLinksFromAllTabs && !s.peekLinksFromPinnedTabs; });
+  Dom("the exclusions hide with Never", "exclhidden", "String(document.getElementById('excluded-row').hidden)");
+  Choose("previews from every tab", "#preview-mode", "0");
+  WaitSettings("every tab", [](const core::Settings& s) { return s.peekLinksFromAllTabs && s.peekLinksFromPinnedTabs; });
+  Dom("add an excluded site", "excladd",
+      "(function(){var i=document.getElementById('excluded-add');i.value='Example.org';"
+      "i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));return 'sent'})()");
+  WaitSettings("the site was added", [](const core::Settings& s) {
+    return std::find(s.peekExcludedSites.begin(), s.peekExcludedSites.end(), "example.org") != s.peekExcludedSites.end();
+  });
+  Click("remove google", "#excluded li[data-site=google] button");
+  WaitSettings("google was removed", [](const core::Settings& s) {
+    return std::find(s.peekExcludedSites.begin(), s.peekExcludedSites.end(), "google") == s.peekExcludedSites.end();
+  });
+  Then("check Link Previews", [] {
+    Expect("settings", "Never hides the exclusions", "true", Value("exclhidden"));
+    const core::StringList excluded = OnDisk().peekExcludedSites;
+    auto listed = [&](const char* site) { return std::find(excluded.begin(), excluded.end(), site) != excluded.end(); };
+    Expect("settings", "settings.json has example.org and no google", "yes|no",
+           YesNo(listed("example.org")) + "|" + YesNo(listed("google")));
+    g_refused = engine::UiStats().refused_message;
+  });
+  Dom("forged list messages", "forgedlist",
+      "new Promise(function(done){Birch.send('settings.list.add',{list:'blockingDisabledSites',site:'a.example'});"
+      "Birch.send('settings.list.add',{list:'peekExcludedSites',site:'https://a.example/'});"
+      "Birch.send('settings.list.remove',{list:'peekExcludedSites',site:'../x'});"
+      "Birch.send('settings.zoom.resetall',{site:'a.example'});setTimeout(function(){done('sent')},700)})");
+  Then("check forged list messages", [] {
+    Expect("settings", "four forged list and zoom messages are refused", "4", std::to_string(engine::UiStats().refused_message - g_refused));
+  });
+  // The values the relaunch reads: 110 % and 12 pt.
+  Choose("default page zoom 110 %", "select[data-setting=defaultPageZoom]", "1.1");
+  Choose("minimum font size 12 pt", "select[data-setting=minimumFontSize]", "12");
+  WaitSettings("110 % and 12 pt", [](const core::Settings& s) { return std::fabs(s.defaultPageZoom - 1.1) < 1e-9 && s.minimumFontSize == 12; });
+  Wait("the open page follows to 110 %", [] { return ZoomIs(1.1); });
+
   // ---- sites with blocking off ------------------------------------------------------------------------------------------
-  Click("Privacy section", "#nav [data-section=privacy]");
+  Page("privacy");
   Then("two sites with blocking off", [] {
     std::string key;
     app::site_controls::SetOff("one-blocked.example", true, false, &key);
@@ -341,7 +550,7 @@ BIRCH_TEST_SCENARIO(settings) {
       "Birch.send('settings.blocked.remove',{site:'https://a.example/x'});setTimeout(function(){done('sent')},500)})");
 
   // ---- shortcuts -----------------------------------------------------------------------------------------------------------
-  Click("Shortcuts section", "#nav [data-section=shortcuts]");
+  Page("shortcuts");
   Dom("the list of commands", "cmds",
       "document.querySelectorAll('#shortcuts li').length+'|'+document.querySelector('li[data-command=\"tab.new\"] .keys').textContent+'|'+"
       "document.querySelector('li[data-command=\"tab.cycleNext\"] .keys').textContent+'|'+document.querySelector('li[data-command=\"tab.new\"]').dataset.custom");
@@ -349,8 +558,11 @@ BIRCH_TEST_SCENARIO(settings) {
     Expect("settings", "every command is listed with its binding (89 commands)", "89|Ctrl+T|Ctrl+Tab|false", Value("cmds"));
     platform::Log("settings: shot shortcuts");
   });
-  Click("record a new shortcut for New Tab", "li[data-command=\"tab.new\"] [data-record]");
+  Record("record a new shortcut for New Tab", "tab.new");
   Wait("recording started with the accelerators off", [] { return Card() && Card()->recording() && M()->accelerator_strokes().empty(); });
+  Dom("the key cap waits", "waiting",
+      "document.querySelector('#shortcuts li[data-command=\"tab.new\"] .keys').textContent+'|'+document.querySelector('#shortcuts li[data-command=\"tab.new\"]').classList.contains('recording')");
+  Then("check the waiting key cap", [] { Expect("settings", "the row's key cap says Press keys…", "Press keys…|true", Value("waiting")); });
   Key("press Ctrl+Shift+J", "KeyJ", "J", true, false, true);
   Wait("the shortcut was saved", [] { return Has(KeysFile(), "ctrl+shift+j"); });
   Wait("the accelerators are back", [] { return !M()->accelerator_strokes().empty() && !Card()->recording(); });
@@ -373,7 +585,7 @@ BIRCH_TEST_SCENARIO(settings) {
   // Conflicts and reserved keys are refused and change nothing.
   static std::string keys_before;
   Then("note the file", [] { keys_before = KeysFile(); });
-  Click("record for Close Tab", "li[data-command=\"tab.close\"] [data-record]");
+  Record("record for Close Tab", "tab.close");
   Wait("recording", [] { return Card()->recording(); });
   Key("press Ctrl+Shift+J again", "KeyJ", "J", true, false, true);
   Dom("the conflict", "conflict", Poll(StatusFor("shortcuts") + "!==''", StatusFor("shortcuts")));
@@ -382,15 +594,15 @@ BIRCH_TEST_SCENARIO(settings) {
     Expect("settings", "keybindings.json is unchanged", "yes", YesNo(KeysFile() == keys_before));
     Expect("settings", "the accelerators are back", "yes", YesNo(!M()->accelerator_strokes().empty()));
   });
-  Click("record for Close Tab again", "li[data-command=\"tab.close\"] [data-record]");
+  Record("record for Close Tab again", "tab.close");
   Wait("recording again", [] { return Card()->recording(); });
   Key("press Ctrl+C", "KeyC", "c", true, false, false);
   Dom("reserved", "reserved", Poll(StatusFor("shortcuts") + ".indexOf('kept')>=0", StatusFor("shortcuts")));
-  Click("record for Close Tab, bare key", "li[data-command=\"tab.close\"] [data-record]");
+  Record("record for Close Tab, bare key", "tab.close");
   Wait("recording a bare key", [] { return Card()->recording(); });
   Key("press J alone", "KeyJ", "j", false, false, false);
   Dom("no modifier", "nomod", Poll(StatusFor("shortcuts") + ".indexOf('needs Ctrl')>=0", StatusFor("shortcuts")));
-  Click("record then Escape", "li[data-command=\"tab.close\"] [data-record]");
+  Record("record then Escape", "tab.close");
   Wait("recording, to cancel", [] { return Card()->recording(); });
   Key("press Escape", "Escape", "Escape", false, false, false);
   Wait("Escape cancelled the recording", [] { return !Card()->recording() && !M()->accelerator_strokes().empty(); });
@@ -401,7 +613,7 @@ BIRCH_TEST_SCENARIO(settings) {
     Expect("settings", "none of that changed keybindings.json", "yes", YesNo(KeysFile() == keys_before));
   });
   // The page's recorder maps the Super key to cmd, which the app refuses.
-  Click("record once more", "li[data-command=\"tab.close\"] [data-record]");
+  Record("record once more", "tab.close");
   Wait("recording for Super", [] { return Card()->recording(); });
   Dom("press Super+J", "supersend",
       "(function(){document.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyJ',key:'j',metaKey:true,bubbles:true,cancelable:true}));return 'sent'})()");
@@ -411,7 +623,7 @@ BIRCH_TEST_SCENARIO(settings) {
     Expect("settings", "keybindings.json is still unchanged", "yes", YesNo(KeysFile() == keys_before));
   });
   // A command can lose its shortcut (x), and a message with a made-up command or stroke is refused.
-  Click("remove the shortcut of Reopen Closed Tab", "li[data-command=\"tab.reopen\"] [data-clear]");
+  ShortcutButton("remove the shortcut of Reopen Closed Tab", "tab.reopen", "shortcut-remove");
   Wait("it was written", [] { return Has(KeysFile(), "\"ctrl+shift+t\": null"); });
   Then("check removal", [] {
     Expect("settings", "the shortcut is gone from the table at once", "no", YesNo(M()->accelerator_strokes().count("ctrl+shift+t") > 0));
@@ -427,13 +639,13 @@ BIRCH_TEST_SCENARIO(settings) {
     Expect("settings", "keybindings.json did not gain them", "no", YesNo(Has(KeysFile(), "tab.explode") || Has(KeysFile(), "etc/passwd")));
   });
   // The same stroke can be given to another command once the first let it go (conflict then success).
-  Click("reset Reopen Closed Tab", "li[data-command=\"tab.reopen\"] [data-reset]");
+  ShortcutButton("reset Reopen Closed Tab", "tab.reopen", "shortcut-reset");
   Wait("reset written", [] { return !Has(KeysFile(), "ctrl+shift+t"); });
   Then("check reset one", [] {
     Expect("settings", "the default is back after Reset", "yes", YesNo(M()->accelerator_strokes().count("ctrl+shift+t") > 0));
     Expect("settings", "the remap of New Tab is still there", "yes", YesNo(Has(KeysFile(), "\"ctrl+shift+j\": \"tab.new\"")));
   });
-  Click("reset New Tab", "li[data-command=\"tab.new\"] [data-reset]");
+  ShortcutButton("reset New Tab", "tab.new", "shortcut-reset");
   Wait("New Tab is back", [] { return M()->accelerator_strokes().count("ctrl+t") > 0; });
   Then("check reset New Tab", [] {
     Expect("settings", "Ctrl+T is back", "yes", YesNo(M()->accelerator_strokes().count("ctrl+t") > 0));
@@ -441,7 +653,7 @@ BIRCH_TEST_SCENARIO(settings) {
     Expect("settings", "keybindings.json is an empty object", "{}", [] { std::string t = KeysFile(); while (!t.empty() && (t.back() == '\n' || t.back() == ' ')) t.pop_back(); return t; }());
   });
   // Reset all after two changes; this run ends with Ctrl+Shift+J on New Tab for the relaunch check.
-  Click("record for Close Tab, to reset all", "li[data-command=\"tab.close\"] [data-record]");
+  Record("record for Close Tab, to reset all", "tab.close");
   Wait("recording to reset all", [] { return Card()->recording(); });
   Key("press Ctrl+Alt+K", "KeyK", "k", true, true, false);
   Wait("Close Tab remapped", [] { return Has(KeysFile(), "ctrl+alt+k"); });
@@ -450,7 +662,7 @@ BIRCH_TEST_SCENARIO(settings) {
   Then("check reset all", [] {
     Expect("settings", "Reset All puts the defaults back", "yes", YesNo(M()->accelerator_strokes().count("ctrl+w") > 0 && M()->accelerator_strokes().count("ctrl+alt+k") == 0));
   });
-  Click("record the final remap", "li[data-command=\"tab.new\"] [data-record]");
+  Record("record the final remap", "tab.new");
   Wait("recording the final remap", [] { return Card()->recording(); });
   Key("press Ctrl+Shift+J for the relaunch check", "KeyJ", "J", true, false, true);
   Wait("final remap saved", [] { return Has(KeysFile(), "ctrl+shift+j"); });
@@ -469,7 +681,7 @@ BIRCH_TEST_SCENARIO(settings) {
       "Birch.send('settings.section',{section:'../../x'});setTimeout(function(){done('sent')},900)})");
   Then("check the refusals", [] {
     Expect("settings", "nine bad messages were refused by the channel", "9", std::to_string(engine::UiStats().refused_message - g_refused));
-    Expect("settings", "no limit changed", "30/48/true",
+    Expect("settings", "no limit changed", "30/168/true",
            std::to_string(static_cast<int>(S().sleepTabsAfterMinutes)) + "/" + std::to_string(static_cast<int>(S().archiveAfterHours)) + "/" +
                (S().blockAds ? "true" : "false"));
     Expect("settings", "https-first is still on", "yes", YesNo(S().httpsFirst));
@@ -479,8 +691,37 @@ BIRCH_TEST_SCENARIO(settings) {
   Click("Privacy section again", "#nav [data-section=privacy]");
   Click("turn HTTPS-first off for good", "input[data-setting=httpsFirst]");
   WaitSettings("https-first off", [](const core::Settings& s) { return !s.httpsFirst; });
-  Then("screenshot marker", [] { platform::Log("settings: shot privacy"); });
-  Sleep(2500);
+  // ---- screenshots: every page in light and dark, and the search ------------------------------------------------------
+  // The harness captures the screen at each "settings: shot <name>" line.
+  static const char* kPages[] = {"general", "privacy", "websites", "tabs", "sidebar", "memory", "extensions", "shortcuts", "updates"};
+  for (const char* look : {"light", "dark"}) {
+    if (std::string(look) == "dark") {
+      Then("a dark space", [] {
+        // The sidebar's own Space editor message: one dark colour.
+        core::ui_channel::Message edit;
+        edit.kind = core::ui_channel::Kind::kSidebarAction;
+        edit.action = "space.edit";
+        edit.id = M()->store().CurrentSpace(M()->session()).id;
+        edit.extra = "{\"colors\":[\"#26252b\"]}";
+        M()->SidebarAction(edit);
+        M()->SettingsChanged();
+      });
+      Sleep(800);
+    }
+    for (const char* page : kPages) {
+      Page(page);
+      Sleep(900);
+      Then(std::string("shot ") + page + " " + look, [page, look] { platform::Log(std::string("settings: shot ") + page + "-" + look); });
+      Sleep(1600);
+    }
+    Search(std::string("search zoom (") + look + ")", std::string("shotsearch-") + look, "zoom");
+    Sleep(900);
+    Then(std::string("shot search ") + look, [look] { platform::Log(std::string("settings: shot search-") + look); });
+    Sleep(1600);
+    Search(std::string("clear the search (") + look + ")", std::string("shotclear-") + look, "");
+  }
+  Dom("the dark look", "darklook", "String(document.documentElement.classList.contains('dark'))");
+  Then("check the dark look", [] { Expect("settings", "a dark space gives Settings its dark look", "true", Value("darklook")); });
 
   // ---- a private window has no settings ---------------------------------------------------------------------------------
   auto priv = std::make_shared<CefRefPtr<ui::MainWindow>>();
@@ -496,6 +737,23 @@ BIRCH_TEST_SCENARIO(settings) {
     Expect("settings", "settings.storage does nothing there", "no", YesNo(priv->get()->RunCommand("settings.storage")));
     Expect("settings", "its sidebar menu hides Settings…", "true", Value("privmenu"));
     Expect("settings", "the normal window's card is unaffected", "yes", YesNo(Card() && Card()->is_open()));
+  });
+  // A private window zooms with the same keys, but its sites' levels stay in
+  // memory: zoom.json never hears of them.
+  Do("a page in the private window", [priv] { priv->get()->NewTab(Site("zoom-private") + "/fonts.html", true); },
+     [priv] { engine::Page* p = SelectedPage(priv->get()); return p && Settled(p) && EndsWith(p->committed_url(), "/fonts.html"); });
+  Wait("the private page takes the default zoom", [priv] {
+    engine::Page* p = SelectedPage(priv->get());
+    return p && std::fabs(p->zoom_factor() - 1.1) < 0.005;
+  });
+  Then("Ctrl+= in the private window", [priv] { priv->get()->HandleStroke("ctrl+="); });
+  Wait("the private page zooms in", [priv] {
+    engine::Page* p = SelectedPage(priv->get());
+    return p && std::fabs(p->zoom_factor() - 1.21) < 0.005;
+  });
+  Then("check private zoom", [] {
+    Expect("settings", "a private site's zoom is never written and not counted", "no|0",
+           YesNo(Has(ZoomFile(), "zoom-private")) + "|" + std::to_string(app::Shell::Get().SiteZoomCount()));
   });
 }
 
