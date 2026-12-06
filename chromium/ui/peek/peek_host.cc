@@ -33,7 +33,10 @@ void PostDelayed(std::function<void()> fn, int64_t delay_ms) {
 // The sheet behind a preview before its colour is known (see DimColor).
 constexpr cef_color_t kDim = 0xDB26232E;
 // How long the strip's "leave" runs before the card is taken away.
-constexpr int kLeaveMs = motion::kMoveLeaveMs;
+// The Mac's Peek (spec/visual/motion.md, peek.open-close): the panel scales
+// in over 340 ms on the settle curve and out over 160 ms on the leave curve.
+constexpr int kOpenMs = 340;
+constexpr int kLeaveMs = 160;
 // The sheet behind a preview: the window's surround colour, darkened, at 86 %.
 // It is nearly flat on purpose: the card's four rounded corners are native
 // masks that must match what is behind them, and a nearly opaque sheet
@@ -127,7 +130,7 @@ void PeekHost::Build(CefRefPtr<CefWindow> window) {
   dim_overlay_->SetVisible(false);
   card_overlay_->SetVisible(false);
   // After the card, so the masks sit above it.
-  corners_ = std::make_unique<RoundedCard>();
+  corners_ = std::make_unique<RoundedCard>(CornerRadius());
   corners_->Attach(window);
 }
 
@@ -178,7 +181,7 @@ void PeekHost::ApplyMotion() {
 
 void PeekHost::AnimateIn() {
   const bool reduced = motion::ReducedMotion();
-  const int ms = reduced ? motion::kFadeInMs : motion::kMoveSettleMs;
+  const int ms = reduced ? motion::kFadeInMs : kOpenMs;
   tween_.Start(ms, motion::Curve::kSettle, [this, reduced](double t) {
     scale_ = reduced ? 1.0 : kEnterScale + (1.0 - kEnterScale) * t;
     dim_alpha_ = t;
@@ -188,7 +191,7 @@ void PeekHost::AnimateIn() {
 
 void PeekHost::AnimateOut() {
   const bool reduced = motion::ReducedMotion();
-  const int ms = reduced ? motion::kFadeOutMs : motion::kMoveLeaveMs;
+  const int ms = reduced ? motion::kFadeOutMs : kLeaveMs;
   tween_.Start(ms, motion::Curve::kLeave, [this, reduced](double t) {
     scale_ = reduced ? 1.0 : 1.0 + (kLeaveScale - 1.0) * t;
     dim_alpha_ = 1.0 - t;

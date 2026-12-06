@@ -175,9 +175,13 @@ std::string SidebarStateJson(const SidebarState& state);
 // "window": the page paints the window-wide gradient, its own top left at
 // |x|, |y| in the window (pinned, or hidden to its edge strip). "own": it
 // paints the gradient over its own box, as the Mac's floating sidebar does
-// (peeking, or sliding). Points; numbers only.
+// (peeking, or sliding). "card":{"top","bottom","radius"}: the page card's
+// top and bottom edges in the window and its corner radius; in window space
+// the page draws the card's 0.5 pt line along its right edge, which the
+// card's left edge meets. Points; numbers only.
 std::string SidebarBackdropJson(bool window_space, int window_width, int window_height,
-                                int x, int y);
+                                int x, int y, int card_top = 0, int card_bottom = 0,
+                                int card_radius = 0);
 // {"newTab":bool,"full":"…"}: put the keyboard in the address field.
 std::string FocusAddressJson(bool new_tab, const std::string& full_url);
 

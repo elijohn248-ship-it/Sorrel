@@ -429,10 +429,11 @@ std::string SidebarStateJson(const SidebarState& s) {
 }
 
 std::string SidebarBackdropJson(bool window_space, int window_width, int window_height,
-                                int x, int y) {
+                                int x, int y, int card_top, int card_bottom, int card_radius) {
   Json out = {{"space", window_space ? "window" : "own"},
               {"window", {{"width", window_width}, {"height", window_height}}},
-              {"origin", {{"x", x}, {"y", y}}}};
+              {"origin", {{"x", x}, {"y", y}}},
+              {"card", {{"top", card_top}, {"bottom", card_bottom}, {"radius", card_radius}}}};
   return out.dump();
 }
 

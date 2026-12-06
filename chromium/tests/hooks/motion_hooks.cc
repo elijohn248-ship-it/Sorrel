@@ -15,7 +15,7 @@
 //    a critically damped spring (no overshoot) and snaps with Reduce Motion;
 //  * typing during an animation lands (command bar rows arriving, the find
 //    bar sliding up);
-//  * Peek opens with its four rounded corner masks (radius 12) and scales
+//  * Peek opens with its four rounded corner masks (radius 10) and scales
 //    in; with Reduce Motion it only fades; closing takes the masks away;
 //  * mid-animation screenshots: the web animations are paused at a fixed
 //    time, the native ones held (motion::HoldForTest), and the harness takes
@@ -545,7 +545,7 @@ BIRCH_TEST_SCENARIO(motion) {
     Expect("motion", "Peek: the card starts smaller than its final size (it scales in)", "yes",
            YesNo(st->scale_open < 0.99 && st->scale_open > 0.9));
     Expect("motion", "Peek: ...while the motion runs", "yes", YesNo(st->animating_open));
-    Expect("motion", "Peek: the card is rounded (four corner masks of radius 12)", "4|12",
+    Expect("motion", "Peek: the card is rounded (four corner masks of radius 10, the Mac's)", "4|10",
            Str(st->masks_open) + "|" + Str(M()->peek_corner_radius_for_test()));
     const std::string card = M()->peek_card_for_test();
     Expect("motion", "Peek: the card's final place is over the page", "yes", YesNo(!card.empty()));

@@ -33,6 +33,10 @@ class Backdrop {
   bool SetTheme(const std::array<core::RGB, 16>& stops, double angle, double grain);
   // Redraws any piece whose place or window size changed since it was drawn.
   void Refresh();
+  // Where the page card is (window coordinates; empty: none) and its corner
+  // radius: the backdrop draws the Mac's 0.5 pt card line just outside it.
+  // Returns true when it changed (then every piece is redrawn).
+  bool SetCard(const CefRect& card, int radius);
   // The backdrop's pixels for a rect in window coordinates (points) at
   // |scale| device pixels per point; straight RGBA, row-major.
   void Paint(const CefRect& window_rect, float scale, int* width, int* height,
@@ -49,6 +53,8 @@ class Backdrop {
   double angle_ = 0;
   double grain_ = 0;
   bool themed_ = false;
+  CefRect card_;
+  int card_radius_ = 0;
   struct Piece {
     CefRefPtr<CefLabelButton> view;
     CefRefPtr<PieceDelegate> delegate;

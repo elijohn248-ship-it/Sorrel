@@ -171,6 +171,25 @@
       context.fillRect(0, 0, width, height);
       context.globalAlpha = 1;
     }
+    // The page card's 0.5 pt line (the Mac's ContentCard border) where the
+    // card's left edge meets this page's right edge, between its corners
+    // (the native corner masks draw the rounded part).
+    const card = place.card;
+    if (card && card.bottom - card.top > 2 * card.radius) {
+      const line = getComputedStyle(document.documentElement).getPropertyValue("--card-line").trim();
+      const top = Math.round((card.top + card.radius - oy) * dpr);
+      const bottom = Math.round((card.bottom - card.radius - oy) * dpr);
+      const lineWidth = 0.5 * dpr;
+      context.fillStyle = line;
+      if (lineWidth >= 1) {
+        context.fillRect(width - Math.round(lineWidth), top, Math.round(lineWidth), bottom - top);
+      } else {
+        // Under 2x the band covers part of the last pixel column.
+        context.globalAlpha = lineWidth;
+        context.fillRect(width - 1, top, 1, bottom - top);
+        context.globalAlpha = 1;
+      }
+    }
   }
 
   Birch.on("sidebar.backdrop", (place) => {

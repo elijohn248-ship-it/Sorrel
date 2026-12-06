@@ -1043,7 +1043,7 @@ def ui_lint():
                         problems.append(f"{rel}: font-size {m.group(1).strip()} is not a token")
                 for m in re.finditer(r"border-radius:\s*([^;}]+)", code):
                     for v in m.group(1).split():
-                        if not re.fullmatch(r"var\(--radius-(xs|sm|md|lg|xl)\)|0|50%|999px|inherit", v):
+                        if not re.fullmatch(r"var\(--radius-(xs|sm|md|lg|xl|pill|space)\)|0|50%|999px|inherit", v):
                             problems.append(f"{rel}: border-radius {v} is not a token")
             else:
                 for ch in glyphs:

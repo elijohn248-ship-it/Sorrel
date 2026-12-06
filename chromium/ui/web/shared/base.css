@@ -8,18 +8,29 @@
   --tint-b: #d4ecf3;
   --surround: #ece9f7;
 
-  /* Text: the Mac's label colours (labelColor, secondaryLabelColor,
-     tertiaryLabelColor), neutral rather than tinted. */
-  --text: #1d1d1f;
-  --text-soft: rgba(60, 60, 67, 0.66);
-  --text-faint: rgba(60, 60, 67, 0.42);
+  /* Text: the Mac's label colours as AppKit resolves them (labelColor,
+     secondaryLabelColor, tertiaryLabelColor; spec/visual look files). */
+  --text: rgba(0, 0, 0, 0.847);
+  --text-soft: rgba(0, 0, 0, 0.5);
+  --text-faint: rgba(0, 0, 0, 0.26);
 
   /* Sidebar rows and controls (the Mac's SidebarRowView values). */
   --hover: rgba(0, 0, 0, 0.06);
   --selected: rgba(255, 255, 255, 0.85);
-  --selected-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  --selected-shadow: none;
   --pill: rgba(255, 255, 255, 0.55);
   --pill-focus: rgba(255, 255, 255, 0.92);
+  /* The Mac's URLPill, FavoriteTile (rest, hover, selected), the chosen
+     space icon and the Today hairline (spec/visual: sidebar.pill,
+     sidebar.favorites.tiles.*, sidebar.spaceBar.buttons.*, row.*.NSBox). */
+  --url-pill: rgba(0, 0, 0, 0.07);
+  --tile: rgba(0, 0, 0, 0.06);
+  --tile-hover: rgba(0, 0, 0, 0.1);
+  --tile-selected: rgba(255, 255, 255, 0.9);
+  --space-chosen: rgba(255, 255, 255, 0.1);
+  --hairline: rgba(255, 255, 255, 0.12);
+  /* The page card's 0.5 pt line (ContentCard), the same in dark. */
+  --card-line: rgba(0, 0, 0, 0.149);
 
   /* Overlay cards (command bar, find, Peek, Settings, Import): the Mac's
      popover material over windowBackgroundColor, a neutral grey. */
@@ -90,6 +101,9 @@
   --radius-md: 8px;
   --radius-lg: 10px;
   --radius-xl: 12px;
+  /* Two Mac-specific ones: the URL pill (9 pt) and a space icon (7 pt). */
+  --radius-pill: 9px;
+  --radius-space: 7px;
 
   /* Two shadows, and the floating panel's (the Mac command bar: 30 px blur,
      10 px down, at 35 %, with a 0.5 px line; used only where the page is
@@ -103,14 +117,18 @@
 
 :root.dark,
 :root.private {
-  --text: #f2f2f5;
-  --text-soft: rgba(235, 235, 245, 0.62);
-  --text-faint: rgba(235, 235, 245, 0.36);
+  --text: rgba(255, 255, 255, 0.847);
+  --text-soft: rgba(255, 255, 255, 0.55);
+  --text-faint: rgba(255, 255, 255, 0.25);
   --hover: rgba(255, 255, 255, 0.08);
   --selected: rgba(255, 255, 255, 0.2);
   --selected-shadow: none;
   --pill: rgba(255, 255, 255, 0.1);
   --pill-focus: rgba(255, 255, 255, 0.18);
+  --url-pill: rgba(255, 255, 255, 0.1);
+  --tile: rgba(255, 255, 255, 0.09);
+  --tile-hover: rgba(255, 255, 255, 0.15);
+  --tile-selected: rgba(255, 255, 255, 0.26);
   --surface: #2f2f31;
   --surface-line: rgba(255, 255, 255, 0.12);
   --field: rgba(255, 255, 255, 0.08);

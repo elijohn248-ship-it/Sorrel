@@ -75,4 +75,29 @@ void PaintBackdrop(const std::array<RGB,16>& stops, double angle_degrees, double
     }
   }
 }
+
+void PaintCardLine(double card_x, double card_y, double card_w, double card_h, double radius,
+                   double scale, int x0, int y0, int w, int h, std::vector<unsigned char>* rgba) {
+  if (w <= 0 || h <= 0 || scale <= 0 || card_w <= 0 || card_h <= 0) return;
+  if (rgba->size() < static_cast<size_t>(w) * static_cast<size_t>(h) * 4) return;
+  const double r = std::max(0.0, std::min(radius, std::min(card_w, card_h) / 2));
+  const double cx = card_x + card_w / 2, cy = card_y + card_h / 2;
+  const double hx = card_w / 2 - r, hy = card_h / 2 - r;
+  const double half = 0.5 / scale;  // half a device pixel, in points
+  for (int y = 0; y < h; ++y) {
+    const double py = (y0 + y + 0.5) / scale;
+    for (int x = 0; x < w; ++x) {
+      const double px = (x0 + x + 0.5) / scale;
+      // Signed distance from the rounded rect's edge (outside > 0).
+      const double qx = std::abs(px - cx) - hx, qy = std::abs(py - cy) - hy;
+      const double outside = std::hypot(std::max(qx, 0.0), std::max(qy, 0.0));
+      const double d = outside + std::min(std::max(qx, qy), 0.0) - r;
+      const double covered = std::min(d + half, kCardLineWidth) - std::max(d - half, 0.0);
+      if (covered <= 0) continue;
+      const double keep = 1 - kCardLineAlpha * std::min(1.0, covered / (2 * half));
+      unsigned char* out = &(*rgba)[(static_cast<size_t>(y) * static_cast<size_t>(w) + static_cast<size_t>(x)) * 4];
+      for (int i = 0; i < 3; ++i) out[i] = static_cast<unsigned char>(std::lround(out[i] * keep));
+    }
+  }
+}
 }

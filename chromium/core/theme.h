@@ -35,5 +35,15 @@ RGB GradientAt(const std::array<RGB,16>& stops, double angle_degrees, double u, 
 void PaintBackdrop(const std::array<RGB,16>& stops, double angle_degrees, double grain_amount,
                    double window_w, double window_h, double scale,
                    int x0, int y0, int w, int h, std::vector<unsigned char>* rgba);
+
+// The Mac's ContentCard line (spec/visual, `card`: 0.5 pt, black at 0x26)
+// drawn just outside the card's rounded rect (x, y, w, h, radius in points)
+// over a backdrop tile painted by PaintBackdrop (same x0, y0, w, h, scale):
+// antialiased by how much of each device pixel the 0.5 pt band covers.
+inline constexpr double kCardLineWidth = 0.5;
+inline constexpr double kCardLineAlpha = 0x26 / 255.0;
+void PaintCardLine(double card_x, double card_y, double card_w, double card_h, double radius,
+                   double scale, int x0, int y0, int w, int h, std::vector<unsigned char>* rgba);
+
 std::string Sha256(const std::vector<unsigned char>& bytes);
 }

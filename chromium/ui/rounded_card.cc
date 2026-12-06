@@ -11,7 +11,6 @@
 
 namespace birch::ui {
 namespace {
-constexpr int kRadius = 12;
 
 class CornerDelegate : public CefButtonDelegate {
  public:
@@ -23,12 +22,12 @@ class CornerDelegate : public CefButtonDelegate {
   IMPLEMENT_REFCOUNTING(CornerDelegate);
 };
 
-CefRefPtr<CefImage> Corner(cef_color_t color, int corner) {
+CefRefPtr<CefImage> Corner(cef_color_t color, int corner, int radius) {
   auto image = CefImage::CreateImage();
   // Every common display scale gets its own bitmap, so the corners are
   // never resampled (soft) at 125 %, 150 % or 300 %.
   for (float scale : {1.0f, 1.25f, 1.5f, 2.0f, 3.0f}) {
-    int side = static_cast<int>(std::lround(kRadius * scale));
+    int side = static_cast<int>(std::lround(radius * scale));
     std::vector<unsigned char> rgba(static_cast<size_t>(side * side * 4));
     for (int y = 0; y < side; ++y) {
       for (int x = 0; x < side; ++x) {
@@ -73,7 +72,7 @@ class RoundedCard::Delegate : public CefPanelDelegate {
   IMPLEMENT_REFCOUNTING(Delegate);
 };
 
-RoundedCard::RoundedCard() : delegate_(new Delegate(this)) {
+RoundedCard::RoundedCard(int radius) : delegate_(new Delegate(this)), radius_(radius) {
   panel_ = CefPanel::CreatePanel(delegate_);
   panel_->SetToFillLayout();
 }
@@ -94,8 +93,8 @@ void RoundedCard::Attach(CefRefPtr<CefWindow> window) {
     masks_[i]->SetFocusable(false);
     masks_[i]->SetInkDropEnabled(false);
     masks_[i]->SetInsets(CefInsets(0, 0, 0, 0));
-    masks_[i]->SetMinimumSize(CefSize(kRadius, kRadius));
-    masks_[i]->SetMaximumSize(CefSize(kRadius, kRadius));
+    masks_[i]->SetMinimumSize(CefSize(radius_, radius_));
+    masks_[i]->SetMaximumSize(CefSize(radius_, radius_));
     masks_[i]->SetBackgroundColor(CefColorSetARGB(0, 0, 0, 0));
     overlays_[i] = window->AddOverlayView(masks_[i], CEF_DOCKING_MODE_CUSTOM,
                                          false);
@@ -107,12 +106,12 @@ void RoundedCard::SetColor(cef_color_t color) {
   for (size_t i = 0; i < masks_.size(); ++i) {
     if (masks_[i]) {
       masks_[i]->SetImage(CEF_BUTTON_STATE_DISABLED,
-                          Corner(color, static_cast<int>(i)));
+                          Corner(color, static_cast<int>(i), radius_));
     }
   }
 }
 
-void RoundedCard::SetBackdrop(const Backdrop* backdrop) {
+void RoundedCard::SetBackdrop(Backdrop* backdrop) {
   backdrop_ = backdrop;
   BackdropChanged();
 }
@@ -151,13 +150,13 @@ void RoundedCard::SetEnabled(bool enabled) {
 }
 
 void RoundedCard::PlaceAt(const CefRect& r, bool show) {
-  show = show && r.width >= 2 * kRadius && r.height >= 2 * kRadius;
+  show = show && r.width >= 2 * radius_ && r.height >= 2 * radius_;
   for (size_t i = 0; i < overlays_.size(); ++i) {
     if (!overlays_[i] || !overlays_[i]->IsValid()) continue;
     if (show) {
-      int x = r.x + ((i & 1) ? r.width - kRadius : 0);
-      int y = r.y + ((i & 2) ? r.height - kRadius : 0);
-      overlays_[i]->SetBounds(CefRect(x, y, kRadius, kRadius));
+      int x = r.x + ((i & 1) ? r.width - radius_ : 0);
+      int y = r.y + ((i & 2) ? r.height - radius_ : 0);
+      overlays_[i]->SetBounds(CefRect(x, y, radius_, radius_));
     }
     overlays_[i]->SetVisible(show);
   }
@@ -174,15 +173,22 @@ int RoundedCard::VisibleMasksForTest() const {
 void RoundedCard::Layout() {
   CefPoint origin(0, 0);
   CefSize size = panel_->GetSize();
-  bool show = enabled_ && size.width >= 2 * kRadius && size.height >= 2 * kRadius &&
+  bool show = enabled_ && size.width >= 2 * radius_ && size.height >= 2 * radius_ &&
               panel_->ConvertPointToWindow(origin);
+  // The Mac's ContentCard has a 0.5 pt line round its edge; the backdrop
+  // draws it just outside the card (strips and corners). A split view's
+  // panes are cards of their own, without the whole area's line.
+  if (backdrop_ && backdrop_->SetCard(show ? CefRect(origin.x, origin.y, size.width, size.height) : CefRect(), radius_)) {
+    painted_ = {};
+    painted_scale_ = {};
+  }
   for (size_t i = 0; i < overlays_.size(); ++i) {
     if (!overlays_[i] || !overlays_[i]->IsValid()) continue;
     if (show) {
-      int x = origin.x + ((i & 1) ? size.width - kRadius : 0);
-      int y = origin.y + ((i & 2) ? size.height - kRadius : 0);
-      overlays_[i]->SetBounds(CefRect(x, y, kRadius, kRadius));
-      PaintFromBackdrop(i, CefRect(x, y, kRadius, kRadius));
+      int x = origin.x + ((i & 1) ? size.width - radius_ : 0);
+      int y = origin.y + ((i & 2) ? size.height - radius_ : 0);
+      overlays_[i]->SetBounds(CefRect(x, y, radius_, radius_));
+      PaintFromBackdrop(i, CefRect(x, y, radius_, radius_));
     }
     overlays_[i]->SetVisible(show);
   }

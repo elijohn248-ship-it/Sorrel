@@ -542,6 +542,10 @@ int main() {
           ok ? parsed["space"].get<std::string>() + "|" + std::to_string(parsed["window"]["width"].get<int>()) + "x" +
                std::to_string(parsed["window"]["height"].get<int>()) + "|" + std::to_string(parsed["origin"]["x"].get<int>()) +
                "," + std::to_string(parsed["origin"]["y"].get<int>()) : "x");
+    ok = birch::core::ParseJson(uc::SidebarBackdropJson(true, 1320, 860, 0, 4, 4, 856, 8), &parsed);
+    Check("sidebar backdrop says where the card's edge runs", "4|856|8",
+          ok ? std::to_string(parsed["card"]["top"].get<int>()) + "|" + std::to_string(parsed["card"]["bottom"].get<int>()) +
+               "|" + std::to_string(parsed["card"]["radius"].get<int>()) : "x");
     ok = birch::core::ParseJson(uc::SidebarBackdropJson(false, 800, 600, 0, 0), &parsed);
     Check("floating sidebar paints its own box", "own", ok ? parsed["space"].get<std::string>() : "x");
   }

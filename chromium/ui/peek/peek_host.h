@@ -85,7 +85,8 @@ class PeekHost : public engine::UiPageObserver {
   // Test runs: the four rounded-corner masks showing (4 while a preview is
   // up), their radius, and the card's current scale (1 once settled).
   int CornerMasksForTest() const { return corners_ ? corners_->VisibleMasksForTest() : 0; }
-  static constexpr int CornerRadius() { return RoundedCard::radius(); }
+  // The Mac's Peek panel (spec/visual, `peek.panel`): 10 pt corners.
+  static constexpr int CornerRadius() { return 10; }
   double ScaleForTest() const { return scale_; }
   bool AnimatingForTest() const { return tween_.running(); }
 

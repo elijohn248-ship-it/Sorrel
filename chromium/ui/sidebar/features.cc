@@ -36,7 +36,7 @@ class CornerTask : public CefTask {
   IMPLEMENT_REFCOUNTING(CornerTask);
 };
 }  // namespace
-// The frameless window's outer corners (Mac: 16 pt, concentric with the 12 px
+// The frameless window's outer corners (Mac: 16 pt, around the 8 px
 // card and the 4 px border). X11 only; see platform::SetWindowCornerRadius.
 // The window may be closing or gone when the delayed pass runs, so it reads
 // the handle afresh and does nothing then.
@@ -116,9 +116,15 @@ void MainWindow::LayoutSidebar() {
   // window's backdrop; floating (peeking) or sliding, its own box, as the
   // Mac's floating sidebar has its own background.
   const CefRect window_bounds = window_->GetBounds();
+  CefPoint card_origin(0, 0);
+  // A split view's panes are cards of their own: no whole-card line then.
+  const bool card_known = content_ && !(split_ && split_->shown()) &&
+                          content_->ConvertPointToWindow(card_origin);
+  const int card_height = content_ ? content_->GetSize().height : 0;
   sidebar_->UpdateBackdrop(core::ui_channel::SidebarBackdropJson(
       !sidebar_sliding_ && sidebar_mode_ != "peeking", window_bounds.width,
-      window_bounds.height, page_x, top));
+      window_bounds.height, page_x, top, card_known ? card_origin.y : 0,
+      card_known ? card_origin.y + card_height : 0, RoundedCard::radius()));
   // Mid-slide only the sidebar moves (one view per step): the move area and
   // the sensors are placed where it lands.
   if (sidebar_sliding_) return;

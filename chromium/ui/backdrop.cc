@@ -69,6 +69,17 @@ bool Backdrop::SetTheme(const std::array<core::RGB, 16>& stops, double angle, do
   return true;
 }
 
+bool Backdrop::SetCard(const CefRect& card, int radius) {
+  if (card == card_ && radius == card_radius_) return false;
+  card_ = card;
+  card_radius_ = radius;
+  for (size_t i = 0; i < pieces_.size(); ++i) {
+    pieces_[i].painted_scale = 0;
+    PaintPiece(i);
+  }
+  return true;
+}
+
 void Backdrop::Refresh() {
   for (size_t i = 0; i < pieces_.size(); ++i) PaintPiece(i);
 }
@@ -88,6 +99,10 @@ void Backdrop::Paint(const CefRect& r, float s, int* width, int* height,
   *height = std::max(1, static_cast<int>(std::lround((r.y + r.height) * s)) - y0);
   core::PaintBackdrop(stops_, angle_, grain_, window.width, window.height, s,
                       x0, y0, *width, *height, rgba);
+  if (card_.width > 0 && card_.height > 0) {
+    core::PaintCardLine(card_.x, card_.y, card_.width, card_.height, card_radius_, s,
+                        x0, y0, *width, *height, rgba);
+  }
 }
 
 void Backdrop::PaintPiece(size_t index) {
