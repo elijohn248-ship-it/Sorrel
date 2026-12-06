@@ -9,6 +9,7 @@
   <symbol id="forward" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></symbol>
   <symbol id="reload" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/></symbol>
   <symbol id="sidebar" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M6 3v10"/></symbol>
+  <symbol id="check" viewBox="0 0 16 16"><path d="m3.5 8 3 3 6-6"/></symbol>
   <symbol id="plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
   <symbol id="more" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r=".6"/><circle cx="8" cy="8" r=".6"/><circle cx="12.5" cy="8" r=".6"/></symbol>
   <symbol id="shield" viewBox="0 0 16 16"><path d="M8 2 3 4v4c0 3 2 5 5 6 3-1 5-3 5-6V4z"/><path d="m6 8 1.5 1.5L10.5 6.5"/></symbol>

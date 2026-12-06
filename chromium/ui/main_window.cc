@@ -381,6 +381,10 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     message.text=sidebar_mode_=="pinned"?"hidden":"pinned";SidebarAction(message);
   } else if (id == "data.clear" || id == "data.clearRecent" || id == "history.clear") {
     ShowClearData();
+  } else if (id == "tabs.sleepSpace") {
+    const size_t slept = ctx_.host->SleepSpace(this, ctx_.session.current_space_id);
+    Toast(slept == 0 ? "No other tabs in this space to put to sleep" :
+          std::to_string(slept) + (slept == 1 ? " tab asleep" : " tabs asleep"));
   } else if (id == "archive.now" || id == "tabs.sleepNow") {
     MaintainTabs(id=="archive.now",id=="tabs.sleepNow");
   } else if (id == "find.show" || id == "find.next" || id == "find.previous") {
@@ -420,7 +424,9 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
   } else if (id == "library.downloads" || id == "library.open") {
     ShowLibrary("downloads");
   } else if (id == "tab.reopen") {
-    if (auto reopened = ctx_.store->ReopenClosedTab()) SelectTab(*reopened);
+    if (auto reopened = ctx_.store->ReopenClosedTab(ctx_.session.current_space_id)) {
+      SelectTab(*reopened);
+    }
   } else if (id == "split.add") {
     OpenSplitPick();
   } else if (id == "split.separate") {
@@ -663,6 +669,7 @@ void MainWindow::EnsurePage(const std::string& item_id) {
   Live live;
   live.observer = std::make_unique<TabObserver>(this, item_id);
   live.page = engine::Page::Create(ProfileForTab(item_id), url, live.observer.get());
+  if (!live.page->view()) return;
   area_->AddChildView(live.page->view());
   const CefSize size = area_->GetSize();  // load at the page area's width
   if (size.width > 0 && size.height > 0) {
@@ -680,6 +687,16 @@ void MainWindow::ShowPage(const std::string& item_id) {
     if (engine::Page* asking = PageFor(ask_tab_)) asking->ExpireAsks();
     ClearAsk();
   }
+  if (!PageFor(item_id) && ProfileForTab(item_id)->DeferUntilReady(
+          [self = CefRefPtr<MainWindow>(this), item_id] {
+            if (self->destroyed_ || self->closing_window_ ||
+                self->selected_id() != item_id || self->PageFor(item_id)) return;
+            self->ShowPage(item_id);
+            self->Refresh();
+          })) {
+    LayoutPanes();
+    return;
+  }
   // Every pane of a split is on screen, so every pane has a page.
   for (const std::string& pane : ctx_.store->PanesOf(item_id)) EnsurePage(pane);
   LayoutPanes();
@@ -687,8 +704,10 @@ void MainWindow::ShowPage(const std::string& item_id) {
   // The switcher receives modifier key-up. Keep focus there while the
   // selection changes underneath it during a held cycle.
   if (!cycling_select_ || recency_.switcher().size() < 2) {
-    NoteFocusRequest(item_id);
-    pages_[item_id].page->Focus();
+    if (engine::Page* page = PageFor(item_id)) {
+      NoteFocusRequest(item_id);
+      page->Focus();
+    }
   }
 }
 
@@ -789,9 +808,11 @@ void MainWindow::PageLoading(const std::string& id) {
 }
 
 void MainWindow::PageClosed(TabObserver* observer) {
-  FindTabLeaving(observer->id());
-  if (!ask_tab_.empty() && observer->id() == ask_tab_) {
-    ClearAsk();
+  // A retired page can close after a replacement for the same tab is live.
+  const auto live = pages_.find(observer->id());
+  if (live != pages_.end() && live->second.observer.get() == observer) {
+    FindTabLeaving(observer->id());
+    if (observer->id() == ask_tab_) ClearAsk();
   }
   CefRefPtr<MainWindow> self(this);
   PostUi([self, observer] {
@@ -903,6 +924,14 @@ void MainWindow::PushSidebar() {
   core::ui_channel::SidebarState st;
   st.space_title = space_title();
   st.spaces = ctx_.store->state().spaces; st.current_space = space.id;
+  for (const auto& candidate : st.spaces) {
+    const auto tabs = ctx_.store->SpaceTabIds(candidate.id);
+    auto& info = st.space_info[candidate.id];
+    info.has_live_tabs = std::any_of(tabs.begin(), tabs.end(), [this](const std::string& id) {
+      return ctx_.is_private ? PageFor(id) != nullptr : ctx_.host->HasLiveTab(id);
+    });
+    info.tab_count = ctx_.store->SpaceConfirmTabCount(candidate.id);
+  }
   st.theme = space.theme; st.sidebar_mode = sidebar_mode_;
   // The app decides reveal and hide itself: from the global cursor (X11,
   // Windows) or from its hover sensor and the page's pointer bit (Wayland).
@@ -1051,6 +1080,12 @@ void MainWindow::LoadAddress(const std::string& url, bool in_new_tab) {
   if (engine::Page* p = PageFor(*sel)) {
     p->Load(url);
     p->Focus();
+  } else {
+    // The Space's request context can still be starting. ShowPage will load
+    // the latest saved address when the context is ready.
+    ctx_.store->UpdatePage(*sel, url, std::nullopt);
+    ctx_.host->StoreChanged(this);
+    Refresh();
   }
 }
 
@@ -1097,13 +1132,13 @@ void MainWindow::CopyClipboardReady() {
 }  // namespace birch::ui
 
 namespace birch::ui {
-void MainWindow::SleepPage(const std::string& id) {
+void MainWindow::SleepPage(const std::string& id, bool force) {
   auto it=pages_.find(id);
   if(it==pages_.end()) return;
   FindTabLeaving(id);
   if(ask_tab_==id) ClearAsk();
   if(auto view=it->second.page->view()) view->SetVisible(false);
-  it->second.page->Close();
+  it->second.page->Close(force);
   closing_.push_back(std::move(it->second));pages_.erase(it);
 }
 }

@@ -96,6 +96,10 @@ class WindowHost {
   virtual std::set<std::string> ProtectedTabs(bool archive = true) const = 0;
   virtual bool FocusExistingTab(MainWindow* source, const std::string& id) = 0;
   virtual void EvictTab(const std::string& id) = 0;
+  virtual void DeleteSpace(MainWindow* origin, const std::string& id) = 0;
+  virtual void SetSpaceLogins(MainWindow* origin, const std::string& id,
+                              bool separate) = 0;
+  virtual size_t SleepSpace(MainWindow* origin, const std::string& id) = 0;
   virtual bool HasLiveTab(const std::string& id) const = 0;
   // Free Up Memory (tabs.sleepNow): every window's tabs that are not on
   // screen go to sleep; |origin| shows how many (a line in its sidebar).
@@ -304,6 +308,9 @@ class MainWindow : public CefWindowDelegate,
   void LibraryAction(const core::ui_channel::Message& message) override;
   void SiteControl(const core::ui_channel::Message& message) override;
   void SelectSpace(const std::string& id);
+  void SpaceDeleted(const std::string& id, const std::string& replacement,
+                    const std::vector<std::string>& tabs);
+  void ReloadSpacePages(const std::string& id, const std::vector<std::string>& tabs);
   void SynchronizeSidebar();
   // The Library (ui/library/): "downloads", "history" or "archive".
   void ShowLibrary(const std::string& section);
@@ -312,7 +319,7 @@ class MainWindow : public CefWindowDelegate,
   void RefreshHistory();
   // Puts every eligible background tab of this window to sleep (the same
   // protections as idle sleep); returns how many went.
-  size_t SleepTabs(core::SleepTrigger trigger);
+  size_t SleepTabs(core::SleepTrigger trigger, const std::string& space_id = {});
   // Free Up Memory (tabs.sleepNow): this window's share; the app sums every
   // window's and shows the line (WindowHost::FreeUpMemory).
   // Memory pressure (app/shell): warning/critical sleep policy, no toast.
@@ -321,7 +328,7 @@ class MainWindow : public CefWindowDelegate,
   void FreeUpMemoryDone(size_t slept);
   void MaintainTabs(bool manual_archive = false, bool manual_sleep = false, bool include_sleep = true);
   std::set<std::string> VisibleTabs() const;
-  void SleepPage(const std::string& id);
+  void SleepPage(const std::string& id, bool force = false);
   bool TabCanSleepNow(const std::string& id) const;
   bool CanMoveAcrossProfiles(const std::string& item_id,
                              const std::optional<std::string>& target_profile) const;

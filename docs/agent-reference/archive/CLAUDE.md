@@ -354,6 +354,12 @@ The owner approved a channel between Birch's **own bundled UI pages** and the ap
 
 - **Verified (2026-11-25):** CI [45710475328](https://github.com/elijohn248-ship-it/Sorrel/actions/runs/45710475328), code `151496c`: Windows and Ubuntu 24.04 have zero Birch C++ warnings; spec 199/199, schemas 41/41, shell 51/51 and channel 42/42 on both; every app group passes (private disk scan, downloads, denied permissions, TLS errors, NetLog + positive control, process sandbox, fresh Windows ZIP). Normal/private Ubuntu screenshots inspected, including rounded corners and matching surround colors. Cold-start scheme registration precedes BrowserView creation; preferred sidebar height is nonzero so CEF honors its width. Navigation probes check committed addresses, including attempts Chromium blocks before the app callback. Actual Zorin keyboard/mouse/resize/animation feel, DPI changes and signed-in sites remain owner checks.
 
+Space options approval (2026-12-05, `cx-space-menu`). The owner approved three
+`sidebar.action` intents from the bundled sidebar. `space.delete`, `space.sleep`,
+and `space.logins` take the UUID of a Space shown in the sending window.
+`space.logins` also takes a numeric 0 or 1. The host refuses persistent Space
+actions in private windows and refuses deletion of the last Space.
+
 ### Build
 
 ```

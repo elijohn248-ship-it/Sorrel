@@ -51,7 +51,7 @@
   </label>
 </header>
 <div class="space-heading" id="space-heading">
-  <button class="space-title motion-glide" id="space-title" aria-label="Customize Space" title="Customize Space"></button>
+  <button class="space-title motion-glide" id="space-title" aria-label="Space options" title="Space options" aria-haspopup="menu"></button>
   <details id="sidebar-menu">
     <summary class="icon motion-glide" aria-label="Sidebar Actions" title="Sidebar Actions"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#more"/></svg></summary>
     <div class="menu">
@@ -101,7 +101,7 @@
     <div id="space-scroll" class="space-scroll">
       <div id="spaces" class="spaces" role="group" aria-label="Spaces"></div>
     </div>
-    <button id="new-space" class="icon motion-glide" aria-label="New Space" title="New Space">
+    <button id="new-space" class="icon motion-glide" aria-label="New space or folder" title="New space or folder" aria-haspopup="menu">
       <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#plus"/></svg>
     </button>
   </div>
@@ -193,9 +193,16 @@
          title="Move right for brighter, more vivid colors, including in dark mode. Move left for the soft look.">
   <label class="caption slider-label" for="space-grain">Grain</label>
   <input id="space-grain" class="wide" type="range" min="0" max="1" step="0.01">
-  <label class="separate-logins"><input id="space-logins" type="checkbox"> Separate logins for this Space</label>
   <div class="dialog-actions">
     <button id="save-space" class="primary motion-glide">Done</button>
+  </div>
+</dialog>
+<dialog id="delete-space" aria-labelledby="delete-space-title" aria-describedby="delete-space-info">
+  <h1 id="delete-space-title"></h1>
+  <p id="delete-space-info"></p>
+  <div class="dialog-actions">
+    <button id="cancel-delete-space" type="button" autofocus>Cancel</button>
+    <button id="confirm-delete-space" type="button" class="danger">Delete</button>
   </div>
 </dialog>
 <dialog id="folder-editor" aria-labelledby="folder-editor-title">

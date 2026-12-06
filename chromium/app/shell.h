@@ -95,6 +95,10 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   std::set<std::string> ProtectedTabs(bool archive = true) const override;
   bool FocusExistingTab(ui::MainWindow* source,const std::string& id) override;
   void EvictTab(const std::string& id) override;
+  void DeleteSpace(ui::MainWindow* origin, const std::string& id) override;
+  void SetSpaceLogins(ui::MainWindow* origin, const std::string& id,
+                      bool separate) override;
+  size_t SleepSpace(ui::MainWindow* origin, const std::string& id) override;
   bool HasLiveTab(const std::string& id) const override;
   void FreeUpMemory(ui::MainWindow* origin) override;
   // Linux memory pressure (core/memory_pressure.h): the last level seen and how

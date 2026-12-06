@@ -151,9 +151,15 @@ std::vector<std::string> Names();
 
 // What the sidebar shows. Only what is on screen: titles, ids, the address
 // box text (real origin) and the selected tab's full address for editing.
+struct SidebarSpaceInfo {
+  bool has_live_tabs = false;
+  size_t tab_count = 0;
+};
+
 struct SidebarState {
   std::string space_title;
   std::vector<Space> spaces;
+  std::map<std::string, SidebarSpaceInfo> space_info;
   std::string current_space, sidebar_mode = "pinned";
   Theme theme;
   bool native_hover = false;

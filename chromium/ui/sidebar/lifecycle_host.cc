@@ -41,12 +41,17 @@ std::set<std::string> MainWindow::VisibleTabs() const {
   visit(space.pinned);visit(space.today);
   return ids;
 }
-size_t MainWindow::SleepTabs(core::SleepTrigger trigger) {
+size_t MainWindow::SleepTabs(core::SleepTrigger trigger, const std::string& space_id) {
+  if (destroyed_ || closing_window_) return 0;
   auto protected_ids=ctx_.host->ProtectedTabs(false);
   std::vector<std::string> sleep;
   for(const auto& kv:pages_) {
     const auto* item=ctx_.store->FindItem(kv.first);
     if(!item) continue;
+    if (!space_id.empty()) {
+      const auto* owner = ctx_.store->SpaceOf(kv.first);
+      if (!owner || owner->id != space_id) continue;
+    }
     core::SleepPageState state;
     state.has_page=true;state.on_screen=protected_ids.count(kv.first)>0;
     state.loading=kv.second.page->IsLoading();

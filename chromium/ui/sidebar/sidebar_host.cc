@@ -1,5 +1,7 @@
 #include "ui/sidebar/sidebar_host.h"
 
+#include <algorithm>
+
 #include "platform/platform.h"
 
 namespace birch::ui {
@@ -55,6 +57,10 @@ void SidebarHost::EndAddressEditing() {
 void SidebarHost::CopyText(const std::string& text) {
   page_->Send("clipboard.copy", "{\"text\":" + uc::JsonQuote(text) + "}");
 }
+void SidebarHost::CustomizeSpace() {
+  page_->Send("space.customize", "{}");
+}
+
 void SidebarHost::BeginRename(const std::string& id) {
   if (id.empty()) return;
   page_->Focus();
@@ -129,7 +135,15 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kUpdateCheck: actions_->CheckForUpdates(); break;
     case uc::Kind::kUpdateInstall: actions_->InstallUpdate(); break;
     case uc::Kind::kSidebarAction:
-      if (m.action.rfind("tab.", 0) == 0 || m.action.rfind("split.", 0) == 0) {
+      if (m.action == "space.delete" || m.action == "space.logins" ||
+          m.action == "space.sleep") {
+        if ((state_.is_private && m.action != "space.sleep") ||
+            std::none_of(state_.spaces.begin(), state_.spaces.end(),
+                         [&](const core::Space& space) { return space.id == m.id; })) {
+          platform::Log("sidebar: space action unavailable");
+          break;
+        }
+      } else if (m.action.rfind("tab.", 0) == 0 || m.action.rfind("split.", 0) == 0) {
         if (!IsShownTab(m.id) ||
             (m.action == "split.removeTab" && !IsShownPane(m.id, m.target)) ||
             (m.action == "split.open" && !m.target.empty() && !IsShownTab(m.target))) {

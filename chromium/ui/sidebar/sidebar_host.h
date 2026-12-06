@@ -48,6 +48,7 @@ class SidebarHost : public engine::UiPageObserver {
   // readonly field; once the page answers with clipboard.ready, the window
   // calls engine::UiPage::Copy() (CefFrame::Copy) without enabling JS clipboard access.
   void CopyText(const std::string& text);
+  void CustomizeSpace();
   void BeginRename(const std::string& id);
   bool new_tab_mode() const { return new_tab_mode_; }
 

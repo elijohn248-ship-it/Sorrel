@@ -811,13 +811,6 @@ dialog h1 { font-size: var(--font-md); margin: 0 0 9px; }
 .color-count .round:hover:not(:disabled) { color: var(--text); }
 .color-count .round:disabled { opacity: 0.35; }
 input.wide { display: block; width: 100%; margin: 0; }
-.separate-logins {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 14px;
-  font-size: var(--font-sm);
-}
 .dialog-actions { margin-top: 10px; }
 .dialog-actions button { padding: 5px 10px; border-radius: var(--radius-sm); }
 .dialog-actions button:hover { background: var(--hover); }
@@ -863,7 +856,7 @@ input.wide { display: block; width: 100%; margin: 0; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.row-menu .menu-arrow {
+.row-menu .menu-arrow, .row-menu .menu-check {
   width: 12px;
   height: 12px;
   color: var(--text-soft);
@@ -874,6 +867,8 @@ input.wide { display: block; width: 100%; margin: 0; }
   background: var(--surface-line);
 }
 .row-menu button:disabled { opacity: 0.45; }
+#delete-space-info { margin: 0; color: var(--text-soft); }
+#delete-space .danger { color: var(--danger); }
 #toast {
   position: fixed;
   inset-inline: 10px;

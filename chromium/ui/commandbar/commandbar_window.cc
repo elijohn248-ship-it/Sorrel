@@ -151,7 +151,7 @@ const std::set<std::string>& Supported() {
                                "nav.forward", "tab.cycleNext", "tab.cyclePrevious",
                                "tab.next", "tab.previous", "space.next", "space.previous",
                                "sidebar.toggle", "mini.expand", "split.add", "split.separate", "split.removeTab",
-                               "split.focusNext", "split.focusPrevious", "split.rotate", "split.swap", "split.peek", "library.archive", "library.open", "library.downloads", "history.show", "archive.now", "tabs.sleepNow", "config.reload",
+                               "split.focusNext", "split.focusPrevious", "split.rotate", "split.swap", "split.peek", "library.archive", "library.open", "library.downloads", "history.show", "archive.now", "tabs.sleepNow", "tabs.sleepSpace", "config.reload",
                                "find.show", "find.next", "find.previous", "import.browser",
                                "settings.open", "settings.storage", "data.clearRecent", "mini.new", "space.new"};
     for (int i = 1; i <= 9; ++i) {

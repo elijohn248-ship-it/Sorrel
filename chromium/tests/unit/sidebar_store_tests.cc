@@ -348,11 +348,58 @@ void RenameAndFolderMenuHelpers() {
         store.FindItem(folder)->children[1].id == sibling);
 }
 
+void SpaceDeletion() {
+  Store store(SeedState());
+  const std::string home = store.state().current_space_id;
+  Check("cannot delete the only Space", !store.DeleteSpace(home) && !store.dirty());
+  const std::string work = store.AddSpace("Work");
+  const std::string lab = store.AddSpace("Lab");
+  const std::string folder = store.AddFolder(work, "Projects");
+  const std::string pinned = store.AddTab(work, "https://pinned.example/", "Pinned");
+  store.MoveItem(pinned, {SidebarSection::kFolder, work, folder});
+  const std::string ordinary = store.AddTab(work, "https://tab.example/", "Ordinary");
+  const std::string closed = store.AddTab(work, "https://closed.example/", "Previously closed");
+  const std::string other = store.AddTab(lab, "https://lab.example/", "Lab");
+  store.CloseTab(closed);
+  store.SetSeparateLogins(work, true);
+  Check("delete confirmation counts pinned descendants and ordinary tabs",
+        store.SpaceConfirmTabCount(work) == 2 &&
+        store.SpaceTabIds(work) == std::vector<std::string>{pinned, ordinary});
+
+  WindowSession first = store.RestoreWindows().front();
+  first.current_space_id = work;
+  first.SetSelected(work, pinned);
+  first.SetSelected(lab, other);
+  WindowSession second{NewUuid(), lab, {{lab, other}, {work, ordinary}}};
+  store.SnapshotWindows({first, second}, first);
+  std::string replacement;
+  Check("delete selects the previous Space and removes the whole subtree",
+        store.DeleteSpace(work, &replacement) && replacement == home &&
+        store.state().current_space_id == home && !store.FindItem(folder) &&
+        !store.FindItem(pinned) && !store.FindItem(ordinary));
+  const auto windows = store.RestoreWindows();
+  Check("saved windows keep surviving selections and lose deleted selections",
+        windows.size() == 2 && windows[0].current_space_id == home &&
+        windows[1].current_space_id == lab && !windows[0].SelectedIn(work) &&
+        !windows[1].SelectedIn(work) && windows[0].SelectedIn(lab) == other &&
+        windows[1].SelectedIn(lab) == other);
+  const auto reopened = store.ReopenClosedTab(lab);
+  Check("a previously closed tab can reopen in the current Space after deletion",
+        reopened && store.SpaceOf(*reopened)->id == lab &&
+        store.FindItem(*reopened)->title == "Previously closed");
+  Check("tabs removed with their Space do not enter Reopen Closed Tab",
+        !store.ReopenClosedTab());
+  Check("deleting the first Space selects the new first Space",
+        store.DeleteSpace(home, &replacement) && replacement == lab &&
+        store.state().current_space_id == lab && !store.DeleteSpace(lab));
+}
+
 }  // namespace
 
 int main() {
   FreeUpMemoryAndPressure();
   SidebarEditing();
+  SpaceDeletion();
   SplitEditingAndArchive();
   SleepGuards();
   RowMenuStoreHelpers();

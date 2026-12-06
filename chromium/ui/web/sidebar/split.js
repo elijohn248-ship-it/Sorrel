@@ -12,6 +12,7 @@
   let toastTimer = 0;
   let activeSub = null;
   let activeSubTrigger = null;
+  let menuAnchor = null;
 
   function action(name, id, target = "", value = 0) {
     Birch.send("sidebar.action", {
@@ -33,11 +34,13 @@
     activeSubTrigger = null;
   }
 
-  function closeMenu() {
+  function closeMenu(restoreFocus = false) {
     closeSubmenu();
     if (menu.hidden) return;
     menu.hidden = true;
     menu.replaceChildren();
+    if (restoreFocus) menuAnchor?.focus({ preventScroll: true });
+    menuAnchor = null;
   }
 
   function clampPosition(x, y, box) {
@@ -79,12 +82,18 @@
       }
       const button = document.createElement("button");
       button.type = "button";
-      button.setAttribute("role", "menuitem");
+      button.setAttribute("role", item.checked === undefined ? "menuitem" : "menuitemcheckbox");
+      if (item.checked !== undefined) button.setAttribute("aria-checked", String(item.checked));
       const label = document.createElement("span");
       label.className = "menu-label";
       label.textContent = item.label;
       button.append(label);
       button.disabled = Boolean(item.disabled);
+      if (item.checked) {
+        const check = BirchIcons.icon("check");
+        check.classList.add("menu-check");
+        button.append(check);
+      }
       if (Array.isArray(item.submenu) && item.submenu.length) {
         button.setAttribute("aria-haspopup", "menu");
         button.setAttribute("aria-expanded", "false");
@@ -129,7 +138,7 @@
           button.addEventListener("mouseenter", closeSubmenu);
         }
         button.addEventListener("click", () => {
-          closeMenu();
+          closeMenu(true);
           item.run?.();
         });
       }
@@ -137,10 +146,11 @@
     }
   }
 
-  function openMenu(x, y, items) {
+  function openMenu(x, y, items, anchor = null) {
     closeSubmenu();
     populateContainer(menu, items, false);
     if (!menu.children.length) return;
+    menuAnchor = anchor;
     menu.hidden = false;
     menu.tabIndex = -1;
     const box = menu.getBoundingClientRect();
@@ -150,6 +160,14 @@
     if (window.BirchMotion) BirchMotion.enter(menu);
     menu.focus({ preventScroll: true });
   }
+
+  window.BirchSidebarMenu = {
+    openAt: openMenu,
+    openFrom(anchor, items, above = false) {
+      const box = anchor.getBoundingClientRect();
+      openMenu(box.left, above ? window.innerHeight : box.bottom + 4, items, anchor);
+    },
+  };
 
   function findRowForElement(li) {
     if (!latestState || !Array.isArray(latestState.rows)) return null;
@@ -406,7 +424,7 @@
         closeSubmenu();
         trigger?.focus();
       } else {
-        closeMenu();
+        closeMenu(true);
       }
       return;
     }
@@ -438,7 +456,7 @@
     }
   });
 
-  window.addEventListener("blur", closeMenu);
+  window.addEventListener("blur", () => closeMenu());
 
   // toast: {text}
   Birch.on("toast", (msg) => {

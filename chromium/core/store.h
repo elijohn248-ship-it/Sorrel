@@ -119,6 +119,15 @@ class Store {
                  const std::optional<std::string>& icon,
                  const std::optional<Theme>& theme = std::nullopt);
   bool MoveSpace(const std::string& space_id, size_t index);
+  // Removes |space_id| unless it is the last space. Updates saved selections
+  // and returns the space that should replace it when a window showed it.
+  bool DeleteSpace(std::string space_id,
+                   std::string* next_space_id = nullptr);
+  // Leaf tab ids in |space_id| (pinned then today, folders/splits opened).
+  std::vector<std::string> SpaceTabIds(const std::string& space_id) const;
+  // Number of tabs shown in the Delete Space confirmation (pinned leaf tabs +
+  // unpinned entries, matching Mac Sidebar.swift confirmDelete).
+  size_t SpaceConfirmTabCount(const std::string& space_id) const;
   // The caller must rebuild any live pages with the new engine context.
   bool SetSeparateLogins(const std::string& space_id, bool separate);
   std::string AddFolder(const std::string& space_id,
@@ -147,7 +156,8 @@ class Store {
   // Unpinned tabs and favorites-free tabs are removed; pinned tabs and
   // favorites stay in the sidebar (the app unloads their page).
   CloseResult CloseTab(const std::string& item_id);
-  std::optional<std::string> ReopenClosedTab();
+  std::optional<std::string> ReopenClosedTab(
+      const std::string& current_space_id = {});
   // The tab to select after |item_id| closes in |space_id|: the next today
   // tab below it, else above, else nullopt. Call before CloseTab.
   std::optional<std::string> NeighbourAfterClose(const std::string& space_id,

@@ -71,6 +71,9 @@ class Profile {
   static std::shared_ptr<Profile> NewPrivate();
   // Stable, isolated normal-space storage; UUIDs only, never paths from UI.
   static std::shared_ptr<Profile> ForSpace(const std::string& profile_id);
+  // BrowserViews need an initialized context. Returns true when the callback
+  // was queued for an on-disk Space profile that is still starting.
+  bool DeferUntilReady(std::function<void()> callback);
 
   bool is_private() const { return private_; }
   CefRefPtr<CefRequestContext> context() const { return context_; }
@@ -90,6 +93,8 @@ class Profile {
   CefRefPtr<CefRequestContext> context_;
   std::set<std::string> origins_;
   std::set<Page*> pages_;
+  bool ready_ = true;
+  std::vector<std::function<void()>> ready_callbacks_;
 };
 
 // ---- pages --------------------------------------------------------------------------
@@ -234,7 +239,7 @@ class Page {
   void SetFindListener(std::function<void(const FindResult&)> listener);
 
   // Close this page alone: its view leaves the window, then OnPageClosed.
-  void Close();
+  void Close(bool force = false);
   // While its window closes: true when the browser may go (Views closes it
   // with the window).
   bool TryCloseForWindow();

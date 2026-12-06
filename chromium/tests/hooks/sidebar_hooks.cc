@@ -2,6 +2,7 @@
 // These scenarios use only a fresh BIRCH_HOME and the local fixture server.
 #include "tests/hooks/hooks.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -14,6 +15,7 @@
 
 #include "app/shell.h"
 #include "core/codec.h"
+#include "engine/engine.h"
 #include "engine/ui_page.h"
 #include "include/cef_values.h"
 #include "platform/platform.h"
@@ -991,6 +993,212 @@ BIRCH_TEST_SCENARIO(sidebar) {
     Check("windows keep different spaces",Main()->session().current_space_id==ids->lab &&
       (*second)->session().current_space_id==ids->home);
   });
+  const auto temporary = std::make_shared<std::string>();
+  const auto temp_tab = std::make_shared<std::string>();
+  const auto temp_profile = std::make_shared<std::shared_ptr<engine::Profile>>();
+  const auto profile_markers = std::make_shared<std::vector<std::string>>();
+  SidebarEvalStep("open the empty-area Space menu", Main, "space-area-menu", R"js((() => {
+    document.querySelector('#tabs').dispatchEvent(new MouseEvent('contextmenu',
+      {bubbles:true,cancelable:true,clientX:24,clientY:420}));
+    return [...document.querySelectorAll('#row-menu > *')].map(
+      e => e.getAttribute('role') === 'separator' ? '|' : e.textContent).join('/');
+  })())js");
+  SidebarClickStep("open the space-bar add menu", Main, "space-add", "#new-space");
+  SidebarEvalStep("read the add menu and create a Space", Main, "space-add-menu", R"js((() => {
+    const buttons = [...document.querySelectorAll('#row-menu:not([hidden]) > button')];
+    const labels = buttons.map(button => button.textContent).join('/');
+    buttons[0]?.click();
+    return labels;
+  })())js");
+  Do("wait for the new Space", [] {}, [] { return Main()->store().state().spaces.size() == 3; });
+  SidebarEvalStep("check the new Space opens Customize", Main, "space-new-editor",
+                  "document.querySelector('#space-editor').open && "
+                  "document.activeElement === document.querySelector('#space-name')");
+  SidebarClickStep("close Customize", Main, "space-new-done", "#save-space");
+  Then("verify empty and add menus", [temporary, ids] {
+    Expect("sidebar", "empty-area Space menu mirrors the Mac",
+           "Customize Space…/|/New Tab/New Folder/New Space", Value("space-area-menu"));
+    Expect("sidebar", "Space-bar plus opens the add menu in Mac order",
+           "New Space/New Folder/New Tab", Value("space-add-menu"));
+    Expect("sidebar", "New Space opens Customize focused on its name", "true",
+           Value("space-new-editor"));
+    *temporary = Main()->session().current_space_id;
+    Action("space.edit", *temporary, "", "Temporary", "{}");
+    Main()->SelectSpace(ids->lab);
+  });
+  SidebarEvalStep("open the menu on a non-current Space icon and request deletion",
+                  Main, "space-icon-menu", R"js((() => {
+    document.querySelector('#spaces button[title=Temporary]')?.dispatchEvent(
+      new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:90,clientY:620}));
+    const items = [...document.querySelectorAll('#row-menu:not([hidden]) > *')];
+    const labels = items.map(e => e.getAttribute('role') === 'separator' ?
+      '|' : e.textContent + (e.disabled ? ' (disabled)' : '')).join('/');
+    items.at(-1)?.click();
+    return labels + '/' + document.querySelector('#delete-space-info').textContent;
+  })())js");
+  SidebarClickStep("cancel deleting the empty Space", Main, "space-delete-cancel", "#cancel-delete-space");
+  Then("verify the inactive icon menu and empty confirmation", [temporary, ids] {
+    Expect("sidebar", "non-current Space options and empty-Space confirmation",
+           "Customize Space…/|/Keep Separate Logins/Put Tabs in This Space to Sleep (disabled)/|/"
+           "Delete Space…/This space has no tabs.", Value("space-icon-menu"));
+    Check("cancel keeps the inactive Space and current selection",
+          Main()->store().FindSpace(*temporary) && Main()->session().current_space_id == ids->lab);
+  });
+  SidebarEvalStep("customize from the non-current Space icon", Main, "space-customize-icon", R"js((() => {
+    document.querySelector('#spaces button[title=Temporary]')?.dispatchEvent(
+      new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:90,clientY:620}));
+    document.querySelector('#row-menu:not([hidden]) > button')?.click();
+    return true;
+  })())js");
+  Do("wait for the customized Space to be selected", [] {}, [temporary] {
+    return Main()->session().current_space_id == *temporary;
+  });
+  SidebarEvalStep("read the targeted Customize editor", Main, "space-customized",
+                  "document.querySelector('#space-editor[open] #space-name')?.value");
+  SidebarClickStep("close the targeted editor", Main, "space-customize-done", "#save-space");
+  Then("check the right-click menu customized the named Space", [] {
+    Expect("sidebar", "Customize opened for the Space that was clicked", "Temporary",
+           Value("space-customized"));
+  });
+  SidebarClickStep("show add menu to create a folder", Main, "space-add-folder", "#new-space");
+  SidebarClickStep("create and begin renaming a folder", Main, "space-add-folder-click",
+                   "#row-menu:not([hidden]) > button:nth-child(2)");
+  SidebarEvalStep("verify the folder is ready for inline rename", Main, "space-folder-rename",
+                  "document.querySelector('#tabs li.folder input.rename-input')?.value");
+  SidebarEvalStep("finish folder rename", Main, "space-folder-done", R"js((() => {
+    const editor = document.querySelector('#tabs li.folder input.rename-input');
+    editor?.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+    return true;
+  })())js");
+  Then("check New Folder starts inline rename", [] {
+    Expect("sidebar", "New Folder opens inline rename", "New Folder", Value("space-folder-rename"));
+  });
+
+  Do("open a live tab for the login switch",
+     [temp_tab, page1] { *temp_tab = Main()->NewTab(page1, true); },
+     [temp_tab] { return SelectedAndSettled(*temp_tab); });
+  SidebarClickStep("open the header Space options", Main, "space-header", "#space-title");
+  SidebarEvalStep("toggle Keep Separate Logins on", Main, "space-login-toggle", R"js((() => {
+    const button = document.querySelector('#row-menu:not([hidden]) [role=menuitemcheckbox]');
+    const value = button?.getAttribute('aria-checked');
+    button?.click();
+    return value;
+  })())js");
+  Do("wait for the tab to reload in its separate context", [] {}, [temp_tab, temporary] {
+    const auto* space = Main()->store().FindSpace(*temporary);
+    auto* page = Main()->PageFor(*temp_tab);
+    return space && space->profile_id && page &&
+        engine::Profile::ForSpace(*space->profile_id)->live_pages().count(page) &&
+        Settled(page);
+  });
+  EvalStep("verify new login context has no shared cookie", Main, "space-switch-cookie",
+           kReadSharedCookie);
+  const auto background = std::make_shared<std::string>();
+  const auto command_sleep = std::make_shared<std::string>();
+  Do("load the tab to be put to sleep from the menu",
+     [background, page2] { *background = Main()->NewTab(page2, true); },
+     [background] { return SelectedAndSettled(*background); });
+  Do("load the tab to be put to sleep by the command",
+     [command_sleep, page2] { *command_sleep = Main()->NewTab(page2, true); },
+     [command_sleep] { return SelectedAndSettled(*command_sleep); });
+  Do("leave the command's target in the background",
+     [temp_tab] { Main()->SelectTab(*temp_tab); },
+     [command_sleep, background] {
+       return Main()->TabCanSleepNow(*command_sleep) && Main()->TabCanSleepNow(*background);
+     });
+  Then("run the scoped Space sleep command", [background, command_sleep, temp_tab, second, ids] {
+    Check("tabs.sleepSpace runs", Main()->RunCommand("tabs.sleepSpace"));
+    Check("scoped sleep spares the visible tab and the other Space",
+          !Main()->PageFor(*command_sleep) && !Main()->PageFor(*background) &&
+          Main()->PageFor(*temp_tab) && (*second)->PageFor(ids->home_tab));
+  });
+  Do("wake one tab for the menu sleep action",
+     [background] { Main()->SelectTab(*background); },
+     [background] { return SelectedAndSettled(*background); });
+  Do("leave that tab in the background",
+     [temp_tab] { Main()->SelectTab(*temp_tab); },
+     [background] { return Main()->TabCanSleepNow(*background); });
+  SidebarClickStep("open the header menu again", Main, "space-header-again", "#space-title");
+  SidebarEvalStep("verify the checkmark and click Sleep", Main, "space-menu-sleep", R"js((() => {
+    const checked = document.querySelector('#row-menu:not([hidden]) [aria-checked=true]');
+    const sleep = [...document.querySelectorAll('#row-menu:not([hidden]) button')]
+      .find(button => button.textContent.startsWith('Put Tabs'));
+    const value = checked?.textContent + '/' + !sleep?.disabled;
+    sleep?.click();
+    return value;
+  })())js");
+  Do("wait for the menu to put the background tab to sleep", [] {},
+     [background] { return !Main()->PageFor(*background); });
+  Then("verify login action and sleep state", [] {
+    Expect("sidebar", "separate logins are initially off", "false", Value("space-login-toggle"));
+    Expect("sidebar", "changing logins reloads the visible tab without shared cookies", "false",
+           Value("space-switch-cookie"));
+    Expect("sidebar", "login checkmark and active Sleep action", "Keep Separate Logins/true",
+           Value("space-menu-sleep"));
+  });
+
+  Do("select the temporary Space in the second window and load a tab", [second, temporary, page2] {
+    (*second)->SelectSpace(*temporary);
+    (*second)->NewTab(page2, true);
+  }, [second] { return Settled(SelectedPage(second->get())); });
+  Then("mark the test profiles before deleting the Space", [profile_markers, temp_profile, temporary, ids] {
+    const auto& store = Main()->store();
+    const auto* space = store.FindSpace(*temporary);
+    if (!space || !space->profile_id) return;
+    *temp_profile = engine::Profile::ForSpace(*space->profile_id);
+    Check("deleted Space starts with two live pages", (*temp_profile)->live_pages().size() == 2);
+    const auto root = core::JoinPath(app::Shell::Get().profile_dir(), "Chromium");
+    for (const auto& name : {"Space-" + *space->profile_id,
+                            "Space-" + store.FindSpace(ids->lab)->profile_id.value_or(""),
+                            std::string("Default")}) {
+      const auto dir = core::JoinPath(root, name);
+      const auto marker = core::JoinPath(dir, "birch-space-delete-fixture");
+      Check("fixture profile exists and accepts marker", core::WriteFileAtomic(marker, name));
+      profile_markers->push_back(marker);
+    }
+  });
+  Then("raise the window that owns the Space menu", [] { Main()->Activate(); });
+  SidebarClickStep("open Space options to delete the current Space", Main, "space-delete-open", "#space-title");
+  if (!hold.empty()) {
+    Then("show Space options for screenshot", [] { platform::Log("sidebar: space-options"); });
+    Sleep(1200);
+  }
+  SidebarClickStep("open the delete confirmation", Main, "space-delete-inspect",
+                   "#row-menu:not([hidden]) button:last-child");
+  SidebarEvalStep("read the populated confirmation", Main, "space-delete-confirmation", R"js((() => {
+    const dialog = document.querySelector('#delete-space[open]');
+    return dialog?.querySelector('h1').textContent + '/' +
+      dialog?.querySelector('p').textContent + '/' + document.activeElement.id;
+  })())js");
+  if (!hold.empty()) {
+    Then("show Space delete confirmation for screenshot", [] { platform::Log("sidebar: space-delete"); });
+    Sleep(1200);
+  }
+  SidebarClickStep("confirm deletion", Main, "space-delete-confirm", "#confirm-delete-space");
+  Do("wait for the deleted Space's browsers to close", [] {}, [temporary, temp_profile] {
+    return !Main()->store().FindSpace(*temporary) && *temp_profile &&
+        (*temp_profile)->live_pages().empty();
+  });
+  Then("check Space deletion in both windows", [ids, second, temporary, profile_markers] {
+    Expect("sidebar", "Mac confirmation names the Space and counts its tabs",
+           "Delete “Temporary”?/Its 4 tabs and folders will be removed. This can’t be undone./cancel-delete-space",
+           Value("space-delete-confirmation"));
+    Check("deleting the current Space selects the previous Space in both windows",
+          Main()->session().current_space_id == ids->home &&
+          (*second)->session().current_space_id == ids->home);
+    Check("deletion prunes both windows' remembered selections for the Space",
+          !Main()->session().SelectedIn(*temporary) && !(*second)->session().SelectedIn(*temporary));
+    Check("deleted Space and unrelated profile data survive page closure",
+          profile_markers->size() == 3 &&
+          std::all_of(profile_markers->begin(), profile_markers->end(), [](const std::string& path) {
+            std::string saved;
+            return core::ReadFileUtf8Path(path, &saved) &&
+                core::JoinPath(core::JoinPath(core::JoinPath(app::Shell::Get().profile_dir(), "Chromium"), saved),
+                               "birch-space-delete-fixture") == path;
+          }));
+    Main()->SelectSpace(ids->lab);
+  });
+
   Then("save the sidebar profile", [] {
     app::Shell::Get().SaveNow();
     const auto& state=Main()->store().state();
@@ -1005,6 +1213,9 @@ BIRCH_TEST_SCENARIO(sidebarrestore) {
     Check("both normal windows restored",windows.size()==2);
     if(windows.size()==2) Check("window spaces restored independently",
       windows[0]->session().current_space_id!=windows[1]->session().current_space_id);
+    Check("deleted Space stays gone after relaunch",
+          std::none_of(spaces.begin(), spaces.end(),
+                       [](const core::Space& space) { return space.name == "Temporary"; }));
     Check("space order restored", spaces.size() == 2 &&
           spaces[0].name == "Lab" && spaces[1].name == "Home");
     if (spaces.size() != 2) {
@@ -1056,7 +1267,8 @@ BIRCH_TEST_SCENARIO(sidebarrestore) {
   Do("wait for the next Space", [] {}, [] {
     return Main()->store().CurrentSpace(Main()->session()).name == "Home";
   });
-  SidebarClickStep("open Customize Space", Main, "customize", "#space-title");
+  SidebarClickStep("open Space options", Main, "customize-menu", "#space-title");
+  SidebarClickStep("open Customize Space", Main, "customize", "#row-menu:not([hidden]) button:first-child");
   SidebarClickStep("choose the Briefcase emoji", Main, "emoji", "#space-emoji-choices button:nth-child(2)");
   SidebarEvalStep("check the suggested emoji", Main, "emoji-picked",
                   "document.querySelector('#space-emoji-choices button:nth-child(2)').getAttribute('aria-pressed')");

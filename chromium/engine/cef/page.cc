@@ -10,6 +10,7 @@
 #include <map>
 #include <mutex>
 #include <set>
+#include <utility>
 #include <vector>
 
 #include "include/cef_client.h"
@@ -184,13 +185,17 @@ bool PopupUrlAllowed(const std::string& url) {
 
 class PrivateContextHandler : public CefRequestContextHandler {
  public:
+  explicit PrivateContextHandler(std::function<void()> ready = {})
+      : ready_(std::move(ready)) {}
   void OnRequestContextInitialized(
       CefRefPtr<CefRequestContext> context) override {
     RegisterBirchSchemeHandler(context);
     privacy::ApplyProfilePrefs(context, "private");
+    if (ready_) std::exchange(ready_, {})();
   }
 
  private:
+  std::function<void()> ready_;
   IMPLEMENT_REFCOUNTING(PrivateContextHandler);
 };
 
@@ -277,14 +282,29 @@ std::shared_ptr<Profile> Profile::ForSpace(const std::string& profile_id) {
   if (found != profiles.end()) return found->second;
   extensions::PrepareBuiltInBlocking();  // uBOL runs in the normal profile
   CefRequestContextSettings settings;
-  if (!platform::IsTestRun() || platform::EnvOn("BIRCH_PERSIST")) {
+  const bool persist = !platform::IsTestRun() || platform::EnvOn("BIRCH_PERSIST");
+  if (persist) {
     CefString(&settings.cache_path) = core::JoinPath(
       core::JoinPath(platform::ProfileDir(), "Chromium"), "Space-" + id);
   }
-  auto profile = std::make_shared<Profile>(false,
-    CefRequestContext::CreateContext(settings, new PrivateContextHandler()));
+  auto profile = std::make_shared<Profile>(false, nullptr);
+  profile->ready_ = !persist;
+  profile->context_ = CefRequestContext::CreateContext(
+      settings, new PrivateContextHandler([weak = std::weak_ptr<Profile>(profile)] {
+        if (auto initialized = weak.lock()) {
+          initialized->ready_ = true;
+          auto callbacks = std::move(initialized->ready_callbacks_);
+          for (auto& callback : callbacks) callback();
+        }
+      }));
   profiles[id] = profile;
   return profile;
+}
+
+bool Profile::DeferUntilReady(std::function<void()> callback) {
+  if (ready_) return false;
+  ready_callbacks_.push_back(std::move(callback));
+  return true;
 }
 
 // ---- the per-page client ----------------------------------------------------------------
@@ -1798,13 +1818,13 @@ bool Page::closed() const {
   return client_->closed_;
 }
 
-void Page::Close() {
+void Page::Close(bool force) {
   if (client_->closed_) {
     return;
   }
   client_->closing_single_ = true;
   if (client_->browser_) {
-    client_->browser_->GetHost()->CloseBrowser(false);
+    client_->browser_->GetHost()->CloseBrowser(force);
   }
 }
 

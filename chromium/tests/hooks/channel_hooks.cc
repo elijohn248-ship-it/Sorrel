@@ -374,6 +374,27 @@ BIRCH_TEST_SCENARIO(channel) {
     Then("private window keeps the normal archive hidden", [] {
       Expect("channel", "private archive stays empty and hidden", "true", Value("private-archive"));
     });
+    SidebarEvalStep("inspect the private Space menus and submit a create request",
+                    [p] { return p->get(); }, "private-space-menus", R"js((() => {
+      const labels = () => [...document.querySelectorAll('#row-menu:not([hidden]) > button')]
+        .map(button => button.textContent).join('/');
+      document.querySelector('#space-title').click();
+      const space = labels();
+      document.querySelector('#new-space').click();
+      const add = labels();
+      document.querySelector('#tabs').dispatchEvent(new MouseEvent('contextmenu',
+        {bubbles:true,cancelable:true,clientX:24,clientY:400}));
+      const area = labels();
+      Birch.send('sidebar.action', {action:'space.create', id:'', target:'', text:'Persistent',
+        extra:'', index:0, value:0});
+      return space + '|' + add + '|' + area;
+    })())js");
+    Then("private Space menus only allow session actions", [p] {
+      Expect("channel", "private Space menus omit persistent actions",
+             "Put Tabs in This Space to Sleep|New Tab|New Tab", Value("private-space-menus"));
+      Expect("channel", "the private store still has one Space", "1",
+             std::to_string((*p)->store().state().spaces.size()));
+    });
     Then("private hold", [] { platform::Log("channel: private hold"); });
     Sleep(std::stoi(hold) * 1000);
   }

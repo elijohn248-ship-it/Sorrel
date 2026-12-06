@@ -326,7 +326,9 @@ def test_sidebar():
         for name, marker in (("foldermenu-light", "sidebar: foldermenu-light"),
                              ("foldermenu-dark", "sidebar: foldermenu-dark"),
                              ("rename-light", "sidebar: rename-light"),
-                             ("rename-dark", "sidebar: rename-dark")):
+                             ("rename-dark", "sidebar: rename-dark"),
+                             ("space-options", "sidebar: space-options"),
+                             ("space-delete", "sidebar: space-delete")):
             if wait_marker(proc, proc.birch_log, marker, timeout=60):
                 time.sleep(0.4)
                 p = os.path.abspath(os.path.join(A.out, f"sidebar-{name}-{A.platform}.png"))
@@ -334,17 +336,18 @@ def test_sidebar():
         return out
 
     scratch, home = new_home()
-    run = run_app("sidebar", {"BIRCH_TEST": "sidebar", "BIRCH_HOLD": "3"}, 240,
+    run = run_app("sidebar", {"BIRCH_TEST": "sidebar", "BIRCH_HOLD": "3", "BIRCH_PERSIST": "1"}, 240,
                   marker="sidebar: hold", during=shots, scratch=scratch, home=home)
     state = os.path.join(home, "state.json")
     ev = check_lines(run) + [f"screenshots: {run['during']}",
                              f"exit={run['exit']} clean={run['clean_exit']}"]
     ok = passed(run) and os.path.exists(state)
     if ok:
-        scratch2, home2 = new_home()
-        shutil.copy(state, os.path.join(home2, "state.json"))
-        run2 = run_app("sidebarrestore", {"BIRCH_TEST": "sidebarrestore"}, 120,
-                       home=home2, scratch=scratch2)
+        # Reopen the same disk-backed scratch profile with a separate log.
+        with tempfile.TemporaryDirectory(prefix="birch-sidebar-relaunch.") as relaunch:
+            run2 = run_app("sidebarrestore", {"BIRCH_TEST": "sidebarrestore",
+                                            "BIRCH_PERSIST": "1"}, 120,
+                           home=home, scratch=relaunch)
         ev += check_lines(run2) + [f"relaunch exit={run2['exit']}"]
         ok = passed(run2)
     record("sidebar: spaces, favorites, folders, separate logins, sleep, archive, restore",
@@ -1484,7 +1487,7 @@ def main():
             test_channel()
         if want("updateui"):
             test_updateui()
-        if want("sidebar"):
+        if want("sidebar") or want("sidebarrestore"):
             test_sidebar()
         if want("sidebarlayout"):
             test_sidebar_layout()

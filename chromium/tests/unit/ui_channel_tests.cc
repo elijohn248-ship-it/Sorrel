@@ -795,7 +795,7 @@ int main() {
            ",\"target\":" + (target.empty() ? "\"\"" : target) +
            ",\"text\":\"" + text + "\",\"extra\":\"" + extra +
            "\",\"index\":" + std::to_string(index) + ",\"value\":" +
-           (value == 1.0 ? "1" : (value == 2.0 ? "2" : "0")) + "}";
+           std::to_string(value) + "}";
   };
   const std::string tid = "\"11111111-1111-4111-8111-111111111111\"";
   for (const char* act : {"tab.pin", "tab.favorite", "tab.duplicate", "tab.copyURL",
@@ -836,6 +836,30 @@ int main() {
         Verdict("sidebar.action", side_msg("split.open", id, "", "", "", 0, 2)));
   Check("sidebar.action unknown tab action", "refused",
         Verdict("sidebar.action", side_msg("tab.eval", id)));
+
+  for (const std::string act : {"space.delete", "space.sleep", "space.logins"}) {
+    Check(act + " accepts a Space UUID", "accepted",
+          Verdict("sidebar.action", side_msg(act, id)));
+    Check(act + " requires a UUID", "refused",
+          Verdict("sidebar.action", side_msg(act, "\"not-an-id\"")));
+    Check(act + " refuses a target", "refused",
+          Verdict("sidebar.action", side_msg(act, id, tid)));
+    Check(act + " refuses text", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "name")));
+    Check(act + " refuses extra", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "", "extra")));
+    Check(act + " refuses an index", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "", "", 1)));
+    Check(act + " checks whether value 1 is allowed",
+          act == "space.logins" ? "accepted" : "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "", "", 0, 1)));
+    Check(act + " refuses fractional values", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "", "", 0, 0.5)));
+  }
+  const auto space_action = Parse("sidebar.action",
+      side_msg("space.delete", "\"abcdef12-abcd-4abc-8abc-abcdef123456\""));
+  Check("Space action canonicalizes the id", "ABCDEF12-ABCD-4ABC-8ABC-ABCDEF123456",
+        space_action.message ? space_action.message->id : "");
 
   // Rename and folder context menu sidebar.action schemas.
   Check("sidebar.action item.rename accepted", "accepted",

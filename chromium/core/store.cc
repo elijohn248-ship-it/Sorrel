@@ -352,6 +352,71 @@ bool Store::MoveSpace(const std::string& space_id, size_t index) {
   return true;
 }
 
+bool Store::DeleteSpace(std::string space_id, std::string* next_space_id) {
+  auto& spaces = state_.spaces;
+  if (spaces.size() <= 1) {
+    return false;
+  }
+  const auto it = std::find_if(spaces.begin(), spaces.end(),
+      [&space_id](const Space& space) { return space.id == space_id; });
+  if (it == spaces.end()) {
+    return false;
+  }
+  const size_t idx = static_cast<size_t>(it - spaces.begin());
+  spaces.erase(it);
+  const std::string replacement = spaces[idx > 0 ? idx - 1 : 0].id;
+  if (state_.current_space_id == space_id) {
+    state_.current_space_id = replacement;
+  }
+  if (state_.windows) {
+    for (BrowserWindowState& w : *state_.windows) {
+      if (w.current_space_id == space_id) {
+        w.current_space_id = replacement;
+      }
+    }
+  }
+  PruneSavedSelections();
+  dirty_ = true;
+  if (next_space_id) {
+    *next_space_id = replacement;
+  }
+  return true;
+}
+
+namespace {
+void CollectLeafIds(const std::vector<Item>& items,
+                    std::vector<std::string>* out) {
+  for (const Item& item : items) {
+    if (item.IsTab()) {
+      out->push_back(item.id);
+    } else {
+      CollectLeafIds(item.children, out);
+    }
+  }
+}
+}  // namespace
+
+std::vector<std::string> Store::SpaceTabIds(const std::string& space_id) const {
+  std::vector<std::string> out;
+  const Space* space = FindSpace(space_id);
+  if (!space) {
+    return out;
+  }
+  CollectLeafIds(space->pinned, &out);
+  CollectLeafIds(space->today, &out);
+  return out;
+}
+
+size_t Store::SpaceConfirmTabCount(const std::string& space_id) const {
+  const Space* space = FindSpace(space_id);
+  if (!space) {
+    return 0;
+  }
+  std::vector<std::string> pinned_tabs;
+  CollectLeafIds(space->pinned, &pinned_tabs);
+  return pinned_tabs.size() + space->today.size();
+}
+
 bool Store::SetSeparateLogins(const std::string& space_id, bool separate) {
   Space* space = MutableSpace(space_id);
   if (!space) {
@@ -559,11 +624,15 @@ void Store::RememberClosed(const Item& item, const std::string& space_id) {
   for (const auto& child : item.children) RememberClosed(child, space_id);
 }
 
-std::optional<std::string> Store::ReopenClosedTab() {
+std::optional<std::string> Store::ReopenClosedTab(
+    const std::string& current_space_id) {
   while (!closed_tabs_.empty()) {
     ClosedTab tab = std::move(closed_tabs_.back());
     closed_tabs_.pop_back();
-    auto id = AddTab(tab.space_id, tab.url, tab.title);
+    // A tab closed before its Space was deleted reopens in the current Space.
+    const std::string& destination = FindSpace(tab.space_id) ? tab.space_id :
+        (current_space_id.empty() ? state_.current_space_id : current_space_id);
+    auto id = AddTab(destination, tab.url, tab.title);
     if (!id.empty()) return id;
   }
   return std::nullopt;

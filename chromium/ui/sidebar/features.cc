@@ -503,8 +503,48 @@ void MainWindow::SelectSpace(const std::string& id) {
   }
   ctx_.host->StoreChanged(this); Refresh();
 }
+void MainWindow::SpaceDeleted(const std::string& id, const std::string& replacement,
+                              const std::vector<std::string>& tabs) {
+  const bool was_current = ctx_.session.current_space_id == id;
+  ctx_.session.SetSelected(id, std::nullopt);
+  if (was_current) ctx_.session.current_space_id = replacement;
+  if (destroyed_ || closing_window_) return;
+
+  for (const auto& tab : tabs) {
+    recency_.Forget(tab);
+    SleepPage(tab, /*force=*/true);
+  }
+  if (was_current) {
+    ClosePeek();
+    sidebar_->EndAddressEditing();
+    if (const auto selected = selected_id()) {
+      const auto* owner = ctx_.store->SpaceOf(*selected);
+      const bool valid = owner ? owner->id == replacement : ctx_.store->IsFavorite(*selected);
+      if (valid && !ctx_.host->TabShownElsewhere(this, *selected)) {
+        ShowPage(*selected);
+      } else {
+        ctx_.session.SetSelected(replacement, std::nullopt);
+      }
+    }
+    LayoutPanes();
+  }
+  SynchronizeSidebar();
+}
+
+void MainWindow::ReloadSpacePages(const std::string& id, const std::vector<std::string>& tabs) {
+  if (destroyed_ || closing_window_) return;
+  const auto selected = selected_id();
+  if (std::find(tabs.begin(), tabs.end(), peek_source_) != tabs.end()) ClosePeek();
+  for (const auto& tab : tabs) SleepPage(tab, /*force=*/true);
+  if (ctx_.session.current_space_id == id && selected &&
+      std::find(tabs.begin(), tabs.end(), *selected) != tabs.end()) {
+    ShowPage(*selected);
+  }
+  Refresh();
+}
+
 void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
-  if (destroyed_) return;
+  if (destroyed_ || closing_window_) return;
 #if defined(__linux__)
   if (m.action == "window.minimize") { window_->Minimize(); return; }
   if (m.action == "window.maximize") {
@@ -517,8 +557,26 @@ void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
 #endif
   const auto current = ctx_.store->CurrentSpace(ctx_.session).id;
   if (m.action == "space.select") { SelectSpace(m.id); return; }
+  if (m.action == "space.sleep") {
+    if (!ctx_.store->FindSpace(m.id)) return;
+    const size_t slept = ctx_.host->SleepSpace(this, m.id);
+    Toast(slept == 0 ? "No tabs here to put to sleep" :
+          std::to_string(slept) + (slept == 1 ? " tab asleep" : " tabs asleep"));
+    return;
+  }
+  if (ctx_.is_private && (m.action.rfind("space.", 0) == 0 ||
+      m.action.rfind("folder.", 0) == 0 || m.action == "item.move")) return;
+
   if (m.action == "space.create") {
     SelectSpace(ctx_.store->AddSpace(m.text.empty() ? "New Space" : m.text));
+    if (m.text.empty()) sidebar_->CustomizeSpace();
+    return;
+  } else if (m.action == "space.delete") {
+    ctx_.host->DeleteSpace(this, m.id);
+    return;
+  } else if (m.action == "space.logins") {
+    ctx_.host->SetSpaceLogins(this, m.id, m.value == 1);
+    return;
   } else if (m.action == "space.move") {
     ctx_.store->MoveSpace(m.id,m.index);
   } else if (m.action == "space.edit") {
@@ -548,21 +606,19 @@ void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
     std::string icon=space->icon;
     if (params.contains("icon") && params["icon"].is_string()) icon=params["icon"].get<std::string>();
     if (icon.size()>64 || m.text.size()>256) return;
-    // A changed login identity must never keep pages in the old context.
-    if (params.contains("separateLogins") && params["separateLogins"].is_boolean() &&
-        params["separateLogins"].get<bool>() != space->profile_id.has_value()) {
-      std::function<bool(const core::Item&)> live=[&](const core::Item& item) {
-        if(ctx_.host->HasLiveTab(item.id)) return true;
-        for(const auto& child:item.children) if(live(child)) return true;
-        return false;
-      };
-      for(const auto& item:space->pinned) if(live(item)) return;
-      for(const auto& item:space->today) if(live(item)) return;
-      ctx_.store->SetSeparateLogins(m.id,params["separateLogins"].get<bool>());
+    if (params.contains("separateLogins") && params["separateLogins"].is_boolean()) {
+      ctx_.host->SetSpaceLogins(this, m.id, params["separateLogins"].get<bool>());
     }
     ctx_.store->EditSpace(m.id,m.text,icon,theme);
   } else if (m.action == "folder.create") {
-    ctx_.store->AddFolder(current,m.text.empty()?"New Folder":m.text,m.target);
+    const auto created = ctx_.store->AddFolder(current, m.text.empty() ? "New Folder" : m.text,
+                                               m.target);
+    if (m.text.empty() && !created.empty()) {
+      SynchronizeSidebar();
+      ctx_.host->StoreChanged(this);
+      sidebar_->BeginRename(created);
+      return;
+    }
   } else if (m.action == "folder.createInside") {
     if (ctx_.is_private || (sidebar_ && !sidebar_->IsShownFolder(m.id))) return;
     const std::string created = ctx_.store->AddFolder(current, "New Folder", m.id);

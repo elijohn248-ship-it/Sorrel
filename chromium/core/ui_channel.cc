@@ -224,7 +224,7 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
 #if defined(__linux__)
       "window.minimize", "window.maximize", "window.close",
 #endif
-      "space.move", "folder.create", "folder.createInside", "folder.toggle", "folder.ungroup", "item.move", "item.rename", "sidebar.mode", "sidebar.settings", "sidebar.hold", "archive.now", "archive.show", "archive.restore", "archive.remove", "tabs.sleepNow",
+      "space.move", "space.delete", "space.sleep", "space.logins", "folder.create", "folder.createInside", "folder.toggle", "folder.ungroup", "item.move", "item.rename", "sidebar.mode", "sidebar.settings", "sidebar.hold", "archive.now", "archive.show", "archive.restore", "archive.remove", "tabs.sleepNow",
       "tab.pin", "tab.favorite", "tab.duplicate", "tab.copyURL", "tab.moveToSpace", "tab.sleep", "tab.sleepOthers", "tab.closeUnpin", "tab.backToPinned", "tab.pinHere",
       "split.open", "split.separate", "split.stacked", "split.swap", "split.rotate", "split.removeTab", "split.pin", "split.moveToSpace",
       "import.open", "settings.open"};
@@ -235,9 +235,25 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
         if (!a[key].get<std::string>().empty()) return Refuse("that action takes no arguments");
       }
     }
+    const std::string& act = a["action"].get_ref<const std::string&>();
+    if (act == "space.delete" || act == "space.sleep" || act == "space.logins") {
+      std::string upper;
+      const std::string id = a["id"].get<std::string>();
+      if (id.size() != 36 || !ParseUuid(id, &upper)) return Refuse("space action needs an id");
+      for (const char* key : {"target", "text", "extra"}) {
+        if (!a[key].get<std::string>().empty()) return Refuse("that space action takes no text");
+      }
+      if (a["index"].get<double>() != 0.0) return Refuse("that space action takes no index");
+      const double val = a["value"].get<double>();
+      if (act == "space.logins") {
+        if (val != 0.0 && val != 1.0) return Refuse("space.logins takes 0 or 1");
+      } else if (val != 0.0) {
+        return Refuse("that space action takes no value");
+      }
+      a["id"] = upper;
+    }
     // Row menu actions (tab.* and split.*) act on one shown tab/split id (plus
     // an optional/required target UUID where needed); no arbitrary text/paths.
-    const std::string& act = a["action"].get<std::string>();
     const bool is_tab_or_split =
         act.rfind("tab.", 0) == 0 || act.rfind("split.", 0) == 0;
     if (is_tab_or_split) {
@@ -486,7 +502,17 @@ std::string SidebarStateJson(const SidebarState& s) {
                 {"reload", s.can_reload},
                 {"loading", s.loading}}}};
   Json spaces = Json::array();
-  for (const Space& sp : s.spaces) spaces.push_back({{"id",sp.id},{"name",sp.name},{"icon",sp.icon}});
+  for (const Space& sp : s.spaces) {
+    auto info_it = s.space_info.find(sp.id);
+    const bool has_live = info_it != s.space_info.end() && info_it->second.has_live_tabs;
+    const size_t tab_count = info_it != s.space_info.end() ? info_it->second.tab_count : 0;
+    spaces.push_back({{"id", sp.id},
+                      {"name", sp.name},
+                      {"icon", sp.icon},
+                      {"separateLogins", sp.profile_id.has_value()},
+                      {"hasLiveTabs", has_live},
+                      {"tabCount", tab_count}});
+  }
 #if defined(__linux__)
   out["windowControls"] = true;
 #endif

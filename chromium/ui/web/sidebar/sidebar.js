@@ -736,9 +736,10 @@
         button.dataset.space = space.id;
         button.addEventListener("click", () => selectSpace(button.dataset.space));
         button.addEventListener("contextmenu", (event) => {
-          if (button.dataset.space !== state?.currentSpace) return;
+          const space = spaceById(button.dataset.space);
+          if (!space) return;
           event.preventDefault();
-          openSpaceEditor();
+          BirchSidebarMenu.openAt(event.clientX, event.clientY, spaceOptions(space), button);
         });
       }
       existing.delete(space.id);
@@ -936,12 +937,15 @@
 
   const spaceEditor = $("space-editor");
   const folderEditor = $("folder-editor");
+  const deleteSpaceDialog = $("delete-space");
   const editors = [...document.querySelectorAll("dialog")];
   const colorInputs = [$("color-1"), $("color-2"), $("color-3")];
   const iconWell = $("icon-well");
   const wheel = $("color-wheel");
   const Look = window.BirchThemeLook;
   let editingSpace = "";
+  let pendingCustomize = "";
+  let deletingSpace = "";
   let folderSpace = "";
   // What the editor shows and sends: the Space's name, icon and theme.
   let draft = null;
@@ -1029,7 +1033,6 @@
         intensity: draft.intensity,
         brightness: draft.brightness,
         grain: draft.grain,
-        separateLogins: draft.separateLogins,
       }) });
     }, wait);
   }
@@ -1322,11 +1325,6 @@
     });
     $(id).addEventListener("change", () => commit(true));
   }
-  $("space-logins").addEventListener("change", () => {
-    if (!draft) return;
-    draft.separateLogins = $("space-logins").checked;
-    commit(true);
-  });
 
   function fillThemeControls() {
     showWells();
@@ -1338,8 +1336,12 @@
     drawWheel();
   }
 
-  function openSpaceEditor() {
-    const space = state?.spaces?.find((candidate) => candidate.id === state.currentSpace);
+  function spaceById(id) {
+    return state?.spaces?.find((candidate) => candidate.id === id);
+  }
+
+  function openSpaceEditor(focusName = false) {
+    const space = spaceById(state?.currentSpace);
     if (!space || state.space?.private || spaceEditor.open) return;
     const theme = state.theme || {};
     editingSpace = space.id;
@@ -1352,7 +1354,6 @@
       intensity: theme.intensity ?? 0.8,
       brightness: theme.brightness ?? 0,
       grain: theme.grain ?? 0.35,
-      separateLogins: Boolean(theme.separateLogins),
     };
     $("space-name").value = space.name;
     setEmojiBrowser(false);
@@ -1360,8 +1361,11 @@
     emojiGroup.value = "";
     showIcon();
     fillThemeControls();
-    $("space-logins").checked = draft.separateLogins;
     spaceEditor.showModal();
+    if (focusName) {
+      $("space-name").focus();
+      $("space-name").select();
+    }
     BirchMotion.enter(spaceEditor);
   }
 
@@ -1430,8 +1434,84 @@
     // Revealing: the app widens the view natively, so the panel needs no CSS slide.
   }
 
-  $("space-title").addEventListener("click", openSpaceEditor);
-  $("new-space").addEventListener("click", () => action("space.create", { text: "New Space" }));
+  function customizeSpace(id) {
+    if (id === state?.currentSpace) {
+      openSpaceEditor();
+    } else {
+      pendingCustomize = id;
+      selectSpace(id);
+    }
+  }
+
+  function confirmSpaceDeletion(id) {
+    const space = spaceById(id);
+    if (!space || state.spaces.length <= 1 || state.space?.private) return;
+    deletingSpace = id;
+    const count = space.tabCount;
+    $("delete-space-title").textContent = `Delete “${space.name}”?`;
+    $("delete-space-info").textContent = count === 0 ? "This space has no tabs." :
+      `Its ${count} tab${count === 1 ? "" : "s"} and folders will be removed. This can’t be undone.`;
+    deleteSpaceDialog.showModal();
+    BirchMotion.enter(deleteSpaceDialog);
+  }
+
+  const separator = { type: "separator" };
+  const newTab = { label: "New Tab", run: () => Birch.send("tab.new", {}) };
+  const newFolder = { label: "New Folder", run: () => action("folder.create") };
+  const newSpace = { label: "New Space", run: () => action("space.create") };
+  const customize = (id) => ({ label: "Customize Space…", run: () => customizeSpace(id) });
+
+  function spaceOptions(space) {
+    const { id } = space;
+    const sleep = {
+      label: "Put Tabs in This Space to Sleep",
+      disabled: !space.hasLiveTabs,
+      run: () => action("space.sleep", { id }),
+    };
+    if (state.space?.private) return [sleep];
+    return [
+      customize(id),
+      separator,
+      {
+        label: "Keep Separate Logins",
+        checked: Boolean(space.separateLogins),
+        run: () => action("space.logins", { id, value: space.separateLogins ? 0 : 1 }),
+      },
+      sleep,
+      separator,
+      {
+        label: "Delete Space…",
+        disabled: state.spaces.length <= 1,
+        run: () => confirmSpaceDeletion(id),
+      },
+    ];
+  }
+
+  $("space-title").addEventListener("click", (event) => {
+    const space = spaceById(state?.currentSpace);
+    if (space) BirchSidebarMenu.openFrom(event.currentTarget, spaceOptions(space));
+  });
+  $("new-space").addEventListener("click", (event) => {
+    BirchSidebarMenu.openFrom(event.currentTarget, state?.space?.private ?
+      [newTab] : [newSpace, newFolder, newTab], true);
+  });
+  sidebar.addEventListener("contextmenu", (event) => {
+    if (event.defaultPrevented || !state?.currentSpace ||
+        event.target.closest("button, input, select, label, details, .menu, dialog, li[data-item]")) return;
+    event.preventDefault();
+    BirchSidebarMenu.openAt(event.clientX, event.clientY, state.space?.private ?
+      [newTab] : [customize(state.currentSpace), separator, newTab, newFolder, newSpace]);
+  });
+  $("cancel-delete-space").addEventListener("click", () => deleteSpaceDialog.close());
+  $("confirm-delete-space").addEventListener("click", () => {
+    const id = deletingSpace;
+    deleteSpaceDialog.close();
+    if (id) action("space.delete", { id });
+  });
+  deleteSpaceDialog.addEventListener("close", () => {
+    if (!deleteSpaceDialog.open) deletingSpace = "";
+  });
+  Birch.on("space.customize", () => openSpaceEditor(true));
   $("new-folder").addEventListener("click", () => {
     if (!state?.currentSpace) return;
     menu.open = false;
@@ -1665,14 +1745,16 @@
     name.className = "space-name";
     name.textContent = current?.name || next.space?.title || "";
     $("space-title").replaceChildren(...(next.space?.private ? [name] : [emoji, name]));
-    $("space-title").disabled = Boolean(next.space?.private) || !next.currentSpace;
-    $("new-space").disabled = Boolean(next.space?.private);
-    $("new-folder").disabled = Boolean(next.space?.private);
+    $("space-title").disabled = !next.currentSpace;
+    const addLabel = next.space?.private ? "New Tab" : "New space or folder";
+    $("new-space").title = addLabel;
+    $("new-space").setAttribute("aria-label", addLabel);
+    $("new-folder").hidden = Boolean(next.space?.private);
     $("show-archive").hidden = Boolean(next.space?.private);
     $("import-browser").hidden = Boolean(next.space?.private);
     $("show-history").hidden = Boolean(next.space?.private);
     if (window.BirchLibrary) window.BirchLibrary.setPrivate(Boolean(next.space?.private));
-    $("archive-now").disabled = Boolean(next.space?.private);
+    $("archive-now").hidden = Boolean(next.space?.private);
     $("open-settings").hidden = Boolean(next.space?.private);
     renderSpaces(next.spaces || [], next.currentSpace, Boolean(next.space?.private));
     $("back").disabled = !next.nav.back;
@@ -1702,6 +1784,14 @@
     }
     if (currentSpaceChanged) spaceDirection = 0;
     state = next;
+    if (pendingCustomize && (state.currentSpace === pendingCustomize || !spaceById(pendingCustomize))) {
+      if (state.currentSpace === pendingCustomize) openSpaceEditor();
+      pendingCustomize = "";
+    }
+    if (deleteSpaceDialog.open && (!spaceById(deletingSpace) || state.spaces.length <= 1)) {
+      deleteSpaceDialog.close();
+    }
+    if (spaceEditor.open && !spaceById(editingSpace)) spaceEditor.close();
     if (startedPeeking && !pointerInside) scheduleHide();
     showAddress();
   });
