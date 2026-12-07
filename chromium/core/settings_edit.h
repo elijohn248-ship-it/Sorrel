@@ -7,9 +7,11 @@
 #ifndef BIRCH_CORE_SETTINGS_EDIT_H_
 #define BIRCH_CORE_SETTINGS_EDIT_H_
 
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "core/clear_data.h"
 #include "core/keybindings.h"
 #include "core/settings.h"
 
@@ -91,9 +93,12 @@ struct SettingsView {
   std::vector<ShortcutRow> shortcuts;
   size_t zoom_sites = 0;            // sites keeping a zoom of their own
   size_t history_pages = 0;         // pages in the history
+  std::optional<size_t> site_count; // websites with stored data (nullopt = not yet known)
   std::string cache;                // the cache row's status ("" or "Emptying…")
 };
 std::string SettingsStateJson(const SettingsView& view);
+std::string WebsiteDataStateJson(bool loading, bool removing,
+                                 const std::vector<WebsiteDataRow>& sites);
 
 }  // namespace birch::core::settings_edit
 

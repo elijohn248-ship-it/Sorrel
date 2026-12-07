@@ -48,6 +48,9 @@ enum class Kind {
   kSiteBlockSet,    // siteblock.set   {id: uuid, enabled: bool}  (tab shown; enabled = blocking on)
   kClearRun,        // clear.run       {range: text, history, siteData, cache: bool}
   kClearForget,     // clear.forget    {id: uuid}                 (tab shown: Forget This Site)
+  kSiteForget,      // site.forget     {site}                     confirm Forget This Site for active tab's site
+  kWebsiteDataList,   // websitedata.list   {}                   list sites with stored data (normal profiles)
+  kWebsiteDataRemove, // websitedata.remove {site}                 remove cookies and site storage for one site
   // The site panel and blocked pop-ups (owner-approved 2026-12-06; names are lowercase, as the channel requires: popup.openall, popup.allowsite, popup.setsite; PARITY row
   // 2026-12-04). Ids are rows the app made for the blocked pop-ups it last
   // showed (never an address); the app acts on the selected tab it showed.

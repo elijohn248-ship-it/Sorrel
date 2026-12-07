@@ -140,6 +140,32 @@ void MainWindow::SiteControl(const core::ui_channel::Message& m) {
       }
       return;
     }
+    case uc::Kind::kSiteForget: {
+      if (ctx_.is_private || controls.busy() || pending_forget_site_.empty() ||
+          m.text != pending_forget_site_) {
+        platform::Log("site controls: site.forget request refused");
+        return;
+      }
+      const std::string key = pending_forget_site_;
+      pending_forget_site_.clear();
+      controls.set_busy(true);
+      const bool started = app::ForgetSite(
+          key, [self = CefRefPtr<MainWindow>(this), key](const app::ClearReport&) {
+            if (self->destroyed_ || !self->sidebar_) {
+              return;
+            }
+            self->sidebar_->site_controls().set_busy(false);
+            self->Toast("Birch forgot " + key);
+            self->RefreshHistory();
+            if (self->settings_) {
+              self->settings_->Refresh();
+            }
+          });
+      if (!started) {
+        controls.set_busy(false);
+      }
+      return;
+    }
     default:
       return;
   }

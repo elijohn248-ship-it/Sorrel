@@ -63,6 +63,11 @@ class SettingsHost {
   virtual size_t SettingsHistoryPages() = 0;
   virtual void SettingsOpenHistory() = 0;
   virtual void SettingsEmptyCache(std::function<void()> done) = 0;
+  // Memory & Storage ▸ Cookies and site data ▸ Manage…: lists and removes
+  // websites with stored cookies/storage.
+  virtual void SettingsWebsiteDataList(std::function<void(std::vector<core::WebsiteDataRow>)> done) = 0;
+  virtual void SettingsWebsiteDataRemove(const std::vector<std::string>& sites,
+                                         std::function<void()> done) = 0;
   virtual std::vector<core::settings_edit::ShortcutRow> SettingsShortcuts() = 0;
   enum class ShortcutOp { kSet, kReset, kResetAll };
   virtual core::settings_edit::ShortcutCheck SettingsShortcutChange(
@@ -84,6 +89,8 @@ class SettingsCard : public engine::UiPageObserver {
   // Opens the card (on |section|, or the one it last showed); when it is
   // already open only the section changes.
   void Show(const std::string& section = std::string());
+  // Opens Settings on Memory & Storage and opens the Manage Website Data dialog.
+  void ShowWebsiteData();
   void Close(bool give_back);
   // Puts the overlay where it belongs (after a layout).
   void Place();
@@ -112,7 +119,11 @@ class SettingsCard : public engine::UiPageObserver {
  private:
   void SetOverlayVisible(bool visible);
   void Say(const std::string& scope, const std::string& text, bool ok);
+  void Deliver(const std::string& name, const std::string& json);
   void Send();
+  void LoadWebsiteData(bool notify_loading = true);
+  void SendWebsiteData();
+  void DrainWebsiteRemoveQueue();
   void StopRecording();
 
   SettingsHost* host_;
@@ -123,6 +134,10 @@ class SettingsCard : public engine::UiPageObserver {
   int generation_ = 0;
   std::string section_ = "general", freed_, message_, message_for_, cache_;
   bool message_ok_ = false;
+  std::optional<size_t> site_count_;
+  std::vector<core::WebsiteDataRow> website_sites_;
+  bool website_loading_ = false, website_removing_ = false;
+  std::vector<std::string> remove_queue_;
   std::vector<std::pair<std::string, std::string>> pending_;  // until ui.ready
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };

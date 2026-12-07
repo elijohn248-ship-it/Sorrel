@@ -1,5 +1,7 @@
 #include "ui/sidebar/sitecontrols_host.h"
 
+#include "core/json.h"
+
 namespace birch::ui {
 
 void SiteControlsHost::Show(const std::string& tab_id, const std::string& json) {
@@ -28,6 +30,10 @@ void SiteControlsHost::ClosePanel() {
 }
 
 void SiteControlsHost::OpenClearCard() { page_->Send("clear.show", "{}"); }
+
+void SiteControlsHost::OpenForgetDialog(const std::string& site) {
+  page_->Send("forget.show", core::Json({{"site", site}}).dump());
+}
 
 void SiteControlsHost::SendResult(const std::string& json) {
   page_->Send("clear.result", json);

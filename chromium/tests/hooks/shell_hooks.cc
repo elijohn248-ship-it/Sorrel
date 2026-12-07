@@ -8,6 +8,7 @@
 #include "include/cef_task.h"
 #include "include/views/cef_window.h"
 
+#include "app/clear_data.h"
 #include "app/shell.h"
 #include "core/codec.h"
 #include "core/state_file.h"
@@ -463,6 +464,32 @@ BIRCH_TEST_SCENARIO(private) {
   });
   LoadStep("private on shared host", P,
            shared + "/storage?role=privshared&nonce=" + nonce, is_storage);
+  {
+    auto priv_sites = std::make_shared<std::vector<core::WebsiteDataRow>>();
+    auto priv_listed = std::make_shared<bool>(false);
+    Do("list website data while private window is open",
+       [priv_sites, priv_listed] {
+         app::ListWebsiteData([priv_sites, priv_listed](std::vector<core::WebsiteDataRow> rows) {
+           *priv_sites = std::move(rows);
+           *priv_listed = true;
+         });
+       },
+       [priv_listed] { return *priv_listed; }, 15000);
+    Then("private window excluded from website data and commands", [P, priv_sites] {
+      bool saw_private_only = false;
+      bool saw_normal = false;
+      for (const auto& row : *priv_sites) {
+        if (row.site == "private.birch.test") saw_private_only = true;
+        if (row.site == "birch.test") saw_normal = true;
+      }
+      Expect("private", "website data list excludes private profile", "no|yes",
+             YesNo(saw_private_only) + "|" + YesNo(saw_normal));
+      Expect("private", "data.manage refused in private window", "no",
+             YesNo(P()->RunCommand("data.manage")));
+      Expect("private", "site.forget refused in private window", "no",
+             YesNo(P()->RunCommand("site.forget")));
+    });
+  }
   Then("private window allows Copy Link", [P] {
     Expect("private", "tab.copyURL succeeds in private window", "yes",
            YesNo(P()->RunCommand("tab.copyURL")));

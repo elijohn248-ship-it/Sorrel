@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "core/clear_data.h"
 #include "engine/clear_data.h"
@@ -55,6 +56,13 @@ void ClearBrowsingData(const ClearRequest& request,
 // clear one site's). False when no site can be read from it.
 bool ForgetSite(const std::string& address_or_host,
                 std::function<void(const ClearReport&)> done);
+
+// Manage Website Data: lists sites with stored cookies/storage across normal
+// profiles, and removes stored cookies/storage for selected site keys (leaving
+// history, archived tabs, icons and zoom intact, as on the Mac).
+void ListWebsiteData(std::function<void(std::vector<core::WebsiteDataRow>)> done);
+void RemoveWebsiteData(const std::vector<std::string>& sites,
+                       std::function<void()> done);
 
 }  // namespace birch::app
 

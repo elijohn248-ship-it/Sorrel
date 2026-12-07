@@ -23,6 +23,8 @@ class SiteControlsHost {
   void Show(const std::string& tab_id, const std::string& json);
   // Open the Clear Browsing Data card (the keyboard shortcut).
   void OpenClearCard();
+  // Open the Forget This Site confirmation dialog (site.forget command).
+  void OpenForgetDialog(const std::string& site);
   // The result line of a clear (core::site_controls::ResultJson).
   void SendResult(const std::string& json);
   const std::string& shown_tab() const { return tab_; }

@@ -2372,25 +2372,32 @@ std::string Page::RendererKeyForTest() const {
   return RendererKeyOf(client_->browser_->GetMainFrame());
 }
 
-// The one production DevTools call that is not a fixed media subscription
-// (owner-approved 2026-11-27; never widen it to other methods or page input):
-// a fixed method name, Birch-chosen parameters, never page-supplied text.
-// There is no CEF API to clear an origin's site storage (engine/clear_data.h).
-bool Page::ClearOriginStorage(const std::string& origin,
-                              std::function<void(bool ok)> done) {
-  if (!client_->browser_ || !client_->devtools_) {
-    return false;
-  }
-  // http(s)://host[:port] with host characters only.
+namespace {
+
+bool ValidHttpOrigin(const std::string& origin) {
   std::string rest;
   if (origin.rfind("https://", 0) == 0) rest = origin.substr(8);
   else if (origin.rfind("http://", 0) == 0) rest = origin.substr(7);
-  bool valid = !rest.empty();
+  if (rest.empty()) return false;
   for (char c : rest) {
-    valid = valid && ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
-                      c == '.' || c == '-' || c == ':');
+    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+          c == '.' || c == '-' || c == ':')) {
+      return false;
+    }
   }
-  if (!valid) {
+  return true;
+}
+
+}  // namespace
+
+// Production DevTools calls beyond the fixed media subscriptions and identity
+// override (owner-approved: Storage.clearDataForOrigin 2026-11-27,
+// Storage.getUsageAndQuota 2026-12-06; never widen to other methods or page
+// input): fixed method names, Birch-chosen parameters, never page-supplied text.
+// There is no CEF API to inspect or clear an origin's site storage.
+bool Page::ClearOriginStorage(const std::string& origin,
+                              std::function<void(bool ok)> done) {
+  if (!client_->browser_ || !client_->devtools_ || !ValidHttpOrigin(origin)) {
     return false;
   }
   CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
@@ -2402,6 +2409,45 @@ bool Page::ClearOriginStorage(const std::string& origin,
   client_->pending_[id] = [done](bool ok, const std::string&) { done(ok); };
   if (client_->browser_->GetHost()->ExecuteDevToolsMethod(
           id, "Storage.clearDataForOrigin", params) == 0) {
+    client_->pending_.erase(id);
+    return false;
+  }
+  return true;
+}
+
+bool Page::GetOriginStorageUsage(
+    const std::string& origin,
+    std::function<void(bool ok, const std::vector<std::string>& types)> done) {
+  if (!client_->browser_ || !client_->devtools_ || !ValidHttpOrigin(origin)) {
+    return false;
+  }
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  params->SetString("origin", origin);
+  int id = client_->next_message_id_++;
+  client_->pending_[id] = [done](bool ok, const std::string& json) {
+    std::vector<std::string> types;
+    core::Json doc;
+    if (ok && core::ParseJson(json, &doc) && doc.is_object()) {
+      bool saw_breakdown_positive = false;
+      if (doc.contains("usageBreakdown") && doc["usageBreakdown"].is_array()) {
+        for (const core::Json& entry : doc["usageBreakdown"]) {
+          if (!entry.is_object()) continue;
+          const std::string kind = entry.value("storageType", "");
+          const double usage = entry.value("usage", 0.0);
+          if (usage > 0.0 && !kind.empty()) {
+            saw_breakdown_positive = true;
+            if (kind != "cookies") types.push_back(kind);
+          }
+        }
+      }
+      if (!saw_breakdown_positive && doc.value("usage", 0.0) > 0.0) {
+        types.push_back("other");
+      }
+    }
+    done(ok, types);
+  };
+  if (client_->browser_->GetHost()->ExecuteDevToolsMethod(
+          id, "Storage.getUsageAndQuota", params) == 0) {
     client_->pending_.erase(id);
     return false;
   }

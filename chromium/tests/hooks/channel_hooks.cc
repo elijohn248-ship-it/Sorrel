@@ -235,14 +235,20 @@ BIRCH_TEST_SCENARIO(channel) {
       "s('tab.select',{id:'x',extra:1});"
       "s('address.submit',{text:'a'.repeat(10000)});"
       "s('tab.close');"
+      "s('websitedata.remove',{site:'https://a.example/'});"
+      "s('site.forget',{site:'../x'});"
+      "s('websitedata.list',{site:'a.example'});"
       "s('tab.select',{id:'0F8FAD5B-D9CB-469F-A165-70867728950E'});"
+      "s('site.forget',{site:'never-offered.example'});"
       "return 'sent'})()");
   Sleep(1500);
   Then("bad messages refused", [base, rows] {
-    Expect("channel", "unknown/malformed messages refused", "6",
+    Expect("channel", "unknown/malformed messages refused", "9",
            std::to_string(S().refused_message - base->refused_message));
-    Expect("channel", "well-formed select of an unknown tab: accepted, ignored",
-           "1", std::to_string(S().accepted - base->accepted));
+    Expect("channel", "well-formed select of an unknown tab and unoffered site.forget: accepted, ignored",
+           "2", std::to_string(S().accepted - base->accepted));
+    Expect("channel", "site.forget unoffered site did not forget", "no",
+           YesNo(M()->last_toast() == "Birch forgot never-offered.example"));
     Expect("channel", "tabs unchanged", std::to_string(*rows),
            std::to_string(M()->sidebar_titles().size()));
     Expect("channel", "page unchanged", "yes",

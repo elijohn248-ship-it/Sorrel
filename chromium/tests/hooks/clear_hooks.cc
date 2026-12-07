@@ -9,6 +9,7 @@
 #include <memory>
 
 #include "app/clear_data.h"
+#include "app/library_data.h"
 #include "core/archive_history.h"
 #include "core/clear_data.h"
 #include "core/codec.h"
@@ -116,6 +117,46 @@ std::string CacheProbe(const std::string& nonce) {
          "');return e.length?(e[e.length-1].transferSize>0?'network':'cache'):'none'})";
 }
 
+std::vector<core::WebsiteDataRow> g_listed;
+bool g_listed_done = false;
+bool g_removed_done = false;
+
+void ListStep(const std::string& name) {
+  Do(name,
+     [] {
+       g_listed.clear();
+       g_listed_done = false;
+       app::ListWebsiteData([](std::vector<core::WebsiteDataRow> rows) {
+         g_listed = std::move(rows);
+         g_listed_done = true;
+       });
+     },
+     [] { return g_listed_done; }, 30000);
+}
+
+void RemoveSiteStep(const std::string& name, const std::string& site) {
+  Do(name,
+     [site] {
+       g_removed_done = false;
+       app::RemoveWebsiteData({site}, [] { g_removed_done = true; });
+     },
+     [] { return g_removed_done; }, 30000);
+}
+
+std::string FindSummary(const std::string& site) {
+  for (const auto& row : g_listed) {
+    if (row.site == site) return row.summary;
+  }
+  return "";
+}
+
+bool HasHistoryFor(const std::string& site) {
+  for (const auto& entry : app::library::History().List("", 1000)) {
+    if (core::SiteKeyOf(entry.url) == site) return true;
+  }
+  return false;
+}
+
 }  // namespace
 
 BIRCH_TEST_SCENARIO(clear) {
@@ -137,6 +178,42 @@ BIRCH_TEST_SCENARIO(clear) {
     Expect("clear", "site a has its cookie and storage before", "cookie/storage", Value("a0"));
     Expect("clear", "site b has its cookie and storage before", "cookie/storage", Value("b0"));
   });
+
+  // ---- Website Data list & single-site removal (two fixture hosts) ----
+  EvalStep("seed IndexedDB on site b", M, "idb",
+           "new Promise(function(done){var r=indexedDB.open('birch_wd',1);"
+           "r.onupgradeneeded=function(e){var db=e.target.result;if(!db.objectStoreNames.contains('s'))db.createObjectStore('s');};"
+           "r.onsuccess=function(e){var db=e.target.result;var tx=db.transaction('s','readwrite');"
+           "tx.objectStore('s').put('val','k');tx.oncomplete=function(){db.close();done('ok');};"
+           "tx.onerror=function(){done('txerr');};};r.onerror=function(){done('err');};})");
+  ListStep("list website data with both sites seeded");
+  Then("list shows both sites and storage kinds", [] {
+    Expect("clear", "IndexedDB seeded on site b", "ok", Value("idb"));
+    const std::string sum_a = FindSummary("birch.test");
+    const std::string sum_b = FindSummary("siteb.example");
+    Expect("clear", "list shows birch.test with Cookies",
+           "Cookies", sum_a);
+    Expect("clear", "list shows siteb.example with Cookies and Databases",
+           "Cookies, Databases", sum_b);
+  });
+  RemoveSiteStep("remove siteb.example website data", "siteb.example");
+  ListStep("list website data after removing siteb.example");
+  Visit("site a after removing siteb", a_page);
+  EvalStep("a holds after siteb removal", M, "a_keep", Holds("a", "n1"));
+  Visit("site b after removing siteb", b_page);
+  EvalStep("b cleared after siteb removal", M, "b_gone", Holds("b", "n2"));
+  Then("removing one leaves the other and keeps history", [] {
+    Expect("clear", "birch.test stays in website data list", "yes",
+           YesNo(!FindSummary("birch.test").empty()));
+    Expect("clear", "siteb.example is gone from website data list", "no",
+           YesNo(!FindSummary("siteb.example").empty()));
+    Expect("clear", "site a kept its cookie and storage", "cookie/storage", Value("a_keep"));
+    Expect("clear", "site b lost its cookie and storage", "no-cookie/no-storage", Value("b_gone"));
+    Expect("clear", "removing website data kept siteb.example history", "yes",
+           YesNo(HasHistoryFor("siteb.example")));
+  });
+  // Re-seed site b before continuing the remaining clear tests.
+  Visit("re-seed site b storage page", b_store);
 
   // ---- cache: cached after the first fetch, gone after clearing it ----
   Visit("site a (cache)", a_page);
@@ -195,6 +272,10 @@ BIRCH_TEST_SCENARIO(clear) {
            YesNo(g_clear.report.engine.storage_origins_cleared >= 1));
     Expect("clear", "cache cleared", "yes", YesNo(g_clear.report.engine.cache_cleared));
     Expect("clear", "site a's archive entries stay", "135", ArchiveLeft());
+    Expect("clear", "Forget This Site removed siteb.example history entries", "no",
+           YesNo(HasHistoryFor("siteb.example")));
+    Expect("clear", "Forget This Site kept birch.test history entries", "yes",
+           YesNo(HasHistoryFor("birch.test")));
   });
   EvalStep("a after forgetting b", M, "a4", Holds("a", "n1"));
   Visit("site b after forgetting", b_page);
@@ -204,6 +285,48 @@ BIRCH_TEST_SCENARIO(clear) {
            "cookie/storage", Value("a4"));
     Expect("clear", "site b's cookie and storage are gone", "no-cookie/no-storage",
            Value("b4"));
+  });
+
+  // ---- site.forget command with confirmation dialog ----
+  Visit("re-seed site b for site.forget command", b_store);
+  Visit("visit site b page for site.forget", b_page);
+  Then("run site.forget command", [] {
+    Expect("clear", "site.forget command succeeds on http page", "yes",
+           YesNo(M()->RunCommand("site.forget")));
+  });
+  SidebarEvalStep("forget-site confirmation dialog", M, "forget_dialog",
+                  "new Promise(function(done){var n=0;(function go(){"
+                  "var d=document.getElementById('forget-site');"
+                  "if((d&&d.open)||n++>50){"
+                  "var t=document.getElementById('forget-site-title').textContent;"
+                  "var i=document.getElementById('forget-site-info').textContent;"
+                  "document.getElementById('confirm-forget-site').click();"
+                  "return done(t+'|'+i);"
+                  "}setTimeout(go,100)})()})");
+  Do("wait for site.forget toast", [] {}, [] {
+    return M()->last_toast() == "Birch forgot siteb.example";
+  }, 15000);
+  Then("site.forget history cleared", [] {
+    Expect("clear", "site.forget removed site b history", "no",
+           YesNo(HasHistoryFor("siteb.example")));
+  });
+  Visit("site b after site.forget command", b_page);
+  EvalStep("b after site.forget command", M, "b_cmd", Holds("b", "n2"));
+  Then("site.forget command result", [] {
+    Expect("clear", "site.forget dialog shows site and Mac wording",
+           "Forget siteb.example?|Birch removes its history, archived tabs, cookies, site data, cached files and zoom level, in every space. You will be signed out of it. Open tabs stay open.",
+           Value("forget_dialog"));
+    Expect("clear", "site.forget removed site b cookie and storage", "no-cookie/no-storage",
+           Value("b_cmd"));
+  });
+  // On a non-http page, site.forget shows "Open a website first".
+  LoadStep("load bundled welcome page", M, "birch://welcome/",
+           [](const std::string& u) { return StartsWith(u, "birch://welcome"); });
+  Then("site.forget on non-http page", [] {
+    Expect("clear", "site.forget handles non-http tab", "yes",
+           YesNo(M()->RunCommand("site.forget")));
+    Expect("clear", "site.forget non-http toast", "Open a website first",
+           M()->last_toast());
   });
 
   // ---- archived tabs by range (history only) ----

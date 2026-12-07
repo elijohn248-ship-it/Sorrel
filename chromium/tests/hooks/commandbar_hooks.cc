@@ -252,6 +252,16 @@ BIRCH_TEST_SCENARIO(commandbar) {
   Then("the duplicate command row", [] {
     Expect("commandbar", "Duplicate Tab is listed in command bar", "Duplicate Tab", Value("duprow"));
   });
+  BarEval("retype Manage Website Data", "managedata", Type("Manage Website Data"));
+  BarEval("wait Manage Website Data row", "managedatawait",
+          WaitFor("[].some.call(document.querySelectorAll('#results .row .title'),function(e){return e.textContent==='Manage Website Data\\u2026'})", "'ok'"));
+  BarEval("retype Forget This Site", "forgetsite", Type("Forget This Site"));
+  BarEval("wait Forget This Site row", "forgetsitewait",
+          WaitFor("[].some.call(document.querySelectorAll('#results .row .title'),function(e){return e.textContent==='Forget This Site\\u2026'})", "'ok'"));
+  Then("website data commands listed", [] {
+    Expect("commandbar", "Manage Website Data is listed in command bar", "ok", Value("managedatawait"));
+    Expect("commandbar", "Forget This Site is listed in command bar", "ok", Value("forgetsitewait"));
+  });
   BarEval("retype reload page", "reloadagain", Type("reload page"));
   BarEval("wait reload row", "reloadwait", WaitFor("[].some.call(document.querySelectorAll('#results .row .title'),function(e){return e.textContent==='Reload Page'})", "'ok'"));
   BarEval("pick the command", "cmdpick", "(function(){var rows=[...document.querySelectorAll('#results .row[data-key]')];"

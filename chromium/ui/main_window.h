@@ -23,6 +23,7 @@
 #include "include/views/cef_window_delegate.h"
 
 #include "core/favicon_store.h"
+#include "core/clear_data.h"
 #include "core/settings.h"
 #include "core/lifecycle.h"
 #include <set>
@@ -99,6 +100,11 @@ class WindowHost {
   // Memory & Storage ▸ Cache ▸ Empty: every normal context's HTTP cache;
   // |done| runs on the UI thread afterwards.
   virtual void EmptyCache(std::function<void()> done) = 0;
+  // Memory & Storage ▸ Cookies and site data ▸ Manage…: lists and removes
+  // stored cookies/site storage across normal contexts.
+  virtual void ListWebsiteData(std::function<void(std::vector<core::WebsiteDataRow>)> done) = 0;
+  virtual void RemoveWebsiteData(const std::vector<std::string>& sites,
+                                 std::function<void()> done) = 0;
   // keybindings.json changed: every window rereads it and registers its keys.
   virtual void KeybindingsChanged() = 0;
   virtual void UpdateSidebarSettings(double edge,double overshoot,double delay,double speed) = 0;
@@ -429,6 +435,9 @@ class MainWindow : public CefWindowDelegate,
   size_t SettingsHistoryPages() override;
   void SettingsOpenHistory() override;
   void SettingsEmptyCache(std::function<void()> done) override;
+  void SettingsWebsiteDataList(std::function<void(std::vector<core::WebsiteDataRow>)> done) override;
+  void SettingsWebsiteDataRemove(const std::vector<std::string>& sites,
+                                 std::function<void()> done) override;
   std::vector<core::settings_edit::ShortcutRow> SettingsShortcuts() override;
   core::settings_edit::ShortcutCheck SettingsShortcutChange(ShortcutOp op, const std::string& command,
                                                             const std::string& stroke) override;
@@ -731,6 +740,7 @@ class MainWindow : public CefWindowDelegate,
  private:
   std::string ask_tab_, ask_id_;  // the tab asking, the question showing
   bool ask_open_ = false;         // keeps a hidden sidebar out while it shows
+  std::string pending_forget_site_;  // site offered in the Forget This Site dialog
   int64_t sidebar_outside_since_ = 0;
   std::map<std::string, Live> pages_;
   std::vector<Live> closing_;

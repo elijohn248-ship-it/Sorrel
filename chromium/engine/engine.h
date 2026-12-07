@@ -296,6 +296,12 @@ class Page {
   // False when the origin is malformed or the page has no browser yet.
   bool ClearOriginStorage(const std::string& origin,
                           std::function<void(bool ok)> done);
+  // Manage Website Data (engine/clear_data.h): sends the fixed DevTools call
+  // Storage.getUsageAndQuota for |origin| (from Birch's own visited_origins,
+  // never page-supplied) and returns non-zero storageType names.
+  bool GetOriginStorageUsage(
+      const std::string& origin,
+      std::function<void(bool ok, const std::vector<std::string>& types)> done);
   // Test runs only: Chromium's id for the renderer process hosting the main
   // frame ("" if unknown); UI pages must never share one with a web page.
   std::string RendererKeyForTest() const;

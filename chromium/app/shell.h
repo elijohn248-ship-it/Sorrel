@@ -81,6 +81,9 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   size_t SiteZoomCount() const override { return zoom_ ? zoom_->site_count() : 0; }
   void ResetSiteZooms() override;
   void EmptyCache(std::function<void()> done) override;
+  void ListWebsiteData(std::function<void(std::vector<core::WebsiteDataRow>)> done) override;
+  void RemoveWebsiteData(const std::vector<std::string>& sites,
+                         std::function<void()> done) override;
   core::ZoomStore* zoom_store() { return zoom_.get(); }
   void KeybindingsChanged() override;
   void CheckForUpdates() override {if(updater_) updater_->Check();}

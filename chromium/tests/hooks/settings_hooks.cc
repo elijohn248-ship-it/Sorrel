@@ -353,6 +353,13 @@ BIRCH_TEST_SCENARIO(settings) {
   });
 
   // ---- memory and storage --------------------------------------------------------------------------------------
+  LoadStep("seed website data site a", M, Site("a") + "/storage?role=seta&nonce=s1",
+           [](const std::string& u) { return Has(u, "/storage"); });
+  Sleep(400);
+  LoadStep("seed website data site b", M,
+           std::string("http://siteb.example:") + HttpPort() + "/storage?role=setb&nonce=s2",
+           [](const std::string& u) { return Has(u, "/storage"); });
+  Sleep(400);
   Page("tabs");
   Choose("sleep after 30 minutes", "select[data-setting=sleepTabsAfterMinutes]", "30");
   Choose("archive after 7 days", "select[data-setting=archiveAfterHours]", "168");
@@ -388,6 +395,64 @@ BIRCH_TEST_SCENARIO(settings) {
   Click("empty the cache on quit", "input[data-setting=emptyCacheOnQuit]");
   WaitSettings("cache on quit", [](const core::Settings& s) { return s.emptyCacheOnQuit; });
   Then("check cache on quit", [] { Expect("settings", "settings.json holds it", "yes", YesNo(OnDisk().emptyCacheOnQuit)); });
+  Dom("site data row count", "siterow",
+      Poll("document.getElementById('site-data-count').textContent==='2 sites'",
+           "document.getElementById('site-data-count').textContent"));
+  Click("open Manage Website Data", "#open-manage");
+  Dom("website data rows listed", "wdlist",
+      Poll("document.querySelectorAll('#wd-rows li').length===2 && document.getElementById('wd-status').textContent==='2 websites'",
+           "Array.from(document.querySelectorAll('#wd-rows li')).map(function(l){return l.dataset.site+':'+l.querySelector('.wd-stored').textContent}).join('|')+'|'+document.getElementById('wd-status').textContent"));
+  Then("shot websitedata", [] { platform::Log("settings: shot websitedata"); });
+  Sleep(900);
+  Dom("search website data", "wdsearch",
+      "(function(){var i=document.getElementById('wd-search');i.value='siteb';i.dispatchEvent(new Event('input',{bubbles:true}));"
+      "var shown=Array.from(document.querySelectorAll('#wd-rows li')).map(function(l){return l.dataset.site}).join(',');"
+      "var btn=document.getElementById('wd-remove-all').textContent;"
+      "i.value='';i.dispatchEvent(new Event('input',{bubbles:true}));"
+      "return shown+'|'+btn+'|'+document.getElementById('wd-remove-all').textContent})()");
+  Click("select siteb.example", "#wd-rows li[data-site=\"siteb.example\"]");
+  Click("remove selected site", "#wd-remove");
+  Dom("after single site removal", "wdafter1",
+      Poll("document.querySelectorAll('#wd-rows li').length===1 && document.getElementById('wd-status').textContent==='1 website'",
+           "Array.from(document.querySelectorAll('#wd-rows li')).map(function(l){return l.dataset.site}).join(',')+'|'+document.getElementById('site-data-count').textContent"));
+  Click("click Remove All", "#wd-remove-all");
+  Dom("confirm Remove All", "wdconfirm",
+      Poll("document.getElementById('wd-confirm').open",
+           "document.getElementById('wd-confirm-title').textContent+'|'+document.getElementById('wd-confirm-info').textContent"));
+  Click("confirm removal", "#wd-confirm-run");
+  Dom("after Remove All", "wdafterall",
+      Poll("document.querySelectorAll('#wd-rows li').length===0 && document.getElementById('wd-status').textContent==='No website data'",
+           "document.getElementById('wd-status').textContent+'|'+document.getElementById('site-data-count').textContent"));
+  Click("close Manage Website Data", "#wd-done");
+  Wait("Manage Website Data closed", [] { return Card() && Card()->is_open(); });
+  Dom("website data dialog closed", "wdclosed",
+      Poll("!document.getElementById('website-data').open", "String(!document.getElementById('website-data').open)"));
+  Then("test data.manage command", [] {
+    Card()->Close(false);
+    Expect("settings", "data.manage runs", "yes", YesNo(M()->RunCommand("data.manage")));
+  });
+  Dom("data.manage opened Settings and Website Data", "wdmanage",
+      Poll("document.getElementById('website-data').open && document.querySelector('#list .item[aria-selected=true]')?.dataset.section==='memory'",
+           "String(document.getElementById('website-data').open)"));
+  Click("close Manage Website Data after data.manage", "#wd-done");
+  Dom("website data closed after data.manage", "wdclosed2",
+      Poll("!document.getElementById('website-data').open", "String(!document.getElementById('website-data').open)"));
+  Then("check website data UI", [] {
+    Expect("settings", "Storage ▸ Cookies and site data counts 2 sites", "2 sites", Value("siterow"));
+    Expect("settings", "Manage Website Data lists both sites with kinds",
+           "yes", YesNo(Has(Value("wdlist"), "birch.test:Cookies") &&
+                        Has(Value("wdlist"), "siteb.example:Cookies") &&
+                        Has(Value("wdlist"), "2 websites")));
+    Expect("settings", "Manage Website Data search filters and toggles Remove All Shown",
+           "siteb.example|Remove All Shown|Remove All", Value("wdsearch"));
+    Expect("settings", "removing one site leaves the other", "birch.test|1 site", Value("wdafter1"));
+    Expect("settings", "Remove All confirmation shows Mac wording",
+           "Remove data stored by all websites?|You will be signed out of them, and their saved data and cached files are erased. History is not affected.",
+           Value("wdconfirm"));
+    Expect("settings", "Remove All empties the list", "No website data|0 sites", Value("wdafterall"));
+    Expect("settings", "data.manage opens Memory & Storage and Website Data", "true|true|true",
+           Value("wdclosed") + "|" + Value("wdmanage") + "|" + Value("wdclosed2"));
+  });
   Click("Free Up Memory", "#free-memory");
   Dom("the result line", "freed", Poll("document.getElementById('freed').textContent.indexOf('sleep')>=0", "document.getElementById('freed').textContent"));
   Then("check the result", [] {
@@ -694,9 +759,11 @@ BIRCH_TEST_SCENARIO(settings) {
       "Birch.send('settings.bool',{setting:'blockAds',enabled:false});"
       "Birch.send('settings.bool',{setting:'httpsFirst',enabled:'no'});"
       "Birch.send('settings.bool',{setting:'httpsFirst',enabled:true,path:'/tmp/x'});"
+      "Birch.send('websitedata.remove',{site:'https://a.example/'});"
+      "Birch.send('websitedata.list',{site:'a.example'});"
       "Birch.send('settings.section',{section:'../../x'});setTimeout(function(){done('sent')},900)})");
   Then("check the refusals", [] {
-    Expect("settings", "nine bad messages were refused by the channel", "9", std::to_string(engine::UiStats().refused_message - g_refused));
+    Expect("settings", "eleven bad messages were refused by the channel", "11", std::to_string(engine::UiStats().refused_message - g_refused));
     Expect("settings", "no limit changed", "30/168/true",
            std::to_string(static_cast<int>(S().sleepTabsAfterMinutes)) + "/" + std::to_string(static_cast<int>(S().archiveAfterHours)) + "/" +
                (S().blockAds ? "true" : "false"));
@@ -751,6 +818,8 @@ BIRCH_TEST_SCENARIO(settings) {
     Expect("settings", "settings.open does nothing there", "no", YesNo(priv->get()->RunCommand("settings.open")));
     Expect("settings", "Ctrl+, does nothing there", "no", YesNo(priv->get()->HandleStroke("ctrl+,")));
     Expect("settings", "settings.storage does nothing there", "no", YesNo(priv->get()->RunCommand("settings.storage")));
+    Expect("settings", "data.manage does nothing there", "no", YesNo(priv->get()->RunCommand("data.manage")));
+    Expect("settings", "site.forget does nothing there", "no", YesNo(priv->get()->RunCommand("site.forget")));
     Expect("settings", "its sidebar menu hides Settings…", "true", Value("privmenu"));
     Expect("settings", "the normal window's card is unaffected", "yes", YesNo(Card() && Card()->is_open()));
   });

@@ -7,6 +7,7 @@
 #define BIRCH_CORE_CLEAR_DATA_H_
 
 #include <cstdint>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -38,6 +39,17 @@ bool ClearArchiveFile(const std::string& profile_dir, int64_t since,
 // The site key of an address or a bare host ("https://www.a.example.com/x",
 // "a.example.com" -> "example.com"); "" when it has none.
 std::string SiteKeyOf(const std::string& address_or_host);
+
+// Summarizes Chromium storage kinds ("cookies", "local_storage", "indexeddb",
+// "service_workers", "cache_storage", ...) using the Mac's Manage Website Data
+// labels ("Cookies, Local storage, Databases, Offline data, Cache" or "Other data").
+std::string FormatSiteDataSummary(const std::set<std::string>& storage_types);
+
+// One site with stored data (Manage Website Data: core/settings_edit + UI).
+struct WebsiteDataRow {
+  std::string site;
+  std::string summary;
+};
 
 }  // namespace birch::core
 

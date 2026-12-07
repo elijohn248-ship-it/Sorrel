@@ -1063,7 +1063,7 @@ def test_settings():
     shot2 = os.path.join(A.out, f"settings-shortcuts-{A.platform}.png")
     log = os.path.join(scratch, "app.log")
     pages = ["general", "privacy", "websites", "tabs", "sidebar", "memory", "extensions", "shortcuts", "updates", "search"]
-    wanted = [f"{p}-{look}" for look in ("light", "dark") for p in pages]
+    wanted = ["websitedata"] + [f"{p}-{look}" for look in ("light", "dark") for p in pages]
 
     def take_shots():
         for name in wanted:
@@ -1077,7 +1077,8 @@ def test_settings():
 
     import threading
     threading.Thread(target=take_shots, daemon=True).start()
-    run = run_app("settings", {"BIRCH_TEST": "settings"}, 600, home=home, scratch=scratch,
+    run = run_app("settings", {"BIRCH_TEST": "settings", "BIRCH_HOSTMAP": "siteb.example"},
+                  600, home=home, scratch=scratch,
                   marker="settings: shot shortcuts", during=lambda _p: screenshot(shot2))
     reqs = server_requests()[before:]
     host = "nohttps.birch-fixture.example.com"

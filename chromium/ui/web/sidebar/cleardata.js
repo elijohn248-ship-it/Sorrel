@@ -203,4 +203,34 @@
 
   document.getElementById("tabs").after(card);
   refresh();
+
+  // Forget This Site confirmation dialog (site.forget command, Library.swift).
+  const forgetDialog = document.getElementById("forget-site");
+  const forgetTitle = document.getElementById("forget-site-title");
+  const forgetInfo = document.getElementById("forget-site-info");
+  let pendingForgetSite = "";
+
+  Birch.on("forget.show", (data) => {
+    const site = data && typeof data.site === "string" ? data.site : "";
+    if (!site) return;
+    pendingForgetSite = site;
+    forgetTitle.textContent = "Forget " + site + "?";
+    forgetInfo.textContent =
+      "Birch removes its history, archived tabs, cookies, site data, cached files and zoom level, in every space. You will be signed out of it. Open tabs stay open.";
+    forgetDialog.showModal();
+    BirchMotion.enter(forgetDialog);
+  });
+  document.getElementById("cancel-forget-site").addEventListener("click", () => {
+    pendingForgetSite = "";
+    forgetDialog.close();
+  });
+  document.getElementById("confirm-forget-site").addEventListener("click", () => {
+    const site = pendingForgetSite;
+    pendingForgetSite = "";
+    forgetDialog.close();
+    if (site) Birch.send("site.forget", { site });
+  });
+  forgetDialog.addEventListener("close", () => {
+    if (!forgetDialog.open) pendingForgetSite = "";
+  });
 })();

@@ -1,4 +1,5 @@
 #include "app/shell.h"
+#include "app/clear_data.h"
 #include "app/library_data.h"
 #include "app/site_controls.h"
 
@@ -713,6 +714,15 @@ void Shell::EmptyCache(std::function<void()> done) {
     platform::Log(std::string("settings: cache emptied=") + (outcome.cache_cleared ? "yes" : "no"));
     if (done) done();
   });
+}
+
+void Shell::ListWebsiteData(std::function<void(std::vector<core::WebsiteDataRow>)> done) {
+  app::ListWebsiteData(std::move(done));
+}
+
+void Shell::RemoveWebsiteData(const std::vector<std::string>& sites,
+                              std::function<void()> done) {
+  app::RemoveWebsiteData(sites, std::move(done));
 }
 
 void Shell::KeybindingsChanged() {

@@ -232,6 +232,7 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kSiteBlockSet:
     case uc::Kind::kClearRun:
     case uc::Kind::kClearForget:
+    case uc::Kind::kSiteForget:
     case uc::Kind::kUbolOpen:
       actions_->SiteControl(m);
       break;
@@ -300,6 +301,8 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kSettingsListRemove:
     case uc::Kind::kSettingsHistory:
     case uc::Kind::kSettingsEmptyCache:
+    case uc::Kind::kWebsiteDataList:
+    case uc::Kind::kWebsiteDataRemove:
     case uc::Kind::kShortcutSet:
     case uc::Kind::kShortcutReset:
     case uc::Kind::kShortcutResetAll:

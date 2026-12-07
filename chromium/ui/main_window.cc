@@ -390,6 +390,30 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     message.text=sidebar_mode_=="pinned"?"hidden":"pinned";SidebarAction(message);
   } else if (id == "data.clear" || id == "data.clearRecent" || id == "history.clear") {
     ShowClearData();
+  } else if (id == "data.manage") {
+    if (ctx_.is_private || !settings_ || destroyed_ || closing_window_) return false;
+    ClosePeek();
+    if (find_open()) find_->Close(false);
+    if (import_ && import_->is_open()) import_->Close(false);
+    settings_->ShowWebsiteData();
+  } else if (id == "site.forget") {
+    if (ctx_.is_private || !sidebar_ || destroyed_ || closing_window_) return false;
+    std::optional<std::string> sel = selected_id();
+    std::optional<std::string> url = sel ? UrlOf(*sel) : std::nullopt;
+    const std::string site = (url && (url->rfind("http://", 0) == 0 || url->rfind("https://", 0) == 0))
+                                 ? core::SiteKeyOf(*url) : std::string();
+    if (site.empty()) {
+      Toast("Open a website first");
+      return true;
+    }
+    pending_forget_site_ = site;
+    sidebar_->site_controls().OpenForgetDialog(site);
+    if (sidebar_mode_ == "hidden") {
+      core::ui_channel::Message message;
+      message.action = "sidebar.mode";
+      message.text = "peeking";
+      SidebarAction(message);
+    }
   } else if (id == "tabs.sleepSpace") {
     const size_t slept = ctx_.host->SleepSpace(this, ctx_.session.current_space_id);
     Toast(slept == 0 ? "No other tabs in this space to put to sleep" :

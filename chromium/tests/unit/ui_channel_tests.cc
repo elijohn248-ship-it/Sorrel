@@ -8,6 +8,7 @@
 #include <string>
 
 #include "core/asks.h"
+#include "core/clear_data.h"
 #include "core/extension_id.h"
 #include "core/favicon_store.h"
 #include "core/json.h"
@@ -246,7 +247,7 @@ int main() {
     Check("downloads state JSON", "yes",
           ok && j["running"] == 1 && j["rows"].size() == 1 ? "yes" : "no");
   }
-  Check("names listed", "78", std::to_string(uc::Names().size()));
+  Check("names listed", "81", std::to_string(uc::Names().size()));
   {
     uc::ParseResult r =
         Parse("tab.select", "{\"id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}");
@@ -376,6 +377,28 @@ int main() {
           Verdict("clear.forget", "{\"id\":\"https://example.com/\"}"));
     Check("clear.forget with extra address", "refused",
           Verdict("clear.forget", "{\"id\":" + id + ",\"address\":\"https://example.com/\"}"));
+    Check("websitedata.list", "accepted", Verdict("websitedata.list", "{}"));
+    Check("websitedata.list with extra field", "refused",
+          Verdict("websitedata.list", "{\"site\":\"example.com\"}"));
+    Check("websitedata.remove", "accepted",
+          Verdict("websitedata.remove", "{\"site\":\"example.com\"}"));
+    Check("websitedata.remove with URL", "refused",
+          Verdict("websitedata.remove", "{\"site\":\"https://example.com/\"}"));
+    Check("websitedata.remove without site", "refused",
+          Verdict("websitedata.remove", "{}"));
+    Check("site.forget", "accepted", Verdict("site.forget", "{\"site\":\"example.com\"}"));
+    Check("site.forget with traversal", "refused",
+          Verdict("site.forget", "{\"site\":\"../etc/passwd\"}"));
+    Check("site.forget with extra field", "refused",
+          Verdict("site.forget", "{\"site\":\"example.com\",\"extra\":1}"));
+    Check("site data summary: cookies + storage", "Cookies, Local storage",
+          birch::core::FormatSiteDataSummary({"cookies", "local_storage"}));
+    Check("site data summary: databases + offline + cache", "Databases, Offline data, Cache",
+          birch::core::FormatSiteDataSummary({"indexeddb", "websql", "service_workers", "cache_storage"}));
+    Check("site data summary: fallback", "Other data",
+          birch::core::FormatSiteDataSummary({"shared_storage"}));
+    Check("WebsiteDataStateJson", "{\"loading\":false,\"removing\":false,\"sites\":[{\"site\":\"example.com\",\"summary\":\"Cookies\"}]}",
+          birch::core::settings_edit::WebsiteDataStateJson(false, false, {{"example.com", "Cookies"}}));
   }
   // core/asks: which schemes skip the question when clicked, scheme shape,
   // what the card is sent.

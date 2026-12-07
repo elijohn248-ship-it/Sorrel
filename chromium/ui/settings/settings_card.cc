@@ -62,6 +62,7 @@ void SettingsCard::Show(const std::string& section) {
   if (!section.empty()) section_ = section;
   if (open_) {
     Refresh();
+    if (section_ == "memory") LoadWebsiteData(false);
     return;
   }
   open_ = true;
@@ -71,8 +72,16 @@ void SettingsCard::Show(const std::string& section) {
   SetOverlayVisible(true);
   Place();
   Send();
+  if (section_ == "memory") LoadWebsiteData(false);
   page_->Focus();
   platform::Log("settings: opened");
+}
+
+void SettingsCard::ShowWebsiteData() {
+  if (closing_ || !overlay_) return;
+  Show("memory");
+  Deliver("websitedata.show", "{}");
+  LoadWebsiteData(true);
 }
 
 void SettingsCard::Close(bool give_back) {
@@ -137,6 +146,17 @@ void SettingsCard::Freed(const std::string& text) {
   Refresh();
 }
 
+void SettingsCard::Deliver(const std::string& name, const std::string& json) {
+  if (page_->ready()) {
+    page_->Send(name, json);
+    return;
+  }
+  pending_.erase(std::remove_if(pending_.begin(), pending_.end(),
+                                [&](const auto& p) { return p.first == name; }),
+                 pending_.end());
+  pending_.emplace_back(name, json);
+}
+
 void SettingsCard::Send() {
   se::SettingsView view;
   view.settings = host_->SettingsNow();
@@ -152,16 +172,48 @@ void SettingsCard::Send() {
   view.shortcuts = host_->SettingsShortcuts();
   view.zoom_sites = host_->SettingsZoomSites();
   view.history_pages = host_->SettingsHistoryPages();
+  view.site_count = site_count_;
   view.cache = cache_;
-  const std::string json = se::SettingsStateJson(view);
-  if (page_->ready()) {
-    page_->Send("settings.state", json);
+  Deliver("settings.state", se::SettingsStateJson(view));
+}
+
+void SettingsCard::SendWebsiteData() {
+  Deliver("websitedata.state",
+          se::WebsiteDataStateJson(website_loading_, website_removing_, website_sites_));
+}
+
+void SettingsCard::LoadWebsiteData(bool notify_loading) {
+  if (website_loading_) return;
+  website_loading_ = true;
+  if (notify_loading) SendWebsiteData();
+  host_->SettingsWebsiteDataList([this, alive = alive_](std::vector<core::WebsiteDataRow> sites) {
+    if (!*alive) return;
+    website_loading_ = false;
+    website_sites_ = std::move(sites);
+    site_count_ = website_sites_.size();
+    if (open_) {
+      SendWebsiteData();
+      Send();
+    }
+  });
+}
+
+void SettingsCard::DrainWebsiteRemoveQueue() {
+  if (remove_queue_.empty()) {
+    website_removing_ = false;
+    if (open_) {
+      LoadWebsiteData(true);
+    } else {
+      website_loading_ = false;
+    }
     return;
   }
-  pending_.erase(std::remove_if(pending_.begin(), pending_.end(),
-                                [](const auto& p) { return p.first == "settings.state"; }),
-                 pending_.end());
-  pending_.emplace_back("settings.state", json);
+  std::vector<std::string> batch;
+  batch.swap(remove_queue_);
+  host_->SettingsWebsiteDataRemove(batch, [this, alive = alive_] {
+    if (!*alive) return;
+    DrainWebsiteRemoveQueue();
+  });
 }
 
 // ---- messages ------------------------------------------------------------------------------------
@@ -205,6 +257,7 @@ void SettingsCard::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kSettingsSection:
       section_ = m.text;
       StopRecording();
+      if (section_ == "memory") LoadWebsiteData(false);
       break;
     case uc::Kind::kSettingsClose:
       Close(true);
@@ -245,6 +298,19 @@ void SettingsCard::OnUiMessage(const uc::Message& m) {
         cache_ = "Emptied";
         Refresh();
       });
+      break;
+    case uc::Kind::kWebsiteDataList:
+      LoadWebsiteData(true);
+      break;
+    case uc::Kind::kWebsiteDataRemove:
+      if (std::find(remove_queue_.begin(), remove_queue_.end(), m.text) == remove_queue_.end()) {
+        remove_queue_.push_back(m.text);
+      }
+      if (!website_removing_) {
+        website_removing_ = true;
+        SendWebsiteData();
+        DrainWebsiteRemoveQueue();
+      }
       break;
     case uc::Kind::kUpdateCheck:
       host_->SettingsUpdateCheck();

@@ -321,7 +321,18 @@ std::string SettingsStateJson(const SettingsView& v) {
               {"popupAllowed", popup_allowed},
               {"zoomSites", v.zoom_sites},
               {"historyPages", v.history_pages},
+              {"siteCount", v.site_count ? Json(*v.site_count) : Json(nullptr)},
               {"cache", v.cache}};
+  return out.dump(-1, ' ', false, Json::error_handler_t::replace);
+}
+
+std::string WebsiteDataStateJson(bool loading, bool removing,
+                                 const std::vector<WebsiteDataRow>& sites) {
+  Json list = Json::array();
+  for (const WebsiteDataRow& row : sites) {
+    list.push_back({{"site", row.site}, {"summary", row.summary}});
+  }
+  Json out = {{"loading", loading}, {"removing", removing}, {"sites", list}};
   return out.dump(-1, ' ', false, Json::error_handler_t::replace);
 }
 

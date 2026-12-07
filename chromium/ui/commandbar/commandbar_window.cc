@@ -153,7 +153,8 @@ const std::set<std::string>& Supported() {
                                "sidebar.toggle", "mini.expand", "split.add", "split.separate", "split.removeTab",
                                "split.focusNext", "split.focusPrevious", "split.rotate", "split.swap", "split.peek", "library.archive", "library.open", "library.downloads", "downloads.show", "history.show", "archive.now", "tabs.sleepNow", "tabs.sleepSpace", "config.reload",
                                "find.show", "find.next", "find.previous", "import.browser",
-                               "settings.open", "settings.storage", "data.clearRecent", "mini.new", "space.new"};
+                               "settings.open", "settings.storage", "data.clearRecent", "data.manage", "site.forget",
+                               "mini.new", "space.new"};
     for (int i = 1; i <= 9; ++i) {
       s.insert("tab.select." + std::to_string(i));
       s.insert("space." + std::to_string(i));
@@ -414,6 +415,7 @@ core::SuggestInput MainWindow::BarSuggestInput(const std::string& text) {
         (ctx_.is_private && (id == "library.archive" || id == "history.show" ||
                             id == "import.browser" || id == "settings.open" ||
                             id == "settings.storage" || id == "data.clearRecent" ||
+                            id == "data.manage" || id == "site.forget" ||
                             id == "mini.new" || id == "space.new" ||
                             id == "tab.togglePin" || id == "tab.toggleFavorite"))) continue;
     std::string hint = Keys().DisplayAll(c.id, core::StrokeStyle::kPc);

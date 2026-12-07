@@ -21,14 +21,27 @@
 //    (origins of pages loaded since Birch started, memory only, not for
 //    private pages) and needs a loaded page in that context; origins in a
 //    context with no loaded page are counted in storage_unreachable.
+//  - Listing sites with stored data (ListStoredSites): visits cookies via
+//    CefCookieManager::VisitAllCookies (exact across restarts) and queries
+//    Storage.getUsageAndQuota for visited_origins() when a live page exists
+//    in that context (covers quota-managed storage: IndexedDB, FileSystem,
+//    Service Workers, Cache Storage; Chromium's QuotaManager does not report
+//    DOM localStorage). Private contexts are never included.
 #ifndef BIRCH_ENGINE_CLEAR_DATA_H_
 #define BIRCH_ENGINE_CLEAR_DATA_H_
 
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace birch::engine {
+
+struct StoredSite {
+  std::string site;
+  std::string summary;
+  bool has_cookies = false;
+};
 
 struct ClearScope {
   bool cookies = false;
@@ -52,6 +65,11 @@ struct ClearOutcome {
 // UI thread; |done| runs on the UI thread when everything finished.
 void ClearStoredData(const ClearScope& scope,
                      std::function<void(const ClearOutcome&)> done);
+
+// Lists every website with stored cookies or site storage across normal
+// stored profiles (never private profiles), grouped by core::SiteKeyOf.
+// UI thread; |done| runs on the UI thread.
+void ListStoredSites(std::function<void(const std::vector<StoredSite>&)> done);
 
 }  // namespace birch::engine
 
