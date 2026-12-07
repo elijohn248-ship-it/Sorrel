@@ -45,6 +45,7 @@
 #include "ui/rounded_card.h"
 #include "ui/settings/settings_card.h"
 #include "ui/window_actions.h"
+#include "ui/window_identity.h"
 
 namespace birch::ui {
 
@@ -472,6 +473,12 @@ class MainWindow : public CefWindowDelegate,
   void OnWindowCreated(CefRefPtr<CefWindow> window) override;
   void OnWindowDestroyed(CefRefPtr<CefWindow> window) override;
   bool CanClose(CefRefPtr<CefWindow> window) override;
+#if defined(__linux__)
+  bool GetLinuxWindowProperties(CefRefPtr<CefWindow>,
+                                CefLinuxWindowProperties& properties) override {
+    return FillLinuxWindowIdentity(properties);
+  }
+#endif
 #if defined(__linux__)
   bool IsFrameless(CefRefPtr<CefWindow>) override { return true; }
 #endif

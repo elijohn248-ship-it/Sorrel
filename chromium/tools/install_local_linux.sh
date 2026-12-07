@@ -125,7 +125,7 @@ Terminal=false
 Categories=Network;WebBrowser;
 MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
 StartupNotify=true
-StartupWMClass=Birch
+StartupWMClass=birch
 EOF
 mv "$data/applications/birch.desktop.new" "$data/applications/birch.desktop"
 command -v update-desktop-database >/dev/null && update-desktop-database "$data/applications" || true
