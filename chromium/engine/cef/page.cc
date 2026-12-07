@@ -2206,6 +2206,20 @@ void Page::EndLocation() {
 void Page::SetPopupAllowCheck(std::function<bool(const std::string&)> check) {
   client_->popup_allowed_ = std::move(check);
 }
+namespace {
+int g_print_requests = 0;
+}  // namespace
+int PrintRequestsForTest() { return g_print_requests; }
+bool Page::Print() {
+  if (!client_ || !client_->browser_) return false;
+  if (platform::IsTestRun()) {
+    ++g_print_requests;  // never open a print dialog under test
+    platform::Log("print: the print dialog would open");
+    return true;
+  }
+  client_->browser_->GetHost()->Print();
+  return true;
+}
 bool Page::Zoom(int direction) {
   if (!client_ || !client_->browser_ || !profile_) return false;
   const double now = zoom_factor();

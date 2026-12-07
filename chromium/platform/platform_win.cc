@@ -6,6 +6,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 
+#include <cctype>
 #include <ctime>
 #include <string>
 
@@ -181,6 +182,60 @@ bool ShowInFileManager(const std::string& path) {
   HINSTANCE r = ShellExecuteW(nullptr, L"open", L"explorer.exe", args.c_str(),
                               nullptr, SW_SHOWNORMAL);
   return reinterpret_cast<INT_PTR>(r) > 32;
+}
+
+namespace {
+// The App Paths registration of |exe| ("firefox.exe"): its default value.
+std::wstring AppPath(const std::wstring& exe) {
+  const std::wstring key = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + exe;
+  for (HKEY root : {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE}) {
+    wchar_t buffer[MAX_PATH * 2];
+    DWORD size = sizeof(buffer) - sizeof(wchar_t);
+    DWORD type = 0;
+    if (RegGetValueW(root, key.c_str(), nullptr, RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND, &type,
+                     buffer, &size) != ERROR_SUCCESS) {
+      continue;
+    }
+    std::wstring path(buffer);
+    if (path.size() >= 2 && path.front() == L'"' && path.back() == L'"') path = path.substr(1, path.size() - 2);
+    DWORD attrs = GetFileAttributesW(path.c_str());
+    if (attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY)) return path;
+  }
+  return std::wstring();
+}
+}  // namespace
+
+BrowserLaunch OpenInBrowser(const std::string& name, const std::string& url) {
+  if (url.rfind("http://", 0) != 0 && url.rfind("https://", 0) != 0) return BrowserLaunch::kFailed;
+  if (name.empty() || name.find_first_of("/\\:") != std::string::npos) return BrowserLaunch::kNotInstalled;
+  std::string lower = name;
+  for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  std::wstring exe;
+  for (const std::string& candidate : {name, lower, lower.substr(0, lower.find(' '))}) {
+    exe = AppPath(Wide(candidate) + L".exe");
+    if (!exe.empty()) break;
+  }
+  if (exe.empty()) return BrowserLaunch::kNotInstalled;
+  if (IsTestRun()) {
+    const std::wstring home = Wide(ProfileDir());
+    if (exe.size() <= home.size() || _wcsnicmp(exe.c_str(), home.c_str(), home.size()) != 0) {
+      Log("fallback browser: refused to start a program outside the test profile");
+      return BrowserLaunch::kFailed;
+    }
+  }
+  // CreateProcess with the program named apart from the command line: the
+  // URL is one quoted argument and no shell reads it (http/https has no quotes).
+  if (url.find('"') != std::string::npos) return BrowserLaunch::kFailed;
+  std::wstring command = L"\"" + exe + L"\" \"" + Wide(url) + L"\"";
+  STARTUPINFOW startup = {sizeof(startup)};
+  PROCESS_INFORMATION info = {};
+  if (!CreateProcessW(exe.c_str(), &command[0], nullptr, nullptr, FALSE, DETACHED_PROCESS, nullptr, nullptr,
+                      &startup, &info)) {
+    return BrowserLaunch::kFailed;
+  }
+  CloseHandle(info.hThread);
+  CloseHandle(info.hProcess);
+  return BrowserLaunch::kLaunched;
 }
 
 void SetWindowCornerRadius(unsigned long, int) {}  // Windows rounds its own windows
