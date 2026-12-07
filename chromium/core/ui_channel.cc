@@ -116,6 +116,7 @@ const std::vector<Schema>& Schemas() {
       {"settings.list.remove", Kind::kSettingsListRemove, {{"list", Type::kSettingList}, {"site", Type::kSite}}},
       {"settings.history", Kind::kSettingsHistory, {}},
       {"settings.cache.empty", Kind::kSettingsEmptyCache, {}},
+      {"settings.defaultbrowser", Kind::kSettingsDefaultBrowser, {}},
   };
   return schemas;
 }

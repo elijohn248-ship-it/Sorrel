@@ -6,6 +6,7 @@
 #include <set>
 
 #include "core/codec.h"
+#include "core/json.h"
 #include "core/typed_url.h"
 
 namespace birch::core {
@@ -66,7 +67,78 @@ void Seal(std::vector<SuggestResult>* rows) {
   }
 }
 
+std::vector<std::string> ShownSuggestions(const SuggestInput& in,
+                                          const std::string& q) {
+  if (in.suggestions.empty()) return {};
+  if (in.suggestions_for == q) return in.suggestions;
+  if (q.size() < 2 || in.suggestions_for.empty()) return {};
+  const std::string lower = ToLowerAscii(q);
+  std::vector<std::string> filtered;
+  for (const std::string& s : in.suggestions) {
+    if (ToLowerAscii(s).rfind(lower, 0) == 0) filtered.push_back(s);
+  }
+  return filtered;
+}
+
 }  // namespace
+
+std::string FillSuggestTemplate(const std::string& tmpl,
+                                const std::string& query) {
+  std::string q = TrimSpaces(query);
+  if (q.empty() || tmpl.empty()) return {};
+  std::string encoded = EncodeQuery(q, /*space_to_plus=*/false);
+  std::string out = tmpl;
+  size_t pos = 0;
+  bool replaced = false;
+  while ((pos = out.find("%s", pos)) != std::string::npos) {
+    out.replace(pos, 2, encoded);
+    pos += encoded.size();
+    replaced = true;
+  }
+  return replaced ? out : std::string();
+}
+
+std::string SuggestionUrl(const std::string& search_template,
+                          const std::string& query) {
+  std::string q = TrimSpaces(query);
+  if (q.empty()) return {};
+  std::string probe = search_template;
+  size_t pos = probe.find("%s");
+  if (pos != std::string::npos) probe.replace(pos, 2, "x");
+  std::string host = ToLowerAscii(HostOfUrl(probe));
+  if (host.find("google") != std::string::npos) {
+    return FillSuggestTemplate(
+        "https://suggestqueries.google.com/complete/search?client=firefox&q=%s", q);
+  }
+  if (host.find("brave") != std::string::npos) {
+    return FillSuggestTemplate("https://search.brave.com/api/suggest?q=%s", q);
+  }
+  return FillSuggestTemplate("https://duckduckgo.com/ac/?type=list&q=%s", q);
+}
+
+std::vector<std::string> ParseSuggestionsJson(const std::string& body) {
+  std::vector<std::string> out;
+  Json doc;
+  if (!ParseJson(body, &doc) || !doc.is_array() || doc.size() < 2 ||
+      !doc[1].is_array()) {
+    return out;
+  }
+  for (const Json& item : doc[1]) {
+    if (!item.is_string()) continue;
+    std::string s = TrimSpaces(item.get<std::string>());
+    if (s.empty() || s.size() > 256) continue;
+    bool ok = true;
+    for (unsigned char c : s) {
+      if (c < 0x20 || c == 0x7F) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) out.push_back(std::move(s));
+    if (out.size() >= 10) break;
+  }
+  return out;
+}
 
 std::vector<HistoryEntry> SearchHistory(const std::vector<HistoryEntry>& all,
                                         const std::string& query, size_t limit,
@@ -164,6 +236,20 @@ std::vector<SuggestResult> Suggest(const SuggestInput& in) {
     out.push_back(r);
     seen.insert(*typed);
     out.push_back(search);
+    const std::string q_lower = ToLowerAscii(q);
+    size_t added = 0;
+    for (const std::string& s : ShownSuggestions(in, q)) {
+      if (ToLowerAscii(s) == q_lower) continue;
+      SuggestResult r;
+      r.key = "suggest:" + ToLowerAscii(s);
+      r.kind = "search";
+      r.title = s;
+      r.subtitle = "Suggestion";
+      r.action = SuggestResult::Action::kGo;
+      r.target = SearchUrl(in.search_template, s);
+      out.push_back(std::move(r));
+      if (++added == 4) break;
+    }
   } else {
     // The best-visited page whose host starts with the text.
     std::string lower = ToLowerAscii(q);
@@ -184,6 +270,20 @@ std::vector<SuggestResult> Suggest(const SuggestInput& in) {
       }
     }
     out.push_back(search);
+    const std::string q_lower = ToLowerAscii(q);
+    size_t added = 0;
+    for (const std::string& s : ShownSuggestions(in, q)) {
+      if (ToLowerAscii(s) == q_lower) continue;
+      SuggestResult r;
+      r.key = "suggest:" + ToLowerAscii(s);
+      r.kind = "search";
+      r.title = s;
+      r.subtitle = "Suggestion";
+      r.action = SuggestResult::Action::kGo;
+      r.target = SearchUrl(in.search_template, s);
+      out.push_back(std::move(r));
+      if (++added == 4) break;
+    }
   }
   std::vector<std::string> words = Words(ToLowerAscii(q));
   auto matches = [&](const std::vector<std::string>& strings) {

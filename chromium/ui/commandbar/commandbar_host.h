@@ -16,6 +16,7 @@
 
 #include "core/suggest.h"
 #include "core/ui_channel.h"
+#include "engine/engine.h"
 #include "engine/ui_page.h"
 
 namespace birch::ui {
@@ -25,6 +26,8 @@ class CommandBarActions {
   virtual ~CommandBarActions() = default;
   // What the bar may list for |text| right now.
   virtual core::SuggestInput BarSuggestInput(const std::string& text) = 0;
+  virtual bool BarSearchSuggestionsEnabled() const = 0;
+  virtual std::string BarSearchTemplate() const = 0;
   // The bar chose an address (already resolved), a tab or a command.
   virtual void BarGo(const std::string& url) = 0;
   virtual void BarSelectTab(const std::string& id) = 0;
@@ -73,6 +76,8 @@ class CommandBarHost : public engine::UiPageObserver {
  private:
   void Send(const std::string& name, const std::string& json);
   void FlushPending();
+  void CancelSuggestions();
+  void ScheduleSuggestions(const std::string& raw, bool can_suggest);
 
   CommandBarActions* actions_;
   bool is_private_;
@@ -81,6 +86,12 @@ class CommandBarHost : public engine::UiPageObserver {
   std::vector<core::SuggestResult> results_;
   std::vector<std::string> switcher_ids_;
   std::vector<std::pair<std::string, std::string>> pending_;  // until ui.ready
+  std::vector<std::string> suggestions_;
+  std::string suggestions_for_;
+  std::string last_query_;
+  int suggest_generation_ = 0;
+  std::unique_ptr<engine::SuggestionRequest> suggest_req_;
+  std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 
 }  // namespace birch::ui

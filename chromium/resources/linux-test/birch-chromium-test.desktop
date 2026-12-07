@@ -2,8 +2,9 @@
 Type=Application
 Name=Birch Chromium Test
 Comment=Early Birch interface test; browser features are incomplete
-Exec=/usr/bin/birch-chromium-test
+Exec=/usr/bin/birch-chromium-test %u
 Icon=birch-chromium-test
 Terminal=false
 Categories=Network;WebBrowser;
+MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
 StartupNotify=true

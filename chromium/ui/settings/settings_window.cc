@@ -163,6 +163,16 @@ se::ShortcutCheck MainWindow::SettingsShortcutChange(ShortcutOp op, const std::s
   return check;
 }
 
+platform::DefaultBrowserInfo MainWindow::SettingsDefaultBrowser() {
+  return ctx_.is_private ? platform::DefaultBrowserInfo{}
+                         : ctx_.host->DefaultBrowserStatus();
+}
+
+std::string MainWindow::SettingsMakeDefaultBrowser() {
+  return ctx_.is_private ? "Settings are not available in a private window."
+                         : ctx_.host->MakeDefaultBrowser();
+}
+
 void MainWindow::SettingsRecording(bool on) {
   if (!window_) return;
   if (on) {

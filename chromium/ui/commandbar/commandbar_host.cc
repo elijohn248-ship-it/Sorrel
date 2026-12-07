@@ -1,10 +1,28 @@
 #include "ui/commandbar/commandbar_host.h"
 
+#include "include/cef_task.h"
+
+#include "core/codec.h"
+#include "core/typed_url.h"
 #include "platform/platform.h"
 
 namespace birch::ui {
 
 namespace uc = core::ui_channel;
+
+namespace {
+
+class SuggestTask : public CefTask {
+ public:
+  explicit SuggestTask(std::function<void()> fn) : fn_(std::move(fn)) {}
+  void Execute() override { fn_(); }
+
+ private:
+  std::function<void()> fn_;
+  IMPLEMENT_REFCOUNTING(SuggestTask);
+};
+
+}  // namespace
 
 CommandBarHost::CommandBarHost(CommandBarActions* actions, bool is_private)
     : actions_(actions),
@@ -13,7 +31,10 @@ CommandBarHost::CommandBarHost(CommandBarActions* actions, bool is_private)
       // the page then draws the Mac's rounded, shadowed panel itself.
       page_(engine::UiPage::Create("commandbar", this, 0, is_private, true)) {}
 
-CommandBarHost::~CommandBarHost() = default;
+CommandBarHost::~CommandBarHost() {
+  *alive_ = false;
+  CancelSuggestions();
+}
 
 void CommandBarHost::Send(const std::string& name, const std::string& json) {
   if (page_->ready()) {
@@ -31,9 +52,76 @@ void CommandBarHost::FlushPending() {
   }
 }
 
+void CommandBarHost::CancelSuggestions() {
+  ++suggest_generation_;
+  if (suggest_req_) {
+    suggest_req_->Cancel();
+    suggest_req_.reset();
+  }
+  suggestions_.clear();
+  suggestions_for_.clear();
+  last_query_.clear();
+}
+
+void CommandBarHost::ScheduleSuggestions(const std::string& raw, bool can_suggest) {
+  const int generation = ++suggest_generation_;
+  if (suggest_req_) {
+    suggest_req_->Cancel();
+    suggest_req_.reset();
+  }
+  if (!can_suggest || is_private_ ||
+      (mode_ != Mode::kNew && mode_ != Mode::kEdit) ||
+      !actions_->BarSearchSuggestionsEnabled()) {
+    return;
+  }
+  const std::string q = core::TrimSpaces(raw);
+  if (q.size() < 2) return;
+  CefPostDelayedTask(
+      TID_UI,
+      new SuggestTask([this, alive = alive_, generation, q] {
+        if (!*alive || generation != suggest_generation_ || is_private_ ||
+            (mode_ != Mode::kNew && mode_ != Mode::kEdit) ||
+            !actions_->BarSearchSuggestionsEnabled()) {
+          return;
+        }
+        std::string url;
+        if (platform::IsTestRun()) {
+          const std::string test_tmpl = platform::Env("BIRCH_SUGGEST_URL");
+          if (!test_tmpl.empty()) url = core::FillSuggestTemplate(test_tmpl, q);
+        }
+        if (url.empty()) {
+          url = core::SuggestionUrl(actions_->BarSearchTemplate(), q);
+        }
+        if (url.empty()) return;
+        suggest_req_ = engine::FetchSuggestions(
+            url, [this, alive, generation, q](const std::string& body) {
+              if (!*alive || generation != suggest_generation_ || is_private_ ||
+                  (mode_ != Mode::kNew && mode_ != Mode::kEdit) ||
+                  !actions_->BarSearchSuggestionsEnabled()) {
+                return;
+              }
+              suggest_req_.reset();
+              if (core::TrimSpaces(last_query_) != q) return;
+              suggestions_ = core::ParseSuggestionsJson(body);
+              suggestions_for_ = q;
+              core::SuggestInput in = actions_->BarSuggestInput(last_query_);
+              in.suggestions = suggestions_;
+              in.suggestions_for = suggestions_for_;
+              results_ = core::Suggest(in);
+              if (page_->ready()) {
+                page_->Send("bar.results",
+                            uc::CommandBarResultsJson(last_query_, results_));
+              }
+              actions_->BarRowsChanged(results_.size());
+            });
+      }),
+      180);
+}
+
 void CommandBarHost::ShowBar(bool edit, const std::string& text,
                              const std::vector<std::string>& colors,
                              const std::string& background) {
+  CancelSuggestions();
   mode_ = edit ? Mode::kEdit : Mode::kNew;
   results_.clear();
   switcher_ids_.clear();
@@ -47,6 +135,7 @@ void CommandBarHost::ShowSwitcher(const std::vector<uc::SwitcherTab>& tabs,
                                   const std::string& modifier,
                                   const std::vector<std::string>& colors,
                                   const std::string& background) {
+  CancelSuggestions();
   mode_ = Mode::kSwitcher;
   results_.clear();
   switcher_ids_.clear();
@@ -59,6 +148,7 @@ void CommandBarHost::ShowSwitcher(const std::vector<uc::SwitcherTab>& tabs,
 }
 
 void CommandBarHost::Hide() {
+  CancelSuggestions();
   mode_ = Mode::kHidden;
   results_.clear();
   switcher_ids_.clear();
@@ -76,9 +166,18 @@ void CommandBarHost::OnUiMessage(const uc::Message& m) {
       break;
     case uc::Kind::kCommandBarQuery:
       if (mode_ == Mode::kNew || mode_ == Mode::kEdit) {
-        results_ = core::Suggest(actions_->BarSuggestInput(m.text));
+        last_query_ = m.text;
+        core::SuggestInput in = actions_->BarSuggestInput(m.text);
+        in.suggestions = suggestions_;
+        in.suggestions_for = suggestions_for_;
+        results_ = core::Suggest(in);
         page_->Send("bar.results", uc::CommandBarResultsJson(m.text, results_));
         actions_->BarRowsChanged(results_.size());
+        const std::string q = core::TrimSpaces(m.text);
+        const bool can_suggest =
+            q.size() >= 2 && !(in.bangs && in.bangs->Resolve(q)) &&
+            !core::UrlFromTyped(q).has_value();
+        ScheduleSuggestions(m.text, can_suggest);
       }
       break;
     case uc::Kind::kCommandBarSubmit:

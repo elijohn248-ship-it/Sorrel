@@ -192,4 +192,154 @@ int64_t LocalUtcOffsetSeconds() {
   return -static_cast<int64_t>(bias) * 60;
 }
 
+namespace {
+
+std::wstring ExePathW() {
+  std::wstring buffer(MAX_PATH, L'\0');
+  while (true) {
+    DWORD n = GetModuleFileNameW(nullptr, &buffer[0],
+                                 static_cast<DWORD>(buffer.size()));
+    if (n == 0) return {};
+    if (n < buffer.size()) {
+      buffer.resize(n);
+      return buffer;
+    }
+    buffer.resize(buffer.size() * 2);
+  }
+}
+
+bool RegSetStr(HKEY root, const wchar_t* subkey, const wchar_t* name,
+               const std::wstring& value) {
+  HKEY key = nullptr;
+  if (RegCreateKeyExW(root, subkey, 0, nullptr, REG_OPTION_NON_VOLATILE,
+                      KEY_SET_VALUE, nullptr, &key, nullptr) != ERROR_SUCCESS) {
+    return false;
+  }
+  const DWORD bytes = static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t));
+  LONG rc = RegSetValueExW(key, name, 0, REG_SZ,
+                           reinterpret_cast<const BYTE*>(value.c_str()), bytes);
+  RegCloseKey(key);
+  return rc == ERROR_SUCCESS;
+}
+
+std::string RegReadStr(HKEY root, const wchar_t* subkey, const wchar_t* name) {
+  DWORD size = 0;
+  if (RegGetValueW(root, subkey, name, RRF_RT_REG_SZ, nullptr, nullptr, &size) !=
+          ERROR_SUCCESS ||
+      size < sizeof(wchar_t)) {
+    return {};
+  }
+  std::wstring buf(size / sizeof(wchar_t), L'\0');
+  if (RegGetValueW(root, subkey, name, RRF_RT_REG_SZ, nullptr, &buf[0], &size) !=
+      ERROR_SUCCESS) {
+    return {};
+  }
+  while (!buf.empty() && buf.back() == L'\0') buf.pop_back();
+  return Narrow(buf.c_str(), buf.size());
+}
+
+}  // namespace
+
+void RegisterUrlHandler() {
+  if (IsTestRun()) return;
+  const std::wstring exe = ExePathW();
+  if (exe.empty()) return;
+  const std::wstring cmd = L"\"" + exe + L"\" -- \"%1\"";
+  const std::wstring icon = exe + L",0";
+  RegSetStr(HKEY_CURRENT_USER, L"Software\\Clients\\StartMenuInternet\\Birch",
+            nullptr, L"Birch");
+  RegSetStr(HKEY_CURRENT_USER,
+            L"Software\\Clients\\StartMenuInternet\\Birch\\shell\\open\\command",
+            nullptr, cmd);
+  RegSetStr(HKEY_CURRENT_USER,
+            L"Software\\Clients\\StartMenuInternet\\Birch\\Capabilities",
+            L"ApplicationName", L"Birch");
+  RegSetStr(HKEY_CURRENT_USER,
+            L"Software\\Clients\\StartMenuInternet\\Birch\\Capabilities",
+            L"ApplicationDescription", L"Birch web browser");
+  RegSetStr(HKEY_CURRENT_USER,
+            L"Software\\Clients\\StartMenuInternet\\Birch\\Capabilities",
+            L"ApplicationIcon", icon);
+  RegSetStr(HKEY_CURRENT_USER,
+            L"Software\\Clients\\StartMenuInternet\\Birch\\Capabilities\\URLAssociations",
+            L"http", L"BirchHTML");
+  RegSetStr(HKEY_CURRENT_USER,
+            L"Software\\Clients\\StartMenuInternet\\Birch\\Capabilities\\URLAssociations",
+            L"https", L"BirchHTML");
+  RegSetStr(HKEY_CURRENT_USER,
+            L"Software\\Clients\\StartMenuInternet\\Birch\\Capabilities\\FileAssociations",
+            L".htm", L"BirchHTML");
+  RegSetStr(HKEY_CURRENT_USER,
+            L"Software\\Clients\\StartMenuInternet\\Birch\\Capabilities\\FileAssociations",
+            L".html", L"BirchHTML");
+  RegSetStr(HKEY_CURRENT_USER, L"Software\\RegisteredApplications", L"Birch",
+            L"Software\\Clients\\StartMenuInternet\\Birch\\Capabilities");
+  RegSetStr(HKEY_CURRENT_USER, L"Software\\Classes\\BirchHTML", nullptr,
+            L"Birch HTML Document");
+  RegSetStr(HKEY_CURRENT_USER, L"Software\\Classes\\BirchHTML",
+            L"FriendlyTypeName", L"Birch");
+  RegSetStr(HKEY_CURRENT_USER, L"Software\\Classes\\BirchHTML\\DefaultIcon",
+            nullptr, icon);
+  RegSetStr(HKEY_CURRENT_USER, L"Software\\Classes\\BirchHTML\\Application",
+            L"ApplicationName", L"Birch");
+  RegSetStr(HKEY_CURRENT_USER, L"Software\\Classes\\BirchHTML\\Application",
+            L"ApplicationIcon", icon);
+  RegSetStr(HKEY_CURRENT_USER,
+            L"Software\\Classes\\BirchHTML\\shell\\open\\command", nullptr, cmd);
+}
+
+DefaultBrowserInfo GetDefaultBrowser() {
+  if (IsTestRun()) {
+    std::string override_val = Env("BIRCH_DEFAULT_BROWSER");
+    if (!override_val.empty()) {
+      if (override_val == "unsupported") return {false, false, {}};
+      if (override_val == "birch") return {true, true, "Birch"};
+      return {true, false, override_val};
+    }
+  }
+  const std::string prog_id = RegReadStr(
+      HKEY_CURRENT_USER,
+      L"Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice",
+      L"ProgId");
+  if (prog_id == "BirchHTML") {
+    return {true, true, "Birch"};
+  }
+  std::string name;
+  if (!prog_id.empty()) {
+    const std::wstring wprog = Wide(prog_id);
+    name = RegReadStr(HKEY_CLASSES_ROOT, (wprog + L"\\Application").c_str(),
+                      L"ApplicationName");
+    if (name.empty()) {
+      name = RegReadStr(HKEY_CLASSES_ROOT, wprog.c_str(), L"FriendlyTypeName");
+    }
+    if (name.empty()) {
+      if (prog_id == "MSEdgeHTM") name = "Microsoft Edge";
+      else if (prog_id == "ChromeHTML") name = "Google Chrome";
+      else if (core::StartsWith(prog_id, "FirefoxURL")) name = "Firefox";
+    }
+  }
+  return {true, false, name};
+}
+
+std::string SetDefaultBrowser() {
+  if (IsTestRun()) {
+    Log("settings: default browser action (test)");
+    if (Env("BIRCH_DEFAULT_BROWSER") == "unsupported") {
+      return "Default browser settings are not available here.";
+    }
+    return {};
+  }
+  RegisterUrlHandler();
+  HINSTANCE r = ShellExecuteW(
+      nullptr, L"open", L"ms-settings:defaultapps?registeredAppUser=Birch",
+      nullptr, nullptr, SW_SHOWNORMAL);
+  if (reinterpret_cast<INT_PTR>(r) <= 32) {
+    r = ShellExecuteW(nullptr, L"open", L"ms-settings:defaultapps", nullptr,
+                      nullptr, SW_SHOWNORMAL);
+  }
+  return reinterpret_cast<INT_PTR>(r) > 32
+             ? std::string()
+             : std::string("Could not open Windows Settings.");
+}
+
 }  // namespace birch::platform

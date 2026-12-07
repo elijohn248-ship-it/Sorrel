@@ -92,6 +92,9 @@ struct SettingsView {
   size_t zoom_sites = 0;            // sites keeping a zoom of their own
   size_t history_pages = 0;         // pages in the history
   std::string cache;                // the cache row's status ("" or "Emptying…")
+  bool default_browser_supported = true;
+  bool is_default_browser = false;
+  std::string default_browser_name;
 };
 std::string SettingsStateJson(const SettingsView& view);
 

@@ -153,6 +153,10 @@ void SettingsCard::Send() {
   view.zoom_sites = host_->SettingsZoomSites();
   view.history_pages = host_->SettingsHistoryPages();
   view.cache = cache_;
+  const platform::DefaultBrowserInfo def = host_->SettingsDefaultBrowser();
+  view.default_browser_supported = def.supported;
+  view.is_default_browser = def.is_default;
+  view.default_browser_name = def.current;
   const std::string json = se::SettingsStateJson(view);
   if (page_->ready()) {
     page_->Send("settings.state", json);
@@ -246,6 +250,12 @@ void SettingsCard::OnUiMessage(const uc::Message& m) {
         Refresh();
       });
       break;
+    case uc::Kind::kSettingsDefaultBrowser: {
+      const std::string error = host_->SettingsMakeDefaultBrowser();
+      Say("defaultBrowser", error, false);
+      Send();
+      break;
+    }
     case uc::Kind::kUpdateCheck:
       host_->SettingsUpdateCheck();
       break;

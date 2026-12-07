@@ -28,6 +28,8 @@ bool CollectDnrDomains(const std::string& text,
 
 // The paths of a manifest's rule files that are on by default.
 std::vector<std::string> DefaultRuleFiles(const std::string& manifest_text);
+// The path of a single manifest rule_resource by id (e.g. "annoyances-cookies").
+std::string RuleFileById(const std::string& manifest_text, const std::string& id);
 
 // True when |host| or any parent domain of it is in |list| (label
 // boundaries only: "ad.example.com" matches "example.com", "badexample.com"

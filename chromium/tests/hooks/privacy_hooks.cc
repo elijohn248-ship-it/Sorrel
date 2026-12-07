@@ -244,10 +244,14 @@ BIRCH_TEST_SCENARIO(blocking) {
            FetchExpr("www.google-analytics.com", "/collect"));
   EvalStep("ordinary request", M, "plain",
            FetchExpr("a.birch.test", "/page2.html"));
+  EvalStep("cookie notice host when setting is off", M, "cookie_off",
+           FetchExpr("9jdq2a.poco.de", "/page2.html"));
   Then("normal window", [] {
     Expect("blocking", "ad host blocked", "blocked", Value("ad"));
     Expect("blocking", "tracker host blocked", "blocked", Value("tracker"));
     Expect("blocking", "ordinary request loads", "loaded", Value("plain"));
+    Expect("blocking", "cookie-notice host loads while blockCookieNotices is off",
+           "loaded", Value("cookie_off"));
   });
   Do("private window",
      [priv] { *priv = CefRefPtr<ui::MainWindow>(app::Shell::Get().OpenPrivate()); },
@@ -258,14 +262,43 @@ BIRCH_TEST_SCENARIO(blocking) {
            FetchExpr("ad.doubleclick.net", "/pagead/js/adsbygoogle.js"));
   EvalStep("private ordinary request", P, "pplain",
            FetchExpr("b.birch.test", "/page2.html"));
+  EvalStep("private cookie-notice host when off", P, "pcookie_off",
+           FetchExpr("9jdq2a.poco.de", "/page2.html"));
   Then("private window", [] {
     Expect("blocking", "private ad host blocked", "blocked", Value("pad"));
     Expect("blocking", "private ordinary request loads", "loaded",
            Value("pplain"));
+    Expect("blocking", "private cookie-notice host loads while off", "loaded",
+           Value("pcookie_off"));
     Expect("blocking", "Birch's built-in list did it", "yes",
            YesNo(engine::extensions::BuiltInBlockedCount() >= 1));
     Expect("blocking", "built-in list has thousands of domains", "yes",
            YesNo(engine::extensions::BuiltInListSize() > 10000));
+  });
+  Do("turn hide cookie notices on",
+     [] { app::Shell::Get().ChangeSettingBool("blockCookieNotices", true); },
+     [] { return !engine::extensions::CookieNoticeSyncBusy(); }, 15000);
+  Sleep(400);
+  EvalStep("cookie-notice host blocked in normal window when on", M, "cookie_on",
+           FetchExpr("9jdq2a.poco.de", "/page2.html"));
+  EvalStep("cookie-notice host blocked in private window when on", P, "pcookie_on",
+           FetchExpr("9jdq2a.poco.de", "/page2.html"));
+  Then("cookie notices on results", [] {
+    Expect("blocking", "uBOL annoyances-cookies blocks 9jdq2a.poco.de when on",
+           "blocked", Value("cookie_on"));
+    Expect("blocking", "built-in cookie list blocks 9jdq2a.poco.de in private window",
+           "blocked", Value("pcookie_on"));
+  });
+  Do("turn hide cookie notices back off",
+     [] { app::Shell::Get().ChangeSettingBool("blockCookieNotices", false); },
+     [] { return !engine::extensions::CookieNoticeSyncBusy(); }, 15000);
+  Sleep(400);
+  EvalStep("cookie-notice host loads again after turning off", M, "cookie_back_off",
+           FetchExpr("9jdq2a.poco.de", "/page2.html"));
+  Then("cookie notices off again", [P] {
+    Expect("blocking", "9jdq2a.poco.de loads again when blockCookieNotices is off",
+           "loaded", Value("cookie_back_off"));
+    P()->Close();
   });
 }
 

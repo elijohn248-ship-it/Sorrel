@@ -31,6 +31,7 @@
 #include "core/settings_edit.h"
 #include "core/ui_channel.h"
 #include "engine/ui_page.h"
+#include "platform/platform.h"
 
 namespace birch::ui {
 
@@ -67,6 +68,8 @@ class SettingsHost {
   enum class ShortcutOp { kSet, kReset, kResetAll };
   virtual core::settings_edit::ShortcutCheck SettingsShortcutChange(
       ShortcutOp op, const std::string& command, const std::string& stroke) = 0;
+  virtual platform::DefaultBrowserInfo SettingsDefaultBrowser() = 0;
+  virtual std::string SettingsMakeDefaultBrowser() = 0;
   // The page starts/stops recording a key press: accelerators off/on.
   virtual void SettingsRecording(bool on) = 0;
   // The card closed from the keyboard: give the keyboard back to the page.

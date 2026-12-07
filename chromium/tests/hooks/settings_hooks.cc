@@ -190,6 +190,9 @@ BIRCH_TEST_SCENARIO(settings) {
       const core::Settings& s = S();
       Expect("settings", "https-first off at launch", "no", YesNo(s.httpsFirst));
       Expect("settings", "tracking parameters off", "no", YesNo(s.stripTrackingParameters));
+      Expect("settings", "hide cookie notices on at launch", "yes", YesNo(s.blockCookieNotices));
+      Expect("settings", "search suggestions on at launch", "yes", YesNo(s.searchSuggestions));
+      Expect("settings", "external links in mini window off at launch", "no", YesNo(s.externalLinksOpenInMiniWindow));
       Expect("settings", "sleep after 30 minutes", "30", std::to_string(static_cast<int>(s.sleepTabsAfterMinutes)));
       Expect("settings", "archive after 7 days", "168", std::to_string(static_cast<int>(s.archiveAfterHours)));
       Expect("settings", "remove history after 30 days", "30", std::to_string(static_cast<int>(s.removeHistoryAfterDays)));
@@ -222,12 +225,13 @@ BIRCH_TEST_SCENARIO(settings) {
         "return [c('httpsFirst').checked,c('stripTrackingParameters').checked,c('sleepTabsAfterMinutes').value,"
         "c('archiveAfterHours').value,c('removeHistoryAfterDays').value,c('emptyCacheOnQuit').checked,"
         "c('controlTabUsesRecency').checked,document.getElementById('engine-preset').selectedOptions[0].textContent,"
-        "document.getElementById('engine-url').value,c('sidebarHideDelay').value,c('defaultPageZoom').value,c('minimumFontSize').value].join('|')})()");
+        "document.getElementById('engine-url').value,c('sidebarHideDelay').value,c('defaultPageZoom').value,c('minimumFontSize').value,"
+        "c('blockCookieNotices').checked,c('searchSuggestions').checked,c('externalLinksOpenInMiniWindow').checked].join('|')})()");
     Dom("shortcut row", "row",
         "document.querySelector('li[data-command=\"tab.new\"] .keys').textContent+'|'+document.querySelector('li[data-command=\"tab.new\"]').dataset.custom");
     Then("page shows them", [] {
       Expect("settings", "the page shows every saved value",
-             std::string("false|false|30|168|30|true|false|Custom…|") + kEngineTemplate + "|0.5|1.1|12", Value("values"));
+             std::string("false|false|30|168|30|true|false|Custom…|") + kEngineTemplate + "|0.5|1.1|12|true|true|false", Value("values"));
       Expect("settings", "the page shows the saved shortcut", "Ctrl+Shift+J|true", Value("row"));
     });
     Page("memory");
@@ -687,8 +691,31 @@ BIRCH_TEST_SCENARIO(settings) {
     Expect("settings", "https-first is still on", "yes", YesNo(S().httpsFirst));
     Expect("settings", "the hide delay is still 0.5", "0.5", std::to_string(S().sidebarHideDelay).substr(0, 3));
   });
+  // ---- Default browser, Search suggestions, External links, and Hide cookie notices ----
+  Page("general");
+  Dom("default browser row", "defbrowser",
+      "(!document.getElementById('default-browser-row').hidden)+'|'+document.getElementById('default-browser-status').textContent");
+  Click("click Make Default", "#make-default");
+  Click("turn Search suggestions on", "input[data-setting=searchSuggestions]");
+  Click("turn external links mini window off", "input[data-setting=externalLinksOpenInMiniWindow]");
+  WaitSettings("searchSuggestions and externalLinks changed", [](const core::Settings& s) {
+    return s.searchSuggestions && !s.externalLinksOpenInMiniWindow;
+  });
+  Page("privacy");
+  Click("turn Hide cookie notices on", "input[data-setting=blockCookieNotices]");
+  WaitSettings("blockCookieNotices changed", [](const core::Settings& s) { return s.blockCookieNotices; });
+  Then("check General and Cookie notice switches", [] {
+    Expect("settings", "Default browser row is shown with status", "yes",
+           YesNo(StartsWith(Value("defbrowser"), "true|") && Value("defbrowser").size() > 5));
+    Expect("settings", "settings.json saved searchSuggestions, externalLinksOpenInMiniWindow, blockCookieNotices",
+           "yes|no|yes",
+           YesNo(OnDisk().searchSuggestions) + "|" +
+               YesNo(OnDisk().externalLinksOpenInMiniWindow) + "|" +
+               YesNo(OnDisk().blockCookieNotices));
+  });
+
   // The final state the relaunch check reads: https-first off, strip off (already), the engine, limits.
-  Click("Privacy section again", "#nav [data-section=privacy]");
+  Page("privacy");
   Click("turn HTTPS-first off for good", "input[data-setting=httpsFirst]");
   WaitSettings("https-first off", [](const core::Settings& s) { return !s.httpsFirst; });
   // ---- screenshots: every page in light and dark, and the search ------------------------------------------------------

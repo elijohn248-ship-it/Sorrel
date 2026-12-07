@@ -415,6 +415,18 @@ bool IsErrorPageUrl(const std::string& url);
 // Continue and Go Back links to the one warning a page is showing.
 std::string InsecurePageUrl(const std::string& host, const std::string& nonce);
 
+// Search suggestions fetched via the normal profile's network context,
+// sending and saving no cookies and never caching. Destroying or calling
+// Cancel() stops any in-flight request and suppresses |done|. UI thread.
+class SuggestionRequest {
+ public:
+  virtual ~SuggestionRequest() = default;
+  virtual void Cancel() = 0;
+};
+std::unique_ptr<SuggestionRequest> FetchSuggestions(
+    const std::string& url,
+    std::function<void(const std::string& body)> done);
+
 }  // namespace birch::engine
 
 #endif  // BIRCH_ENGINE_ENGINE_H_

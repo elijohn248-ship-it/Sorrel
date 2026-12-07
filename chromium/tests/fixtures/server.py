@@ -97,6 +97,14 @@ class Handler(BaseHTTPRequestHandler):
             if path in ("/identity-fetch", "/identity-third"):
                 return self.send(200, json.dumps(seen).encode(), "application/json", {
                     "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store"})
+        elif path == "/suggest":
+            has_cookie = any(k.lower() == "cookie" for k in self.headers.keys())
+            log_request(self.scheme, host, path, {"query": url.query, "has_cookie": has_cookie})
+            sq = query.get("q", [""])[0]
+            if sq.startswith("slow"):
+                time.sleep(0.6)
+            payload = json.dumps([sq, [f"{sq} alpha", f"{sq} beta", f"{sq} gamma"]]).encode()
+            return self.send(200, payload, "application/json; charset=utf-8", {"Cache-Control": "no-store"})
         else:
             log_request(self.scheme, host, path)
         q = lambda k: "".join(c for c in query.get(k, [""])[0] if c.isalnum())[:40]

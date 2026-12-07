@@ -98,6 +98,9 @@ class WindowHost {
   // Memory & Storage ▸ Cache ▸ Empty: every normal context's HTTP cache;
   // |done| runs on the UI thread afterwards.
   virtual void EmptyCache(std::function<void()> done) = 0;
+  // Settings ▸ General ▸ Default browser.
+  virtual platform::DefaultBrowserInfo DefaultBrowserStatus() const = 0;
+  virtual std::string MakeDefaultBrowser() = 0;
   // keybindings.json changed: every window rereads it and registers its keys.
   virtual void KeybindingsChanged() = 0;
   virtual void UpdateSidebarSettings(double edge,double overshoot,double delay,double speed) = 0;
@@ -390,12 +393,20 @@ class MainWindow : public CefWindowDelegate,
   std::vector<core::settings_edit::ShortcutRow> SettingsShortcuts() override;
   core::settings_edit::ShortcutCheck SettingsShortcutChange(ShortcutOp op, const std::string& command,
                                                             const std::string& stroke) override;
+  platform::DefaultBrowserInfo SettingsDefaultBrowser() override;
+  std::string SettingsMakeDefaultBrowser() override;
   void SettingsRecording(bool on) override;
   void SettingsGiveBack() override { CancelAddress(); }
   void SettingsPieceClosed() override { if (closing_window_ && window_ && !destroyed_) window_->Close(); }
 
   // CommandBarActions
   core::SuggestInput BarSuggestInput(const std::string& text) override;
+  bool BarSearchSuggestionsEnabled() const override {
+    return !ctx_.is_private && ctx_.settings->searchSuggestions;
+  }
+  std::string BarSearchTemplate() const override {
+    return ctx_.settings->searchEngineURL;
+  }
   void BarGo(const std::string& url) override;
   void BarSelectTab(const std::string& id) override;
   void BarRunCommand(const std::string& id) override;

@@ -139,6 +139,48 @@ int main() {
     in.text = "a";
     for (const auto& x : Suggest(in)) keys.insert(x.key);
     Check("row keys are unique", N(Suggest(in).size()), N(keys.size()));
+
+    // ---- search engine suggestions ----------------------------------------------
+    Check("suggestion url (DuckDuckGo)", "https://duckduckgo.com/ac/?type=list&q=hello%20world",
+          SuggestionUrl("https://duckduckgo.com/?q=%s", "hello world"));
+    Check("suggestion url (Google)",
+          "https://suggestqueries.google.com/complete/search?client=firefox&q=hello%20world",
+          SuggestionUrl("https://www.google.com/search?q=%s", "hello world"));
+    Check("suggestion url (Brave)", "https://search.brave.com/api/suggest?q=hello%20world",
+          SuggestionUrl("https://search.brave.com/search?q=%s", "hello world"));
+    Check("suggestion url (other falls back to DuckDuckGo)",
+          "https://duckduckgo.com/ac/?type=list&q=a%2Bb",
+          SuggestionUrl("https://kagi.com/search?q=%s", "a+b"));
+    auto parsed = ParseSuggestionsJson("[\"ca\",[\"ca\",\"cat\",\"cat food\",\"car\",\"cake\",\"cab\",\"camp\"]]");
+    Check("parse suggestions json count", "7", N(parsed.size()));
+    Check("parse suggestions json rejects invalid", "0", N(ParseSuggestionsJson("{\"a\":1}").size()));
+    SuggestInput si = in;
+    si.text = "ca";
+    si.suggestions = {"ca", "cat", "cat food", "car", "cake", "cab"};
+    si.suggestions_for = "ca";
+    auto sr = Suggest(si);
+    int sug_count = 0;
+    bool exact_skipped = true;
+    for (const auto& x : sr) {
+      if (x.subtitle == "Suggestion") {
+        ++sug_count;
+        if (x.title == "ca") exact_skipped = false;
+      }
+    }
+    Check("suggestions capped at 4 and exact match skipped", "4|yes",
+          N(sug_count) + "|" + (exact_skipped ? "yes" : "no"));
+    si.text = "cat";
+    sr = Suggest(si);
+    std::string prefix_titles;
+    for (const auto& x : sr) {
+      if (x.subtitle == "Suggestion") prefix_titles += x.title + "|";
+    }
+    Check("prefix filtering carries matching suggestions while typing", "cat food|", prefix_titles);
+    si.text = "!w ca";
+    sr = Suggest(si);
+    int bang_sugs = 0;
+    for (const auto& x : sr) if (x.subtitle == "Suggestion") ++bang_sugs;
+    Check("bang input shows no search suggestions", "0", N(bang_sugs));
   }
 
   std::printf("commandbar: summary checks=%d failed=%d\n", g_checks, g_failed);

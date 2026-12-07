@@ -222,4 +222,139 @@ void SetWindowCornerRadius(unsigned long window, int radius_px) {
   XSetErrorHandler(previous);
 }
 
+namespace {
+
+bool RunCapture(const std::vector<std::string>& argv_in, std::string* output,
+                int* exit_code) {
+  int fds[2];
+  if (pipe(fds) != 0) return false;
+  std::vector<char*> argv;
+  for (const std::string& a : argv_in) argv.push_back(const_cast<char*>(a.c_str()));
+  argv.push_back(nullptr);
+  posix_spawn_file_actions_t actions;
+  posix_spawn_file_actions_init(&actions);
+  posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
+  posix_spawn_file_actions_adddup2(&actions, fds[1], 1);
+  posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
+  posix_spawn_file_actions_addclose(&actions, fds[0]);
+  posix_spawn_file_actions_addclose(&actions, fds[1]);
+  pid_t pid = 0;
+  int rc = posix_spawnp(&pid, argv[0], &actions, nullptr, argv.data(), environ);
+  posix_spawn_file_actions_destroy(&actions);
+  close(fds[1]);
+  if (rc != 0) {
+    close(fds[0]);
+    return false;
+  }
+  std::string out;
+  char buf[512];
+  for (;;) {
+    ssize_t n = read(fds[0], buf, sizeof buf);
+    if (n <= 0) break;
+    if (out.size() < 4096) out.append(buf, static_cast<size_t>(n));
+  }
+  close(fds[0]);
+  int status = 0;
+  if (waitpid(pid, &status, 0) < 0) return false;
+  while (!out.empty() && (out.back() == '\n' || out.back() == '\r' ||
+                          out.back() == ' ' || out.back() == '\t')) {
+    out.pop_back();
+  }
+  if (output) *output = core::TrimSpaces(out);
+  if (exit_code) *exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+  return true;
+}
+
+std::vector<std::string> ApplicationDirs() {
+  std::vector<std::string> dirs;
+  std::string data = Env("XDG_DATA_HOME");
+  if (data.empty() || data[0] != '/') data = core::JoinPath(Home(), ".local/share");
+  dirs.push_back(core::JoinPath(data, "applications"));
+  std::string xdg_dirs = Env("XDG_DATA_DIRS");
+  if (xdg_dirs.empty()) xdg_dirs = "/usr/local/share:/usr/share";
+  for (const std::string& d : core::Split(xdg_dirs, ':')) {
+    if (!d.empty()) dirs.push_back(core::JoinPath(d, "applications"));
+  }
+  return dirs;
+}
+
+std::string DesktopDisplayName(const std::string& desktop_id) {
+  for (const std::string& dir : ApplicationDirs()) {
+    std::string text;
+    if (!core::ReadFileUtf8Path(core::JoinPath(dir, desktop_id), &text)) continue;
+    for (const std::string& raw : core::Split(text, '\n')) {
+      std::string line = core::TrimSpaces(raw);
+      if (core::StartsWith(line, "Name=")) {
+        std::string name = core::TrimSpaces(line.substr(5));
+        if (!name.empty()) return name;
+      }
+    }
+  }
+  return core::EndsWith(desktop_id, ".desktop")
+             ? desktop_id.substr(0, desktop_id.size() - 8)
+             : desktop_id;
+}
+
+std::string FindInstalledDesktopId() {
+  for (const char* candidate : {"birch.desktop", "birch-chromium-test.desktop"}) {
+    for (const std::string& dir : ApplicationDirs()) {
+      if (core::FileExists(core::JoinPath(dir, candidate))) return candidate;
+    }
+  }
+  return {};
+}
+
+bool IsBirchDesktopId(const std::string& id) {
+  return id == "birch.desktop" || id == "birch-chromium-test.desktop";
+}
+
+}  // namespace
+
+DefaultBrowserInfo GetDefaultBrowser() {
+  if (IsTestRun()) {
+    std::string override_val = Env("BIRCH_DEFAULT_BROWSER");
+    if (!override_val.empty()) {
+      if (override_val == "unsupported") return {false, false, {}};
+      if (override_val == "birch") return {true, true, "Birch"};
+      return {true, false, override_val};
+    }
+  }
+  std::string out;
+  int code = -1;
+  if (!RunCapture({"xdg-settings", "get", "default-web-browser"}, &out, &code)) {
+    return {false, false, {}};
+  }
+  if (code != 0 || out.empty()) {
+    return {true, false, {}};
+  }
+  if (IsBirchDesktopId(out)) {
+    return {true, true, "Birch"};
+  }
+  return {true, false, DesktopDisplayName(out)};
+}
+
+std::string SetDefaultBrowser() {
+  if (IsTestRun()) {
+    Log("settings: default browser action (test)");
+    if (Env("BIRCH_DEFAULT_BROWSER") == "unsupported") {
+      return "Default browser settings are not available here.";
+    }
+    return {};
+  }
+  const std::string desktop_id = FindInstalledDesktopId();
+  if (desktop_id.empty()) {
+    return "Install Birch's package before setting it as the default browser.";
+  }
+  std::string out;
+  int code = -1;
+  if (!RunCapture({"xdg-settings", "set", "default-web-browser", desktop_id},
+                  &out, &code) ||
+      code != 0) {
+    return "Could not set Birch as the default browser with xdg-settings.";
+  }
+  return {};
+}
+
+void RegisterUrlHandler() {}  // Linux .desktop file carries the registration.
+
 }  // namespace birch::platform

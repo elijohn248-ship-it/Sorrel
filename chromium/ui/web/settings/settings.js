@@ -4,9 +4,9 @@
 //   settings.search {name, template}, settings.blocked.remove {site},
 //   settings.list.add / .remove {list, site}, settings.zoom.resetall {},
 //   settings.close / .clear / .import / .ubol / .freememory / .history /
-//   .cache.empty {}, settings.section {section}, shortcut.set {command, stroke},
-//   shortcut.reset {command}, shortcut.resetall {}, shortcut.record {enabled},
-//   update.check {} / update.install {} / update.automatic {enabled}
+//   .cache.empty / .defaultbrowser {}, settings.section {section},
+//   shortcut.set {command, stroke}, shortcut.reset {command}, shortcut.resetall {},
+//   shortcut.record {enabled}, update.check {} / update.install {} / update.automatic {enabled}
 // (names and types are fixed in core/ui_channel.cc; the app checks every
 // value again). It never sends an address except the search template, a path
 // or a script. App data goes in with textContent.
@@ -375,6 +375,27 @@
     $("no-extensions").hidden = Boolean(msg.ubol);
   }
 
+  function renderDefaultBrowser(info) {
+    const row = $("default-browser-row");
+    const status = $("default-browser-status");
+    const badge = $("default-browser-badge");
+    const btn = $("make-default");
+    if (!info || info.supported === false) {
+      row.hidden = true;
+      return;
+    }
+    row.hidden = false;
+    if (info.isDefault) {
+      status.textContent = "Birch is your default browser.";
+      badge.hidden = false;
+      btn.hidden = true;
+    } else {
+      status.textContent = info.current ? "Links currently open in " + String(info.current) + "." : "Birch is not your default browser.";
+      badge.hidden = true;
+      btn.hidden = false;
+    }
+  }
+
   // ---- shortcuts ------------------------------------------------------------------------------------
 
   function caps(row) {
@@ -544,6 +565,7 @@
     renderBlocked(msg.blocked || []);
     renderExcluded(msg.peekExcluded || []);
     renderUpdate(msg.update);
+    renderDefaultBrowser(msg.defaultBrowser);
     renderStorage(msg);
     renderStatus(msg.message);
     renderShortcuts(msg.shortcuts || []);
@@ -684,6 +706,7 @@
   $("update-check").addEventListener("click", () => Birch.send("update.check", {}));
   $("update-install").addEventListener("click", () => Birch.send("update.install", {}));
   $("open-import").addEventListener("click", () => Birch.send("settings.import", {}));
+  $("make-default").addEventListener("click", () => Birch.send("settings.defaultbrowser", {}));
   $("open-clear").addEventListener("click", () => Birch.send("settings.clear", {}));
   $("open-clear-2").addEventListener("click", () => Birch.send("settings.clear", {}));
   $("open-ubol").addEventListener("click", () => Birch.send("settings.ubol", {}));

@@ -81,6 +81,8 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   size_t SiteZoomCount() const override { return zoom_ ? zoom_->site_count() : 0; }
   void ResetSiteZooms() override;
   void EmptyCache(std::function<void()> done) override;
+  platform::DefaultBrowserInfo DefaultBrowserStatus() const override;
+  std::string MakeDefaultBrowser() override;
   core::ZoomStore* zoom_store() { return zoom_.get(); }
   void KeybindingsChanged() override;
   void CheckForUpdates() override {if(updater_) updater_->Check();}

@@ -20,6 +20,11 @@ std::function<void(const std::vector<std::string>&)>& LinkHandler() {
   return handler;
 }
 
+std::vector<std::string>& PendingRelaunchLinks() {
+  static std::vector<std::string> pending;
+  return pending;
+}
+
 std::vector<std::string> LinksIn(CefRefPtr<CefCommandLine> command_line) {
   std::vector<std::string> links;
   if (!command_line) return links;
@@ -84,8 +89,13 @@ class BirchApp : public CefApp, public CefBrowserProcessHandler {
   bool OnAlreadyRunningAppRelaunch(CefRefPtr<CefCommandLine> command_line,
                                    const CefString&) override {
     const std::vector<std::string> links = LinksIn(command_line);
-    if (!links.empty() && LinkHandler()) {
-      LinkHandler()(links);
+    if (!links.empty()) {
+      if (LinkHandler()) {
+        LinkHandler()(links);
+      } else {
+        auto& pending = PendingRelaunchLinks();
+        pending.insert(pending.end(), links.begin(), links.end());
+      }
     } else if (callbacks_.on_relaunch) {
       callbacks_.on_relaunch();
     }
@@ -154,6 +164,12 @@ std::vector<std::string> LaunchLinks() {
 
 void SetLinkHandler(std::function<void(const std::vector<std::string>&)> handler) {
   LinkHandler() = std::move(handler);
+  auto& pending = PendingRelaunchLinks();
+  if (!pending.empty() && LinkHandler()) {
+    std::vector<std::string> links;
+    links.swap(pending);
+    LinkHandler()(links);
+  }
 }
 
 CefRefPtr<CefApp> CreateApp(AppCallbacks callbacks) {

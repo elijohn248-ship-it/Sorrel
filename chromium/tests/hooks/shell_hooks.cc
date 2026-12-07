@@ -652,7 +652,21 @@ BIRCH_TEST_SCENARIO(netlog) {
      [p] { return p->get() && p->get()->cef_window(); }, 10000);
   Do("private page", [p] { (*p)->NewTab(Site("private") + "/page1.html", true); },
      [P] { return Settled(SelectedPage(P())); });
-  Then("netlog hold", [] { platform::Log("netlog: hold"); });
+  // Search suggestions are off by default: opening the command bar and typing
+  // must produce zero outbound requests in the NetLog.
+  Then("open command bar while searchSuggestions is off", [] {
+    Expect("netlog", "searchSuggestions off", "no", YesNo(app::Shell::Get().settings().searchSuggestions));
+    M()->RunCommand("tab.new");
+  });
+  UiEvalStep("type query in command bar", [] { return M()->command_bar_page(); }, "nl_bar",
+             "new Promise(function(done){var n=0;(function go(){var b=document.getElementById('bar');"
+             "var i=document.getElementById('text');if((!b||b.hidden||!i)&&n++<50){setTimeout(go,100);return}"
+             "i.focus();i.value='apple';i.dispatchEvent(new Event('input',{bubbles:true}));done('typed')})()})");
+  Sleep(600);
+  Then("close command bar and hold", [] {
+    M()->CloseCommandBar(false);
+    platform::Log("netlog: hold");
+  });
   std::string hold = platform::Env("BIRCH_HOLD");
   Sleep(hold.empty() ? 75000 : std::stoi(hold) * 1000);
 }

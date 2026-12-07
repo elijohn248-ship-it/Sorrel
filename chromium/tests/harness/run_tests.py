@@ -362,11 +362,23 @@ def test_commandbar():
                 paths.append(path)
         return paths
 
-    run = run_app("commandbar", {"BIRCH_TEST": "commandbar", "BIRCH_HOLD": "2"}, 240,
-                  marker="commandbar: switcher screenshot", during=shots)
+    before = len(server_requests())
+    run = run_app("commandbar", {
+        "BIRCH_TEST": "commandbar",
+        "BIRCH_HOLD": "2",
+        "BIRCH_SUGGEST_URL": f"http://suggest.birch.test:{PORTS['http']}/suggest?q=%s",
+    }, 240, marker="commandbar: switcher screenshot", during=shots)
+    reqs = server_requests()[before:]
+    sugs = [r for r in reqs if r["host"] == "suggest.birch.test" and r["path"] == "/suggest"]
+    queries = [r.get("query", "") for r in sugs]
+    cookie_leaks = [r for r in sugs if r.get("has_cookie")]
+    bad_queries = [q for q in queries if "offtest" in q or "privtest" in q]
+    sug_ok = (any("q=ap" in q for q in queries) and any("q=slow2" in q for q in queries)
+              and not cookie_leaks and not bad_queries)
     record("command bar: Ctrl+T/Ctrl+L bar, bangs, suggestions, shortcuts file, Control+Tab switcher",
-           "PASS" if passed(run) else "FAIL",
-           check_lines(run) + [f"screenshots: {run['during']}",
+           "PASS" if passed(run) and sug_ok else "FAIL",
+           check_lines(run) + [f"suggest queries seen: {queries}; cookie leaks: {len(cookie_leaks)}",
+                               f"screenshots: {run['during']}",
                                f"exit={run['exit']} clean={run['clean_exit']}"])
 
 
@@ -510,6 +522,7 @@ def test_blocking():
     writes beside the executable."""
     before = len(server_requests())
     hosts = ("ad.doubleclick.net", "www.google-analytics.com")
+    cookie_host = "9jdq2a.poco.de"
     installed = os.path.join(os.path.dirname(A.app), "extensions", "ubol")
     locked = []
     if A.platform == "linux":
@@ -518,19 +531,22 @@ def test_blocking():
             os.chmod(d, mode & ~0o222)
     try:
         run = run_app("blocking", {"BIRCH_TEST": "blocking", "BIRCH_PERSIST": "1",
-                                   "BIRCH_HOSTMAP": ",".join(hosts)}, 120)
+                                   "BIRCH_HOSTMAP": ",".join(hosts + (cookie_host,))}, 120)
     finally:
         for d, mode in reversed(locked):
             os.chmod(d, mode)
-    reached = [r for r in server_requests()[before:] if r["host"] in hosts]
+    reqs = server_requests()[before:]
+    reached = [r for r in reqs if r["host"] in hosts]
+    osano = [r for r in reqs if r["host"] == cookie_host]
     indexed = os.path.isdir(os.path.join(run["home"], "extensions", "ubol", "_metadata",
                                          "generated_indexed_rulesets"))
     written = os.path.exists(os.path.join(installed, "_metadata"))
-    ok = passed(run) and not reached and indexed and not written
+    ok = passed(run) and not reached and len(osano) == 3 and indexed and not written
     record("built-in blocking (uBlock Origin Lite), normal and private",
            "PASS" if ok else "FAIL",
            check_lines(run) + grep(run, "blocking:") +
            [f"ad/tracker requests that reached the server: {len(reached)}",
+            f"cookie-notice host requests (expected 3: off normal, off private, off again): {len(osano)}",
             f"shipped uBOL folder read-only during the run: {'yes' if locked else 'no'} "
             f"({len(locked)} folders)",
             f"uBOL rules indexed in the profile copy: {'yes' if indexed else 'no'} (expected yes)",
@@ -946,6 +962,8 @@ def test_settings():
     with open(os.path.join(HERE, "..", "..", "core", "settings.h"), encoding="utf-8") as f:
         fields = set(re.findall(r"^\s*X\(\w+,\s*(\w+),", f.read(), re.M))
     values_ok = (saved.get("httpsFirst") is False and saved.get("stripTrackingParameters") is False and
+                 saved.get("blockCookieNotices") is True and saved.get("searchSuggestions") is True and
+                 saved.get("externalLinksOpenInMiniWindow") is False and
                  saved.get("sleepTabsAfterMinutes") == 30 and saved.get("archiveAfterHours") == 168 and
                  saved.get("removeHistoryAfterDays") == 30 and saved.get("emptyCacheOnQuit") is True and
                  saved.get("controlTabUsesRecency") is False and
@@ -1410,6 +1428,57 @@ def sandbox_verdict(rows):
     return bool(ok), renderers
 
 
+def test_handoff():
+    """Single-instance URL hand-off, externalLinksOpenInMiniWindow, and URL
+    handler registration (handoff_hooks.cc)."""
+    desktop_path = os.path.join(HERE, "..", "..", "resources", "linux-test", "birch-chromium-test.desktop")
+    desktop_text = open(desktop_path, encoding="utf-8").read()
+    desktop_ok = ("Exec=/usr/bin/birch-chromium-test %u" in desktop_text and
+                  "x-scheme-handler/http" in desktop_text and
+                  "x-scheme-handler/https" in desktop_text)
+    if A.platform == "linux" and shutil.which("desktop-file-validate"):
+        val = subprocess.run(["desktop-file-validate", desktop_path],
+                             capture_output=True, text=True)
+        desktop_ok = desktop_ok and val.returncode == 0
+
+    scratch, home = new_home()
+    first = f"http://handoff-a.birch.test:{PORTS['http']}/page1.html"
+    second = f"http://handoff-b.birch.test:{PORTS['http']}/page2.html"
+    third = f"http://handoff-c.birch.test:{PORTS['http']}/page1.html"
+
+    def launch_url(url, tag):
+        env = dict(os.environ)
+        env.update({"BIRCH_HOME": home, "BIRCH_LOG": os.path.join(scratch, f"{tag}.log"),
+                    "BIRCH_SHOW": "1", "BIRCH_HTTP_PORT": str(PORTS["http"]),
+                    "BIRCH_HTTPS_PORT": str(PORTS["https"]), "BIRCH_TEST": "handoff"})
+        try:
+            r = subprocess.run([A.app, url], env=env, cwd=scratch, timeout=60,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               **({"start_new_session": True} if os.name != "nt" else {}))
+            return r.returncode
+        except subprocess.TimeoutExpired:
+            return "timeout"
+
+    def drive_handoffs(proc):
+        rc2 = launch_url(second, "second")
+        rc3 = None
+        if wait_marker(proc, proc.birch_log, "handoff: ready for tab launch", timeout=60):
+            rc3 = launch_url(third, "third")
+        return {"second": rc2, "third": rc3}
+
+    run = run_app("handoff", {"BIRCH_TEST": "handoff"}, 180,
+                  marker="handoff: ready for second launch", during=drive_handoffs,
+                  args=[first], home=home, scratch=scratch)
+    exits = run.get("during") or {}
+    exits_ok = exits.get("second") in (0, 24) and exits.get("third") in (0, 24)
+    ok = passed(run) and desktop_ok and exits_ok
+    record("single-instance URL hand-off (mini window vs tab) and .desktop URL handler",
+           "PASS" if ok else "FAIL",
+           check_lines(run) + [f"desktop registration valid: {desktop_ok}",
+                               f"handoff exits: {exits}",
+                               f"exit={run['exit']} clean={run['clean_exit']}"])
+
+
 def test_sandbox():
     inspect = (lambda _p: inspect_windows(A.app)) if A.platform == "windows" else inspect_linux
     # Launched WITH sandbox-disabling switches: Birch must strip them (or
@@ -1538,6 +1607,8 @@ def main():
             test_import()
         if want("settings"):
             test_settings()
+        if want("handoff"):
+            test_handoff()
         if want("motion"):
             test_motion()
         if want("memory"):

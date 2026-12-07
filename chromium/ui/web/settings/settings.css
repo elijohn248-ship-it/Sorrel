@@ -161,6 +161,7 @@ h3 { margin: 0 0 8px; padding-left: 4px; font-size: var(--font-md); line-height:
 .row.hero > .tile { align-self: center; margin-top: -5px; margin-bottom: -5px; }
 .row .extras { margin-top: 6px; display: flex; gap: 8px; }
 .badge { margin-left: 8px; font-size: var(--font-xs); color: var(--text-soft); }
+.badge.ok { margin-left: 0; color: var(--good); font-weight: 500; }
 .badge:empty { display: none; }
 .name:has(.badge:not(:empty)) { font-weight: 500; }
 

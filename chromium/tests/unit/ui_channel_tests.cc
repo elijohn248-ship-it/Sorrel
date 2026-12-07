@@ -245,7 +245,7 @@ int main() {
     Check("downloads state JSON", "yes",
           ok && j["running"] == 1 && j["rows"].size() == 1 ? "yes" : "no");
   }
-  Check("names listed", "71", std::to_string(uc::Names().size()));
+  Check("names listed", "72", std::to_string(uc::Names().size()));
   {
     uc::ParseResult r =
         Parse("tab.select", "{\"id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}");
@@ -650,10 +650,13 @@ int main() {
     Check("settings.bool previews from pinned tabs", "accepted", accepted("settings.bool", "{\"setting\":\"peekLinksFromPinnedTabs\",\"enabled\":true}"));
     Check("settings.zoom.resetall", "accepted", accepted("settings.zoom.resetall", "{}"));
     Check("settings.zoom.resetall with a site", "refused", accepted("settings.zoom.resetall", "{\"site\":\"a.example\"}"));
-    for (const char* name : {"settings.history", "settings.cache.empty"}) {
+    for (const char* name : {"settings.history", "settings.cache.empty", "settings.defaultbrowser"}) {
       Check(std::string(name) + " takes nothing", "accepted", accepted(name, "{}"));
       Check(std::string(name) + " refuses arguments", "refused", accepted(name, "{\"path\":\"/tmp/x\"}"));
     }
+    Check("settings.bool searchSuggestions", "accepted", accepted("settings.bool", "{\"setting\":\"searchSuggestions\",\"enabled\":true}"));
+    Check("settings.bool blockCookieNotices", "accepted", accepted("settings.bool", "{\"setting\":\"blockCookieNotices\",\"enabled\":true}"));
+    Check("settings.bool externalLinksOpenInMiniWindow", "accepted", accepted("settings.bool", "{\"setting\":\"externalLinksOpenInMiniWindow\",\"enabled\":false}"));
     for (const char* name : {"settings.list.add", "settings.list.remove"}) {
       const std::string n = name;
       Check(n + " a site", "accepted", accepted(name, "{\"list\":\"peekExcludedSites\",\"site\":\"example.org\"}"));
@@ -737,7 +740,11 @@ int main() {
     namespace se = birch::core::settings_edit;
     birch::core::Settings s;
     Check("apply bool", "false", se::ApplyBool(&s, "httpsFirst", false) && !s.httpsFirst ? "false" : "x");
-    Check("apply bool unknown", "no", se::ApplyBool(&s, "searchSuggestions", true) ? "yes" : "no");
+    Check("apply bool searchSuggestions", "true", se::ApplyBool(&s, "searchSuggestions", true) && s.searchSuggestions ? "true" : "x");
+    Check("apply bool blockCookieNotices", "true", se::ApplyBool(&s, "blockCookieNotices", true) && s.blockCookieNotices ? "true" : "x");
+    Check("apply bool externalLinksOpenInMiniWindow", "false",
+          se::ApplyBool(&s, "externalLinksOpenInMiniWindow", false) && !s.externalLinksOpenInMiniWindow ? "false" : "x");
+    Check("apply bool unknown", "no", se::ApplyBool(&s, "blockAds", false) ? "yes" : "no");
     Check("apply number", "30", se::ApplyNumber(&s, "removeHistoryAfterDays", 30) ? std::to_string(static_cast<int>(s.removeHistoryAfterDays)) : "x");
     Check("apply number out of range keeps the value", "30",
           [&] { se::ApplyNumber(&s, "removeHistoryAfterDays", 99999); return std::to_string(static_cast<int>(s.removeHistoryAfterDays)); }());

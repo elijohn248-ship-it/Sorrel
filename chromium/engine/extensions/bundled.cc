@@ -15,10 +15,17 @@
 
 namespace birch::engine::extensions {
 
+void SyncUbolCookieNotices(bool enabled, bool startup);
+bool IsUbolCookieSyncBusy();
+void ShutdownUbolCookieSync();
+
 namespace {
 
 core::BlockList g_list;  // written once on the UI thread, then read-only
+core::BlockList g_cookie_list;  // annoyances-cookies domains, read-only once ready
 std::atomic<bool> g_ready{false};
+std::atomic<bool> g_cookie_ready{false};
+std::atomic<bool> g_block_cookie_notices{false};
 std::atomic<int> g_blocked{0};
 
 namespace fs = std::filesystem;
@@ -146,7 +153,9 @@ class BuiltInHandler : public CefResourceRequestHandler {
         scheme != "wss") {
       return RV_CONTINUE;
     }
-    if (core::BlockListHas(g_list, CefString(&parts.host).ToString())) {
+    if (core::BlockListHas(g_list, CefString(&parts.host).ToString()) ||
+        (g_cookie_ready.load() && g_block_cookie_notices.load() &&
+         core::BlockListHas(g_cookie_list, CefString(&parts.host).ToString()))) {
       // Blocking switched off for the tab's own site (per-site toggle).
       CefRefPtr<CefFrame> top = browser ? browser->GetMainFrame() : nullptr;
       if (top) {
@@ -195,10 +204,32 @@ void PrepareBuiltInBlocking() {
   }
   g_list.domains = std::move(block);
   g_ready.store(true);
+  const std::string cookie_rel = core::RuleFileById(manifest, "annoyances-cookies");
+  if (!cookie_rel.empty()) {
+    std::unordered_set<std::string> c_block, c_allow;
+    std::string c_text;
+    std::string c_path = dir + (cookie_rel[0] != '/' ? "/" : "") + cookie_rel;
+    if (core::ReadFileUtf8Path(c_path, &c_text) &&
+        core::CollectDnrDomains(c_text, &c_block, &c_allow)) {
+      for (const std::string& d : c_allow) c_block.erase(d);
+      g_cookie_list.domains = std::move(c_block);
+      g_cookie_list.files_read = 1;
+      g_cookie_ready.store(true);
+    }
+  }
   platform::Log("blocking: built-in list ready files=" +
                 std::to_string(g_list.files_read) +
                 " domains=" + std::to_string(g_list.domains.size()));
 }
+
+void SetCookieNoticeBlocking(bool enabled, bool startup) {
+  g_block_cookie_notices.store(enabled);
+  SyncUbolCookieNotices(enabled, startup);
+}
+
+bool CookieNoticeSyncBusy() { return IsUbolCookieSyncBusy(); }
+
+void ShutdownUbolSync() { ShutdownUbolCookieSync(); }
 
 CefRefPtr<CefResourceRequestHandler> BuiltInBlockingHandler(bool is_private) {
   static CefRefPtr<CefResourceRequestHandler> normal = new BuiltInHandler(false);

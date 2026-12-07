@@ -235,12 +235,13 @@
     // The card's top edge never moves: it fades in (typing is not held up),
     // or, drawn as a floating panel, scales in.
     if (window.BirchMotion) arrive(bar);
-    haveFocus = document.hasFocus();
+    haveFocus = false;
     text.value = msg.text || "";
     rows = [];
     chosen = -1;
     results.textContent = "";
     text.focus();
+    if (document.activeElement === text && document.hasFocus()) haveFocus = true;
     if (msg.text) text.select();
     query();
   });
@@ -266,6 +267,8 @@
   });
   Birch.on("bar.hide", () => {
     mode = "none";
+    haveFocus = false;
+    text.blur();
     bar.hidden = true;
     switcher.hidden = true;
     text.value = "";

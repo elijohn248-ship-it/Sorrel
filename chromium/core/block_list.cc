@@ -78,6 +78,30 @@ std::vector<std::string> DefaultRuleFiles(const std::string& manifest_text) {
   return out;
 }
 
+std::string RuleFileById(const std::string& manifest_text, const std::string& id) {
+  Json m;
+  if (!ParseJson(manifest_text, &m) || !m.is_object() ||
+      !m.contains("declarative_net_request")) {
+    return {};
+  }
+  const Json& dnr = m["declarative_net_request"];
+  if (!dnr.is_object() || !dnr.contains("rule_resources") ||
+      !dnr["rule_resources"].is_array()) {
+    return {};
+  }
+  for (const Json& r : dnr["rule_resources"]) {
+    if (r.is_object() && r.contains("id") && r["id"].is_string() &&
+        r["id"].get<std::string>() == id && r.contains("path") &&
+        r["path"].is_string()) {
+      std::string path = r["path"].get<std::string>();
+      if (path.find("..") == std::string::npos) {
+        return path;
+      }
+    }
+  }
+  return {};
+}
+
 bool BlockListHas(const BlockList& list, const std::string& host) {
   std::string h = LowerAscii(host);
   while (!h.empty() && h.back() == '.') h.pop_back();

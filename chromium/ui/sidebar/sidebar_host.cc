@@ -205,6 +205,7 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kSettingsListRemove:
     case uc::Kind::kSettingsHistory:
     case uc::Kind::kSettingsEmptyCache:
+    case uc::Kind::kSettingsDefaultBrowser:
     case uc::Kind::kShortcutSet:
     case uc::Kind::kShortcutReset:
     case uc::Kind::kShortcutResetAll:

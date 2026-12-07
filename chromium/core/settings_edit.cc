@@ -22,11 +22,14 @@ struct NumberSetting {
   double min, max;
 };
 
-// searchSuggestions has no effect in this edition (no request is made), so it
-// is not offered; checkForUpdates travels as update.automatic.
+// checkForUpdates travels as update.automatic; blockAds has no global off
+// switch (per-site exceptions only).
 const BoolSetting kBools[] = {
     {"httpsFirst", &Settings::httpsFirst},
     {"stripTrackingParameters", &Settings::stripTrackingParameters},
+    {"blockCookieNotices", &Settings::blockCookieNotices},
+    {"searchSuggestions", &Settings::searchSuggestions},
+    {"externalLinksOpenInMiniWindow", &Settings::externalLinksOpenInMiniWindow},
     {"controlTabUsesRecency", &Settings::controlTabUsesRecency},
     {"emptyCacheOnQuit", &Settings::emptyCacheOnQuit},
     {"sidebarHoverWhenInactive", &Settings::sidebarHoverWhenInactive},
@@ -317,7 +320,10 @@ std::string SettingsStateJson(const SettingsView& v) {
               {"peekExcluded", excluded},
               {"zoomSites", v.zoom_sites},
               {"historyPages", v.history_pages},
-              {"cache", v.cache}};
+              {"cache", v.cache},
+              {"defaultBrowser", {{"supported", v.default_browser_supported},
+                                  {"isDefault", v.is_default_browser},
+                                  {"current", v.default_browser_name}}}};
   return out.dump(-1, ' ', false, Json::error_handler_t::replace);
 }
 

@@ -60,10 +60,17 @@
 
       <!-- General -->
       <div class="pane" data-section="general" role="tabpanel" hidden
-           data-title="General" data-subtitle="Your search engine, and bringing things over from another browser"
-           data-icon="gear" data-keywords="">
+           data-title="General" data-subtitle="Your default browser, search engine and where links open"
+           data-icon="gear" data-keywords="default browser">
         <div class="section">
           <div class="card">
+            <div class="row hero" id="default-browser-row" data-keywords="handler links open default browser">
+              <span class="tile app" data-tint="general"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#birch"/></svg></span>
+              <div class="text"><span class="name">Default browser</span>
+                <span class="detail" id="default-browser-status"></span>
+                <span class="status" data-for="defaultBrowser" role="status"></span></div>
+              <div class="control"><span class="badge ok" id="default-browser-badge" hidden>Default</span><button id="make-default" type="button" class="push" hidden>Make Default</button></div>
+            </div>
             <div class="row" data-keywords="arc chrome chromium brave edge vivaldi helium bookmarks">
               <div class="text"><span class="name">Import from another browser</span>
                 <span class="detail">Arc spaces, pinned tabs and favorites; bookmarks from Chrome, Chromium, Brave, Edge, Vivaldi, Helium or a bookmarks file.</span></div>
@@ -86,6 +93,21 @@
                      aria-label="Custom search address" placeholder="https://example.com/search?q=%s"></div>
               <span class="status" data-for="search" role="status"></span>
             </div>
+            <label class="row">
+              <span class="text"><span class="name">Search suggestions</span>
+                <span class="detail">Suggests searches as you type. Off by default, because it sends what you type to your search engine before you press Return.</span></span>
+              <span class="control"><input type="checkbox" class="switch" role="switch" data-setting="searchSuggestions"></span>
+            </label>
+          </div>
+        </div>
+        <div class="section">
+          <h3>Links</h3>
+          <div class="card">
+            <label class="row">
+              <span class="text"><span class="name">Open links from other apps in a mini window</span>
+                <span class="detail">A small window you can turn into a tab with one click, so the link doesn’t land in your sidebar.</span></span>
+              <span class="control"><input type="checkbox" class="switch" role="switch" data-setting="externalLinksOpenInMiniWindow"></span>
+            </label>
           </div>
         </div>
       </div>
@@ -97,6 +119,11 @@
         <div class="section">
           <h3>Protection</h3>
           <div class="card">
+            <label class="row" data-keywords="consent banner gdpr">
+              <span class="text"><span class="name">Hide cookie notices</span>
+                <span class="detail">Uses an extra filter list. It can occasionally break a site; add that site under Exceptions if so.</span></span>
+              <span class="control"><input type="checkbox" class="switch" role="switch" data-setting="blockCookieNotices"></span>
+            </label>
             <label class="row" data-keywords="url cleaner parameters">
               <span class="text"><span class="name">Remove tracking codes from links</span>
                 <span class="detail">Strips utm_…, fbclid, gclid and similar tags from the addresses you open.</span></span>

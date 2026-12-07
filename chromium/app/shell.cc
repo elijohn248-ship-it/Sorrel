@@ -13,6 +13,7 @@
 #include "engine/clear_data.h"
 #include "core/state_file.h"
 #include "engine/engine.h"
+#include "engine/extensions/bundled.h"
 #include "platform/platform.h"
 #include "tests/hooks/hooks.h"
 
@@ -98,6 +99,9 @@ void Shell::OnEngineReady() {
   // Settings ▸ Websites: the default zoom and minimum font size, before the
   // first page.
   engine::SetPageDisplay({settings_.defaultPageZoom, static_cast<int>(settings_.minimumFontSize)});
+  platform::RegisterUrlHandler();
+  engine::extensions::SetCookieNoticeBlocking(settings_.blockCookieNotices,
+                                              /*startup=*/true);
   std::vector<core::WindowSession> sessions = store_->RestoreWindows();
   for (const auto& session : sessions) {
     ui::WindowContext ctx;
@@ -302,6 +306,7 @@ void Shell::Quit(const std::string& why) {
     return;
   }
   if(updater_) updater_->CancelCheck();
+  engine::extensions::ShutdownUbolSync();
   SaveNow();  // Freeze all normal-window selections before native teardown.
   library::SaveNow();
   quitting_ = true;
@@ -475,7 +480,22 @@ namespace birch::app {
 // ---- mini windows: links from other apps ---------------------------------------------
 
 void Shell::OpenLinks(const std::vector<std::string>& links) {
-  for (const std::string& link : links) OpenMini(link);
+  if (quitting_) return;
+  for (const std::string& raw : links) {
+    std::optional<std::string> valid = core::peek::LaunchLink(raw);
+    if (!valid) continue;
+    if (settings_.externalLinksOpenInMiniWindow) {
+      OpenMini(*valid);
+    } else {
+      ui::MainWindow* w = main_window();
+      if (!w) w = OpenNormal();
+      if (w) {
+        w->NewTab(*valid, true);
+        w->Activate();
+        platform::Log("app: opened a link from another app in a tab");
+      }
+    }
+  }
 }
 
 ui::MiniWindow* Shell::OpenMini(const std::string& url) {
@@ -607,6 +627,9 @@ std::string Shell::ChangeSettingBool(const std::string& name, bool value) {
     policy.https_first = settings_.httpsFirst;
     policy.strip_tracking_parameters = settings_.stripTrackingParameters;
     engine::SetNavigationPolicy(policy);
+  } else if (name == "blockCookieNotices") {
+    engine::extensions::SetCookieNoticeBlocking(settings_.blockCookieNotices,
+                                                /*startup=*/false);
   }
   platform::Log("settings: " + name + (value ? " on" : " off"));
   NotifySettingsChanged();
@@ -676,6 +699,16 @@ void Shell::EmptyCache(std::function<void()> done) {
     platform::Log(std::string("settings: cache emptied=") + (outcome.cache_cleared ? "yes" : "no"));
     if (done) done();
   });
+}
+
+platform::DefaultBrowserInfo Shell::DefaultBrowserStatus() const {
+  return platform::GetDefaultBrowser();
+}
+
+std::string Shell::MakeDefaultBrowser() {
+  const std::string err = platform::SetDefaultBrowser();
+  NotifySettingsChanged();
+  return err;
 }
 
 void Shell::KeybindingsChanged() {

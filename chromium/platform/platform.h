@@ -82,6 +82,21 @@ void SetWindowCornerRadius(unsigned long window, int radius_px);
 // A free file name in |dir| for |name| ("a.pdf", "a (1).pdf", …).
 std::string UniqueFilePath(const std::string& dir, const std::string& name);
 
+// Default browser status and registration (Settings ▸ General).
+struct DefaultBrowserInfo {
+  bool supported = false;
+  bool is_default = false;
+  std::string current;
+};
+DefaultBrowserInfo GetDefaultBrowser();
+// Opens the platform's own default-browser UI / asks xdg-settings, never
+// silently. Returns "" on success or a sentence explaining why not.
+std::string SetDefaultBrowser();
+// Registers Birch as an available http/https URL handler without making it
+// the default (Windows HKCU StartMenuInternet/RegisteredApplications; no-op
+// in test runs and on Linux where the .desktop file carries the registration).
+void RegisterUrlHandler();
+
 }  // namespace birch::platform
 
 #endif  // BIRCH_PLATFORM_PLATFORM_H_

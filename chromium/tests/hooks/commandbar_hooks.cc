@@ -9,10 +9,12 @@
 #include <cstdlib>
 #include <set>
 
+#include "app/shell.h"
 #include "core/codec.h"
 #include "core/json.h"
 #include "engine/ui_page.h"
 #include "platform/platform.h"
+#include "tests/hooks/hooks.h"
 #include "ui/main_window.h"
 
 namespace birch::tests {
@@ -306,6 +308,82 @@ BIRCH_TEST_SCENARIO(commandbar) {
   Do("reopened tab loads the saved address", [] {}, [] {
     const auto* page = SelectedPage(M());
     return page && EndsWith(page->committed_url(), "/reload-check");
+  });
+
+  // ---- search suggestions (setting off by default, cookie-less, cancel stale, never private) ----
+  Then("searchSuggestions defaults to off", [] {
+    Check("searchSuggestions defaults to off", !app::Shell::Get().settings().searchSuggestions);
+    M()->RunCommand("tab.new");
+  });
+  BarEval("type while suggestions are off", "sug_off",
+          WaitFor("!document.getElementById('bar').hidden", Type("offtest")));
+  Sleep(400);
+  BarEval("no suggestion rows when off", "sug_off_rows",
+          "[].filter.call(document.querySelectorAll('#results .row .subtitle'),"
+          "function(e){return e.textContent==='Suggestion'}).length");
+  Then("close bar after off check", [] {
+    Expect("commandbar", "no suggestions when setting is off", "0", Value("sug_off_rows"));
+    M()->CloseCommandBar(false);
+  });
+  // Set a cookie on suggest.birch.test in the normal profile, then turn suggestions on.
+  LoadStep("cookie on suggestion host", M, Site("suggest") + "/storage?role=suggest&nonce=77",
+           [](const std::string& u) { return EndsWith(u, "/storage?role=suggest&nonce=77"); });
+  Then("enable searchSuggestions and open bar", [] {
+    app::Shell::Get().ChangeSettingBool("searchSuggestions", true);
+    M()->RunCommand("tab.new");
+  });
+  BarEval("type ap for live suggestions", "sug_on_type",
+          WaitFor("!document.getElementById('bar').hidden", Type("ap")));
+  BarEval("wait for live suggestion rows", "sug_on_rows",
+          WaitFor("[].some.call(document.querySelectorAll('#results .row .subtitle'),function(e){return e.textContent==='Suggestion'})",
+                  "[].filter.call(document.querySelectorAll('#results .row'),function(r){return r.querySelector('.subtitle').textContent==='Suggestion'})"
+                  ".map(function(r){return r.querySelector('.title').textContent}).join('|')"));
+  Then("check live suggestions", [] {
+    Expect("commandbar", "live search suggestions shown", "ap alpha|ap beta|ap gamma", Value("sug_on_rows"));
+    M()->CloseCommandBar(false);
+  });
+  BarEval("wait for bar to hide before reopening", "sug_closed",
+          WaitFor("document.getElementById('bar').hidden", "'hidden'"));
+  Then("reopen command bar for carryover and cancel checks", [] {
+    M()->RunCommand("tab.new");
+  });
+  BarEval("reopened bar carries nothing from previous opening", "sug_reopen",
+          WaitFor("!document.getElementById('bar').hidden",
+                  "document.getElementById('text').value+'|'+"
+                  "[].filter.call(document.querySelectorAll('#results .row'),function(r){return r.querySelector('.subtitle').textContent==='Suggestion'}).length"));
+  BarEval("type slow1 then replace with slow2", "sug_slow1", Type("slow1"));
+  Sleep(250);
+  BarEval("type slow2 to cancel/supersede slow1", "sug_slow2", Type("slow2"));
+  BarEval("wait for slow2 suggestions", "sug_slow2_rows",
+          WaitFor("[].some.call(document.querySelectorAll('#results .row .title'),function(e){return e.textContent==='slow2 alpha'})",
+                  "document.querySelectorAll('#results .row .title').length"));
+  Sleep(700);
+  BarEval("slow1 never overwrites slow2", "sug_stale_check",
+          "[].filter.call(document.querySelectorAll('#results .row'),function(r){return r.querySelector('.subtitle').textContent==='Suggestion'})"
+          ".map(function(r){return r.querySelector('.title').textContent}).join('|')");
+  Then("check reopen and stale cancellation", [] {
+    Expect("commandbar", "nothing carried between openings", "|0", Value("sug_reopen"));
+    Expect("commandbar", "stale request cancelled/ignored; only slow2 shown",
+           "slow2 alpha|slow2 beta|slow2 gamma", Value("sug_stale_check"));
+    M()->CloseCommandBar(false);
+  });
+  // Private window never sends search suggestion requests even when setting is on.
+  auto priv = std::make_shared<CefRefPtr<ui::MainWindow>>();
+  Do("open private window for suggestion check",
+     [priv] { *priv = CefRefPtr<ui::MainWindow>(app::Shell::Get().OpenPrivate()); },
+     [priv] { return priv->get() && priv->get()->cef_window() && (*priv)->command_bar_page(); }, 10000);
+  Then("open bar in private window", [priv] { (*priv)->RunCommand("tab.new"); });
+  UiEvalStep("type in private command bar", [priv] { return (*priv)->command_bar_page(); }, "priv_type",
+             WaitFor("!document.getElementById('bar').hidden", Type("privtest")));
+  Sleep(450);
+  UiEvalStep("private command bar has no network suggestions",
+             [priv] { return (*priv)->command_bar_page(); }, "priv_sugs",
+             "[].filter.call(document.querySelectorAll('#results .row .subtitle'),"
+             "function(e){return e.textContent==='Suggestion'}).length");
+  Then("check private and clean up", [priv] {
+    Expect("commandbar", "private window shows no search suggestions", "0", Value("priv_sugs"));
+    (*priv)->Close();
+    app::Shell::Get().ChangeSettingBool("searchSuggestions", false);
   });
   Then("hold for the owner", [] { platform::Log("commandbar: hold"); });
 }

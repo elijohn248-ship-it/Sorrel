@@ -37,6 +37,13 @@ CefRefPtr<CefResourceRequestHandler> BuiltInBlockingHandler(bool is_private = fa
 size_t BuiltInListSize();
 int BuiltInBlockedCount();
 
+// Turns uBOL's bundled cookie-notice ruleset ("annoyances-cookies") and the
+// matching built-in rules on or off from settings.blockCookieNotices.
+// |startup|: true at launch (skips launching uBOL helper when already off).
+void SetCookieNoticeBlocking(bool enabled, bool startup = false);
+bool CookieNoticeSyncBusy();
+void ShutdownUbolSync();
+
 }  // namespace birch::engine::extensions
 
 #endif  // BIRCH_ENGINE_EXTENSIONS_BUNDLED_H_

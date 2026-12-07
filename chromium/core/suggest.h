@@ -1,8 +1,6 @@
 // What the command bar lists for typed text (CommandBar.swift ▸ compute),
-// engine-free: open tabs, bangs, addresses, history, commands. Search
-// suggestions from the search engine's own servers are NOT built (the setting
-// exists; the Chromium edition makes no such request yet, so the setting has
-// no effect and no new network destination exists).
+// engine-free: open tabs, bangs, addresses, history, commands, and search
+// suggestions fetched when settings.searchSuggestions is on.
 //
 // Owner: wave-3 agent 6 (cx-commandbar).
 #ifndef BIRCH_CORE_SUGGEST_H_
@@ -39,6 +37,8 @@ struct SuggestInput {
   std::vector<std::string> recent;   // tab ids the empty bar offers, in order
   std::vector<HistoryEntry> history;
   std::vector<SuggestCommand> commands;  // the commands this window can run
+  std::vector<std::string> suggestions;  // live search engine suggestions
+  std::string suggestions_for;           // trimmed query those suggestions match
   int64_t now = 0;
 };
 
@@ -55,6 +55,16 @@ struct SuggestResult {
 
 constexpr size_t kMaxSuggestions = 11;
 std::vector<SuggestResult> Suggest(const SuggestInput& input);
+
+// Builds the search engine's suggestion endpoint URL for |query| (Google,
+// Brave Search, or DuckDuckGo for other engines, matching CommandBar.swift).
+std::string SuggestionUrl(const std::string& search_template,
+                          const std::string& query);
+// Replaces "%s" in |tmpl| with percent-encoded |query|.
+std::string FillSuggestTemplate(const std::string& tmpl,
+                                const std::string& query);
+// Parses an OpenSearch JSON array ["query", ["s1", ...]].
+std::vector<std::string> ParseSuggestionsJson(const std::string& body);
 
 // History.search / topHostMatch of the Mac (Data.swift), for the bar only.
 std::vector<HistoryEntry> SearchHistory(const std::vector<HistoryEntry>& all,
