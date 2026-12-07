@@ -699,6 +699,8 @@ class MainWindow : public CefWindowDelegate,
   CefRefPtr<CefButton> page_sensor_;
   CefRefPtr<CefOverlayController> page_sensor_overlay_;
   std::shared_ptr<bool> sensor_alive_;
+  // False once the window is destroyed: a Picture in Picture result may arrive later.
+  std::shared_ptr<bool> pip_alive_ = std::make_shared<bool>(true);
   bool sensor_hovered_ = false, sensor_at_edge_ = false, sidebar_pointer_in_ = false;
   int64_t sensor_placed_ms_ = 0;
   int hide_generation_ = 0;

@@ -225,6 +225,13 @@ class Page {
   // nothing returned to the app), as the Mac's TabMedia.
   void ToggleMediaPlayback();
   void SeekMedia(bool forward);
+  // Picture in Picture (the Mac's video.pictureInPicture): close the PiP
+  // window if this tab's video is in one; else open one for its best video
+  // (playing first, then the largest; same-origin frames too). Needs user
+  // activation, so one fixed, argument-free script runs in the main frame
+  // as if the person had clicked (Runtime.evaluate, userGesture); no page value
+  // is put into it. |done(false)| when the page has no video it can use.
+  void TogglePictureInPicture(std::function<void(bool opened_or_closed)> done);
   bool HasBrowser() const;
   const std::string& committed_url() const;
   // What the address box shows: committed_url(), except while Birch's "not

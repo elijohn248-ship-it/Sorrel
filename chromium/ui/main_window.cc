@@ -470,6 +470,15 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
   } else if (id == "mini.expand") {
     if (!peek_open()) return false;
     ExpandPeek();
+  } else if (id == "video.pictureInPicture") {
+    std::optional<std::string> sel = selected_id();
+    engine::Page* page = sel ? PageFor(*sel) : nullptr;
+    if (!page) return false;
+    std::shared_ptr<bool> alive = pip_alive_;
+    page->TogglePictureInPicture([this, alive](bool ok) {
+      if (!*alive || ok) return;
+      Toast("No accessible video on this page. For embedded players, use their own Picture in Picture control.");
+    });
   } else if (id == "tab.close") {
     if (std::optional<std::string> sel = selected_id()) {
       CloseTab(*sel);
@@ -598,6 +607,7 @@ void MainWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
   sidebar_holder_ = nullptr; hover_sensor_overlay_ = nullptr; hover_sensor_ = nullptr;
   page_sensor_overlay_ = nullptr; page_sensor_ = nullptr;
   if (sensor_alive_) *sensor_alive_ = false;
+  *pip_alive_ = false;
   sidebar_resize_handle_.reset();
   split_.reset();
   rounded_card_.reset();

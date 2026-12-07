@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Video fixture</title>
+<body>
+<!-- BIRCH_TEST=pip: a silent video made on the page from a canvas stream (no
+     download, no sound), played by a click. -->
+<video id="v" muted loop playsinline width="320" height="180"></video>
+<script>
+(function () {
+  const c = document.createElement("canvas");
+  c.width = 320; c.height = 180;
+  const g = c.getContext("2d");
+  let t = 0;
+  setInterval(() => { g.fillStyle = "hsl(" + (t = (t + 5) % 360) + ",70%,50%)"; g.fillRect(0, 0, 320, 180); }, 50);
+  document.getElementById("v").srcObject = c.captureStream(20);
+})();
+</script>
