@@ -515,6 +515,22 @@ BIRCH_TEST_SCENARIO(settings) {
   Then("check forged list messages", [] {
     Expect("settings", "four forged list and zoom messages are refused", "4", std::to_string(engine::UiStats().refused_message - g_refused));
   });
+  // Websites ▸ Pop-ups allowed on: the same list messages, saved to settings.json.
+  Dom("add a pop-up site", "popadd",
+      "(function(){var i=document.getElementById('popups-add');i.value='Popups.Example.org';"
+      "i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));return 'sent'})()");
+  WaitSettings("the pop-up site was added", [](const core::Settings& s) {
+    return std::find(s.popupAllowedSites.begin(), s.popupAllowedSites.end(), "popups.example.org") != s.popupAllowedSites.end();
+  });
+  Dom("the pop-up list shows it", "poplist",
+      Poll("document.querySelectorAll('#popups-allowed li').length==1",
+           "Array.from(document.querySelectorAll('#popups-allowed li')).map(function(l){return l.dataset.site}).join(',')"));
+  Click("remove the pop-up site", "#popups-allowed li[data-site=\"popups.example.org\"] button");
+  WaitSettings("the pop-up site was removed", [](const core::Settings& s) { return s.popupAllowedSites.empty(); });
+  Then("check the pop-up list", [] {
+    Expect("settings", "the page listed the pop-up site (lower case)", "popups.example.org", Value("poplist"));
+    Expect("settings", "settings.json has no pop-up site after the removal", "0", std::to_string(OnDisk().popupAllowedSites.size()));
+  });
   // The values the relaunch reads: 110 % and 12 pt.
   Choose("default page zoom 110 %", "select[data-setting=defaultPageZoom]", "1.1");
   Choose("minimum font size 12 pt", "select[data-setting=minimumFontSize]", "12");

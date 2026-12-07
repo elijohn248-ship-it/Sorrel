@@ -167,6 +167,14 @@ void ApplyProfilePrefs(CefRefPtr<CefRequestContext> context,
   // Owner-approved 2026-11-27: Birch's ask replaces Chromium's limiter.
   Set(context, label, "profile.default_content_setting_values.automatic_downloads",
       Int(1));
+  // Pop-ups a page opens without a click: Chromium's own blocker refuses
+  // them before Birch can see where they were going, so the site panel could
+  // neither list them nor open them (site panel, 2026-12-06). Allowing the
+  // content setting only lets the request reach Birch's OnBeforePopup
+  // (engine/cef/page.cc), which still opens nothing as a window and opens a
+  // tab only for a click or a site the person allowed; every other pop-up is
+  // cancelled there and kept as a blocked target for the site panel.
+  Set(context, label, "profile.default_content_setting_values.popups", Int(1));
 }
 
 void ApplyLocalStatePrefs() {

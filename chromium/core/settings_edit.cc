@@ -57,6 +57,7 @@ struct ListSetting {
 };
 const ListSetting kLists[] = {
     {"peekExcludedSites", &Settings::peekExcludedSites},
+    {"popupAllowedSites", &Settings::popupAllowedSites},
 };
 const ListSetting* FindList(const std::string& name) {
   for (const ListSetting& l : kLists) {
@@ -302,6 +303,8 @@ std::string SettingsStateJson(const SettingsView& v) {
   }
   Json excluded = Json::array();
   for (const std::string& site : v.settings.peekExcludedSites) excluded.push_back(site);
+  Json popup_allowed = Json::array();
+  for (const std::string& site : v.settings.popupAllowedSites) popup_allowed.push_back(site);
   Json out = {{"private", v.is_private},
               {"colors", colors},
               {"background", v.background},
@@ -315,6 +318,7 @@ std::string SettingsStateJson(const SettingsView& v) {
               {"recording", v.recording},
               {"shortcuts", rows},
               {"peekExcluded", excluded},
+              {"popupAllowed", popup_allowed},
               {"zoomSites", v.zoom_sites},
               {"historyPages", v.history_pages},
               {"cache", v.cache}};

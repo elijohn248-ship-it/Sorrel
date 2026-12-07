@@ -223,6 +223,8 @@ class MainWindow : public CefWindowDelegate,
   void PeekClickOutsideForTest() { if (peek_) peek_->PressOutsideForTest(); }
   // Esc with a preview open closes it; false when none was open.
   bool HandleEscape();
+  bool site_panel_open() const { return site_panel_open_; }
+  bool PopupsAllowedForTest(const std::string& url) const { return PopupsAllowedFor(url); }
   // Sets asleep/loading/host on the selectable rows (the sidebar's row JSON).
   void FillRowLiveState(std::vector<core::SidebarRow>* rows) const;
   // Split view (ui/split/split_window.cc, spec/split-view.md). The selected
@@ -317,6 +319,7 @@ class MainWindow : public CefWindowDelegate,
   void AskAnswer(const core::ui_channel::Message& message) override;
   void LibraryAction(const core::ui_channel::Message& message) override;
   void SiteControl(const core::ui_channel::Message& message) override;
+  void SitePanelAction(const core::ui_channel::Message& message) override;
   void SelectSpace(const std::string& id);
   void SpaceDeleted(const std::string& id, const std::string& replacement,
                     const std::vector<std::string>& tabs);
@@ -491,6 +494,14 @@ class MainWindow : public CefWindowDelegate,
   // selected tab's site, Clear Browsing Data, Forget This Site.
   void PushSiteControls();
   void ShowClearData();
+  // Site button and panel (ui/sidebar/sitepanel_window.cc).
+  void PushSiteButton();
+  void PagePopupsChanged(const std::string& tab_id, bool blocked_now);
+  void OpenSitePanel(bool by_itself);
+  void CloseSitePanel();
+  void PushSitePanel(bool by_itself);
+  bool PopupsAllowedFor(const std::string& page_url) const;
+  void AttachPopupCheck(engine::Page* page);
 
   void ShowPage(const std::string& item_id);
   // Split view (ui/split/split_window.cc).
@@ -613,6 +624,9 @@ class MainWindow : public CefWindowDelegate,
   void PushPrivateStrip();
   std::string find_split_;  // the split (or "") the bar opened in
   std::unique_ptr<ImportCard> import_;  // normal windows only
+  bool site_panel_open_ = false;        // the site panel is showing
+  int64_t site_panel_ms_ = 0;           // when it opened
+  std::set<std::string> private_popup_sites_;  // pop-up allowances of this private window; never saved
   std::unique_ptr<SettingsCard> settings_;  // normal windows only
   std::string last_load_;
   std::unique_ptr<CommandBarHost> bar_;

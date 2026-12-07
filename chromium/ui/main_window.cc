@@ -103,6 +103,9 @@ class MainWindow::TabObserver : public engine::PageObserver {
     window_->PageAskEnded(id_, ask_id);
   }
   void OnPageFocused() override { window_->PaneFocused(id_); }
+  void OnPagePopupsChanged(bool blocked_now) override {
+    window_->PagePopupsChanged(id_, blocked_now);
+  }
   void OnPageIcon(const std::string& host, const std::string& png) override {
     window_->PageIcon(host, png);
   }
@@ -697,6 +700,7 @@ void MainWindow::EnsurePage(const std::string& item_id) {
   live.observer = std::make_unique<TabObserver>(this, item_id);
   live.page = engine::Page::Create(ProfileForTab(item_id), url, live.observer.get());
   if (!live.page->view()) return;
+  AttachPopupCheck(live.page.get());
   area_->AddChildView(live.page->view());
   const CefSize size = area_->GetSize();  // load at the page area's width
   if (size.width > 0 && size.height > 0) {
@@ -996,6 +1000,7 @@ void MainWindow::PushSidebar() {
   PushMedia();
   PushPrivateStrip();
   PushSiteControls();
+  PushSiteButton();
   ApplySurroundColor();
 }
 
@@ -1211,6 +1216,7 @@ std::string MainWindow::AdoptPage(std::unique_ptr<engine::Page> page,
   Live live;
   live.observer = std::make_unique<TabObserver>(this, id);
   page->SetObserver(live.observer.get());
+  AttachPopupCheck(page.get());
   if (CefRefPtr<CefView> view = page->view()) {
     view->SetVisible(false);
     area_->AddChildView(view);

@@ -202,7 +202,7 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
 .copy-link:active { background: var(--selected); transform: scale(0.94); }
 .copy-link .ic { width: 13px; height: 13px; }
 .site-controls:not([hidden]) { margin-left: 4px; }
-.copy-link:not([hidden]) + .site-controls:not([hidden]) { margin-left: 1px; }
+.copy-link:not([hidden]) ~ .site-controls:not([hidden]) { margin-left: 1px; }
 
 .space-heading {
   flex: 1;

@@ -24,7 +24,7 @@ bool NumberInRange(const std::string& name, double value);
 bool ApplyBool(Settings* s, const std::string& name, bool value);
 bool ApplyNumber(Settings* s, const std::string& name, double value);
 bool GetBool(const Settings& s, const std::string& name);
-// Site lists (settings.list.add / .remove): only peekExcludedSites. The site
+// Site lists (settings.list.add / .remove): peekExcludedSites and popupAllowedSites. The site
 // must pass ValidSite; adding a listed site or removing a missing one
 // changes nothing (ListRemove then returns false).
 bool IsListSetting(const std::string& name);

@@ -235,6 +235,13 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kUbolOpen:
       actions_->SiteControl(m);
       break;
+    case uc::Kind::kSitePanelOpen:
+    case uc::Kind::kPopupOpen:
+    case uc::Kind::kPopupOpenAll:
+    case uc::Kind::kPopupAllowSite:
+    case uc::Kind::kPopupSetSite:
+      actions_->SitePanelAction(m);
+      break;
     case uc::Kind::kMediaToggle:
     case uc::Kind::kMediaMute:
     case uc::Kind::kMediaSeek:

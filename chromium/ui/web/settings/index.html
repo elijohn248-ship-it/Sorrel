@@ -160,6 +160,21 @@
           </div>
         </div>
         <div class="section">
+          <h3>Pop-ups</h3>
+          <div class="card">
+            <div class="row" data-layout="stacked" id="popups-row" data-keywords="popup window blocked allow">
+              <div class="text"><span class="name">Pop-ups allowed on</span>
+                <span class="detail">These sites may open pop-ups without a click; each opens as a tab. Other sites are blocked, and Birch tells you when one is. A bare name like “google” covers every country version.</span></div>
+              <div class="control tokens-field">
+                <ul id="popups-allowed" class="tokens" aria-label="Sites that may open pop-ups"></ul>
+                <input id="popups-add" type="text" class="token-input" maxlength="253" spellcheck="false" autocomplete="off"
+                       aria-label="Add a site that may open pop-ups" placeholder="Add a site">
+              </div>
+              <span class="status" data-for="popupAllowedSites" role="status"></span>
+            </div>
+          </div>
+        </div>
+        <div class="section">
           <h3>Link Previews</h3>
           <div class="card">
             <div class="row" data-choices="preview" data-keywords="peek">

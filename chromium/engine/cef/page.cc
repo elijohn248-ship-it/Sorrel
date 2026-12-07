@@ -526,6 +526,7 @@ class Page::Client : public CefClient,
       icon_ready_ = false;
       icon_tried_.clear();
       icon_done_ = false;
+      ClearBlockedPopups();
       if (media_audible_ || !players_.empty()) {
         players_.clear();
         media_audible_ = false;
@@ -715,12 +716,60 @@ class Page::Client : public CefClient,
     }
     if (user_gesture && OpensNewTab(disposition) && !url.empty()) {
       OpenInNewTab(url, disposition != CEF_WOD_NEW_BACKGROUND_TAB);
+    } else if (!url.empty() && url != "about:blank" && SchemeIsWeb(url) && popup_allowed_ &&
+               popup_allowed_(committed_url_)) {
+      // The person allowed pop-ups on this site (Settings ▸ Websites, or the
+      // site panel): a tab, never a window.
+      g_stats.popups_site_allowed++;
+      OpenInNewTab(url, true);
     } else {
       g_stats.popups_blocked++;
+      NoteBlockedPopup(url);
       platform::Log("popup: blocked origin=" + Origin(url) +
                     " gesture=" + (user_gesture ? "yes" : "no"));
     }
     return true;  // every other pop-up: never a separate pop-up browser
+  }
+  static bool SchemeIsWeb(const std::string& url) {
+    const std::string scheme = SchemeOf(url);
+    return scheme == "http" || scheme == "https";
+  }
+  // A pop-up with a real address is kept (at most 10) for the site panel to
+  // open; a blank or non-web one is only counted (nothing to open later).
+  void NoteBlockedPopup(const std::string& url) {
+    if (!url.empty() && url != "about:blank" && SchemeIsWeb(url)) {
+      blocked_popups_.push_back({core::NewUuid(), url});
+      if (blocked_popups_.size() > 10) blocked_popups_.erase(blocked_popups_.begin());
+    } else {
+      blocked_blank_ = std::min(blocked_blank_ + 1, 10);
+    }
+    if (observer_) observer_->OnPagePopupsChanged(true);
+  }
+  std::string TakeBlocked(const std::string& id) {
+    for (auto it = blocked_popups_.begin(); it != blocked_popups_.end(); ++it) {
+      if (it->id == id) {
+        std::string url = it->url;
+        blocked_popups_.erase(it);
+        if (observer_) observer_->OnPagePopupsChanged(false);
+        return url;
+      }
+    }
+    return std::string();
+  }
+  std::vector<std::string> TakeAllBlocked() {
+    std::vector<std::string> urls;
+    for (const BlockedPopup& b : blocked_popups_) urls.push_back(b.url);
+    blocked_popups_.clear();
+    blocked_blank_ = 0;
+    if (observer_) observer_->OnPagePopupsChanged(false);
+    return urls;
+  }
+  void ClearBlockedPopups() {
+    if (blocked_popups_.empty() && blocked_blank_ == 0 && !location_denied_) return;
+    blocked_popups_.clear();
+    blocked_blank_ = 0;
+    location_denied_ = false;
+    if (observer_) observer_->OnPagePopupsChanged(false);
   }
   void OnBeforePopupAborted(CefRefPtr<CefBrowser>, int) override {
     pending_popups_.clear();
@@ -1024,6 +1073,10 @@ class Page::Client : public CefClient,
     }
     if (requested_permissions & CEF_PERMISSION_TYPE_GEOLOCATION) {
       g_stats.location_requests++;
+      if (!location_denied_) {
+        location_denied_ = true;
+        if (observer_) observer_->OnPagePopupsChanged(false);
+      }
     }
     if (requested_permissions & CEF_PERMISSION_TYPE_NOTIFICATIONS) {
       g_stats.notification_requests++;
@@ -1622,6 +1675,14 @@ class Page::Client : public CefClient,
   std::string icon_document_;
   std::set<std::string> icon_tried_;
 
+  // Blocked pop-ups and the location line (the site panel).
+ public:
+  std::vector<BlockedPopup> blocked_popups_;
+  int blocked_blank_ = 0;
+  bool location_denied_ = false;
+  std::function<bool(const std::string&)> popup_allowed_;
+ private:
+
   PageObserver* observer_;
   bool private_;
   bool builtin_blocking_;
@@ -1871,6 +1932,16 @@ void Page::Stop() {
   if (client_->browser_) {
     client_->browser_->StopLoad();
   }
+}
+const std::vector<BlockedPopup>& Page::blocked_popups() const { return client_->blocked_popups_; }
+int Page::blocked_popup_count() const {
+  return static_cast<int>(client_->blocked_popups_.size()) + client_->blocked_blank_;
+}
+std::string Page::TakeBlockedPopup(const std::string& id) { return client_->TakeBlocked(id); }
+std::vector<std::string> Page::TakeAllBlockedPopups() { return client_->TakeAllBlocked(); }
+bool Page::location_denied() const { return client_->location_denied_; }
+void Page::SetPopupAllowCheck(std::function<bool(const std::string&)> check) {
+  client_->popup_allowed_ = std::move(check);
 }
 bool Page::Zoom(int direction) {
   if (!client_ || !client_->browser_ || !profile_) return false;

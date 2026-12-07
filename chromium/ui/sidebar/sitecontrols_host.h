@@ -26,6 +26,12 @@ class SiteControlsHost {
   // The result line of a clear (core::site_controls::ResultJson).
   void SendResult(const std::string& json);
   const std::string& shown_tab() const { return tab_; }
+  // The site button (core/site_panel.h ButtonJson) and the panel under it.
+  // The panel's tab is remembered; a panel message acts only on that tab.
+  void ShowButton(const std::string& json);
+  void ShowPanel(const std::string& tab_id, const std::string& json);
+  void ClosePanel();
+  const std::string& panel_tab() const { return panel_tab_; }
   // The page said ui.ready (first load or after a crash): draw it again.
   void Resend();
   // A clear is running: a second request is refused until it ends.
@@ -34,7 +40,7 @@ class SiteControlsHost {
 
  private:
   engine::UiPage* page_;
-  std::string tab_, json_;
+  std::string tab_, json_, button_json_, panel_tab_;
   bool busy_ = false;
 };
 

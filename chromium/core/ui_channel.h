@@ -48,6 +48,14 @@ enum class Kind {
   kSiteBlockSet,    // siteblock.set   {id: uuid, enabled: bool}  (tab shown; enabled = blocking on)
   kClearRun,        // clear.run       {range: text, history, siteData, cache: bool}
   kClearForget,     // clear.forget    {id: uuid}                 (tab shown: Forget This Site)
+  // The site panel and blocked pop-ups (owner-approved 2026-12-06; names are lowercase, as the channel requires: popup.openall, popup.allowsite, popup.setsite; PARITY row
+  // 2026-12-04). Ids are rows the app made for the blocked pop-ups it last
+  // showed (never an address); the app acts on the selected tab it showed.
+  kSitePanelOpen,   // sitepanel.open  {}                    site button or right-click on the address box
+  kPopupOpen,       // popup.open      {id: uuid}            one blocked pop-up as a new tab
+  kPopupOpenAll,    // popup.openall   {}
+  kPopupAllowSite,  // popup.allowsite {site}                Always Allow: add the site, open them (::text)
+  kPopupSetSite,    // popup.setsite   {site, allowed}       the panel's switch (::text, ::enabled)
   kUbolOpen,        // ubol.open       {id: uuid}                 (tab shown: open uBOL's settings page in a new tab)
   // The Library's Downloads and History sections (wave 3, agent 8). Ids are
   // row ids the app made for what it last showed (never an address, a file

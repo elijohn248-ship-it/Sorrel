@@ -13,6 +13,7 @@
 #include "core/json.h"
 #include "core/keybindings.h"
 #include "core/settings_edit.h"
+#include "core/site_panel.h"
 #include "core/ui_channel.h"
 #include "core/zoom_store.h"
 
@@ -245,7 +246,7 @@ int main() {
     Check("downloads state JSON", "yes",
           ok && j["running"] == 1 && j["rows"].size() == 1 ? "yes" : "no");
   }
-  Check("names listed", "73", std::to_string(uc::Names().size()));
+  Check("names listed", "78", std::to_string(uc::Names().size()));
   {
     uc::ParseResult r =
         Parse("tab.select", "{\"id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}");
@@ -994,6 +995,93 @@ int main() {
           Verdict("sidebar.action", side_msg(act, id, "", "", "", 1)));
     Check(std::string("sidebar.action ") + act + " extra value refused", "refused",
           Verdict("sidebar.action", side_msg(act, id, "", "", "", 0, 1)));
+  }
+
+
+  // The site panel and blocked pop-ups (owner-approved 2026-12-06).
+  {
+    const std::string pid = "\"0f8fad5b-d9cb-469f-a165-70867728950e\"";
+    Check("sitepanel.open takes nothing", "accepted", Verdict("sitepanel.open", "{}"));
+    Check("sitepanel.open refuses a tab id", "refused", Verdict("sitepanel.open", "{\"id\":" + pid + "}"));
+    Check("sitepanel.open refuses an address", "refused", Verdict("sitepanel.open", "{\"url\":\"https://a.example/\"}"));
+    uc::ParseResult o = Parse("popup.open", "{\"id\":" + pid + "}");
+    Check("popup.open keeps the row id", "0F8FAD5B-D9CB-469F-A165-70867728950E",
+          o.message ? o.message->id : "refused");
+    Check("popup.open without an id", "refused", Verdict("popup.open", "{}"));
+    Check("popup.open with an address instead of an id", "refused",
+          Verdict("popup.open", "{\"id\":\"https://a.example/\"}"));
+    Check("popup.open with a host", "refused", Verdict("popup.open", "{\"id\":\"example.com\"}"));
+    Check("popup.open with an extra url", "refused",
+          Verdict("popup.open", "{\"id\":" + pid + ",\"url\":\"https://a.example/\"}"));
+    Check("popup.openall takes nothing", "accepted", Verdict("popup.openall", "{}"));
+    Check("popup.openall refuses an id", "refused", Verdict("popup.openall", "{\"id\":" + pid + "}"));
+    uc::ParseResult a = Parse("popup.allowsite", "{\"site\":\"example.com\"}");
+    Check("popup.allowsite keeps the site", "example.com", a.message ? a.message->text : "refused");
+    Check("popup.allowsite refuses an address", "refused",
+          Verdict("popup.allowsite", "{\"site\":\"https://example.com/\"}"));
+    Check("popup.allowsite refuses a path", "refused", Verdict("popup.allowsite", "{\"site\":\"/etc/passwd\"}"));
+    Check("popup.allowsite refuses uppercase", "refused", Verdict("popup.allowsite", "{\"site\":\"Example.com\"}"));
+    Check("popup.allowsite refuses a script", "refused", Verdict("popup.allowsite", "{\"site\":\"alert(1)\"}"));
+    Check("popup.allowsite without a site", "refused", Verdict("popup.allowsite", "{}"));
+    Check("popup.allowsite site as a number", "refused", Verdict("popup.allowsite", "{\"site\":5}"));
+    Check("popup.allowsite extra key", "refused",
+          Verdict("popup.allowsite", "{\"site\":\"example.com\",\"x\":1}"));
+    uc::ParseResult sw = Parse("popup.setsite", "{\"site\":\"example.com\",\"allowed\":true}");
+    Check("popup.setsite keeps site and switch", "example.com|true",
+          sw.message ? sw.message->text + "|" + (sw.message->enabled ? "true" : "false") : "refused");
+    Check("popup.setsite off", "false",
+          Parse("popup.setsite", "{\"site\":\"example.com\",\"allowed\":false}").message->enabled ? "true" : "false");
+    Check("popup.setsite allowed as text", "refused",
+          Verdict("popup.setsite", "{\"site\":\"example.com\",\"allowed\":\"yes\"}"));
+    Check("popup.setsite without allowed", "refused", Verdict("popup.setsite", "{\"site\":\"example.com\"}"));
+    Check("popup.setsite with an address", "refused",
+          Verdict("popup.setsite", "{\"site\":\"https://example.com\",\"allowed\":true}"));
+    Check("popup.setsite extra key", "refused",
+          Verdict("popup.setsite", "{\"site\":\"example.com\",\"allowed\":true,\"id\":" + pid + "}"));
+    // Settings ▸ Websites "Pop-ups allowed on" uses the existing list messages.
+    for (const char* name : {"settings.list.add", "settings.list.remove"}) {
+      Check(std::string(name) + " popupAllowedSites", "accepted",
+            Verdict(name, "{\"list\":\"popupAllowedSites\",\"site\":\"example.com\"}"));
+    }
+    Check("popupAllowedSites is a list setting", "yes",
+          birch::core::settings_edit::IsListSetting("popupAllowedSites") ? "yes" : "no");
+    {
+      birch::core::Settings st;
+      const bool added = birch::core::settings_edit::ListAdd(&st, "popupAllowedSites", "example.com");
+      const bool twice = birch::core::settings_edit::ListAdd(&st, "popupAllowedSites", "example.com");
+      Check("ListAdd popupAllowedSites once", "1|1|1", std::string(added ? "1" : "0") + "|" + (twice ? "1" : "0") +
+                                                           "|" + std::to_string(st.popupAllowedSites.size()));
+      const bool removed = birch::core::settings_edit::ListRemove(&st, "popupAllowedSites", "example.com");
+      Check("ListRemove popupAllowedSites", "1|0", std::string(removed ? "1" : "0") + "|" +
+                                                     std::to_string(st.popupAllowedSites.size()));
+    }
+    // The facts the app sends.
+    namespace sp = birch::core::site_panel;
+    Check("button none off the web", "none", sp::ButtonState(false, 3, true));
+    Check("button quiet on a plain page", "quiet", sp::ButtonState(true, 0, false));
+    Check("button blocked wins", "blocked", sp::ButtonState(true, 2, true));
+    Check("button location", "location", sp::ButtonState(true, 0, true));
+    Check("popup label drops scheme and query", "ads.example.net/open",
+          sp::PopupLabel("https://ads.example.net/open?x=1#y"));
+    Check("popup label shortens", "yes", sp::PopupLabel("https://a.example/" + std::string(200, 'p')).size() <= 84 ? "yes" : "no");
+    birch::core::Json j;
+    bool ok = birch::core::ParseJson(sp::ButtonJson("T", "blocked", 2, "a\"b</script>"), &j);
+    Check("button JSON keeps hostile text as text", "yes",
+          ok && j["state"] == "blocked" && j["count"] == 2 && j["site"] == "a\"b</script>" ? "yes" : "no");
+    sp::State st;
+    st.tab_id = "T";
+    st.site = "example.com";
+    st.shown = "example.com";
+    st.popups.push_back({"I1", "x.example/a"});
+    st.blocked = 3;
+    st.allowed = true;
+    st.can_save = false;
+    st.location_denied = true;
+    ok = birch::core::ParseJson(sp::PanelJson(st), &j);
+    Check("panel JSON", "yes",
+          ok && j["blocked"] == 3 && j["popups"].size() == 1 && j["popups"][0]["label"] == "x.example/a" &&
+                  j["allowed"] == true && j["canSave"] == false && j["location"] == "denied" && j["auto"] == false
+              ? "yes" : "no");
   }
 
   std::printf("ui-channel: summary checks=%d failed=%d\n", g_checks, g_failed);

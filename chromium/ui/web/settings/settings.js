@@ -31,6 +31,7 @@
   let shortcutsKey = "";
   let blockedKey = "";
   let excludedKey = "";
+  let popupsKey = "";
   let query = "";
 
   // The Mac's menus (spec/saved-data.md ▸ Settings UI choices).
@@ -342,6 +343,14 @@
       (site) => Birch.send("settings.list.remove", { list: "peekExcludedSites", site }))));
   }
 
+  function renderPopups(sites) {
+    const key = JSON.stringify(sites);
+    if (key === popupsKey) return;
+    popupsKey = key;
+    $("popups-allowed").replaceChildren(...sites.map((s) => token(s, "Block pop-ups again on",
+      (site) => Birch.send("settings.list.remove", { list: "popupAllowedSites", site }))));
+  }
+
   function renderUpdate(update) {
     const u = update || {};
     const supported = Boolean(u.supported);
@@ -543,6 +552,7 @@
     renderValues(msg.values || {});
     renderBlocked(msg.blocked || []);
     renderExcluded(msg.peekExcluded || []);
+    renderPopups(msg.popupAllowed || []);
     renderUpdate(msg.update);
     renderStorage(msg);
     renderStatus(msg.message);
@@ -678,6 +688,30 @@
     }
   });
   $("excluded-add").addEventListener("change", addExcluded);
+
+  // Pop-ups allowed on: the same token field, the same list messages.
+  function addPopupSite() {
+    const input = $("popups-add");
+    const sites = input.value.split(/[\s,]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+    input.value = "";
+    for (const site of sites) {
+      if (/^[a-z0-9-][a-z0-9.-]{0,252}$/.test(site) && !site.endsWith(".")) {
+        Birch.send("settings.list.add", { list: "popupAllowedSites", site });
+      } else {
+        renderStatus({ for: "popupAllowedSites", text: "“" + site + "” is not a site name.", ok: false });
+      }
+    }
+  }
+  $("popups-add").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === "," || e.key === " ") {
+      e.preventDefault();
+      addPopupSite();
+    } else if (e.key === "Backspace" && !$("popups-add").value && state && (state.popupAllowed || []).length) {
+      const list = state.popupAllowed;
+      Birch.send("settings.list.remove", { list: "popupAllowedSites", site: list[list.length - 1] });
+    }
+  });
+  $("popups-add").addEventListener("change", addPopupSite);
 
   $("zoom-reset").addEventListener("click", () => Birch.send("settings.zoom.resetall", {}));
   $("update-auto").addEventListener("change", (e) => Birch.send("update.automatic", { enabled: e.target.checked }));

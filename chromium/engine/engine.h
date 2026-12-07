@@ -164,6 +164,18 @@ class PageObserver {
   // uses it for the icon's flight to the Library button. Never carries an
   // address.
   virtual void OnPageDownloadStarted(uint32_t /*id*/, const std::string& /*name*/) {}
+  // The page's blocked pop-up list or location line changed (Page::
+  // blocked_popups()): |blocked_now| a pop-up was blocked just now (the site
+  // panel opens by itself); false when the list was cleared or emptied.
+  virtual void OnPagePopupsChanged(bool /*blocked_now*/) {}
+};
+
+// A pop-up Birch blocked (no user gesture): |url| is the target as Chromium
+// canonicalised it (real origin, IDN as punycode), only http(s); |id| is an
+// id the app made, which the site panel's Open button names.
+struct BlockedPopup {
+  std::string id;
+  std::string url;
 };
 
 // A sign-in style pop-up: a user-gesture window.open with window features
@@ -291,6 +303,24 @@ class Page {
   // its profile's store and every open page on that site follows. False
   // when the page has no browser yet.
   bool Zoom(int direction);
+
+  // Blocked pop-ups (the Mac's blockedPopups / blockedBlankHosts). Newest
+  // last, at most 10 openable targets; |blocked_popup_count| also counts blank
+  // windows the page meant to fill in itself (nothing to open later). Cleared
+  // when the page loads another document. UI thread.
+  const std::vector<BlockedPopup>& blocked_popups() const;
+  int blocked_popup_count() const;
+  // Takes target |id| off the list and returns its address ("" if unknown).
+  std::string TakeBlockedPopup(const std::string& id);
+  // Takes every openable target (oldest first) and forgets the blank ones.
+  std::vector<std::string> TakeAllBlockedPopups();
+  // The page asked for the location and Birch said no (this document only;
+  // never remembered): the site panel's location line.
+  bool location_denied() const;
+  // Whether pop-ups from this page's site are allowed right now (the app
+  // answers with popupAllowedSites; private windows keep a session list that
+  // is never saved). Takes the page's committed address. Per page.
+  void SetPopupAllowCheck(std::function<bool(const std::string& page_url)> check);
   // The zoom Chromium is showing, as a factor (UI thread; 1 if unknown).
   double zoom_factor() const;
   // Sets the zoom its site should show now (after a store or default change).
@@ -344,6 +374,7 @@ struct EngineStats {
   int permissions_granted = 0;  // must stay 0
   int certificate_errors = 0;
   int popups_blocked = 0;
+  int popups_site_allowed = 0;  // gesture-less pop-ups opened as tabs for an allowed site
   int popups_opened = 0;  // real pop-up browsers (sign-in windows) handed to the app
   // Site icons (Page::Client::RequestIcon): delivered to the app, and
   // favicon redirects to another origin that were refused.

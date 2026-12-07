@@ -421,7 +421,7 @@ void MainWindow::PlaceHoverSensor() {
   const int page_x = FloatInset() + width + tolerance;
   const int page_width = window_->GetBounds().width - page_x;
   const bool page_show = sidebar_mode_ == "peeking" && !sidebar_hiding_ && !sidebar_hold_ &&
-                         !ask_open_ && page_width > 0;
+                         !ask_open_ && !site_panel_open_ && page_width > 0;
   if (page_show) {
     const CefRect page(page_x, top, page_width, height);
     if (page_sensor_overlay_->GetBounds() != page) page_sensor_overlay_->SetBounds(page);
@@ -471,7 +471,7 @@ void MainWindow::HoverSensorChanged(bool hovered) {
 }
 // A click beside the revealed sidebar is meant for the page: get out of the way.
 void MainWindow::HoverSensorPressed() {
-  if (sidebar_mode_ != "peeking" || sidebar_hold_ || ask_open_) return;
+  if (sidebar_mode_ != "peeking" || sidebar_hold_ || ask_open_ || site_panel_open_) return;
   core::ui_channel::Message message;
   message.action = "sidebar.mode";
   message.text = "hidden";
@@ -484,7 +484,7 @@ void MainWindow::UpdateSensorHide() {
   if (!UsesHoverSensor()) return;
   ++hide_generation_;
   if (sidebar_mode_ != "peeking" || sidebar_hiding_) return;
-  if (sidebar_pointer_in_ || sensor_hovered_ || sidebar_hold_ || ask_open_) return;
+  if (sidebar_pointer_in_ || sensor_hovered_ || sidebar_hold_ || ask_open_ || site_panel_open_) return;
   const int generation = hide_generation_;
   const int64_t delay = static_cast<int64_t>(std::clamp(ctx_.settings->sidebarHideDelay, 0.0, 3.0) * 1000);
   CefPostDelayedTask(TID_UI, new HideTask([self = CefRefPtr<MainWindow>(this), generation] {
@@ -885,7 +885,7 @@ void MainWindow::WatchSidebar() {
       } else if(self->sidebar_mode_=="peeking") {
         int64_t now=std::chrono::duration_cast<std::chrono::milliseconds>(
           std::chrono::steady_clock::now().time_since_epoch()).count();
-        if(inside || self->sidebar_hold_ || self->ask_open_) self->sidebar_outside_since_=0;
+        if(inside || self->sidebar_hold_ || self->ask_open_ || self->site_panel_open_) self->sidebar_outside_since_=0;
         else if(self->sidebar_outside_since_==0) self->sidebar_outside_since_=now;
         else if(now-self->sidebar_outside_since_>=settings.sidebarHideDelay*1000) {
           message.text="hidden";self->sidebar_outside_since_=0;self->SidebarAction(message);
