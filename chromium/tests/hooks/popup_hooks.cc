@@ -12,10 +12,17 @@
 //  * window.open without features from a click is still a tab, not a pop-up;
 //  * window.open without a user gesture is still blocked;
 //  * a private window's pop-up is private (no cookie of the normal context);
+//  * blocked pop-ups: the engine keeps each target per tab, the sidebar's site
+//    button turns to its blocked state with the count and tooltip, the site
+//    panel opens by itself and by a right-click on the address box, Esc closes
+//    it, Open / Open All / Always Allow open tabs in the space (never windows),
+//    the panel's switch is saved for a normal window and never for a private
+//    one, and a navigation clears the list.
 //  * quitting with a pop-up open ends cleanly.
 #include <memory>
 
 #include "app/shell.h"
+#include "core/settings.h"
 #include "core/ui_channel.h"
 #include "engine/engine.h"
 #include "platform/platform.h"
@@ -152,6 +159,183 @@ BIRCH_TEST_SCENARIO(popup) {
     Expect("popup", "...no tab", std::to_string(st->first), std::to_string(Tabs(M())));
   });
 
+
+  // ---- blocked pop-ups: the site button, the site panel and its actions --------------------------------
+  // The fixture's blocked pop-up goes to idp.birch.test; the opener's site is birch.test.
+  struct PanelRun {
+    std::string opener;
+    size_t tabs = 0;
+    int blocked = 0;
+    int allowed_stat = 0;
+  };
+  auto pr = std::make_shared<PanelRun>();
+  // JS for the sidebar: waits (6 s) for |cond|, then returns |value|.
+  auto Wait = [](const std::string& cond, const std::string& value) {
+    return "new Promise(function(done){var n=0;(function go(){var ok=false;try{ok=!!(" + cond +
+           ")}catch(e){}if(!ok&&n++<60){setTimeout(go,100);return}done(" + value + ")})()})";
+  };
+  auto PopupsSaved = []() {
+    return app::Shell::Get().settings().popupAllowedSites;
+  };
+  LoadStep("a fresh opener page for the panel", M, rp + "/popup-opener.html?panel=1",
+           [](const std::string& u) { return EndsWith(u, "?panel=1"); });
+  Then("note the opener tab", [pr] {
+    pr->opener = M()->selected_id().value_or("");
+    pr->tabs = Tabs(M());
+  });
+  EvalStep("a pop-up without a gesture", M, "pn1", "openFeatured('?stay=1&one=1')", /*gesture=*/false);
+  Do("the engine holds the blocked pop-up", [] {},
+     [] { return SelectedPage(M()) && SelectedPage(M())->blocked_popup_count() == 1; }, 10000);
+  Then("check the engine's list", [] {
+    engine::Page* page = SelectedPage(M());
+    Expect("popup", "one blocked pop-up is held for the tab", "1", std::to_string(page->blocked_popup_count()));
+    Expect("popup", "...with its real origin", "yes",
+           YesNo(!page->blocked_popups().empty() &&
+                 page->blocked_popups().back().url.find("://idp.birch.test:") != std::string::npos));
+    Expect("popup", "...and no tab or window", "0", std::to_string(Popups()));
+  });
+  SidebarEvalStep("the site button shows the block", M, "btn1",
+                  Wait("document.getElementById('site-button').dataset.state==='blocked'",
+                       "document.getElementById('site-button').dataset.state+'|'+document.getElementById('site-button').title+"
+                       "'|'+document.getElementById('site-button').hidden"));
+  SidebarEvalStep("the panel opened by itself", M, "pan1",
+                  Wait("!document.getElementById('site-panel').hidden && document.getElementById('sp-blocked')",
+                       "String(!document.getElementById('site-panel').hidden)+'|'+document.getElementById('sp-blocked').textContent+'|'+"
+                       "document.getElementById('sp-location').textContent"));
+  Then("check the button and panel", [] {
+    Expect("popup", "the site button is in its blocked state with the tooltip", "blocked|Pop-up blocked on rp.birch.test|false",
+           Value("btn1"));
+    const std::string panel = Value("pan1");
+    Expect("popup", "the panel is showing", "true|", panel.substr(0, 5));
+    Expect("popup", "...naming the block and offering Open and Always Allow", "yes",
+           YesNo(panel.find("Pop-up blocked") != std::string::npos && panel.find("Open") != std::string::npos &&
+                 panel.find("Always Allow") != std::string::npos));
+    Expect("popup", "...and the location line says location is not available yet", "yes",
+           YesNo(panel.find("Not available in this edition yet") != std::string::npos));
+    Expect("popup", "the window knows the panel is open", "yes", YesNo(M()->site_panel_open()));
+  });
+  // Esc closes it.
+  Then("Esc closes the panel", [] { M()->HandleEscape(); });
+  SidebarEvalStep("the panel is gone", M, "pan2",
+                  Wait("document.getElementById('site-panel').hidden", "String(document.getElementById('site-panel').hidden)"));
+  Then("check Esc", [] {
+    Expect("popup", "Esc closed the panel", "true", Value("pan2"));
+    Expect("popup", "...in the window too", "no", YesNo(M()->site_panel_open()));
+    Expect("popup", "...and the button keeps its blocked state", "yes",
+           YesNo(SelectedPage(M())->blocked_popup_count() == 1));
+  });
+  // A right-click on the address box opens it again.
+  SidebarEvalStep("right-click the address box", M, "ctx",
+                  "(function(){var e=new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2});"
+                  "document.getElementById('address-pill').dispatchEvent(e);return String(e.defaultPrevented)})()");
+  SidebarEvalStep("the right-click opened the panel", M, "pan3",
+                  Wait("!document.getElementById('site-panel').hidden", "String(!document.getElementById('site-panel').hidden)"));
+  Then("check the right-click", [] {
+    Expect("popup", "the address box's right-click opened the panel", "true|true", Value("ctx") + "|" + Value("pan3"));
+  });
+  // Open: a tab in the current space.
+  SidebarClickStep("Open the blocked pop-up", M, "open1", ".sp-open");
+  Do("it opens as a tab", [] {}, [pr] { return Tabs(M()) == pr->tabs + 1; }, 20000);
+  Then("check Open", [pr] {
+    Expect("popup", "Open added one tab and no window", std::to_string(pr->tabs + 1) + "|0",
+           std::to_string(Tabs(M())) + "|" + std::to_string(Popups()));
+    M()->SelectTab(pr->opener);
+  });
+  Do("back on the opener", [] {}, [pr] { return M()->selected_id().value_or("") == pr->opener; }, 10000);
+  Then("the list is empty after Open", [] {
+    Expect("popup", "Open took it off the page's list", "0", std::to_string(SelectedPage(M())->blocked_popup_count()));
+  });
+  // Open All.
+  Then("note tabs before Open All", [pr] { pr->tabs = Tabs(M()); });
+  EvalStep("two more blocked pop-ups", M, "pn2", "openFeatured('?stay=1&a=1')+openFeatured('?stay=1&b=1')", /*gesture=*/false);
+  Do("both are held", [] {}, [] { return SelectedPage(M()) && SelectedPage(M())->blocked_popup_count() == 2; }, 10000);
+  SidebarEvalStep("the panel offers Open All", M, "all1",
+                  Wait("document.getElementById('sp-open-all')", "document.getElementById('sp-blocked').textContent"));
+  SidebarClickStep("Open All", M, "all2", "#sp-open-all");
+  Do("both open as tabs", [] {}, [pr] { return Tabs(M()) == pr->tabs + 2; }, 20000);
+  Then("check Open All", [pr] {
+    Expect("popup", "the panel said 2 pop-ups blocked", "yes", YesNo(Value("all1").find("2 pop-ups blocked") != std::string::npos));
+    Expect("popup", "Open All added two tabs and no window", std::to_string(pr->tabs + 2) + "|0",
+           std::to_string(Tabs(M())) + "|" + std::to_string(Popups()));
+    M()->SelectTab(pr->opener);
+  });
+  Do("back on the opener again", [] {}, [pr] { return M()->selected_id().value_or("") == pr->opener; }, 10000);
+  // Always Allow: the site is saved, what was blocked opens, later ones open on their own.
+  Then("note tabs before Always Allow", [pr, PopupsSaved] {
+    pr->tabs = Tabs(M());
+    pr->allowed_stat = engine::Stats().popups_site_allowed;
+    Expect("popup", "nothing is allowed yet", "0", std::to_string(PopupsSaved().size()));
+  });
+  EvalStep("one more blocked pop-up", M, "pn3", "openFeatured('?stay=1&c=1')", /*gesture=*/false);
+  Do("it is held", [] {}, [] { return SelectedPage(M()) && SelectedPage(M())->blocked_popup_count() == 1; }, 10000);
+  SidebarEvalStep("the panel is showing", M, "pan4",
+                  Wait("!document.getElementById('site-panel').hidden && document.getElementById('sp-always')", "'yes'"));
+  SidebarClickStep("Always Allow", M, "al1", "#sp-always");
+  Do("it opens as a tab", [] {}, [pr] { return Tabs(M()) == pr->tabs + 1; }, 20000);
+  Then("check Always Allow", [pr, PopupsSaved] {
+    const auto saved = PopupsSaved();
+    Expect("popup", "the site was saved", "birch.test", saved.size() == 1 ? saved[0] : std::to_string(saved.size()));
+    Expect("popup", "what was blocked opened as a tab", std::to_string(pr->tabs + 1), std::to_string(Tabs(M())));
+    M()->SelectTab(pr->opener);
+  });
+  Do("back on the opener for the allowed site", [] {}, [pr] { return M()->selected_id().value_or("") == pr->opener; }, 10000);
+  Then("note tabs for an allowed pop-up", [pr] { pr->tabs = Tabs(M()); });
+  EvalStep("a pop-up from the allowed site", M, "pn4", "openFeatured('?stay=1&d=1')", /*gesture=*/false);
+  Do("the allowed pop-up opens as a tab", [] {}, [pr] { return Tabs(M()) == pr->tabs + 1; }, 20000);
+  Then("check the allowed site", [pr] {
+    Expect("popup", "a gesture-less pop-up from an allowed site is a tab", std::to_string(pr->tabs + 1) + "|0",
+           std::to_string(Tabs(M())) + "|" + std::to_string(Popups()));
+    Expect("popup", "...counted as allowed by site", std::to_string(pr->allowed_stat + 1),
+           std::to_string(engine::Stats().popups_site_allowed));
+    M()->SelectTab(pr->opener);
+  });
+  Do("back on the opener for the switch", [] {}, [pr] { return M()->selected_id().value_or("") == pr->opener; }, 10000);
+  // The switch: off removes the site, on adds it again.
+  SidebarClickStep("open the panel with the site button", M, "sb1", "#site-button");
+  SidebarEvalStep("the switch is on", M, "sw1",
+                  Wait("!document.getElementById('site-panel').hidden && document.getElementById('sp-switch')",
+                       "document.getElementById('sp-switch').getAttribute('aria-checked')"));
+  SidebarClickStep("turn the switch off", M, "sw2", "#sp-switch");
+  SidebarEvalStep("the switch is off", M, "sw3",
+                  Wait("document.getElementById('sp-switch').getAttribute('aria-checked')==='false'", "'off'"));
+  Then("check the switch off", [PopupsSaved] {
+    Expect("popup", "the switch showed the site allowed", "true", Value("sw1"));
+    Expect("popup", "turning it off removed the site", "0", std::to_string(PopupsSaved().size()));
+  });
+  SidebarClickStep("turn the switch on", M, "sw4", "#sp-switch");
+  SidebarEvalStep("the switch is on again", M, "sw5",
+                  Wait("document.getElementById('sp-switch').getAttribute('aria-checked')==='true'", "'on'"));
+  Then("check the switch on", [PopupsSaved] {
+    const auto saved = PopupsSaved();
+    Expect("popup", "turning it on saved the site", "birch.test", saved.size() == 1 ? saved[0] : std::to_string(saved.size()));
+  });
+  Then("close the panel with Esc", [] { M()->HandleEscape(); });
+  // A navigation clears the list and the button.
+  Then("allow nothing for the clear check", [] {});
+  SidebarClickStep("block pop-ups again (open the panel)", M, "sb2", "#site-button");
+  SidebarClickStep("block pop-ups again (switch)", M, "sb3", "#sp-switch");
+  EvalStep("a blocked pop-up before navigating", M, "pn5", "openFeatured('?stay=1&e=1')", /*gesture=*/false);
+  Do("it is held", [] {}, [] { return SelectedPage(M()) && SelectedPage(M())->blocked_popup_count() == 1; }, 10000);
+  LoadStep("navigate away", M, rp + "/popup-opener.html?cleared=1",
+           [](const std::string& u) { return EndsWith(u, "?cleared=1"); });
+  SidebarEvalStep("the button is quiet again", M, "btn2",
+                  Wait("document.getElementById('site-button').dataset.state==='quiet'",
+                       "document.getElementById('site-button').dataset.state+'|'+document.getElementById('site-panel').hidden"));
+  Then("check the clear", [] {
+    Expect("popup", "a navigation cleared the blocked list", "0", std::to_string(SelectedPage(M())->blocked_popup_count()));
+    Expect("popup", "...the button is quiet and the panel closed", "quiet|true", Value("btn2"));
+  });
+  // The panel is refused for a tab it was not shown for: a forged open does nothing.
+  Then("forged panel messages need an open panel", [] {
+    ui::MainWindow* w = M();
+    core::ui_channel::Message forged;
+    forged.kind = core::ui_channel::Kind::kPopupOpenAll;
+    forged.name = "popup.openall";
+    const size_t before = Tabs(w);
+    w->SitePanelAction(forged);
+    Expect("popup", "a pop-up message with no panel showing does nothing", std::to_string(before), std::to_string(Tabs(w)));
+  });
+
   // ---- a private window's pop-up is private -----------------------------------------------------
   Do("open a private window", [priv] { *priv = CefRefPtr<ui::MainWindow>(app::Shell::Get().OpenPrivate()); },
      [priv] { return priv->get() && priv->get()->cef_window(); }, 10000);
@@ -166,6 +350,33 @@ BIRCH_TEST_SCENARIO(popup) {
     Expect("popup", "...it sees none of the normal context's cookies", "[]", Value("pcookies"));
     Expect("popup", "...and left no tab in the private window", "1", std::to_string(Tabs(P())));
   });
+
+  // ---- private: the switch is never saved --------------------------------------------------------------
+  // The sign-in pop-up above still holds the name "x": close it so the next window.open is a new one
+  // (it is opened again at the end: quitting with a pop-up open must end cleanly).
+  EvalPageStep("close the private pop-up", PopupPage, "pclose2", "window.close();'asked'");
+  Do("the private pop-up closes", [] {}, [] { return Popups() == 0; }, 20000);
+  auto popener = std::make_shared<std::string>();
+  LoadStep("a fresh private opener page", P, rp + "/popup-opener.html?priv=1",
+           [](const std::string& u) { return EndsWith(u, "?priv=1"); });
+  Sleep(6000);  // the click that opened the sign-in pop-up must not still count as a gesture (5 s)
+  Then("note the private tabs", [st, P, popener] { st->first = Tabs(P()); *popener = P()->selected_id().value_or(""); });
+  EvalStep("private: a pop-up without a gesture", P, "ppn1", "openFeatured('?stay=1&p=1')", /*gesture=*/false);
+  Do("private: it is held and the panel opens", [] {}, [P] {
+       return SelectedPage(P()) && SelectedPage(P())->blocked_popup_count() == 1 && P()->site_panel_open(); }, 10000);
+  SidebarClickStep("private: Always Allow", P, "pal", "#sp-always");
+  Do("private: the pop-up opens as a tab in the private window", [] {}, [st, P] { return Tabs(P()) == st->first + 1; }, 20000);
+  Then("check private allow", [st, P, PopupsSaved, rp, popener] {
+    Expect("popup", "the private window opened a tab, not a window", std::to_string(st->first + 1),
+           std::to_string(Tabs(P())));
+    Expect("popup", "the allowance was never saved", "0", std::to_string(PopupsSaved().size()));
+    Expect("popup", "...and the normal window still blocks the site", "no", YesNo(M()->PopupsAllowedForTest(rp)));
+    Expect("popup", "...while the private window allows it", "yes", YesNo(P()->PopupsAllowedForTest(rp)));
+    P()->SelectTab(*popener);
+  });
+  Do("back on the private opener", [] {}, [P, popener] { return P()->selected_id().value_or("") == *popener; }, 10000);
+  EvalStep("private: a click opens a sign-in pop-up again", P, "ppn2", "openFeatured('?stay=1')", /*gesture=*/true);
+  Do("the private pop-up is open for the quit", [] {}, [] { return Popups() == 1 && Settled(PopupPage()); }, 30000);
   // Leave the pop-up open: quitting must close it and every browser cleanly.
 }
 

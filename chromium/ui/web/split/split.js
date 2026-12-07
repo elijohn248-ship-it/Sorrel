@@ -8,6 +8,7 @@
 (function () {
   const divider = document.getElementById("divider");
   let stacked = false;
+  let sidebar = false;
   let start = null;
 
   function travel(e) {
@@ -18,7 +19,14 @@
   Birch.on("split.show", (msg) => {
     const root = document.documentElement;
     stacked = Boolean(msg && msg.stacked);
+    sidebar = Boolean(msg?.sidebar);
     root.classList.toggle("stacked", stacked);
+    root.classList.toggle("sidebar-resize", sidebar);
+    root.classList.toggle("glass", Boolean(msg?.glass));
+    divider.setAttribute("aria-label", sidebar ? "Resize sidebar" : "Resize split panes");
+    if (sidebar && /^[A-Za-z0-9+/]+={0,2}$/.test(msg.backdrop || "")) {
+      root.style.setProperty("--resize-backdrop", `url("data:image/png;base64,${msg.backdrop}")`);
+    }
     BirchTheme.apply(msg);
     divider.setAttribute("aria-orientation", stacked ? "horizontal" : "vertical");
     if (msg && /^#[0-9a-fA-F]{6}$/.test(msg.background || "")) {
@@ -40,7 +48,8 @@
   });
   function finish(e) {
     if (!start) return;
-    const delta = travel(e);
+    // A sidebar drag only commits on release. Losing capture restores its start width.
+    const delta = sidebar && e.type !== "pointerup" ? 0 : travel(e);
     start = null;
     divider.classList.remove("dragging");
     Birch.send("split.drag", { phase: "end", delta });

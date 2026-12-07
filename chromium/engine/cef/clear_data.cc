@@ -3,7 +3,9 @@
 // context after the other.
 #include "engine/clear_data.h"
 
+#include <map>
 #include <memory>
+#include <set>
 #include <vector>
 
 #include "core/clear_data.h"
@@ -20,6 +22,16 @@ namespace {
 // Chromium times: microseconds since 1601-01-01.
 constexpr int64_t kWindowsToUnixSeconds = 11644473600LL;
 
+// One step finishes at most once, even if its timeout also fires.
+std::function<void()> Once(std::function<void()> next) {
+  auto fired = std::make_shared<bool>(false);
+  return [fired, next] {
+    if (*fired) return;
+    *fired = true;
+    next();
+  };
+}
+
 class Job : public std::enable_shared_from_this<Job> {
  public:
   Job(const ClearScope& scope, std::function<void(const ClearOutcome&)> done)
@@ -34,15 +46,6 @@ class Job : public std::enable_shared_from_this<Job> {
   }
 
  private:
-  // One step finishes at most once, even if its timeout also fires.
-  std::function<void()> Once(std::function<void()> next) {
-    auto fired = std::make_shared<bool>(false);
-    return [fired, next] {
-      if (*fired) return;
-      *fired = true;
-      next();
-    };
-  }
 
   void Next() {
     if (index_ >= profiles_.size()) {
@@ -180,11 +183,122 @@ class Job : public std::enable_shared_from_this<Job> {
   ClearOutcome outcome_;
 };
 
+class ListJob : public std::enable_shared_from_this<ListJob> {
+ public:
+  explicit ListJob(std::function<void(const std::vector<StoredSite>&)> done)
+      : done_(std::move(done)), profiles_(Profile::AllStored()) {}
+
+  void Start() { Next(); }
+
+ private:
+  class CookieLister : public CefCookieVisitor {
+   public:
+    explicit CookieLister(std::function<void(std::set<std::string>)> finished)
+        : finished_(std::move(finished)) {}
+    ~CookieLister() override {
+      auto finished = finished_;
+      std::set<std::string> sites = std::move(sites_);
+      PostUI([finished, sites = std::move(sites)] { finished(sites); });
+    }
+    bool Visit(const CefCookie& cookie, int, int, bool&) override {
+      std::string domain = CefString(&cookie.domain).ToString();
+      if (!domain.empty() && domain[0] == '.') domain.erase(0, 1);
+      const std::string key = core::SiteKeyOf(domain);
+      if (!key.empty()) sites_.insert(key);
+      return true;
+    }
+
+   private:
+    std::function<void(std::set<std::string>)> finished_;
+    std::set<std::string> sites_;
+    IMPLEMENT_REFCOUNTING(CookieLister);
+  };
+
+  void Next() {
+    if (index_ >= profiles_.size()) {
+      std::vector<StoredSite> out;
+      out.reserve(site_types_.size());
+      for (const auto& [site, types] : site_types_) {
+        StoredSite entry;
+        entry.site = site;
+        entry.summary = core::FormatSiteDataSummary(types);
+        entry.has_cookies = types.count("cookies") > 0;
+        out.push_back(std::move(entry));
+      }
+      done_(out);
+      return;
+    }
+    profile_ = profiles_[index_++];
+    Cookies();
+  }
+
+  void Cookies() {
+    auto self = shared_from_this();
+    CefRefPtr<CefCookieManager> manager = profile_->context()->GetCookieManager(nullptr);
+    auto next = Once([self] { self->Storage(); });
+    auto collected = [self, next](const std::set<std::string>& sites) {
+      for (const std::string& site : sites) {
+        self->site_types_[site].insert("cookies");
+      }
+      next();
+    };
+    if (!manager || !manager->VisitAllCookies(new CookieLister(collected))) {
+      next();
+      return;
+    }
+    PostUI(next, 10000);
+  }
+
+  void Storage() {
+    std::vector<std::string> origins;
+    for (const std::string& origin : profile_->visited_origins()) {
+      if (origin.rfind("http", 0) == 0 && !core::SiteKeyOf(origin).empty()) {
+        origins.push_back(origin);
+      }
+    }
+    Page* page = nullptr;
+    for (Page* p : profile_->live_pages()) {
+      if (p->HasBrowser() && !p->closed()) { page = p; break; }
+    }
+    if (origins.empty() || !page) return Next();
+
+    auto self = shared_from_this();
+    auto next = Once([self] { self->Next(); });
+    auto remaining = std::make_shared<int>(0);
+    for (const std::string& origin : origins) {
+      const std::string site = core::SiteKeyOf(origin);
+      ++*remaining;
+      bool sent = page->GetOriginStorageUsage(
+          origin, [self, next, remaining, site](bool ok, const std::vector<std::string>& types) {
+            if (ok) {
+              for (const std::string& t : types) {
+                self->site_types_[site].insert(t);
+              }
+            }
+            if (--*remaining == 0) next();
+          });
+      if (!sent) --*remaining;
+    }
+    if (*remaining == 0) return next();
+    PostUI(next, 10000);
+  }
+
+  std::function<void(const std::vector<StoredSite>&)> done_;
+  std::vector<std::shared_ptr<Profile>> profiles_;
+  std::shared_ptr<Profile> profile_;
+  size_t index_ = 0;
+  std::map<std::string, std::set<std::string>> site_types_;
+};
+
 }  // namespace
 
 void ClearStoredData(const ClearScope& scope,
                      std::function<void(const ClearOutcome&)> done) {
   std::make_shared<Job>(scope, std::move(done))->Start();
+}
+
+void ListStoredSites(std::function<void(const std::vector<StoredSite>&)> done) {
+  std::make_shared<ListJob>(std::move(done))->Start();
 }
 
 }  // namespace birch::engine

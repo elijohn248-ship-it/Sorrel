@@ -314,15 +314,84 @@ BIRCH_TEST_SCENARIO(split) {
     M()->SidebarAction(m);
   });
   Do("A and C are a split", [] {}, [st] { return SplitItem(st->a) && SplitItem(st->a) == SplitItem(st->c); }, 15000);
-  Then("check the menu action", [st] {
+  Sleep(250);
+  SidebarEvalStep("open row menu on 2-pane split", M, "split-menu-2",
+                  "(() => {"
+                  "const li = document.querySelector('#tabs li.tab.split');"
+                  "if (!li) return 'NO_SPLIT';"
+                  "const r = li.getBoundingClientRect();"
+                  "li.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:20,clientY:Math.round(r.top+r.height/2)}));"
+                  "const m = document.getElementById('row-menu');"
+                  "const list = [...m.children].map(el => el.getAttribute('role')==='separator'?'---':el.textContent+(el.disabled?'[disabled]':'')).join('|');"
+                  "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));"
+                  "return list;"
+                  "})()");
+  Then("verify 2-pane split menu matches Mac and test stacked/swap/rotate/remove/pin/sleep", [st] {
+    Expect("split", "2-pane split row menu matches Mac",
+           "Separate Split View|Show Stacked|Swap Panes|Remove from Split View|---|Pin Split View|---|Close Split View",
+           Value("split-menu-2"));
+    const std::string sid = SplitItem(st->a)->id;
+    auto act = [](const std::string& name, const std::string& id, const std::string& target = "") {
+      core::ui_channel::Message m;
+      m.kind = core::ui_channel::Kind::kSidebarAction;
+      m.action = name;
+      m.id = id;
+      m.target = target;
+      M()->SidebarAction(m);
+    };
+    act("split.stacked", sid);
+    Expect("split", "split.stacked switches to stacked", "yes", YesNo(M()->split_view()->stacked()));
+    act("split.stacked", sid);
+    Expect("split", "split.stacked switches back to side-by-side", "no", YesNo(M()->split_view()->stacked()));
+    act("split.swap", sid);
+    const auto swapped = Panes();
+    Expect("split", "split.swap swaps the 2 panes", "yes",
+           YesNo(swapped.size() == 2 && swapped[0] == st->c && swapped[1] == st->a));
+    M()->MakeSplitOf(st->a, st->b);
+  });
+  Do("3-pane split settles", [] {}, [st, both_up] {
+    return Panes().size() == 3 && both_up(st->a, st->b) && M()->PageFor(st->c) && Settled(M()->PageFor(st->c));
+  }, 20000);
+  Sleep(250);
+  SidebarEvalStep("open row menu on 3-pane split", M, "split-menu-3",
+                  "(() => {"
+                  "const li = document.querySelector('#tabs li.tab.split');"
+                  "if (!li) return 'NO_SPLIT';"
+                  "const r = li.getBoundingClientRect();"
+                  "li.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:20,clientY:Math.round(r.top+r.height/2)}));"
+                  "const m = document.getElementById('row-menu');"
+                  "const list = [...m.children].map(el => el.getAttribute('role')==='separator'?'---':el.textContent+(el.disabled?'[disabled]':'')).join('|');"
+                  "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));"
+                  "return list;"
+                  "})()");
+  Then("verify 3-pane split menu, rotate, removeTab, pin and sleep", [st] {
+    Expect("split", "3-pane split menu uses Rotate Panes",
+           "Separate Split View|Show Stacked|Rotate Panes|Remove from Split View|---|Pin Split View|---|Close Split View",
+           Value("split-menu-3"));
+    const std::string sid = SplitItem(st->a)->id;
+    auto act = [](const std::string& name, const std::string& id, const std::string& target = "") {
+      core::ui_channel::Message m;
+      m.kind = core::ui_channel::Kind::kSidebarAction;
+      m.action = name;
+      m.id = id;
+      m.target = target;
+      M()->SidebarAction(m);
+    };
+    const auto before_rot = Panes();
+    act("split.rotate", sid);
+    const auto after_rot = Panes();
+    Expect("split", "split.rotate rotates the panes", "yes",
+           YesNo(after_rot.size() == 3 && after_rot[0] != before_rot[0]));
+    act("split.removeTab", sid, st->b);
+    Expect("split", "split.removeTab removes pane B from split", "2",
+           Str(static_cast<int>(SplitItem(st->a)->children.size())));
+    act("split.pin", sid);
+    Expect("split", "split.pin pins the split", "yes", YesNo(M()->store().IsPinned(sid)));
+    act("split.pin", sid);
+    Expect("split", "split.pin unpins the split", "no", YesNo(M()->store().IsPinned(sid)));
     Expect("split", "Open in Split View joined the selected tab and C", "yes",
            YesNo(SplitItem(st->a) && SplitItem(st->a)->children.size() == 2));
-    Expect("split", "...and C is focused", st->c, M()->selected_id().value_or(""));
-    core::ui_channel::Message m;
-    m.kind = core::ui_channel::Kind::kSidebarAction;
-    m.action = "split.separate";
-    m.id = SplitItem(st->a)->id;
-    M()->SidebarAction(m);
+    act("split.separate", sid);
     Expect("split", "Separate Split View (menu action) separates", "no", YesNo(SplitItem(st->a) != nullptr));
   });
 

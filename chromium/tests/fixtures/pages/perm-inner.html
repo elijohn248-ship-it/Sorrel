@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>Permissions frame</title>
+<script>
+addEventListener("message", async (e) => {
+  let out;
+  try {
+    if (e.data === "camera" || e.data === "microphone") {
+      const s = await navigator.mediaDevices.getUserMedia(e.data === "camera" ? { video: true } : { audio: true });
+      s.getTracks().forEach((t) => t.stop());
+      out = "granted";
+    } else if (e.data === "location") {
+      out = await new Promise((r) => navigator.geolocation.getCurrentPosition(
+        () => r("position"), (err) => r("error" + err.code), { timeout: 4000 }));
+    } else {
+      out = "unknown";
+    }
+  } catch (err) {
+    out = err.name;
+  }
+  e.source.postMessage(out, "*");
+});
+</script>

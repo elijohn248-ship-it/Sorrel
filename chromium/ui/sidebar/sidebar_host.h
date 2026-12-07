@@ -38,18 +38,32 @@ class SidebarHost : public engine::UiPageObserver {
   void UpdateStatus(const std::string& json);
   // The progress ring and strip (core::ui_channel::DownloadsStateJson).
   void UpdateDownloads(const std::string& json);
+  // The newest downloads for the Library button's hover preview
+  // (core::ui_channel::LibraryDownloadsJson), and the flying icon's landing.
+  void UpdateRecent(const std::string& json);
+  void DownloadLanded();
   // Where the page sits on the window's backdrop
   // (core::ui_channel::SidebarBackdropJson); sent only when it changes.
   void UpdateBackdrop(const std::string& json);
   // Ctrl+L: the address field with the full address, selected.
   void FocusAddress();
   void EndAddressEditing();
+  // Option (b) clipboard write: places |text| in the sidebar page's off-screen
+  // readonly field; once the page answers with clipboard.ready, the window
+  // calls engine::UiPage::Copy() (CefFrame::Copy) without enabling JS clipboard access.
+  void CopyText(const std::string& text);
+  void CustomizeSpace();
+  void BeginRename(const std::string& id);
   bool new_tab_mode() const { return new_tab_mode_; }
 
   // What the app last gave the sidebar (tests compare the page's DOM to it).
   std::string address_text() const;
   bool not_secure_shown() const { return state_.address.not_secure_lock; }
   std::vector<std::string> RowTitles() const;
+  bool IsShownTab(const std::string& id) const;
+  bool IsShownFolder(const std::string& id) const;
+  bool IsShownItem(const std::string& id) const;
+  bool IsShownPane(const std::string& split_id, const std::string& pane_id) const;
 
   // engine::UiPageObserver
   void OnUiMessage(const core::ui_channel::Message& message) override;
@@ -58,7 +72,6 @@ class SidebarHost : public engine::UiPageObserver {
   void OnUiDragRegions(const std::vector<CefDraggableRegion>& r) override { actions_->SidebarDragRegions(r); }
 
  private:
-  bool IsShownTab(const std::string& id) const;
   void SendFocus();
 
   WindowActions* actions_;
@@ -67,7 +80,7 @@ class SidebarHost : public engine::UiPageObserver {
   SiteControlsHost site_controls_;
   core::ui_channel::SidebarState state_;
   std::string update_status_ = "{\"supported\":false}";
-  std::string downloads_json_;
+  std::string downloads_json_, recent_json_;
   std::string backdrop_json_;
   bool new_tab_mode_ = false;
   bool focus_pending_ = false;

@@ -1,5 +1,7 @@
 #include "ui/main_window.h"
 
+#include "app/library_data.h"
+
 #include <algorithm>
 #include <chrono>
 
@@ -101,10 +103,16 @@ class MainWindow::TabObserver : public engine::PageObserver {
     window_->PageAskEnded(id_, ask_id);
   }
   void OnPageFocused() override { window_->PaneFocused(id_); }
+  void OnPagePopupsChanged(bool blocked_now) override {
+    window_->PagePopupsChanged(id_, blocked_now);
+  }
   void OnPageIcon(const std::string& host, const std::string& png) override {
     window_->PageIcon(host, png);
   }
   void OnPageMedia() override { window_->PageMedia(id_); }
+  void OnPageDownloadStarted(uint32_t id, const std::string& name) override {
+    window_->PageDownloadStarted(id_, id, name);
+  }
 
  private:
   MainWindow* window_;
@@ -146,10 +154,8 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   row.horizontal = true;
   CefRefPtr<CefBoxLayout> layout = window_->SetToBoxLayout(row);
 
-  int width = static_cast<int>(ctx_.store->state().sidebar_width);
   sidebar_mode_ = ctx_.store->state().sidebar_collapsed ? "hidden" : "pinned";
-  sidebar_ = std::make_unique<SidebarHost>(this, std::clamp(width, 180, 480),
-                                           ctx_.is_private);
+  sidebar_ = std::make_unique<SidebarHost>(this, SidebarWidth(), ctx_.is_private);
   // One backdrop (the space's gradient and grain) behind the whole window, as
   // the Mac's: the page card sits inset on it, and the sidebar on it too.
   backdrop_ = std::make_unique<Backdrop>();
@@ -196,11 +202,14 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   sidebar_overlay_->SetVisible(true);
   CreateFloatShadow();
   CreateHoverSensor();
+  CreateSidebarResizeHandle();
   bar_ = std::make_unique<CommandBarHost>(this, ctx_.is_private);
   bar_overlay_ = window_->AddOverlayView(bar_->view(), CEF_DOCKING_MODE_CUSTOM, true);
   bar_overlay_->SetVisible(false);
   find_ = std::make_unique<FindBar>(this, ctx_.is_private);
   find_->Attach(window_);
+  fx_ = std::make_unique<DownloadFx>(this, ctx_.is_private);
+  fx_->Attach(window_);
   if (ctx_.is_private) {
     private_strip_ = std::make_unique<PrivateStrip>(this);
     private_strip_->Attach(window_);
@@ -381,6 +390,34 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     message.text=sidebar_mode_=="pinned"?"hidden":"pinned";SidebarAction(message);
   } else if (id == "data.clear" || id == "data.clearRecent" || id == "history.clear") {
     ShowClearData();
+  } else if (id == "data.manage") {
+    if (ctx_.is_private || !settings_ || destroyed_ || closing_window_) return false;
+    ClosePeek();
+    if (find_open()) find_->Close(false);
+    if (import_ && import_->is_open()) import_->Close(false);
+    settings_->ShowWebsiteData();
+  } else if (id == "site.forget") {
+    if (ctx_.is_private || !sidebar_ || destroyed_ || closing_window_) return false;
+    std::optional<std::string> sel = selected_id();
+    std::optional<std::string> url = sel ? UrlOf(*sel) : std::nullopt;
+    const std::string site = (url && (url->rfind("http://", 0) == 0 || url->rfind("https://", 0) == 0))
+                                 ? core::SiteKeyOf(*url) : std::string();
+    if (site.empty()) {
+      Toast("Open a website first");
+      return true;
+    }
+    pending_forget_site_ = site;
+    sidebar_->site_controls().OpenForgetDialog(site);
+    if (sidebar_mode_ == "hidden") {
+      core::ui_channel::Message message;
+      message.action = "sidebar.mode";
+      message.text = "peeking";
+      SidebarAction(message);
+    }
+  } else if (id == "tabs.sleepSpace") {
+    const size_t slept = ctx_.host->SleepSpace(this, ctx_.session.current_space_id);
+    Toast(slept == 0 ? "No other tabs in this space to put to sleep" :
+          std::to_string(slept) + (slept == 1 ? " tab asleep" : " tabs asleep"));
   } else if (id == "archive.now" || id == "tabs.sleepNow") {
     MaintainTabs(id=="archive.now",id=="tabs.sleepNow");
   } else if (id == "find.show" || id == "find.next" || id == "find.previous") {
@@ -425,8 +462,17 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     ShowLibrary("history");
   } else if (id == "library.downloads" || id == "library.open") {
     ShowLibrary("downloads");
+  } else if (id == "downloads.show") {
+    // The Downloads folder in the file manager (the same action the Library's
+    // folder button uses for a file).
+    if (!app::library::ShowDownloadsFolder()) {
+      Toast("Birch can't open the Downloads folder.");
+      return false;
+    }
   } else if (id == "tab.reopen") {
-    if (auto reopened = ctx_.store->ReopenClosedTab()) SelectTab(*reopened);
+    if (auto reopened = ctx_.store->ReopenClosedTab(ctx_.session.current_space_id)) {
+      SelectTab(*reopened);
+    }
   } else if (id == "split.add") {
     OpenSplitPick();
   } else if (id == "split.separate") {
@@ -455,6 +501,18 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     if (std::optional<std::string> sel = selected_id()) {
       CloseTab(*sel);
     }
+  } else if (id == "tab.copyURL") {
+    std::optional<std::string> sel = selected_id();
+    return sel && CopyTabUrl(*sel);
+  } else if (id == "tab.togglePin") {
+    std::optional<std::string> sel = selected_id();
+    return sel && TogglePinItem(*sel);
+  } else if (id == "tab.toggleFavorite") {
+    std::optional<std::string> sel = selected_id();
+    return sel && ToggleFavoriteItem(*sel);
+  } else if (id == "tab.duplicate") {
+    std::optional<std::string> sel = selected_id();
+    return sel && DuplicateTab(*sel);
   } else if (id == "tab.editURL") {
     // A private window edits its address in its own strip, where it shows.
     if (private_strip_ && private_strip_->ready() && HasSelectedTab()) private_strip_->FocusAddress(AddressForEditing());
@@ -498,12 +556,14 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
     }
     if (sensor_alive_) *sensor_alive_ = false;
     sidebar_->page()->CloseDetached();
+    sidebar_resize_handle_->BeginClose();
     if (bar_overlay_) {
       bar_overlay_->Destroy();
       bar_overlay_ = nullptr;
     }
     if (bar_) bar_->page()->CloseDetached();
     if (find_) find_->BeginWindowClose();
+    if (fx_) fx_->BeginWindowClose();
     if (private_strip_) private_strip_->BeginWindowClose();
     if (import_) import_->BeginWindowClose();
     if (settings_) settings_->BeginWindowClose();
@@ -532,6 +592,10 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
     bool r = find_->closed();
     ready = r && ready;
   }
+  if (fx_) {
+    bool r = fx_->closed();
+    ready = r && ready;
+  }
   if (private_strip_) {
     bool r = private_strip_->closed();
     ready = r && ready;
@@ -552,7 +616,7 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
     bool r = split_->closed();
     ready = r && ready;
   }
-  return ready;
+  return ready && sidebar_resize_handle_->closed();
 }
 
 void MainWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
@@ -561,9 +625,11 @@ void MainWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
   sidebar_holder_ = nullptr; hover_sensor_overlay_ = nullptr; hover_sensor_ = nullptr;
   page_sensor_overlay_ = nullptr; page_sensor_ = nullptr;
   if (sensor_alive_) *sensor_alive_ = false;
+  sidebar_resize_handle_.reset();
   split_.reset();
   rounded_card_.reset();
   find_.reset();
+  fx_.reset();
   private_strip_.reset();
   import_.reset();
   settings_.reset();
@@ -657,6 +723,8 @@ void MainWindow::EnsurePage(const std::string& item_id) {
   Live live;
   live.observer = std::make_unique<TabObserver>(this, item_id);
   live.page = engine::Page::Create(ProfileForTab(item_id), url, live.observer.get());
+  if (!live.page->view()) return;
+  AttachPopupCheck(live.page.get());
   area_->AddChildView(live.page->view());
   const CefSize size = area_->GetSize();  // load at the page area's width
   if (size.width > 0 && size.height > 0) {
@@ -674,6 +742,21 @@ void MainWindow::ShowPage(const std::string& item_id) {
     if (engine::Page* asking = PageFor(ask_tab_)) asking->ExpireAsks();
     ClearAsk();
   }
+  // Chromium keeps a location yes per site, so a page that is no longer on
+  // screen loses it: no other tab of the same site can pick it up unasked.
+  for (auto& [id, live] : pages_) {
+    if (id != item_id && live.page) live.page->EndLocation();
+  }
+  if (!PageFor(item_id) && ProfileForTab(item_id)->DeferUntilReady(
+          [self = CefRefPtr<MainWindow>(this), item_id] {
+            if (self->destroyed_ || self->closing_window_ ||
+                self->selected_id() != item_id || self->PageFor(item_id)) return;
+            self->ShowPage(item_id);
+            self->Refresh();
+          })) {
+    LayoutPanes();
+    return;
+  }
   // Every pane of a split is on screen, so every pane has a page.
   for (const std::string& pane : ctx_.store->PanesOf(item_id)) EnsurePage(pane);
   LayoutPanes();
@@ -681,8 +764,10 @@ void MainWindow::ShowPage(const std::string& item_id) {
   // The switcher receives modifier key-up. Keep focus there while the
   // selection changes underneath it during a held cycle.
   if (!cycling_select_ || recency_.switcher().size() < 2) {
-    NoteFocusRequest(item_id);
-    pages_[item_id].page->Focus();
+    if (engine::Page* page = PageFor(item_id)) {
+      NoteFocusRequest(item_id);
+      page->Focus();
+    }
   }
 }
 
@@ -783,9 +868,11 @@ void MainWindow::PageLoading(const std::string& id) {
 }
 
 void MainWindow::PageClosed(TabObserver* observer) {
-  FindTabLeaving(observer->id());
-  if (!ask_tab_.empty() && observer->id() == ask_tab_) {
-    ClearAsk();
+  // A retired page can close after a replacement for the same tab is live.
+  const auto live = pages_.find(observer->id());
+  if (live != pages_.end() && live->second.observer.get() == observer) {
+    FindTabLeaving(observer->id());
+    if (observer->id() == ask_tab_) ClearAsk();
   }
   CefRefPtr<MainWindow> self(this);
   PostUi([self, observer] {
@@ -818,20 +905,71 @@ void MainWindow::Refresh() {
 
 void MainWindow::FillRowLiveState(std::vector<core::SidebarRow>* rows) const {
   std::optional<std::string> sel = selected_id();
+  const std::set<std::string> visible = VisibleTabs();
+  const core::Space& current = ctx_.store->CurrentSpace(ctx_.session);
+  auto has_other_live = [&](const core::Space* sp, const std::string& exclude) {
+    if (!sp) return false;
+    std::function<bool(const std::vector<core::Item>&)> scan =
+        [&](const std::vector<core::Item>& items) {
+          for (const core::Item& it : items) {
+            if (it.IsTab()) {
+              if (it.id != exclude && PageFor(it.id) != nullptr) return true;
+            } else if (scan(it.children)) {
+              return true;
+            }
+          }
+          return false;
+        };
+    return scan(sp->pinned) || scan(sp->today);
+  };
   for (core::SidebarRow& row : *rows) {
     if (row.target_id.empty()) continue;
-    std::string tab = row.target_id;
-    if (row.kind == core::SidebarRow::Kind::kSplit && sel &&
-        std::find(row.panes.begin(), row.panes.end(), *sel) != row.panes.end()) {
-      tab = *sel;
+    if (row.kind == core::SidebarRow::Kind::kSplit) {
+      std::string tab = row.target_id;
+      if (sel && std::find(row.panes.begin(), row.panes.end(), *sel) != row.panes.end()) {
+        tab = *sel;
+      }
+      bool any_loaded = false;
+      bool any_on_screen = false;
+      for (const std::string& pane : row.panes) {
+        if (PageFor(pane) != nullptr) any_loaded = true;
+        if (visible.count(pane) > 0) any_on_screen = true;
+      }
+      row.loaded = any_loaded;
+      row.asleep = !any_loaded;
+      row.on_screen = any_on_screen;
+      engine::Page* live = PageFor(tab);
+      row.loading = live && live->IsLoading();
+      core::AddressBox box = core::AddressBoxFor(UrlOf(tab));
+      if (!box.is_bundled) {
+        if (std::optional<std::string> h = core::SiteDisplay(box.host)) row.host = *h;
+      }
+      continue;
     }
+    const std::string& tab = row.target_id;
     engine::Page* live = PageFor(tab);
-    row.asleep = live == nullptr;
+    row.loaded = live != nullptr;
+    row.asleep = !row.loaded;
     row.loading = live && live->IsLoading();
-    core::AddressBox box = core::AddressBoxFor(UrlOf(tab));
+    row.on_screen = visible.count(tab) > 0;
+    std::optional<std::string> url = UrlOf(tab);
+    core::AddressBox box = core::AddressBoxFor(url);
     if (!box.is_bundled) {
       if (std::optional<std::string> h = core::SiteDisplay(box.host)) row.host = *h;
     }
+    row.can_copy = box.can_copy;
+    row.can_duplicate = url && !url->empty();
+    row.can_split = ctx_.store->CanSplit(tab);
+    const core::Item* item = ctx_.store->FindItem(tab);
+    if ((row.favorite || row.pinned) && item && item->pinned_url && url) {
+      row.pinned_url_differs =
+          (core::bundled_page::Saved(*url) != *item->pinned_url);
+    }
+    if (live && !row.favorite && !row.pinned && !row.on_screen) {
+      row.can_sleep = TabCanSleepNow(tab);
+    }
+    const core::Space* owner = ctx_.store->SpaceOf(tab);
+    row.other_loaded = has_other_live(owner ? owner : &current, tab);
   }
 }
 
@@ -846,11 +984,19 @@ void MainWindow::PushSidebar() {
   core::ui_channel::SidebarState st;
   st.space_title = space_title();
   st.spaces = ctx_.store->state().spaces; st.current_space = space.id;
+  for (const auto& candidate : st.spaces) {
+    const auto tabs = ctx_.store->SpaceTabIds(candidate.id);
+    auto& info = st.space_info[candidate.id];
+    info.has_live_tabs = std::any_of(tabs.begin(), tabs.end(), [this](const std::string& id) {
+      return ctx_.is_private ? PageFor(id) != nullptr : ctx_.host->HasLiveTab(id);
+    });
+    info.tab_count = ctx_.store->SpaceConfirmTabCount(candidate.id);
+  }
   st.theme = space.theme; st.sidebar_mode = sidebar_mode_;
   // The app decides reveal and hide itself: from the global cursor (X11,
   // Windows) or from its hover sensor and the page's pointer bit (Wayland).
   st.native_hover = SidebarCursor().has_value() || UsesHoverSensor();
-  st.width = std::clamp(static_cast<int>(ctx_.store->state().sidebar_width), 180, 480);
+  st.width = SidebarWidth();
   st.reveal_width = ctx_.settings->sidebarHoverEdgeWidth;
   st.overshoot = ctx_.settings->sidebarOvershootReach;
   st.hide_delay = ctx_.settings->sidebarHideDelay;
@@ -863,16 +1009,27 @@ void MainWindow::PushSidebar() {
   st.selected_id = sel.value_or(std::string());
   st.address = core::AddressBoxFor(url);
   st.full_url = url.value_or(std::string());
+  {
+    std::string hint = SharedKeys().DisplayAll("tab.copyURL", core::StrokeStyle::kPc);
+    size_t gap = hint.find("   ");
+    st.copy_shortcut = gap == std::string::npos ? hint : hint.substr(0, gap);
+  }
   st.can_go_back = page && page->CanGoBack();
   st.can_go_forward = page && page->CanGoForward();
   st.can_reload = url.has_value();
   st.loading = page && page->IsLoading();
+  if (sel && ctx_.store->CanSplit(*sel)) {
+    const core::Item* sp = ctx_.store->SplitOf(*sel);
+    st.selected_can_split =
+        !sp || sp->children.size() < core::SplitLayout::kMaxPanes;
+  }
   const std::vector<core::SidebarRow> rows = st.rows;
   sidebar_->Update(std::move(st));
   PushIcons(rows);
   PushMedia();
   PushPrivateStrip();
   PushSiteControls();
+  PushSiteButton();
   ApplySurroundColor();
 }
 
@@ -880,6 +1037,7 @@ void MainWindow::ApplySurroundColor() {
   if (!frame_ || !window_) {
     return;
   }
+  bool theme_changed = false;
   if (backdrop_) {
     std::array<core::RGB, 16> stops;
     double angle = 0, grain = 0;
@@ -891,9 +1049,11 @@ void MainWindow::ApplySurroundColor() {
       angle = theme.angle;
       grain = core::GrainAmount(theme);
     }
-    if (backdrop_->SetTheme(stops, angle, grain) && rounded_card_) rounded_card_->BackdropChanged();
+    theme_changed = backdrop_->SetTheme(stops, angle, grain);
+    if (theme_changed && rounded_card_) rounded_card_->BackdropChanged();
   }
   std::string color = ThemeSurround();
+  if (sidebar_resize_handle_) sidebar_resize_handle_->UpdateBackdrop(color, theme_changed);
   if (color == surround_) {
     return;
   }
@@ -984,6 +1144,12 @@ void MainWindow::LoadAddress(const std::string& url, bool in_new_tab) {
   if (engine::Page* p = PageFor(*sel)) {
     p->Load(url);
     p->Focus();
+  } else {
+    // The Space's request context can still be starting. ShowPage will load
+    // the latest saved address when the context is ready.
+    ctx_.store->UpdatePage(*sel, url, std::nullopt);
+    ctx_.host->StoreChanged(this);
+    Refresh();
   }
 }
 
@@ -1001,16 +1167,42 @@ std::string MainWindow::AddressForEditing() const {
   return url ? *url : std::string();
 }
 
+void MainWindow::CopyCurrentUrl() {
+  RunCommand("tab.copyURL");
+}
+
+void MainWindow::CopyClipboardReady() {
+  if (!pending_copy_ || destroyed_ || !sidebar_) return;
+  pending_copy_ = false;
+  sidebar_->page()->Focus();
+  sidebar_->page()->Copy();
+  CefRefPtr<MainWindow> self(this);
+  CefPostDelayedTask(TID_UI, new FnTask([self] {
+    if (self->destroyed_ || self->closing_window_) return;
+    if (self->command_bar_mode() == "new" || self->command_bar_mode() == "edit" ||
+        self->peek_open() || self->find_open() || self->settings_open() ||
+        (self->import_ && self->import_->is_open())) {
+      return;
+    }
+    if (std::optional<std::string> sel = self->selected_id()) {
+      if (engine::Page* p = self->PageFor(*sel)) {
+        self->NoteFocusRequest(*sel);
+        p->Focus();
+      }
+    }
+  }), 150);
+}
+
 }  // namespace birch::ui
 
 namespace birch::ui {
-void MainWindow::SleepPage(const std::string& id) {
+void MainWindow::SleepPage(const std::string& id, bool force) {
   auto it=pages_.find(id);
   if(it==pages_.end()) return;
   FindTabLeaving(id);
   if(ask_tab_==id) ClearAsk();
   if(auto view=it->second.page->view()) view->SetVisible(false);
-  it->second.page->Close();
+  it->second.page->Close(force);
   closing_.push_back(std::move(it->second));pages_.erase(it);
 }
 }
@@ -1053,6 +1245,7 @@ std::string MainWindow::AdoptPage(std::unique_ptr<engine::Page> page,
   Live live;
   live.observer = std::make_unique<TabObserver>(this, id);
   page->SetObserver(live.observer.get());
+  AttachPopupCheck(page.get());
   if (CefRefPtr<CefView> view = page->view()) {
     view->SetVisible(false);
     area_->AddChildView(view);

@@ -78,4 +78,27 @@ bool ClearArchiveFile(const std::string& profile_dir, int64_t since,
   return WriteFileAtomic(path, EncodeArchive(list));
 }
 
+std::string FormatSiteDataSummary(const std::set<std::string>& storage_types) {
+  if (storage_types.empty()) return std::string();
+  auto has_any = [&](std::initializer_list<const char*> names) {
+    for (const char* name : names) {
+      if (storage_types.count(name) > 0) return true;
+    }
+    return false;
+  };
+  std::vector<std::string> parts;
+  if (has_any({"cookies"})) parts.push_back("Cookies");
+  if (has_any({"local_storage", "session_storage"})) parts.push_back("Local storage");
+  if (has_any({"indexeddb", "websql", "file_systems"})) parts.push_back("Databases");
+  if (has_any({"service_workers"})) parts.push_back("Offline data");
+  if (has_any({"cache_storage", "appcache"})) parts.push_back("Cache");
+  if (parts.empty()) parts.push_back("Other data");
+  std::string out;
+  for (size_t i = 0; i < parts.size(); ++i) {
+    if (i > 0) out += ", ";
+    out += parts[i];
+  }
+  return out;
+}
+
 }  // namespace birch::core

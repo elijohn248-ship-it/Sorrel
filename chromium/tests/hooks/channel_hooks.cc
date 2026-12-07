@@ -235,14 +235,20 @@ BIRCH_TEST_SCENARIO(channel) {
       "s('tab.select',{id:'x',extra:1});"
       "s('address.submit',{text:'a'.repeat(10000)});"
       "s('tab.close');"
+      "s('websitedata.remove',{site:'https://a.example/'});"
+      "s('site.forget',{site:'../x'});"
+      "s('websitedata.list',{site:'a.example'});"
       "s('tab.select',{id:'0F8FAD5B-D9CB-469F-A165-70867728950E'});"
+      "s('site.forget',{site:'never-offered.example'});"
       "return 'sent'})()");
   Sleep(1500);
   Then("bad messages refused", [base, rows] {
-    Expect("channel", "unknown/malformed messages refused", "6",
+    Expect("channel", "unknown/malformed messages refused", "9",
            std::to_string(S().refused_message - base->refused_message));
-    Expect("channel", "well-formed select of an unknown tab: accepted, ignored",
-           "1", std::to_string(S().accepted - base->accepted));
+    Expect("channel", "well-formed select of an unknown tab and unoffered site.forget: accepted, ignored",
+           "2", std::to_string(S().accepted - base->accepted));
+    Expect("channel", "site.forget unoffered site did not forget", "no",
+           YesNo(M()->last_toast() == "Birch forgot never-offered.example"));
     Expect("channel", "tabs unchanged", std::to_string(*rows),
            std::to_string(M()->sidebar_titles().size()));
     Expect("channel", "page unchanged", "yes",
@@ -321,6 +327,21 @@ BIRCH_TEST_SCENARIO(channel) {
            "no", YesNo(!k.empty() && web_keys->count(k) > 0));
   });
 
+  // tab.copyurl is accepted from the sidebar only; sending it from another
+  // UI page (commandbar) must not run the command.
+  Then("open command bar for tab.copyurl origin check", [] {
+    M()->RunCommand("tab.new");
+  });
+  UiEvalStep("send tab.copyurl from command bar", [] { return M()->command_bar_page(); },
+             "barcopy",
+             "(function(){window.birchUI.send('tab.copyurl',{});return 'sent'})()");
+  Sleep(300);
+  Then("non-sidebar tab.copyURL did not run", [] {
+    Expect("channel", "tab.copyURL from commandbar ignored", "tab.new",
+           M()->last_command());
+    M()->CloseCommandBar(false);
+  });
+
   // Screenshots for the owner (CI shows the window).
   std::string hold = platform::Env("BIRCH_HOLD");
   if (!hold.empty()) {
@@ -358,6 +379,27 @@ BIRCH_TEST_SCENARIO(channel) {
                     "!document.querySelector('#archive').open && !document.querySelector('#archive-rows li')");
     Then("private window keeps the normal archive hidden", [] {
       Expect("channel", "private archive stays empty and hidden", "true", Value("private-archive"));
+    });
+    SidebarEvalStep("inspect the private Space menus and submit a create request",
+                    [p] { return p->get(); }, "private-space-menus", R"js((() => {
+      const labels = () => [...document.querySelectorAll('#row-menu:not([hidden]) > button')]
+        .map(button => button.textContent).join('/');
+      document.querySelector('#space-title').click();
+      const space = labels();
+      document.querySelector('#new-space').click();
+      const add = labels();
+      document.querySelector('#tabs').dispatchEvent(new MouseEvent('contextmenu',
+        {bubbles:true,cancelable:true,clientX:24,clientY:400}));
+      const area = labels();
+      Birch.send('sidebar.action', {action:'space.create', id:'', target:'', text:'Persistent',
+        extra:'', index:0, value:0});
+      return space + '|' + add + '|' + area;
+    })())js");
+    Then("private Space menus only allow session actions", [p] {
+      Expect("channel", "private Space menus omit persistent actions",
+             "Put Tabs in This Space to Sleep|New Tab|New Tab", Value("private-space-menus"));
+      Expect("channel", "the private store still has one Space", "1",
+             std::to_string((*p)->store().state().spaces.size()));
     });
     Then("private hold", [] { platform::Log("channel: private hold"); });
     Sleep(std::stoi(hold) * 1000);

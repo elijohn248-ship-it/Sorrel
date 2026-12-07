@@ -158,6 +158,11 @@
                 <span class="detail">History, cookies and cache, by time range.</span></div>
               <div class="control"><button id="open-clear" type="button" class="push">Clear…</button></div>
             </div>
+            <div class="row" data-keywords="cookies storage website data">
+              <div class="text"><span class="name">Website data</span>
+                <span class="detail">See what each site has stored on this computer, and remove it.</span></div>
+              <div class="control"><button id="open-manage-2" type="button" class="push">Manage…</button></div>
+            </div>
           </div>
         </div>
       </div>
@@ -183,6 +188,21 @@
               <div class="text"><span class="name">Sites with their own zoom</span>
                 <span class="detail" id="zoom-count">Every site uses the default zoom.</span></div>
               <div class="control"><button id="zoom-reset" type="button" class="push">Reset All</button></div>
+            </div>
+          </div>
+        </div>
+        <div class="section">
+          <h3>Pop-ups</h3>
+          <div class="card">
+            <div class="row" data-layout="stacked" id="popups-row" data-keywords="popup window blocked allow">
+              <div class="text"><span class="name">Pop-ups allowed on</span>
+                <span class="detail">These sites may open pop-ups without a click; each opens as a tab. Other sites are blocked, and Birch tells you when one is. A bare name like “google” covers every country version.</span></div>
+              <div class="control tokens-field">
+                <ul id="popups-allowed" class="tokens" aria-label="Sites that may open pop-ups"></ul>
+                <input id="popups-add" type="text" class="token-input" maxlength="253" spellcheck="false" autocomplete="off"
+                       aria-label="Add a site that may open pop-ups" placeholder="Add a site">
+              </div>
+              <span class="status" data-for="popupAllowedSites" role="status"></span>
             </div>
           </div>
         </div>
@@ -305,6 +325,10 @@
               <div class="text"><span class="name">Cache</span></div>
               <div class="control pair"><span class="value" id="cache-status"></span><button id="empty-cache" type="button" class="push small">Empty</button></div>
             </div>
+            <div class="row" data-keywords="cookies website data site storage">
+              <div class="text"><span class="name">Cookies and site data</span></div>
+              <div class="control pair"><span class="value" id="site-data-count"></span><button id="open-manage" type="button" class="push small">Manage…</button></div>
+            </div>
             <div class="row" data-keywords="delete history cookies cache">
               <div class="text"><span class="name">Clear browsing data</span>
                 <span class="detail">History, cookies and cache, by time range.</span></div>
@@ -401,6 +425,43 @@
 
     </div>
   </section>
+
+  <!-- Manage Website Data (ClearDataPanel.swift ▸ WebsiteDataPanel) -->
+  <dialog id="website-data" aria-labelledby="website-data-title">
+    <div class="wd-head">
+      <h2 id="website-data-title">Websites that stored data on this computer</h2>
+      <div class="search-field wd-search-box">
+        <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#search"/></svg>
+        <input id="wd-search" type="text" spellcheck="false" autocomplete="off" placeholder="Search websites" aria-label="Search websites">
+        <button id="wd-search-clear" type="button" tabindex="-1" aria-label="Clear website search" hidden>
+          <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#clear-circle"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="card wd-table">
+      <div class="wd-cols" aria-hidden="true">
+        <span class="wd-col-site">Website</span>
+        <span class="wd-col-stored">Stored</span>
+      </div>
+      <ul id="wd-rows" role="listbox" aria-multiselectable="true" aria-label="Websites with stored data" tabindex="0"></ul>
+    </div>
+    <div class="wd-bar">
+      <button id="wd-remove" type="button" class="push" disabled>Remove</button>
+      <button id="wd-remove-all" type="button" class="push" disabled>Remove All</button>
+      <span id="wd-status" class="value" role="status">Loading…</span>
+      <span class="spacer"></span>
+      <button id="wd-done" type="button" class="push primary">Done</button>
+    </div>
+  </dialog>
+
+  <dialog id="wd-confirm" aria-labelledby="wd-confirm-title" aria-describedby="wd-confirm-info">
+    <h2 id="wd-confirm-title"></h2>
+    <p id="wd-confirm-info">You will be signed out of them, and their saved data and cached files are erased. History is not affected.</p>
+    <div class="wd-confirm-actions">
+      <button id="wd-confirm-cancel" type="button" class="push" autofocus>Cancel</button>
+      <button id="wd-confirm-run" type="button" class="push danger">Remove</button>
+    </div>
+  </dialog>
 </main>
 </body>
 </html>

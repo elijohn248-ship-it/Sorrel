@@ -147,13 +147,14 @@ std::vector<Accel> AccelsFor(const std::string& stroke) {
 const std::set<std::string>& Supported() {
   static const std::set<std::string> ids = [] {
     std::set<std::string> s = {"window.new", "window.close", "private.new", "tab.new",
-                               "tab.editURL", "tab.close", "tab.reopen", "tab.reload", "tab.hardReload", "nav.back",
+                               "tab.editURL", "tab.copyURL", "tab.togglePin", "tab.toggleFavorite", "tab.duplicate", "tab.close", "tab.reopen", "tab.reload", "tab.hardReload", "nav.back",
                                "nav.forward", "tab.cycleNext", "tab.cyclePrevious",
                                "tab.next", "tab.previous", "space.next", "space.previous",
                                "sidebar.toggle", "mini.expand", "split.add", "split.separate", "split.removeTab",
-                               "split.focusNext", "split.focusPrevious", "split.rotate", "split.swap", "split.peek", "library.archive", "library.open", "library.downloads", "history.show", "archive.now", "tabs.sleepNow", "config.reload",
+                               "split.focusNext", "split.focusPrevious", "split.rotate", "split.swap", "split.peek", "library.archive", "library.open", "library.downloads", "downloads.show", "history.show", "archive.now", "tabs.sleepNow", "tabs.sleepSpace", "config.reload",
                                "find.show", "find.next", "find.previous", "import.browser",
-                               "settings.open", "settings.storage", "data.clearRecent", "mini.new", "space.new"};
+                               "settings.open", "settings.storage", "data.clearRecent", "data.manage", "site.forget",
+                               "mini.new", "space.new"};
     for (int i = 1; i <= 9; ++i) {
       s.insert("tab.select." + std::to_string(i));
       s.insert("space." + std::to_string(i));
@@ -221,12 +222,14 @@ core::Keybindings& MainWindow::SharedKeys() { return Keys(); }
 void MainWindow::ReloadKeys(bool read_disk) {
   if (read_disk) ReadKeysFromDisk(&Keys());
   RegisterShortcuts();
+  ScheduleSidebarRebuild();
 }
 
 void MainWindow::ReloadConfig() {
   ReadKeysFromDisk(&Keys());
   ReadBangsFromDisk(&core::SharedBangs());
   RegisterShortcuts();
+  ScheduleSidebarRebuild();
 }
 
 // ---- the command bar -----------------------------------------------------------------------
@@ -268,7 +271,7 @@ CefRect MainWindow::BarPanelBounds() const {
 #if defined(__linux__)
   const int reserved = sidebar_spacer_->GetBounds().width;
 #else
-  const int width = std::clamp(static_cast<int>(ctx_.store->state().sidebar_width), 180, 480);
+  const int width = SidebarWidth();
   const int reserved = sidebar_mode_ == "pinned" ? width : 0;
 #endif
   const int rows = static_cast<int>(bar_->row_count());
@@ -412,7 +415,9 @@ core::SuggestInput MainWindow::BarSuggestInput(const std::string& text) {
         (ctx_.is_private && (id == "library.archive" || id == "history.show" ||
                             id == "import.browser" || id == "settings.open" ||
                             id == "settings.storage" || id == "data.clearRecent" ||
-                            id == "mini.new" || id == "space.new"))) continue;
+                            id == "data.manage" || id == "site.forget" ||
+                            id == "mini.new" || id == "space.new" ||
+                            id == "tab.togglePin" || id == "tab.toggleFavorite"))) continue;
     std::string hint = Keys().DisplayAll(c.id, core::StrokeStyle::kPc);
     size_t gap = hint.find("   ");
     in.commands.push_back({c.id, c.title, gap == std::string::npos ? hint : hint.substr(0, gap)});

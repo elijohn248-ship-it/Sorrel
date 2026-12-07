@@ -31,6 +31,7 @@
   let shortcutsKey = "";
   let blockedKey = "";
   let excludedKey = "";
+  let popupsKey = "";
   let query = "";
 
   // The Mac's menus (spec/saved-data.md ▸ Settings UI choices).
@@ -342,6 +343,14 @@
       (site) => Birch.send("settings.list.remove", { list: "peekExcludedSites", site }))));
   }
 
+  function renderPopups(sites) {
+    const key = JSON.stringify(sites);
+    if (key === popupsKey) return;
+    popupsKey = key;
+    $("popups-allowed").replaceChildren(...sites.map((s) => token(s, "Block pop-ups again on",
+      (site) => Birch.send("settings.list.remove", { list: "popupAllowedSites", site }))));
+  }
+
   function renderUpdate(update) {
     const u = update || {};
     const supported = Boolean(u.supported);
@@ -368,6 +377,12 @@
     $("zoom-reset").disabled = zooms === 0;
     const pages = Number(msg.historyPages) || 0;
     $("history-pages").textContent = pages.toLocaleString("en") + (pages === 1 ? " page" : " pages");
+    if (msg.siteCount === null || msg.siteCount === undefined) {
+      $("site-data-count").textContent = "";
+    } else {
+      const sites = Number(msg.siteCount) || 0;
+      $("site-data-count").textContent = sites.toLocaleString("en") + (sites === 1 ? " site" : " sites");
+    }
     $("cache-status").textContent = String(msg.cache || "");
     $("empty-cache").disabled = msg.cache === "Emptying…";
     if (msg.freed) $("freed").textContent = String(msg.freed);
@@ -524,6 +539,19 @@
     }
     if (e.key === "Escape") {
       e.preventDefault();
+      if ($("wd-confirm").open) {
+        $("wd-confirm").close();
+        return;
+      }
+      if ($("website-data").open) {
+        if (document.activeElement === $("wd-search") && $("wd-search").value) {
+          $("wd-search").value = "";
+          filterWebsiteData();
+          return;
+        }
+        closeWebsiteData();
+        return;
+      }
       // Esc in the search field clears it first, as the Mac's does.
       if (document.activeElement === $("finder") && $("finder").value) {
         $("finder").value = "";
@@ -564,6 +592,7 @@
     renderValues(msg.values || {});
     renderBlocked(msg.blocked || []);
     renderExcluded(msg.peekExcluded || []);
+    renderPopups(msg.popupAllowed || []);
     renderUpdate(msg.update);
     renderDefaultBrowser(msg.defaultBrowser);
     renderStorage(msg);
@@ -600,9 +629,187 @@
 
   Birch.on("settings.hide", () => {
     recording = "";
+    if ($("wd-confirm").open) $("wd-confirm").close();
+    if ($("website-data").open) $("website-data").close();
     hideAnimation = BirchMotion.animate(card, [{ opacity: 1, transform: "none" },
                                                { opacity: 0, transform: "scale(0.97)" }], "leave");
     hideAnimation.finished.then(() => { if (hideAnimation) card.hidden = true; }, () => {});
+  });
+
+  // ---- Manage Website Data (WebsiteDataPanel) ------------------------------------------------------
+
+  const wdDialog = $("website-data");
+  const wdConfirm = $("wd-confirm");
+  let wdAll = [];
+  let wdShown = [];
+  let wdSelected = new Set();
+  let wdAnchor = -1;
+  let wdLoading = false;
+  let wdRemoving = false;
+  let wdPendingConfirm = [];
+
+  function renderWebsiteRows() {
+    const ul = $("wd-rows");
+    const rows = wdShown.map((entry, idx) => {
+      const li = el("li");
+      li.setAttribute("role", "option");
+      li.dataset.site = entry.site;
+      li.dataset.index = String(idx);
+      li.setAttribute("aria-selected", wdSelected.has(entry.site) ? "true" : "false");
+      const wrap = el("span", "wd-site-wrap");
+      const ic = icon("globe");
+      ic.classList.add("wd-icon");
+      wrap.append(ic, el("span", "wd-site", entry.site));
+      li.append(wrap, el("span", "wd-stored", entry.summary));
+      return li;
+    });
+    ul.replaceChildren(...rows);
+  }
+
+  function updateWebsiteButtons() {
+    const q = $("wd-search").value.trim();
+    $("wd-search-clear").hidden = !q;
+    const picked = wdShown.filter((e) => wdSelected.has(e.site));
+    $("wd-remove").disabled = wdRemoving || picked.length === 0;
+    $("wd-remove-all").disabled = wdRemoving || wdShown.length === 0;
+    $("wd-remove-all").textContent = q ? "Remove All Shown" : "Remove All";
+    if (wdRemoving) {
+      $("wd-status").textContent = "Removing…";
+    } else if (wdLoading) {
+      $("wd-status").textContent = "Loading…";
+    } else {
+      const n = wdAll.length;
+      $("wd-status").textContent = n === 0 ? "No website data" : n + (n === 1 ? " website" : " websites");
+    }
+  }
+
+  function filterWebsiteData() {
+    const q = $("wd-search").value.trim().toLowerCase();
+    wdShown = q ? wdAll.filter((e) => e.site.toLowerCase().includes(q)) : wdAll.slice();
+    const visible = new Set(wdShown.map((e) => e.site));
+    for (const s of [...wdSelected]) {
+      if (!visible.has(s)) wdSelected.delete(s);
+    }
+    if (wdAnchor >= wdShown.length) wdAnchor = wdShown.length - 1;
+    renderWebsiteRows();
+    updateWebsiteButtons();
+  }
+
+  function openWebsiteData() {
+    if (!wdDialog.open) {
+      $("wd-search").value = "";
+      wdSelected.clear();
+      wdAnchor = -1;
+      wdLoading = true;
+      filterWebsiteData();
+      wdDialog.showModal();
+      BirchMotion.enter(wdDialog);
+      $("wd-search").focus();
+    }
+    Birch.send("websitedata.list", {});
+  }
+
+  function closeWebsiteData() {
+    if (wdConfirm.open) wdConfirm.close();
+    if (!wdDialog.open) return;
+    BirchMotion.leave(wdDialog, () => {
+      if (wdDialog.open) wdDialog.close();
+      card.focus({ preventScroll: true });
+    });
+  }
+
+  function removeSites(sites) {
+    if (!sites.length || wdRemoving) return;
+    wdRemoving = true;
+    updateWebsiteButtons();
+    for (const site of sites) {
+      Birch.send("websitedata.remove", { site });
+    }
+  }
+
+  $("wd-search").addEventListener("input", filterWebsiteData);
+  $("wd-search-clear").addEventListener("click", () => {
+    $("wd-search").value = "";
+    filterWebsiteData();
+    $("wd-search").focus();
+  });
+
+  $("wd-rows").addEventListener("click", (e) => {
+    const li = e.target.closest("li[data-site]");
+    if (!li) return;
+    const idx = Number(li.dataset.index);
+    const site = li.dataset.site;
+    if (e.shiftKey && wdAnchor >= 0 && wdAnchor < wdShown.length) {
+      const lo = Math.min(wdAnchor, idx);
+      const hi = Math.max(wdAnchor, idx);
+      if (!e.ctrlKey && !e.metaKey) wdSelected.clear();
+      for (let i = lo; i <= hi; i++) wdSelected.add(wdShown[i].site);
+    } else if (e.ctrlKey || e.metaKey) {
+      if (wdSelected.has(site)) wdSelected.delete(site);
+      else wdSelected.add(site);
+      wdAnchor = idx;
+    } else {
+      wdSelected.clear();
+      wdSelected.add(site);
+      wdAnchor = idx;
+    }
+    renderWebsiteRows();
+    updateWebsiteButtons();
+    $("wd-rows").focus();
+  });
+
+  $("wd-rows").addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    if (!wdShown.length) return;
+    e.preventDefault();
+    const base = wdAnchor >= 0 && wdAnchor < wdShown.length ? wdAnchor : (e.key === "ArrowDown" ? -1 : wdShown.length);
+    const next = Math.max(0, Math.min(wdShown.length - 1, base + (e.key === "ArrowDown" ? 1 : -1)));
+    wdAnchor = next;
+    wdSelected.clear();
+    wdSelected.add(wdShown[next].site);
+    renderWebsiteRows();
+    updateWebsiteButtons();
+    const row = $("wd-rows").children[next];
+    if (row) row.scrollIntoView({ block: "nearest" });
+  });
+
+  $("wd-remove").addEventListener("click", () => {
+    const picked = wdShown.filter((e) => wdSelected.has(e.site)).map((e) => e.site);
+    removeSites(picked);
+  });
+
+  $("wd-remove-all").addEventListener("click", () => {
+    const targets = wdShown.map((e) => e.site);
+    if (!targets.length || wdRemoving) return;
+    wdPendingConfirm = targets;
+    $("wd-confirm-title").textContent = targets.length === wdAll.length
+      ? "Remove data stored by all websites?"
+      : "Remove data stored by " + targets.length + " website" + (targets.length === 1 ? "" : "s") + "?";
+    wdConfirm.showModal();
+    BirchMotion.enter(wdConfirm);
+  });
+
+  $("wd-confirm-cancel").addEventListener("click", () => {
+    wdPendingConfirm = [];
+    wdConfirm.close();
+  });
+  $("wd-confirm-run").addEventListener("click", () => {
+    const targets = wdPendingConfirm.slice();
+    wdPendingConfirm = [];
+    wdConfirm.close();
+    removeSites(targets);
+  });
+  $("wd-done").addEventListener("click", closeWebsiteData);
+
+  Birch.on("websitedata.show", () => openWebsiteData());
+  Birch.on("websitedata.state", (msg) => {
+    if (!msg) return;
+    wdLoading = Boolean(msg.loading);
+    wdRemoving = Boolean(msg.removing);
+    if (Array.isArray(msg.sites)) {
+      wdAll = msg.sites;
+    }
+    filterWebsiteData();
   });
 
   // ---- events ------------------------------------------------------------------------------------------
@@ -701,6 +908,30 @@
   });
   $("excluded-add").addEventListener("change", addExcluded);
 
+  // Pop-ups allowed on: the same token field, the same list messages.
+  function addPopupSite() {
+    const input = $("popups-add");
+    const sites = input.value.split(/[\s,]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+    input.value = "";
+    for (const site of sites) {
+      if (/^[a-z0-9-][a-z0-9.-]{0,252}$/.test(site) && !site.endsWith(".")) {
+        Birch.send("settings.list.add", { list: "popupAllowedSites", site });
+      } else {
+        renderStatus({ for: "popupAllowedSites", text: "“" + site + "” is not a site name.", ok: false });
+      }
+    }
+  }
+  $("popups-add").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === "," || e.key === " ") {
+      e.preventDefault();
+      addPopupSite();
+    } else if (e.key === "Backspace" && !$("popups-add").value && state && (state.popupAllowed || []).length) {
+      const list = state.popupAllowed;
+      Birch.send("settings.list.remove", { list: "popupAllowedSites", site: list[list.length - 1] });
+    }
+  });
+  $("popups-add").addEventListener("change", addPopupSite);
+
   $("zoom-reset").addEventListener("click", () => Birch.send("settings.zoom.resetall", {}));
   $("update-auto").addEventListener("change", (e) => Birch.send("update.automatic", { enabled: e.target.checked }));
   $("update-check").addEventListener("click", () => Birch.send("update.check", {}));
@@ -709,6 +940,8 @@
   $("make-default").addEventListener("click", () => Birch.send("settings.defaultbrowser", {}));
   $("open-clear").addEventListener("click", () => Birch.send("settings.clear", {}));
   $("open-clear-2").addEventListener("click", () => Birch.send("settings.clear", {}));
+  $("open-manage").addEventListener("click", openWebsiteData);
+  $("open-manage-2").addEventListener("click", openWebsiteData);
   $("open-ubol").addEventListener("click", () => Birch.send("settings.ubol", {}));
   $("open-history").addEventListener("click", () => Birch.send("settings.history", {}));
   $("empty-cache").addEventListener("click", () => Birch.send("settings.cache.empty", {}));

@@ -307,23 +307,47 @@ def test_sidebar():
     shot = os.path.abspath(os.path.join(A.out, f"spaces-sidebar-{A.platform}.png"))
 
     def shots(proc):
+        out = {}
         if wait_marker(proc, proc.birch_log, "sidebar: hold"):
             time.sleep(1.5)
-            return {"sidebar": screenshot(shot)}
-        return {}
+            out["sidebar"] = screenshot(shot)
+        for name, marker in (("hover-light", "sidebar: hover-light"),
+                             ("hover-dark", "sidebar: hover-dark")):
+            if wait_marker(proc, proc.birch_log, marker, timeout=60):
+                time.sleep(0.4)
+                p = os.path.abspath(os.path.join(A.out, f"sidebar-copy-{name}-{A.platform}.png"))
+                out[name] = screenshot(p)
+        for name, marker in (("light", "sidebar: rowmenu-light"),
+                             ("dark", "sidebar: rowmenu-dark")):
+            if wait_marker(proc, proc.birch_log, marker, timeout=60):
+                time.sleep(0.4)
+                p = os.path.abspath(os.path.join(A.out, f"sidebar-rowmenu-{name}-{A.platform}.png"))
+                out[name] = screenshot(p)
+        for name, marker in (("foldermenu-light", "sidebar: foldermenu-light"),
+                             ("foldermenu-dark", "sidebar: foldermenu-dark"),
+                             ("rename-light", "sidebar: rename-light"),
+                             ("rename-dark", "sidebar: rename-dark"),
+                             ("space-options", "sidebar: space-options"),
+                             ("space-delete", "sidebar: space-delete")):
+            if wait_marker(proc, proc.birch_log, marker, timeout=60):
+                time.sleep(0.4)
+                p = os.path.abspath(os.path.join(A.out, f"sidebar-{name}-{A.platform}.png"))
+                out[name] = screenshot(p)
+        return out
 
     scratch, home = new_home()
-    run = run_app("sidebar", {"BIRCH_TEST": "sidebar", "BIRCH_HOLD": "3"}, 240,
+    run = run_app("sidebar", {"BIRCH_TEST": "sidebar", "BIRCH_HOLD": "3", "BIRCH_PERSIST": "1"}, 240,
                   marker="sidebar: hold", during=shots, scratch=scratch, home=home)
     state = os.path.join(home, "state.json")
     ev = check_lines(run) + [f"screenshots: {run['during']}",
                              f"exit={run['exit']} clean={run['clean_exit']}"]
     ok = passed(run) and os.path.exists(state)
     if ok:
-        scratch2, home2 = new_home()
-        shutil.copy(state, os.path.join(home2, "state.json"))
-        run2 = run_app("sidebarrestore", {"BIRCH_TEST": "sidebarrestore"}, 120,
-                       home=home2, scratch=scratch2)
+        # Reopen the same disk-backed scratch profile with a separate log.
+        with tempfile.TemporaryDirectory(prefix="birch-sidebar-relaunch.") as relaunch:
+            run2 = run_app("sidebarrestore", {"BIRCH_TEST": "sidebarrestore",
+                                            "BIRCH_PERSIST": "1"}, 120,
+                           home=home, scratch=relaunch)
         ev += check_lines(run2) + [f"relaunch exit={run2['exit']}"]
         ok = passed(run2)
     record("sidebar: spaces, favorites, folders, separate logins, sleep, archive, restore",
@@ -348,6 +372,72 @@ def test_sidebar_layout():
                   marker="sidebarlayout: short screenshot", during=shots)
     record("sidebar hover dismissal and layout through native window state changes",
            "PASS" if passed(run) else "FAIL", check_lines(run) + (run["during"] or []))
+
+    if (A.platform == "linux" and os.environ.get("BIRCH_TEST_WAYLAND") != "1"
+            and shutil.which("xdotool")):
+        test_sidebar_resize()
+
+
+def test_sidebar_resize():
+    def drag_sidebar(proc):
+        def bounds(marker):
+            if not wait_marker(proc, proc.birch_log, marker, timeout=8):
+                raise ValueError(f"missing {marker}")
+            with open(proc.birch_log, encoding="utf-8") as log:
+                match = re.search(re.escape(marker) + r" (-?\d+),(-?\d+) (\d+)x(\d+)", log.read())
+            if not match:
+                raise ValueError(f"missing coordinates for {marker}")
+            return tuple(map(int, match.groups()))
+
+        def pointer(*args):
+            subprocess.run(["xdotool", *map(str, args)], check=True, timeout=3)
+
+        def start(x, y):
+            pointer("mousemove", x, y, "mousedown", 1)
+
+        def drag(x, y, dx):
+            start(x, y)
+            pointer("mousemove", x + dx, y, "sleep", 0.12, "mouseup", 1)
+
+        shot = os.path.abspath(os.path.join(A.out, "sidebar-resizing-linux.png"))
+        try:
+            x, y, _, h = bounds("sidebarresize: drag from")
+            y += h // 2
+            start(x + 247, y)
+            pointer("mousemove", x + 337, y)
+            if not wait_marker(proc, proc.birch_log, "sidebarresize: live preview checked", timeout=8):
+                raise ValueError("the page did not relayout during the drag")
+            captured = screenshot(shot)
+            pointer("mouseup", 1)
+            for current, dx in ((340, 240), (420, -300)):
+                if not wait_marker(proc, proc.birch_log, f"sidebarresize: width {current}", timeout=8):
+                    raise ValueError(f"width {current} did not settle")
+                drag(x + current - 3, y, dx)
+            x, y, w, h = bounds("sidebarresize: window edge")
+            drag(x + w - 2, y + h // 2, -60)
+            x, y, _, h = bounds("sidebarresize: hover edge")
+            pointer("mousemove", x + 3, y + h // 2)
+            x, y, w, h = bounds("sidebarresize: floating")
+            drag(x + w - 3, y + h // 2, 60)
+            x, y, _, h = bounds("sidebarresize: private")
+            drag(x + 247, y + h // 2, 60)
+            return {"ok": True, "screenshot": shot if captured else None}
+        except (ValueError, subprocess.SubprocessError) as err:
+            pointer("mouseup", 1)
+            return {"ok": False, "error": str(err)}
+
+    run = run_app("sidebarresize", {"BIRCH_TEST": "sidebarresize", "BIRCH_PERSIST": "1"}, 95,
+                  marker="sidebarresize: drag from", during=drag_sidebar)
+    ok = passed(run) and bool(run["during"] and run["during"]["ok"])
+    ev = check_lines(run) + [f"xdotool: {run['during']}"]
+    if ok:
+        with tempfile.TemporaryDirectory(prefix="birch-sidebar-resize-relaunch.") as scratch:
+            restored = run_app("sidebarresizerestore", {"BIRCH_TEST": "sidebarresizerestore",
+                               "BIRCH_PERSIST": "1"}, 45, home=run["home"], scratch=scratch)
+        ok = passed(restored)
+        ev += check_lines(restored)
+    record("sidebar resize: real drag, clamps, window border, hover and relaunch",
+           "PASS" if ok else "FAIL", ev)
 
 
 def test_commandbar():
@@ -479,9 +569,50 @@ def test_download():
 
 
 def test_perm():
-    run = run_app("perm", {"BIRCH_TEST": "perm", "BIRCH_FAKE_MEDIA": "1"}, 120)
-    record("permissions refused by default", "PASS" if passed(run) else "FAIL",
-           check_lines(run) + grep(run, "perm:"))
+    """Camera, microphone and location are asked (card, the Mac's wording);
+    notifications and the rest stay refused; frames, hidden tabs, tab
+    switches, private windows and the queue (perm_hooks.cc). The same run
+    records a NetLog: allowing the camera and location must contact nobody
+    but the fixture server."""
+    d = tempfile.mkdtemp(prefix="birch-perm.")
+    netlog = os.path.join(d, "netlog.json")
+    shot = os.path.join(A.out, f"permission-card-{A.platform}.png")
+    run = run_app("perm", {"BIRCH_TEST": "perm", "BIRCH_FAKE_MEDIA": "1",
+                           "BIRCH_HOLD": "3", "BIRCH_NETLOG": netlog}, 300,
+                  marker="perm: hold camera card", during=lambda _p: screenshot(shot))
+    record("permissions: camera, microphone and location asked, the rest refused",
+           "PASS" if passed(run) else "FAIL",
+           check_lines(run) + grep(run, "perm:", 60) + [f"screenshot taken: {run['during']}"])
+    if not os.path.exists(netlog):
+        record("permissions: no network beyond the fixture server", "FAIL", "no NetLog written")
+        return
+    r = netlog_check.analyze(netlog)
+    ev = ["hosts requested: " + ", ".join(r["requested"]),
+          "addresses contacted: " + ", ".join(r["contacted"]),
+          "non-fixture requests/connections: " +
+          (json.dumps(r["offenders"], sort_keys=True) if r["offenders"] else "none")]
+    record("permissions: camera, microphone and refused location contact only the fixture server",
+           "PASS" if not r["offenders"] else "FAIL", ev)
+
+    # The location question's code path (kept, off in shipped builds): the
+    # same scenario with BIRCH_TEST_LOCATION=1. Its NetLog is expected to show
+    # Google's location service being contacted once a page is allowed its
+    # location; that is why the shipped build does not ask (spec S8), and
+    # this evidence is recorded, not required.
+    d2 = tempfile.mkdtemp(prefix="birch-perm-loc.")
+    netlog2 = os.path.join(d2, "netlog.json")
+    run2 = run_app("perm-location", {"BIRCH_TEST": "perm", "BIRCH_FAKE_MEDIA": "1",
+                                     "BIRCH_TEST_LOCATION": "1", "BIRCH_NETLOG": netlog2}, 300)
+    record("permissions: location question path (test-only, off when shipped)",
+           "PASS" if passed(run2) else "FAIL",
+           check_lines(run2) + grep(run2, "perm:", 20))
+    if os.path.exists(netlog2):
+        r2 = netlog_check.analyze(netlog2)
+        record("permissions: why location is off: allowing it contacts a non-fixture host (informational)",
+               "PASS",
+               ["non-fixture requests/connections with a page allowed its location: " +
+                (json.dumps(sorted(r2["offenders"]), sort_keys=True) if r2["offenders"] else "none")],
+               required=False)
 
 
 def test_tls():
@@ -680,6 +811,32 @@ def test_library():
           and all(f in files for f in expected) and not any("cancel" in f for f in files))
     record("history, downloads list and Library (visits, sections, progress, private, clear by range)",
            "PASS" if ok else "FAIL", ev)
+
+
+def test_downloadfx():
+    """The Mac's download feedback (downloadfx_hooks.cc): the file icon's
+    flight to the Library button, the strip and ring waiting for it, Reduce
+    Motion, the capsule over the page while the sidebar is hidden, the hover
+    preview (newest first, click cancels, private ones kept out) and
+    downloads.show. Screenshots: mid-flight, the capsule and the preview."""
+    scratch, home = new_home()
+    downloads = os.path.join(scratch, "Downloads")
+
+    def shots(proc):
+        paths = []
+        for stage in ("flight", "capsule", "preview"):
+            if not wait_marker(proc, proc.birch_log, f"downloadfx: {stage} screenshot", timeout=120):
+                break
+            time.sleep(2)
+            path = os.path.abspath(os.path.join(A.out, f"downloadfx-{stage}-{A.platform}.png"))
+            if screenshot(path):
+                paths.append(path)
+        return paths
+
+    run = run_app("downloadfx", {"BIRCH_TEST": "downloadfx", "BIRCH_DOWNLOADS": downloads},
+                  300, home=home, scratch=scratch, marker="downloadfx: flight screenshot", during=shots)
+    record("download feedback: flight, capsule, hover preview, downloads.show",
+           "PASS" if passed(run) else "FAIL", check_lines(run) + [f"screenshots: {run['during']}"])
 
 
 def test_peek():
@@ -922,7 +1079,7 @@ def test_settings():
     shot2 = os.path.join(A.out, f"settings-shortcuts-{A.platform}.png")
     log = os.path.join(scratch, "app.log")
     pages = ["general", "privacy", "websites", "tabs", "sidebar", "memory", "extensions", "shortcuts", "updates", "search"]
-    wanted = [f"{p}-{look}" for look in ("light", "dark") for p in pages]
+    wanted = ["websitedata"] + [f"{p}-{look}" for look in ("light", "dark") for p in pages]
 
     def take_shots():
         for name in wanted:
@@ -936,7 +1093,8 @@ def test_settings():
 
     import threading
     threading.Thread(target=take_shots, daemon=True).start()
-    run = run_app("settings", {"BIRCH_TEST": "settings"}, 600, home=home, scratch=scratch,
+    run = run_app("settings", {"BIRCH_TEST": "settings", "BIRCH_HOSTMAP": "siteb.example"},
+                  600, home=home, scratch=scratch,
                   marker="settings: shot shortcuts", during=lambda _p: screenshot(shot2))
     reqs = server_requests()[before:]
     host = "nohttps.birch-fixture.example.com"
@@ -1007,7 +1165,8 @@ def motion_lint():
     stops with Reduce Motion, and every card goes through BirchMotion.
     Returns (problems, files)."""
     web = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ui", "web")
-    loops = {("peek/peek.css", "800ms"), ("sidebar/library.css", "1.2s"), ("sidebar/library.css", "1.1s")}
+    loops = {("peek/peek.css", "800ms"), ("sidebar/library.css", "1.2s"), ("sidebar/library.css", "1.1s"),
+             ("downloadfx/downloadfx.css", "1.2s")}
     problems, files = [], 0
     for folder, _, names in os.walk(web):
         for name in sorted(names):
@@ -1565,7 +1724,7 @@ def main():
             test_channel()
         if want("updateui"):
             test_updateui()
-        if want("sidebar"):
+        if want("sidebar") or want("sidebarrestore"):
             test_sidebar()
         if want("sidebarlayout"):
             test_sidebar_layout()
@@ -1591,6 +1750,8 @@ def main():
             test_clear()
         if want("library"):
             test_library()
+        if want("downloadfx"):
+            test_downloadfx()
         if want("peek"):
             test_peek()
         if want("popup"):

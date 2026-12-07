@@ -128,6 +128,10 @@ void MainWindow::ClosePeek() {
 }
 
 bool MainWindow::HandleEscape() {
+  if (site_panel_open_) {
+    CloseSitePanel();
+    return true;
+  }
   if (peek_open()) {
     ClosePeek();
     return true;

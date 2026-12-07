@@ -143,6 +143,63 @@
     }
   }
 
+  // One downloads row, as the Library's list and the hover preview draw it.
+  function makeDownloadItem(row, onOpened) {
+    const item = el("div", "lib-row");
+    item.setAttribute("role", "listitem");
+    item.classList.add("download-row");
+    const fileIcon = el("span", "download-icon");
+    fileIcon.setAttribute("aria-hidden", "true");
+    fileIcon.append(BirchIcons.icon("document"));
+    const main = button("lib-main");
+    main.append(el("span", "lib-title"), el("span", "lib-sub"));
+    main.addEventListener("click", () => {
+      Birch.send("download.open", { id: row.id });
+      if (onOpened) onOpened();
+    });
+    item.append(fileIcon, main);
+    return item;
+  }
+
+  function updateDownloadItem(item, row, onOpened) {
+    item.dataset.state = row.state;
+    const main = item.querySelector(".lib-main");
+    main.children[0].textContent = row.name;
+    main.children[1].textContent = downloadStatus(row);
+    const bar = main.querySelector(".bar");
+    if (row.state === "running") {
+      if (!bar) main.append(barFor(row));
+      else {
+        bar.classList.toggle("unknown", !(row.fraction >= 0));
+        const fill = bar.firstChild;
+        if (row.fraction >= 0) fill.style.setProperty("--p", String(Math.round(row.fraction * 100)));
+        else fill.style.removeProperty("--p");
+      }
+    } else if (bar) {
+      bar.remove();
+    }
+    main.disabled = !row.canOpen;
+    main.title = row.canOpen ? "Open " + row.name : row.name;
+    // The side buttons: rebuilt only when the row's shape changes.
+    const shape = (row.canOpen ? "o" : "-") + (row.state === "running" ? "r" : "-");
+    if (item.dataset.shape !== shape) {
+      item.dataset.shape = shape;
+      for (const old of item.querySelectorAll(".lib-act")) old.remove();
+      if (row.canOpen) {
+        const show = button("lib-act", { icon: "folder-open" }, "Show " + row.name + " in the file manager");
+        show.addEventListener("click", () => {
+          Birch.send("download.show", { id: row.id });
+          if (onOpened) onOpened();
+        });
+        item.append(show);
+      }
+      const remove = button("lib-act", { icon: "close-sm" },
+        (row.state === "running" ? "Cancel and remove " : "Remove from list: ") + row.name);
+      remove.addEventListener("click", () => Birch.send("download.remove", { id: row.id }));
+      item.append(remove);
+    }
+  }
+
   function renderDownloads(data) {
     const list = $("downloads-rows");
     const rows = Array.isArray(data.rows) ? data.rows : [];
@@ -160,54 +217,8 @@
       }
       entries.push({
         key: "d:" + row.id,
-        make: () => {
-          const item = el("div", "lib-row");
-          item.setAttribute("role", "listitem");
-          item.classList.add("download-row");
-          const fileIcon = el("span", "download-icon");
-          fileIcon.setAttribute("aria-hidden", "true");
-          fileIcon.append(BirchIcons.icon("document"));
-          const main = button("lib-main");
-          main.append(el("span", "lib-title"), el("span", "lib-sub"));
-          main.addEventListener("click", () => Birch.send("download.open", { id: row.id }));
-          item.append(fileIcon, main);
-          return item;
-        },
-        update: (item) => {
-          item.dataset.state = row.state;
-          const main = item.querySelector(".lib-main");
-          main.children[0].textContent = row.name;
-          main.children[1].textContent = downloadStatus(row);
-          const bar = main.querySelector(".bar");
-          if (row.state === "running") {
-            if (!bar) main.append(barFor(row));
-            else {
-              bar.classList.toggle("unknown", !(row.fraction >= 0));
-              const fill = bar.firstChild;
-              if (row.fraction >= 0) fill.style.setProperty("--p", String(Math.round(row.fraction * 100)));
-              else fill.style.removeProperty("--p");
-            }
-          } else if (bar) {
-            bar.remove();
-          }
-          main.disabled = !row.canOpen;
-          main.title = row.canOpen ? "Open " + row.name : row.name;
-          // The side buttons: rebuilt only when the row's shape changes.
-          const shape = (row.canOpen ? "o" : "-") + (row.state === "running" ? "r" : "-");
-          if (item.dataset.shape !== shape) {
-            item.dataset.shape = shape;
-            for (const old of item.querySelectorAll(".lib-act")) old.remove();
-            if (row.canOpen) {
-              const show = button("lib-act", { icon: "folder-open" }, "Show " + row.name + " in the file manager");
-              show.addEventListener("click", () => Birch.send("download.show", { id: row.id }));
-              item.append(show);
-            }
-            const remove = button("lib-act", { icon: "close-sm" },
-              (row.state === "running" ? "Cancel and remove " : "Remove from list: ") + row.name);
-            remove.addEventListener("click", () => Birch.send("download.remove", { id: row.id }));
-            item.append(remove);
-          }
-        },
+        make: () => makeDownloadItem(row),
+        update: (item) => updateDownloadItem(item, row),
       });
     }
     reconcile(list, entries);
@@ -405,6 +416,102 @@
     }
     strip.hidden = stripRows.size === 0;
   });
+
+  // ---- the Library button: landing catch and the hover preview -------------------------
+
+  // downloads.land: the file icon arrived (Mac: DownloadsButton.catchLanding):
+  // the button gives under it (0.5 s glide) and two rings of the space's
+  // colour spread (0.6 s settle).
+  Birch.on("downloads.land", () => {
+    if (BirchMotion.reduced()) return;
+    BirchMotion.animate(libButton, [
+      { transform: "scale(1)" }, { transform: "scale(.82)", offset: 0.3 },
+      { transform: "scale(1.1)", offset: 0.65 }, { transform: "scale(1)" },
+    ], "glide", 500);
+    for (const delay of [0, 110]) {
+      const ring = el("span", "land-ring");
+      ring.setAttribute("aria-hidden", "true");
+      libButton.append(ring);
+      const a = BirchMotion.animate(ring, [
+        { opacity: 0.85, transform: "scale(.6)" }, { opacity: 0, transform: "scale(2.1)" },
+      ], "settle", 600, delay);
+      a.finished.then(() => ring.remove(), () => ring.remove());
+    }
+  });
+
+  // downloads.recent: the newest downloads (this window's kind only), newest
+  // first, sent by the app on every change. Resting on the button for 0.45 s
+  // shows them; leaving (the cursor may cross into the preview) hides them
+  // after 0.3 s; a click opens the Library and cancels a pending preview.
+  const PREVIEW_DELAY = 450, PREVIEW_LEAVE = 300;
+  const preview = $("downloads-preview");
+  const previewList = $("preview-rows");
+  let recent = [];
+  let showTimer = 0, hideTimer = 0;
+
+  function previewEntries() {
+    return recent.map((row) => ({
+      key: "d:" + row.id,
+      make: () => makeDownloadItem(row, hidePreview),
+      update: (item) => updateDownloadItem(item, row, hidePreview),
+    }));
+  }
+
+  function placePreview() {
+    const r = libButton.getBoundingClientRect();
+    const width = Math.min(280, window.innerWidth - 12);
+    preview.style.width = width + "px";
+    preview.style.left = Math.max(6, Math.min(r.left, window.innerWidth - width - 6)) + "px";
+    preview.style.bottom = Math.max(6, window.innerHeight - r.top + 6) + "px";
+  }
+
+  function showPreview() {
+    showTimer = 0;
+    if (!recent.length || dialog.open || !preview.hidden) return;
+    reconcile(previewList, previewEntries());
+    placePreview();
+    preview.hidden = false;
+    BirchMotion.animate(preview, [
+      { opacity: 0, transform: "translateY(6px) scale(.97)" }, { opacity: 1, transform: "none" },
+    ], "settle", 220);
+  }
+
+  function hidePreview() {
+    clearTimeout(showTimer); showTimer = 0;
+    clearTimeout(hideTimer); hideTimer = 0;
+    if (preview.hidden) return;
+    BirchMotion.animate(preview, [{ opacity: 1 }, { opacity: 0 }], "leave", 120)
+      .finished.then(() => { if (!hideTimer) preview.hidden = true; }, () => {});
+  }
+
+  function armHide() {
+    clearTimeout(showTimer); showTimer = 0;
+    if (preview.hidden) return;
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => { hideTimer = 0; hidePreview(); }, PREVIEW_LEAVE);
+  }
+  function holdPreview() { clearTimeout(hideTimer); hideTimer = 0; }
+
+  libButton.addEventListener("mouseenter", () => {
+    holdPreview();
+    if (!preview.hidden || showTimer) return;
+    showTimer = setTimeout(showPreview, PREVIEW_DELAY);
+  });
+  libButton.addEventListener("mouseleave", armHide);
+  libButton.addEventListener("click", hidePreview, true);
+  preview.addEventListener("mouseenter", holdPreview);
+  preview.addEventListener("mouseleave", armHide);
+
+  Birch.on("downloads.recent", (data) => {
+    recent = data && Array.isArray(data.rows) ? data.rows.slice(0, 5) : [];
+    if (!preview.hidden) {
+      if (!recent.length || dialog.open) { preview.hidden = true; return; }
+      reconcile(previewList, previewEntries());
+      placePreview();
+    }
+  });
+  new MutationObserver(() => { if (dialog.open) hidePreview(); })
+    .observe(dialog, { attributes: true, attributeFilter: ["open"] });
 
   window.BirchLibrary = Object.freeze({
     show,

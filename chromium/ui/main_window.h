@@ -23,6 +23,7 @@
 #include "include/views/cef_window_delegate.h"
 
 #include "core/favicon_store.h"
+#include "core/clear_data.h"
 #include "core/settings.h"
 #include "core/lifecycle.h"
 #include <set>
@@ -33,6 +34,7 @@
 #include "core/tab_recency.h"
 #include "ui/private/private_strip.h"
 #include "ui/commandbar/commandbar_host.h"
+#include "ui/downloads/download_fx.h"
 #include "ui/find/find_bar.h"
 #include "ui/import/import_card.h"
 #include "ui/motion.h"
@@ -101,12 +103,21 @@ class WindowHost {
   // Settings ▸ General ▸ Default browser.
   virtual platform::DefaultBrowserInfo DefaultBrowserStatus() const = 0;
   virtual std::string MakeDefaultBrowser() = 0;
+  // Memory & Storage ▸ Cookies and site data ▸ Manage…: lists and removes
+  // stored cookies/site storage across normal contexts.
+  virtual void ListWebsiteData(std::function<void(std::vector<core::WebsiteDataRow>)> done) = 0;
+  virtual void RemoveWebsiteData(const std::vector<std::string>& sites,
+                                 std::function<void()> done) = 0;
   // keybindings.json changed: every window rereads it and registers its keys.
   virtual void KeybindingsChanged() = 0;
   virtual void UpdateSidebarSettings(double edge,double overshoot,double delay,double speed) = 0;
   virtual std::set<std::string> ProtectedTabs(bool archive = true) const = 0;
   virtual bool FocusExistingTab(MainWindow* source, const std::string& id) = 0;
   virtual void EvictTab(const std::string& id) = 0;
+  virtual void DeleteSpace(MainWindow* origin, const std::string& id) = 0;
+  virtual void SetSpaceLogins(MainWindow* origin, const std::string& id,
+                              bool separate) = 0;
+  virtual size_t SleepSpace(MainWindow* origin, const std::string& id) = 0;
   virtual bool HasLiveTab(const std::string& id) const = 0;
   // Free Up Memory (tabs.sleepNow): every window's tabs that are not on
   // screen go to sleep; |origin| shows how many (a line in its sidebar).
@@ -134,6 +145,7 @@ class MainWindow : public CefWindowDelegate,
                    public PeekActions,
                    public SplitActions,
                    public FindHost,
+                   public DownloadFxHost,
                    public ImportHost,
                    public SettingsHost {
  public:
@@ -220,6 +232,8 @@ class MainWindow : public CefWindowDelegate,
   void PeekClickOutsideForTest() { if (peek_) peek_->PressOutsideForTest(); }
   // Esc with a preview open closes it; false when none was open.
   bool HandleEscape();
+  bool site_panel_open() const { return site_panel_open_; }
+  bool PopupsAllowedForTest(const std::string& url) const { return PopupsAllowedFor(url); }
   // Sets asleep/loading/host on the selectable rows (the sidebar's row JSON).
   void FillRowLiveState(std::vector<core::SidebarRow>* rows) const;
   // Split view (ui/split/split_window.cc, spec/split-view.md). The selected
@@ -314,16 +328,33 @@ class MainWindow : public CefWindowDelegate,
   void AskAnswer(const core::ui_channel::Message& message) override;
   void LibraryAction(const core::ui_channel::Message& message) override;
   void SiteControl(const core::ui_channel::Message& message) override;
+  void SitePanelAction(const core::ui_channel::Message& message) override;
   void SelectSpace(const std::string& id);
+  void SpaceDeleted(const std::string& id, const std::string& replacement,
+                    const std::vector<std::string>& tabs);
+  void ReloadSpacePages(const std::string& id, const std::vector<std::string>& tabs);
   void SynchronizeSidebar();
   // The Library (ui/library/): "downloads", "history" or "archive".
   void ShowLibrary(const std::string& section);
   // The downloads list or history changed (app/library_data.h).
   void RefreshDownloads();
   void RefreshHistory();
+  // A download of tab |tab_id| is going ahead (engine id |engine_id|): its
+  // icon flies from the last click to the Library button or the capsule, and
+  // the strip, ring and capsule leave it out until it lands.
+  void PageDownloadStarted(const std::string& tab_id, uint32_t engine_id, const std::string& name);
+  // The capsule follows the sidebar mode, the rows and the page card.
+  void UpdateDownloadsFx();
+  DownloadFx* download_fx() const { return fx_.get(); }
+  const std::string& sidebar_mode() const { return sidebar_mode_; }
+  // Tests: where a flight starts (window coordinates); unset = the pointer.
+  void SetFlightStartForTest(CefPoint p) { fx_click_test_ = p; fx_click_test_set_ = true; }
+  // Tests: the Library button's centre as the app estimates it.
+  CefPoint LibraryButtonPointForTest() const { return LibraryButtonPoint(); }
+  int fx_inflight_count() const { return static_cast<int>(fx_inflight_.size()); }
   // Puts every eligible background tab of this window to sleep (the same
   // protections as idle sleep); returns how many went.
-  size_t SleepTabs(core::SleepTrigger trigger);
+  size_t SleepTabs(core::SleepTrigger trigger, const std::string& space_id = {});
   // Free Up Memory (tabs.sleepNow): this window's share; the app sums every
   // window's and shows the line (WindowHost::FreeUpMemory).
   // Memory pressure (app/shell): warning/critical sleep policy, no toast.
@@ -332,7 +363,17 @@ class MainWindow : public CefWindowDelegate,
   void FreeUpMemoryDone(size_t slept);
   void MaintainTabs(bool manual_archive = false, bool manual_sleep = false, bool include_sleep = true);
   std::set<std::string> VisibleTabs() const;
-  void SleepPage(const std::string& id);
+  void SleepPage(const std::string& id, bool force = false);
+  bool TabCanSleepNow(const std::string& id) const;
+  bool CanMoveAcrossProfiles(const std::string& item_id,
+                             const std::optional<std::string>& target_profile) const;
+  bool TogglePinItem(const std::string& item_id);
+  bool ToggleFavoriteItem(const std::string& item_id);
+  bool DuplicateTab(const std::string& item_id);
+  bool CopyTabUrl(const std::string& item_id);
+  bool MoveItemToSpace(const std::string& item_id, const std::string& space_id);
+  void SleepItem(const std::string& item_id);
+  void SleepOtherTabs(const std::string& item_id);
   void CloseTab(const std::string& item_id) override;
   void StartNewTab() override;
   void GoBack() override;
@@ -341,6 +382,8 @@ class MainWindow : public CefWindowDelegate,
   void SubmitAddress(const std::string& text, bool in_new_tab) override;
   void CancelAddress() override;
   std::string AddressForEditing() const override;
+  void CopyCurrentUrl() override;
+  void CopyClipboardReady() override;
 
   // PeekActions
   void PeekClose() override { ClosePeek(); }
@@ -361,6 +404,11 @@ class MainWindow : public CefWindowDelegate,
   void FindOpenChanged(bool open) override;
   void FindGiveBack() override { CancelAddress(); }
   void FindPieceClosed() override { if (closing_window_ && window_ && !destroyed_) window_->Close(); }
+
+  // DownloadFxHost (ui/library/library_window.cc, ui/downloads/download_fx.*)
+  void FxLook(std::vector<std::string>* colors, std::string* background) override;
+  void FxOpenLibrary() override { ShowLibrary("downloads"); }
+  void FxPieceClosed() override { if (closing_window_ && window_ && !destroyed_) window_->Close(); }
 
   // ImportHost (ui/import/import_window.cc)
   void ImportLook(std::vector<std::string>* colors, std::string* background) override;
@@ -390,6 +438,9 @@ class MainWindow : public CefWindowDelegate,
   size_t SettingsHistoryPages() override;
   void SettingsOpenHistory() override;
   void SettingsEmptyCache(std::function<void()> done) override;
+  void SettingsWebsiteDataList(std::function<void(std::vector<core::WebsiteDataRow>)> done) override;
+  void SettingsWebsiteDataRemove(const std::vector<std::string>& sites,
+                                 std::function<void()> done) override;
   std::vector<core::settings_edit::ShortcutRow> SettingsShortcuts() override;
   core::settings_edit::ShortcutCheck SettingsShortcutChange(ShortcutOp op, const std::string& command,
                                                             const std::string& stroke) override;
@@ -463,6 +514,14 @@ class MainWindow : public CefWindowDelegate,
   // selected tab's site, Clear Browsing Data, Forget This Site.
   void PushSiteControls();
   void ShowClearData();
+  // Site button and panel (ui/sidebar/sitepanel_window.cc).
+  void PushSiteButton();
+  void PagePopupsChanged(const std::string& tab_id, bool blocked_now);
+  void OpenSitePanel(bool by_itself);
+  void CloseSitePanel();
+  void PushSitePanel(bool by_itself);
+  bool PopupsAllowedFor(const std::string& page_url) const;
+  void AttachPopupCheck(engine::Page* page);
 
   void ShowPage(const std::string& item_id);
   // Split view (ui/split/split_window.cc).
@@ -493,6 +552,35 @@ class MainWindow : public CefWindowDelegate,
   void PushSidebar();
   void ApplySurroundColor();
   void LayoutSidebar();
+  int SidebarWidth() const;
+  class SidebarResizeHandle : public engine::UiPageObserver {
+   public:
+    SidebarResizeHandle(MainWindow* window, bool is_private);
+    void Attach(CefRefPtr<CefWindow> window);
+    void Place(const CefRect& bounds);
+    void UpdateBackdrop(const std::string& color, bool theme_changed);
+    void BeginClose();
+    bool closed() const { return page_->closed(); }
+    CefRect bounds() const;
+
+   private:
+    void OnUiMessage(const core::ui_channel::Message& message) override;
+    void OnUiCrashed() override;
+    void OnUiClosed() override;
+    void PushStyle(bool force = false);
+
+    MainWindow* window_;
+    std::unique_ptr<engine::UiPage> page_;
+    CefRefPtr<CefOverlayController> overlay_;
+    std::string color_;
+    CefRect painted_bounds_;
+    CefSize painted_window_;
+    float painted_scale_ = 0;
+  };
+  void CreateSidebarResizeHandle();
+  void PlaceSidebarResizeHandle(const CefRect& sidebar);
+  void ResizeSidebar(const std::string& phase, double delta);
+  void ApplySidebarResizeFrame();
   void WatchSidebar();
   std::string ThemeSurround() const;
   bool SystemIsDark() const;
@@ -525,6 +613,15 @@ class MainWindow : public CefWindowDelegate,
   std::unique_ptr<PeekHost> peek_;
   std::string peek_source_;
   std::unique_ptr<FindBar> find_;
+  // Download flight and capsule (created with the window, pages on first use).
+  std::unique_ptr<DownloadFx> fx_;
+  std::set<uint32_t> fx_inflight_;  // downloads whose icon is still in the air
+  std::string fx_state_json_;       // the last downloads.state sent
+  int fx_strip_rows_ = 0;
+  CefPoint fx_click_test_{0, 0};
+  bool fx_click_test_set_ = false;
+  CefPoint LibraryButtonPoint() const;
+  bool CardRect(CefRect* out) const;
   // Private windows only: the Mac private window's top strip.
   std::unique_ptr<PrivateStrip> private_strip_;
   // Site icons: a page reported one; the hosts already sent to the sidebar
@@ -547,6 +644,9 @@ class MainWindow : public CefWindowDelegate,
   void PushPrivateStrip();
   std::string find_split_;  // the split (or "") the bar opened in
   std::unique_ptr<ImportCard> import_;  // normal windows only
+  bool site_panel_open_ = false;        // the site panel is showing
+  int64_t site_panel_ms_ = 0;           // when it opened
+  std::set<std::string> private_popup_sites_;  // pop-up allowances of this private window; never saved
   std::unique_ptr<SettingsCard> settings_;  // normal windows only
   std::string last_load_;
   std::unique_ptr<CommandBarHost> bar_;
@@ -574,6 +674,7 @@ class MainWindow : public CefWindowDelegate,
   std::vector<double> drag_base_;
   std::string last_toast_;
   bool bar_split_ = false, prepare_pending_ = false;
+  bool pending_copy_ = false;
   // The pane the app last asked to take the keyboard, and when: a pane that
   // takes it by itself right after (a page finishing creation) is not a click.
   std::string focus_target_;
@@ -595,6 +696,11 @@ class MainWindow : public CefWindowDelegate,
   // only the visible part is on screen and the UI browser is never resized
   // mid-slide. Visible width while sliding, and whether a hide is under way
   // (the mode stays "peeking" until it lands).
+  std::unique_ptr<SidebarResizeHandle> sidebar_resize_handle_;
+  std::optional<int> sidebar_resize_start_;
+  std::optional<int> sidebar_resize_width_;
+  int sidebar_resize_target_ = 0;
+  bool sidebar_resize_frame_pending_ = false;
   motion::Tween sidebar_tween_;
   std::vector<CefDraggableRegion> drag_regions_;
   bool sidebar_sliding_ = false, sidebar_hiding_ = false, sidebar_slide_done_ = false;
@@ -645,6 +751,7 @@ class MainWindow : public CefWindowDelegate,
  private:
   std::string ask_tab_, ask_id_;  // the tab asking, the question showing
   bool ask_open_ = false;         // keeps a hidden sidebar out while it shows
+  std::string pending_forget_site_;  // site offered in the Forget This Site dialog
   int64_t sidebar_outside_since_ = 0;
   std::map<std::string, Live> pages_;
   std::vector<Live> closing_;

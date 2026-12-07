@@ -8,6 +8,7 @@
 #include "include/cef_task.h"
 #include "include/views/cef_window.h"
 
+#include "app/clear_data.h"
 #include "app/shell.h"
 #include "core/codec.h"
 #include "core/state_file.h"
@@ -463,6 +464,83 @@ BIRCH_TEST_SCENARIO(private) {
   });
   LoadStep("private on shared host", P,
            shared + "/storage?role=privshared&nonce=" + nonce, is_storage);
+  {
+    auto priv_sites = std::make_shared<std::vector<core::WebsiteDataRow>>();
+    auto priv_listed = std::make_shared<bool>(false);
+    Do("list website data while private window is open",
+       [priv_sites, priv_listed] {
+         app::ListWebsiteData([priv_sites, priv_listed](std::vector<core::WebsiteDataRow> rows) {
+           *priv_sites = std::move(rows);
+           *priv_listed = true;
+         });
+       },
+       [priv_listed] { return *priv_listed; }, 15000);
+    Then("private window excluded from website data and commands", [P, priv_sites] {
+      bool saw_private_only = false;
+      bool saw_normal = false;
+      for (const auto& row : *priv_sites) {
+        if (row.site == "private.birch.test") saw_private_only = true;
+        if (row.site == "birch.test") saw_normal = true;
+      }
+      Expect("private", "website data list excludes private profile", "no|yes",
+             YesNo(saw_private_only) + "|" + YesNo(saw_normal));
+      Expect("private", "data.manage refused in private window", "no",
+             YesNo(P()->RunCommand("data.manage")));
+      Expect("private", "site.forget refused in private window", "no",
+             YesNo(P()->RunCommand("site.forget")));
+    });
+  }
+  Then("private window allows Copy Link", [P] {
+    Expect("private", "tab.copyURL succeeds in private window", "yes",
+           YesNo(P()->RunCommand("tab.copyURL")));
+    Expect("private", "private Copy Link shows toast", "Link copied",
+           P()->last_toast());
+    Expect("private", "tab.togglePin refused in private window", "no",
+           YesNo(P()->RunCommand("tab.togglePin")));
+    Expect("private", "tab.toggleFavorite refused in private window", "no",
+           YesNo(P()->RunCommand("tab.toggleFavorite")));
+  });
+  SidebarEvalStep("private row menu hides persisting actions", P, "priv-menu",
+                  "(() => {"
+                  "const li = document.querySelector('#tabs li.tab');"
+                  "if (!li) return 'NO_ROW';"
+                  "const r = li.getBoundingClientRect();"
+                  "li.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:20,clientY:Math.round(r.top+r.height/2)}));"
+                  "const m = document.getElementById('row-menu');"
+                  "const list = [...m.children].map(el => el.getAttribute('role')==='separator'?'---':el.textContent+(el.disabled?'[disabled]':'')).join('|');"
+                  "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));"
+                  "return list;"
+                  "})()");
+  Then("verify private row menu hides pin, favorite, move to space", [P] {
+    Expect("private", "private row menu omits pin/favorite/moveToSpace",
+           "Copy Link|Duplicate|---|Rename\xE2\x80\xA6|---|Put Other Tabs to Sleep[disabled]|Close Tab",
+           Value("priv-menu"));
+    Expect("private", "tab.duplicate works in private window", "yes",
+           YesNo(P()->RunCommand("tab.duplicate")));
+  });
+  SidebarEvalStep("rename private tab in memory via row menu", P, "priv-rename",
+                  "(() => {"
+                  "const li = document.querySelector('#tabs li.tab');"
+                  "if (!li) return 'NO_ROW';"
+                  "const r = li.getBoundingClientRect();"
+                  "li.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:20,clientY:Math.round(r.top+r.height/2)}));"
+                  "const btn = [...document.querySelectorAll('#row-menu button')].find(b=>b.textContent==='Rename\\u2026');"
+                  "btn?.click();"
+                  "const inp = li.querySelector('input.rename-input');"
+                  "if (!inp) return 'NO_INPUT';"
+                  "inp.value = 'PrivateRenamedTab';"
+                  "inp.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));"
+                  "return li.dataset.target;"
+                  "})()");
+  Sleep(200);
+  Then("verify private rename updated store in memory only", [P] {
+    const std::string tid = Value("priv-rename");
+    const auto* item = P()->store().FindItem(tid);
+    Expect("private", "private tab renamed in memory", "yes",
+           YesNo(item && item->custom_title == "PrivateRenamedTab" &&
+                 item->DisplayTitle() == "PrivateRenamedTab"));
+  });
+  Sleep(300);
   EvalStep("private reads shared host", P, "pshared",
            "(document.cookie.indexOf('birchprivshared_')>=0?'own':'-')+'|'+"
            "(document.cookie.indexOf('birchnormalshared_')>=0?'normal':'-')");
@@ -486,6 +564,8 @@ BIRCH_TEST_SCENARIO(private) {
     core::ReadFileUtf8Path(ProfileFile("state.json"), &text);
     Expect("private", "state.json mentions the private site", "no",
            YesNo(Has(text, "private.birch.test")));
+    Expect("private", "state.json mentions the private rename", "no",
+           YesNo(Has(text, "PrivateRenamedTab")));
     core::AppState s;
     std::string error;
     bool ok = core::DecodeAppState(text, &s, &error);
@@ -572,52 +652,6 @@ BIRCH_TEST_SCENARIO(download) {
   Do("close private window", [p] { (*p)->Close(); },
      [p] { return (*p)->destroyed(); }, 15000);
   Sleep(1000);
-}
-
-// ---- permissions: requests reach Birch and are refused ------------------------------------
-
-BIRCH_TEST_SCENARIO(perm) {
-  LoadStep("permission page", M,
-           "http://127.0.0.1:" + HttpPort() + "/perm.html",
-           [](const std::string& u) { return EndsWith(u, "/perm.html"); });
-  EvalStep("camera", M, "cam",
-           "navigator.mediaDevices.getUserMedia({video:true}).then("
-           "function(){return 'granted'},function(e){return e.name})",
-           true);
-  EvalStep("microphone", M, "mic",
-           "navigator.mediaDevices.getUserMedia({audio:true}).then("
-           "function(){return 'granted'},function(e){return e.name})",
-           true);
-  EvalStep("location", M, "geo",
-           "new Promise(function(r){navigator.geolocation.getCurrentPosition("
-           "function(){r('granted')},function(e){r('error'+e.code)},"
-           "{timeout:10000})})",
-           true, 20000);
-  EvalStep("notifications", M, "notif", "Notification.requestPermission()",
-           true);
-  EvalStep("permission states", M, "states",
-           "Promise.all(['camera','microphone','geolocation','notifications']"
-           ".map(function(n){return navigator.permissions.query({name:n})"
-           ".then(function(s){return n+'='+s.state},function(){return n+'=?'})"
-           "})).then(function(a){return a.join(',')})");
-  Then("permission results", [] {
-    const engine::EngineStats& s = engine::Stats();
-    Expect("perm", "camera result", "NotAllowedError", Value("cam"));
-    Expect("perm", "microphone result", "NotAllowedError", Value("mic"));
-    Expect("perm", "location result", "error1", Value("geo"));
-    Expect("perm", "notification result", "denied", Value("notif"));
-    Expect("perm", "camera request reached Birch", "yes",
-           YesNo(s.camera_requests > 0));
-    Expect("perm", "microphone request reached Birch", "yes",
-           YesNo(s.microphone_requests > 0));
-    Expect("perm", "location request reached Birch", "yes",
-           YesNo(s.location_requests > 0));
-    Expect("perm", "notification request reached Birch", "yes",
-           YesNo(s.notification_requests > 0));
-    Expect("perm", "nothing granted afterwards", "no",
-           YesNo(Has(Value("states"), "granted")));
-    platform::Log("perm: states " + Value("states"));
-  });
 }
 
 // ---- certificates: a bad one never loads ----------------------------------------------------

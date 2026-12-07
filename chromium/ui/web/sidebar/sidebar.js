@@ -12,10 +12,18 @@
   const menu = $("sidebar-menu");
   const darkMode = matchMedia("(prefers-color-scheme: dark)");
   const input = $("address");
+  const pill = $("address-pill");
+  const copyButton = $("copy-link");
+  const copyField = $("clipboard-copy");
   const notSecure = $("not-secure");
   let state = null;
   let editing = false;
   let newTabMode = false;
+  let pillHovered = false;
+  let canCopy = false;
+  let copyAnim = null;
+  let copyGen = 0;
+  let copyClearTimer = 0;
   let drag = null;
   let dropIndicator = null;
   let hideTimer = 0;
@@ -256,6 +264,73 @@
     input.select();
   });
 
+  function updateCopyButton(animate) {
+    const want = Boolean(pillHovered && canCopy);
+    if (want === !copyButton.hidden && !copyAnim) return;
+    ++copyGen;
+    if (copyAnim) {
+      copyAnim.cancel?.();
+      copyAnim = null;
+    }
+    if (!animate || !window.BirchMotion || BirchMotion.reduced()) {
+      copyButton.hidden = !want;
+      return;
+    }
+    const gen = copyGen;
+    if (want) {
+      copyButton.hidden = false;
+      copyAnim = BirchMotion.fadeIn(copyButton);
+      copyAnim.finished.then(() => {
+        if (copyGen === gen) {
+          copyAnim?.cancel?.();
+          copyAnim = null;
+        }
+      }, () => {});
+    } else {
+      if (copyButton.hidden) return;
+      copyAnim = BirchMotion.fadeOut(copyButton, () => {
+        if (copyGen === gen) {
+          copyAnim?.cancel?.();
+          copyAnim = null;
+          copyButton.hidden = true;
+        }
+      });
+    }
+  }
+
+  pill.addEventListener("mouseenter", () => {
+    pillHovered = true;
+    updateCopyButton(true);
+  });
+  pill.addEventListener("mouseleave", () => {
+    pillHovered = false;
+    updateCopyButton(true);
+  });
+  copyButton.addEventListener("click", (e) => {
+    e.stopPropagation();
+    Birch.send("tab.copyurl", {});
+  });
+
+  Birch.on("clipboard.copy", (msg) => {
+    const text = msg && typeof msg.text === "string" ? msg.text : "";
+    if (!text || !copyField) return;
+    clearTimeout(copyClearTimer);
+    const prev = document.activeElement;
+    copyField.value = text;
+    copyField.focus({ preventScroll: true });
+    copyField.select();
+    copyField.setSelectionRange(0, text.length);
+    Birch.send("clipboard.ready", {});
+    copyClearTimer = setTimeout(() => {
+      copyField.value = "";
+      if (document.activeElement === copyField) copyField.blur();
+      if (prev && prev !== copyField && prev !== input &&
+          document.contains(prev) && typeof prev.focus === "function") {
+        prev.focus({ preventScroll: true });
+      }
+    }, 200);
+  });
+
   // ---- tabs ----------------------------------------------------------------------
 
   function rowKey(row) {
@@ -321,21 +396,41 @@
       li.addEventListener("click", () => {
         Birch.send("tab.select", { id: rowId() });
       });
-      if (row.kind === "today" || row.kind === "split") {
+      if (row.kind === "pinned" || row.kind === "today") {
+        li.addEventListener("dblclick", (e) => {
+          if (e.target.closest(".close, .rename-input")) return;
+          beginRename(li);
+        });
+      }
+      if (row.kind === "pinned" || row.kind === "today" || row.kind === "split") {
         const close = document.createElement("button");
+        close.type = "button";
         close.className = "close";
         close.append(BirchIcons.icon("close-sm"));
-        close.title = "Close Tab";
-        close.setAttribute("aria-label", "Close Tab");
+        close.title = row.kind === "split" ? "Close Split View" : "Close";
+        close.setAttribute("aria-label", close.title);
         close.addEventListener("click", (e) => {
           e.stopPropagation();
-          Birch.send("tab.close", { id: rowId() });
+          if (close._changedAt && performance.now() - close._changedAt <= 350) return;
+          const current = li._row || row;
+          const id = rowId();
+          if (close.dataset.mode === "unload") {
+            action("tab.sleep", { id });
+          } else if (current.pinned || current.kind === "pinned") {
+            action("tab.closeUnpin", { id });
+          } else {
+            Birch.send("tab.close", { id });
+          }
         });
         li.append(close);
       }
     } else if (row.kind === "folder") {
       li.className = "folder";
       li.addEventListener("click", () => action("folder.toggle", { id: row.id }));
+      li.addEventListener("dblclick", (e) => {
+        if (e.target.closest(".rename-input")) return;
+        beginRename(li);
+      });
     } else {
       control.disabled = true;
     }
@@ -438,7 +533,123 @@
     }
   }
 
+  function updateCloseButton(li, row, fresh) {
+    const close = li.querySelector(".close");
+    if (!close) return;
+    const isSplit = row.kind === "split";
+    const isPinned = Boolean(row.pinned) || row.kind === "pinned";
+    const isLoaded = row.loaded === true || (row.loaded === undefined && row.asleep === false);
+    const mode = isPinned && isLoaded ? "unload" : "close";
+    const prevMode = close.dataset.mode || "";
+    if (!fresh && prevMode && prevMode !== mode) {
+      close._changedAt = performance.now();
+    }
+    if (prevMode !== mode) {
+      close.dataset.mode = mode;
+      close.replaceChildren(BirchIcons.icon(mode === "unload" ? "minimize" : "close-sm"));
+    }
+    const label = isSplit
+      ? (mode === "unload" ? "Unload Split View" : (isPinned ? "Close and Unpin Split View" : "Close Split View"))
+      : (mode === "unload" ? "Unload Tab" : (isPinned ? "Close and Unpin" : "Close"));
+    close.title = label;
+    close.setAttribute("aria-label", label);
+  }
+
+  let activeRename = null;
+  let renderingRows = false;
+
+  function finishRename(commit, restoreFocus = false) {
+    if (!activeRename) return;
+    const { li, row, input, wasDraggable } = activeRename;
+    activeRename = null;
+    const value = input.value;
+    li.classList.remove("renaming");
+    li.draggable = wasDraggable;
+    input.remove();
+    updateHoverHold();
+    if (commit && li.isConnected) {
+      action("item.rename", { id: row.id || row.target, text: value });
+    }
+    if (restoreFocus && li.isConnected) {
+      li.querySelector(".row-main")?.focus({ preventScroll: true });
+    }
+  }
+
+  function beginRename(li) {
+    const row = li?._row;
+    if (!row || (row.kind !== "today" && row.kind !== "pinned" && row.kind !== "folder")) return;
+    const id = row.id || row.target;
+    if (!id) return;
+    if (activeRename) {
+      if (activeRename.li === li) {
+        activeRename.input.focus();
+        activeRename.input.select();
+        return;
+      }
+      finishRename(true, false);
+    }
+    const main = li.querySelector(".row-main");
+    if (!main) return;
+    const wasDraggable = li.draggable;
+    li.classList.add("renaming");
+    li.draggable = false;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "rename-input";
+    input.spellcheck = false;
+    input.autocomplete = "off";
+    input.maxLength = 96;
+    input.value = String(row.title || "");
+    input.setAttribute("aria-label", row.kind === "folder" ? "Rename folder" : "Rename tab");
+    main.after(input);
+    activeRename = { li, row, input, wasDraggable };
+    updateHoverHold();
+    input.addEventListener("click", (e) => e.stopPropagation());
+    input.addEventListener("dblclick", (e) => e.stopPropagation());
+    input.addEventListener("keydown", (e) => {
+      if (e.isComposing) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        finishRename(true, true);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        finishRename(false, true);
+      }
+    });
+    input.addEventListener("blur", () => {
+      if (renderingRows) return;
+      finishRename(true, false);
+    });
+    li.scrollIntoView({ block: "nearest" });
+    input.focus();
+    input.select();
+  }
+
+  window.BirchRowRename = (row) => {
+    if (!row) return;
+    const li = Array.from(tabsEl.children).find(
+      (el) => el.dataset.kind === row.kind &&
+        (el.dataset.item || "") === (row.id || "") &&
+        (el.dataset.target || "") === (row.target || "") &&
+        !el.classList.contains("leaving")
+    );
+    if (li) beginRename(li);
+  };
+
+  Birch.on("row.rename", (msg) => {
+    const id = msg && typeof msg.id === "string" ? msg.id : "";
+    if (!id) return;
+    const li = Array.from(tabsEl.children).find(
+      (el) => (el.dataset.item || "") === id && !el.classList.contains("leaving")
+    );
+    if (li) beginRename(li);
+  });
+
   function renderRows(rows, selected) {
+    renderingRows = true;
+    try {
     // Favorites: icon tiles, as many columns as there are, up to four.
     const favorites = rows.filter((row) => row.kind === "favorite").length;
     tabsEl.style.setProperty("--cols", String(Math.max(1, Math.min(4, favorites))));
@@ -468,6 +679,7 @@
         if (row.kind === "favorite") li.setAttribute("aria-label", text);
       }
       updateIcon(li, row);
+      updateCloseButton(li, row, fresh);
       if (row.kind === "folder") {
         li.querySelector("button").setAttribute("aria-expanded", String(Boolean(row.expanded)));
         li.classList.toggle("expanded", Boolean(row.expanded));
@@ -493,6 +705,9 @@
     }
     for (const [key, li] of existing) {
       if (keep.has(key)) continue;
+      if (activeRename && activeRename.li === li) {
+        finishRename(false, false);
+      }
       if (spaceDirection) {
         li.remove();
         continue;
@@ -500,6 +715,12 @@
       li.classList.add("leaving");
       li.inert = true;
       BirchMotion.leave(li, () => li.remove(), BirchMotion.timings.row, "out");
+    }
+    if (activeRename && activeRename.li.isConnected && document.activeElement !== activeRename.input) {
+      activeRename.input.focus();
+    }
+    } finally {
+      renderingRows = false;
     }
   }
 
@@ -515,9 +736,10 @@
         button.dataset.space = space.id;
         button.addEventListener("click", () => selectSpace(button.dataset.space));
         button.addEventListener("contextmenu", (event) => {
-          if (button.dataset.space !== state?.currentSpace) return;
+          const space = spaceById(button.dataset.space);
+          if (!space) return;
           event.preventDefault();
-          openSpaceEditor();
+          BirchSidebarMenu.openAt(event.clientX, event.clientY, spaceOptions(space), button);
         });
       }
       existing.delete(space.id);
@@ -715,12 +937,15 @@
 
   const spaceEditor = $("space-editor");
   const folderEditor = $("folder-editor");
+  const deleteSpaceDialog = $("delete-space");
   const editors = [...document.querySelectorAll("dialog")];
   const colorInputs = [$("color-1"), $("color-2"), $("color-3")];
   const iconWell = $("icon-well");
   const wheel = $("color-wheel");
   const Look = window.BirchThemeLook;
   let editingSpace = "";
+  let pendingCustomize = "";
+  let deletingSpace = "";
   let folderSpace = "";
   // What the editor shows and sends: the Space's name, icon and theme.
   let draft = null;
@@ -808,7 +1033,6 @@
         intensity: draft.intensity,
         brightness: draft.brightness,
         grain: draft.grain,
-        separateLogins: draft.separateLogins,
       }) });
     }, wait);
   }
@@ -1101,11 +1325,6 @@
     });
     $(id).addEventListener("change", () => commit(true));
   }
-  $("space-logins").addEventListener("change", () => {
-    if (!draft) return;
-    draft.separateLogins = $("space-logins").checked;
-    commit(true);
-  });
 
   function fillThemeControls() {
     showWells();
@@ -1117,8 +1336,12 @@
     drawWheel();
   }
 
-  function openSpaceEditor() {
-    const space = state?.spaces?.find((candidate) => candidate.id === state.currentSpace);
+  function spaceById(id) {
+    return state?.spaces?.find((candidate) => candidate.id === id);
+  }
+
+  function openSpaceEditor(focusName = false) {
+    const space = spaceById(state?.currentSpace);
     if (!space || state.space?.private || spaceEditor.open) return;
     const theme = state.theme || {};
     editingSpace = space.id;
@@ -1131,7 +1354,6 @@
       intensity: theme.intensity ?? 0.8,
       brightness: theme.brightness ?? 0,
       grain: theme.grain ?? 0.35,
-      separateLogins: Boolean(theme.separateLogins),
     };
     $("space-name").value = space.name;
     setEmojiBrowser(false);
@@ -1139,8 +1361,11 @@
     emojiGroup.value = "";
     showIcon();
     fillThemeControls();
-    $("space-logins").checked = draft.separateLogins;
     spaceEditor.showModal();
+    if (focusName) {
+      $("space-name").focus();
+      $("space-name").select();
+    }
     BirchMotion.enter(spaceEditor);
   }
 
@@ -1209,8 +1434,84 @@
     // Revealing: the app widens the view natively, so the panel needs no CSS slide.
   }
 
-  $("space-title").addEventListener("click", openSpaceEditor);
-  $("new-space").addEventListener("click", () => action("space.create", { text: "New Space" }));
+  function customizeSpace(id) {
+    if (id === state?.currentSpace) {
+      openSpaceEditor();
+    } else {
+      pendingCustomize = id;
+      selectSpace(id);
+    }
+  }
+
+  function confirmSpaceDeletion(id) {
+    const space = spaceById(id);
+    if (!space || state.spaces.length <= 1 || state.space?.private) return;
+    deletingSpace = id;
+    const count = space.tabCount;
+    $("delete-space-title").textContent = `Delete “${space.name}”?`;
+    $("delete-space-info").textContent = count === 0 ? "This space has no tabs." :
+      `Its ${count} tab${count === 1 ? "" : "s"} and folders will be removed. This can’t be undone.`;
+    deleteSpaceDialog.showModal();
+    BirchMotion.enter(deleteSpaceDialog);
+  }
+
+  const separator = { type: "separator" };
+  const newTab = { label: "New Tab", run: () => Birch.send("tab.new", {}) };
+  const newFolder = { label: "New Folder", run: () => action("folder.create") };
+  const newSpace = { label: "New Space", run: () => action("space.create") };
+  const customize = (id) => ({ label: "Customize Space…", run: () => customizeSpace(id) });
+
+  function spaceOptions(space) {
+    const { id } = space;
+    const sleep = {
+      label: "Put Tabs in This Space to Sleep",
+      disabled: !space.hasLiveTabs,
+      run: () => action("space.sleep", { id }),
+    };
+    if (state.space?.private) return [sleep];
+    return [
+      customize(id),
+      separator,
+      {
+        label: "Keep Separate Logins",
+        checked: Boolean(space.separateLogins),
+        run: () => action("space.logins", { id, value: space.separateLogins ? 0 : 1 }),
+      },
+      sleep,
+      separator,
+      {
+        label: "Delete Space…",
+        disabled: state.spaces.length <= 1,
+        run: () => confirmSpaceDeletion(id),
+      },
+    ];
+  }
+
+  $("space-title").addEventListener("click", (event) => {
+    const space = spaceById(state?.currentSpace);
+    if (space) BirchSidebarMenu.openFrom(event.currentTarget, spaceOptions(space));
+  });
+  $("new-space").addEventListener("click", (event) => {
+    BirchSidebarMenu.openFrom(event.currentTarget, state?.space?.private ?
+      [newTab] : [newSpace, newFolder, newTab], true);
+  });
+  sidebar.addEventListener("contextmenu", (event) => {
+    if (event.defaultPrevented || !state?.currentSpace ||
+        event.target.closest("button, input, select, label, details, .menu, dialog, li[data-item]")) return;
+    event.preventDefault();
+    BirchSidebarMenu.openAt(event.clientX, event.clientY, state.space?.private ?
+      [newTab] : [customize(state.currentSpace), separator, newTab, newFolder, newSpace]);
+  });
+  $("cancel-delete-space").addEventListener("click", () => deleteSpaceDialog.close());
+  $("confirm-delete-space").addEventListener("click", () => {
+    const id = deletingSpace;
+    deleteSpaceDialog.close();
+    if (id) action("space.delete", { id });
+  });
+  deleteSpaceDialog.addEventListener("close", () => {
+    if (!deleteSpaceDialog.open) deletingSpace = "";
+  });
+  Birch.on("space.customize", () => openSpaceEditor(true));
   $("new-folder").addEventListener("click", () => {
     if (!state?.currentSpace) return;
     menu.open = false;
@@ -1372,12 +1673,16 @@
   // Sent on every pointer crossing: the app may learn the pointer left by
   // another way (its exit strip), so a repeated value is not stale.
   function updateHoverHold() {
-    const value = Number(Boolean(drag) || editors.some((editor) => editor.open)) |
+    const menuOpen = !document.getElementById("row-menu")?.hidden;
+    const renaming = Boolean(tabsEl.querySelector("li.renaming"));
+    const value = Number(Boolean(drag) || menuOpen || renaming || editors.some((editor) => editor.open)) |
       (pointerInside || overMoveArea ? 2 : 0);
     action("sidebar.hold", { value });
   }
   const editorObserver = new MutationObserver(updateHoverHold);
   for (const editor of editors) editorObserver.observe(editor, { attributes: true, attributeFilter: ["open"] });
+  const rowMenuEl = document.getElementById("row-menu");
+  if (rowMenuEl) editorObserver.observe(rowMenuEl, { attributes: true, attributeFilter: ["hidden"] });
 
   // ---- space switching -------------------------------------------------------------------
 
@@ -1440,20 +1745,26 @@
     name.className = "space-name";
     name.textContent = current?.name || next.space?.title || "";
     $("space-title").replaceChildren(...(next.space?.private ? [name] : [emoji, name]));
-    $("space-title").disabled = Boolean(next.space?.private) || !next.currentSpace;
-    $("new-space").disabled = Boolean(next.space?.private);
-    $("new-folder").disabled = Boolean(next.space?.private);
+    $("space-title").disabled = !next.currentSpace;
+    const addLabel = next.space?.private ? "New Tab" : "New space or folder";
+    $("new-space").title = addLabel;
+    $("new-space").setAttribute("aria-label", addLabel);
+    $("new-folder").hidden = Boolean(next.space?.private);
     $("show-archive").hidden = Boolean(next.space?.private);
     $("import-browser").hidden = Boolean(next.space?.private);
     $("show-history").hidden = Boolean(next.space?.private);
     if (window.BirchLibrary) window.BirchLibrary.setPrivate(Boolean(next.space?.private));
-    $("archive-now").disabled = Boolean(next.space?.private);
+    $("archive-now").hidden = Boolean(next.space?.private);
     $("open-settings").hidden = Boolean(next.space?.private);
     renderSpaces(next.spaces || [], next.currentSpace, Boolean(next.space?.private));
     $("back").disabled = !next.nav.back;
     $("forward").disabled = !next.nav.forward;
     $("reload").disabled = !next.nav.reload;
     notSecure.hidden = !next.address.notSecure;
+    canCopy = Boolean(next.address.canCopy);
+    const copyKey = typeof next.address.copyShortcut === "string" ? next.address.copyShortcut : "";
+    copyButton.title = copyKey ? `Copy link (${copyKey})` : "Copy link";
+    updateCopyButton(false);
     renderRows(Array.isArray(next.rows) ? next.rows : [], next.selected || "");
     if (sliding) {
       clearTimeout(swipeReset);
@@ -1473,6 +1784,14 @@
     }
     if (currentSpaceChanged) spaceDirection = 0;
     state = next;
+    if (pendingCustomize && (state.currentSpace === pendingCustomize || !spaceById(pendingCustomize))) {
+      if (state.currentSpace === pendingCustomize) openSpaceEditor();
+      pendingCustomize = "";
+    }
+    if (deleteSpaceDialog.open && (!spaceById(deletingSpace) || state.spaces.length <= 1)) {
+      deleteSpaceDialog.close();
+    }
+    if (spaceEditor.open && !spaceById(editingSpace)) spaceEditor.close();
     if (startedPeeking && !pointerInside) scheduleHide();
     showAddress();
   });

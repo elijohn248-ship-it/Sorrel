@@ -7,9 +7,11 @@
 #ifndef BIRCH_CORE_SETTINGS_EDIT_H_
 #define BIRCH_CORE_SETTINGS_EDIT_H_
 
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "core/clear_data.h"
 #include "core/keybindings.h"
 #include "core/settings.h"
 
@@ -24,7 +26,7 @@ bool NumberInRange(const std::string& name, double value);
 bool ApplyBool(Settings* s, const std::string& name, bool value);
 bool ApplyNumber(Settings* s, const std::string& name, double value);
 bool GetBool(const Settings& s, const std::string& name);
-// Site lists (settings.list.add / .remove): only peekExcludedSites. The site
+// Site lists (settings.list.add / .remove): peekExcludedSites and popupAllowedSites. The site
 // must pass ValidSite; adding a listed site or removing a missing one
 // changes nothing (ListRemove then returns false).
 bool IsListSetting(const std::string& name);
@@ -91,12 +93,15 @@ struct SettingsView {
   std::vector<ShortcutRow> shortcuts;
   size_t zoom_sites = 0;            // sites keeping a zoom of their own
   size_t history_pages = 0;         // pages in the history
+  std::optional<size_t> site_count; // websites with stored data (nullopt = not yet known)
   std::string cache;                // the cache row's status ("" or "Emptying…")
   bool default_browser_supported = true;
   bool is_default_browser = false;
   std::string default_browser_name;
 };
 std::string SettingsStateJson(const SettingsView& view);
+std::string WebsiteDataStateJson(bool loading, bool removing,
+                                 const std::vector<WebsiteDataRow>& sites);
 
 }  // namespace birch::core::settings_edit
 

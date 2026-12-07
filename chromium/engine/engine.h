@@ -72,6 +72,9 @@ class Profile {
   static std::shared_ptr<Profile> NewPrivate();
   // Stable, isolated normal-space storage; UUIDs only, never paths from UI.
   static std::shared_ptr<Profile> ForSpace(const std::string& profile_id);
+  // BrowserViews need an initialized context. Returns true when the callback
+  // was queued for an on-disk Space profile that is still starting.
+  bool DeferUntilReady(std::function<void()> callback);
 
   bool is_private() const { return private_; }
   CefRefPtr<CefRequestContext> context() const { return context_; }
@@ -96,6 +99,8 @@ class Profile {
   std::unique_ptr<core::ZoomStore> own_zoom_;
   std::set<std::string> origins_;
   std::set<Page*> pages_;
+  bool ready_ = true;
+  std::vector<std::function<void()>> ready_callbacks_;
 };
 
 // ---- pages --------------------------------------------------------------------------
@@ -153,6 +158,24 @@ class PageObserver {
   // The page's media changed (Page::media()): playback started or stopped,
   // a player came or went, the tab was muted.
   virtual void OnPageMedia() {}
+  // A download this page started is going ahead (a click's download, or one
+  // the person just allowed): |id| is the engine id the app's download
+  // observer also sees, |name| the file name Chromium suggested. The window
+  // uses it for the icon's flight to the Library button. Never carries an
+  // address.
+  virtual void OnPageDownloadStarted(uint32_t /*id*/, const std::string& /*name*/) {}
+  // The page's blocked pop-up list or location line changed (Page::
+  // blocked_popups()): |blocked_now| a pop-up was blocked just now (the site
+  // panel opens by itself); false when the list was cleared or emptied.
+  virtual void OnPagePopupsChanged(bool /*blocked_now*/) {}
+};
+
+// A pop-up Birch blocked (no user gesture): |url| is the target as Chromium
+// canonicalised it (real origin, IDN as punycode), only http(s); |id| is an
+// id the app made, which the site panel's Open button names.
+struct BlockedPopup {
+  std::string id;
+  std::string url;
 };
 
 // A sign-in style pop-up: a user-gesture window.open with window features
@@ -168,6 +191,9 @@ struct PopupInfo {
 using PopupHandler = std::function<bool(std::unique_ptr<Page>& popup,
                                         const PopupInfo& info)>;
 void SetPopupHandler(PopupHandler handler);
+
+// The answer to a page's location question (core/asks.h kPermission).
+enum class LocationStatus { kNone, kDenied, kAllowed };
 
 class Page {
  public:
@@ -240,7 +266,7 @@ class Page {
   void SetFindListener(std::function<void(const FindResult&)> listener);
 
   // Close this page alone: its view leaves the window, then OnPageClosed.
-  void Close();
+  void Close(bool force = false);
   // While its window closes: true when the browser may go (Views closes it
   // with the window).
   bool TryCloseForWindow();
@@ -270,6 +296,12 @@ class Page {
   // False when the origin is malformed or the page has no browser yet.
   bool ClearOriginStorage(const std::string& origin,
                           std::function<void(bool ok)> done);
+  // Manage Website Data (engine/clear_data.h): sends the fixed DevTools call
+  // Storage.getUsageAndQuota for |origin| (from Birch's own visited_origins,
+  // never page-supplied) and returns non-zero storageType names.
+  bool GetOriginStorageUsage(
+      const std::string& origin,
+      std::function<void(bool ok, const std::vector<std::string>& types)> done);
   // Test runs only: Chromium's id for the renderer process hosting the main
   // frame ("" if unknown); UI pages must never share one with a web page.
   std::string RendererKeyForTest() const;
@@ -280,6 +312,28 @@ class Page {
   // its profile's store and every open page on that site follows. False
   // when the page has no browser yet.
   bool Zoom(int direction);
+
+  // Blocked pop-ups (the Mac's blockedPopups / blockedBlankHosts). Newest
+  // last, at most 10 openable targets; |blocked_popup_count| also counts blank
+  // windows the page meant to fill in itself (nothing to open later). Cleared
+  // when the page loads another document. UI thread.
+  const std::vector<BlockedPopup>& blocked_popups() const;
+  int blocked_popup_count() const;
+  // Takes target |id| off the list and returns its address ("" if unknown).
+  std::string TakeBlockedPopup(const std::string& id);
+  // Takes every openable target (oldest first) and forgets the blank ones.
+  std::vector<std::string> TakeAllBlockedPopups();
+  // How the person answered this document's location question (never
+  // remembered, cleared when the page navigates or reloads): the site panel's
+  // location line and the site button's location icon.
+  LocationStatus location_status() const;
+  // The person switched away from this page: its location access (a stored
+  // allow is held only while it is on screen) ends. UI thread.
+  void EndLocation();
+  // Whether pop-ups from this page's site are allowed right now (the app
+  // answers with popupAllowedSites; private windows keep a session list that
+  // is never saved). Takes the page's committed address. Per page.
+  void SetPopupAllowCheck(std::function<bool(const std::string& page_url)> check);
   // The zoom Chromium is showing, as a factor (UI thread; 1 if unknown).
   double zoom_factor() const;
   // Sets the zoom its site should show now (after a store or default change).
@@ -324,15 +378,24 @@ bool CancelDownload(uint32_t id);
 
 // Counters for test hooks (what reached Birch's handlers). Read on the UI
 // thread; no addresses are kept.
+// Whether the location question is asked at all (false in shipped builds:
+// allowing it would contact Google's location service, spec S8).
+bool LocationAsksEnabled();
+
+// Test runs only ("{}" otherwise): what Chromium has stored as location rules
+// for the normal profile (a location answer is never kept; spec S3).
+std::string StoredLocationRulesForTest();
+
 struct EngineStats {
   int camera_requests = 0;
   int microphone_requests = 0;
   int location_requests = 0;
   int notification_requests = 0;
   int other_permission_requests = 0;
-  int permissions_granted = 0;  // must stay 0
+  int permissions_granted = 0;  // explicit yes answers only (camera/microphone/location card, or a remembered yes)
   int certificate_errors = 0;
   int popups_blocked = 0;
+  int popups_site_allowed = 0;  // gesture-less pop-ups opened as tabs for an allowed site
   int popups_opened = 0;  // real pop-up browsers (sign-in windows) handed to the app
   // Site icons (Page::Client::RequestIcon): delivered to the app, and
   // favicon redirects to another origin that were refused.

@@ -21,6 +21,7 @@
 #include "core/clear_data.h"
 #include "core/codec.h"
 #include "platform/platform.h"
+#include "ui/sidebar/pointer.h"
 
 namespace birch::ui {
 
@@ -45,6 +46,11 @@ void PostDelayed(std::function<void()> fn, int64_t delay_ms) {
 constexpr size_t kHistoryRows = 300;       // as the Mac
 constexpr size_t kHistorySearchRows = 200;
 constexpr int64_t kStripLingerSeconds = 3;  // just-finished rows stay in the strip
+constexpr size_t kPreviewRows = 5;          // the Library button's hover preview (Mac: 5)
+// The Library button's centre from the sidebar overlay's left / bottom edge
+// (sidebar.css: footer padding + half a 28 px button).
+constexpr int kLibraryButtonX = 22;
+constexpr int kLibraryButtonUp = 22;
 
 uc::LibraryDownloadRow RowFor(const core::DownloadRecord& r, int64_t now, int64_t offset) {
   using State = core::DownloadRecord::State;
@@ -156,15 +162,28 @@ void MainWindow::RefreshDownloads() {
   if (!sidebar_ || destroyed_) return;
   const auto& list = app::library::Downloads();
   const int64_t now = core::NowSeconds();
-  std::vector<uc::LibraryDownloadRow> strip;
+  // A download whose icon is still in the air is left out of the ring, the
+  // strip, the capsule and the preview until it lands.
+  auto flying = [&](const core::DownloadRecord& r) {
+    return r.engine_id != 0 && fx_inflight_.count(r.engine_id) > 0;
+  };
+  std::vector<uc::LibraryDownloadRow> strip, recent;
   for (const auto& r : list.Visible(ctx_.is_private)) {
+    if (flying(r)) continue;
+    // Private downloads are listed only by private windows (Visible).
+    if (recent.size() < kPreviewRows) recent.push_back(RowFor(r, now, 0));
     const bool running = r.state == core::DownloadRecord::State::kRunning;
     if (running || (r.finished && now - r.finished <= kStripLingerSeconds)) {
       strip.push_back(RowFor(r, now, 0));
     }
   }
-  sidebar_->UpdateDownloads(uc::DownloadsStateJson(
-      list.RunningCount(ctx_.is_private), list.RunningFraction(ctx_.is_private), strip));
+  fx_state_json_ = uc::DownloadsStateJson(
+      list.RunningCount(ctx_.is_private, &fx_inflight_),
+      list.RunningFraction(ctx_.is_private, &fx_inflight_), strip);
+  fx_strip_rows_ = static_cast<int>(std::min<size_t>(strip.size(), 3));
+  sidebar_->UpdateDownloads(fx_state_json_);
+  sidebar_->UpdateRecent(uc::LibraryDownloadsJson(recent, ""));
+  UpdateDownloadsFx();
   if (library_section_ == "downloads") SendDownloads(false);
   // A finished row leaves the strip on the page's own timer; this ends the
   // linger on the app side too.
@@ -180,6 +199,75 @@ void MainWindow::RefreshDownloads() {
       }, (kStripLingerSeconds + 1) * 1000);
     }
   }
+}
+
+// ---- download flight and capsule ------------------------------------------------------------
+
+void MainWindow::FxLook(std::vector<std::string>* colors, std::string* background) {
+  *colors = SpaceColors();
+  *background = ThemeSurround();
+}
+
+bool MainWindow::CardRect(CefRect* out) const {
+  if (!content_ || !content_->IsValid()) return false;
+  CefPoint origin(0, 0);
+  const CefSize size = content_->GetSize();
+  if (size.width <= 0 || size.height <= 0 || !content_->ConvertPointToWindow(origin)) return false;
+  *out = CefRect(origin.x, origin.y, size.width, size.height);
+  return true;
+}
+
+// Where the Library button's centre is: the sidebar page's footer is a fixed
+// row (8 px padding, 28 px buttons), so it is a fixed distance from the
+// overlay's left and bottom edges.
+CefPoint MainWindow::LibraryButtonPoint() const {
+  const CefRect sb = sidebar_overlay_ ? sidebar_overlay_->GetBounds() : CefRect();
+  return CefPoint(sb.x + kLibraryButtonX, sb.y + sb.height - kLibraryButtonUp);
+}
+
+void MainWindow::PageDownloadStarted(const std::string& tab_id, uint32_t engine_id,
+                                     const std::string& /*name*/) {
+  if (destroyed_ || closing_window_ || !fx_ || !sidebar_ || !window_) return;
+  const std::optional<std::string> sel = selected_id();
+  engine::Page* page = PageFor(tab_id);
+  CefRect card;
+  if (!page || !sel || *sel != tab_id || !CardRect(&card)) return;  // a hidden tab: nothing to fly from
+  // Where the person clicked. CEF gives the app no page mouse-down, so this is
+  // the pointer where the download began (the Mac keeps the last mouse-down
+  // for 4 s); outside the page, or without a pointer (native Wayland), the
+  // page's centre.
+  CefPoint start(card.x + card.width / 2, card.y + card.height / 2);
+  if (fx_click_test_set_) {
+    start = fx_click_test_;
+  } else if (const std::optional<CefPoint> cursor = SidebarCursor()) {
+    const CefRect w = window_->GetBounds();
+    const CefPoint p(cursor->x - w.x, cursor->y - w.y);
+    if (p.x >= card.x && p.x < card.x + card.width && p.y >= card.y && p.y < card.y + card.height) start = p;
+  }
+  CefPoint end = LibraryButtonPoint();
+  const bool to_sidebar = sidebar_mode_ != "hidden";
+  if (!to_sidebar) {
+    const CefRect c = DownloadFx::CapsuleBounds(card, 1);
+    end = CefPoint(c.x + 6 + 4 + 8 + 15, c.y + 6 + 4 + DownloadFx::kRowHeight / 2);
+  }
+  fx_inflight_.insert(engine_id);
+  platform::Log("download: flight started");
+  CefRefPtr<MainWindow> self(this);
+  fx_->Fly(start, end, [self, engine_id, to_sidebar] {
+    if (self->destroyed_) return;
+    self->fx_inflight_.erase(engine_id);
+    platform::Log("download: flight landed");
+    self->RefreshDownloads();
+    if (to_sidebar && self->sidebar_) self->sidebar_->DownloadLanded();
+  });
+}
+
+void MainWindow::UpdateDownloadsFx() {
+  if (!fx_ || destroyed_ || closing_window_) return;
+  CefRect card;
+  const bool have_card = CardRect(&card);
+  const bool want = have_card && sidebar_mode_ == "hidden" && !sidebar_sliding_ && fx_strip_rows_ > 0;
+  fx_->UpdateCapsule(want, card, fx_strip_rows_, fx_state_json_);
 }
 
 void MainWindow::RefreshHistory() {

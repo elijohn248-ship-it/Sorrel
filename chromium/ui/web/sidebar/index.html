@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="sidebar.css">
 <link rel="stylesheet" href="asks.css">
 <link rel="stylesheet" href="sitecontrols.css">
+<link rel="stylesheet" href="sitepanel.css">
 <link rel="stylesheet" href="library.css">
 <script src="shared/motion.js" defer></script>
 <script src="shared/channel.js" defer></script>
@@ -16,6 +17,7 @@
 <script src="update.js" defer></script>
 <script src="asks.js" defer></script>
 <script src="sitecontrols.js" defer></script>
+<script src="sitepanel.js" defer></script>
 <script src="cleardata.js" defer></script>
 <script src="library.js" defer></script>
 <script src="split.js" defer></script>
@@ -47,10 +49,11 @@
     <span class="not-secure" id="not-secure" hidden>Not secure</span>
     <input id="address" type="text" spellcheck="false" autocomplete="off"
            placeholder="Search or enter address" aria-label="Address">
+    <button id="copy-link" class="copy-link" type="button" aria-label="Copy link" title="Copy link" hidden><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#link"/></svg></button>
   </label>
 </header>
 <div class="space-heading" id="space-heading">
-  <button class="space-title motion-glide" id="space-title" aria-label="Customize Space" title="Customize Space"></button>
+  <button class="space-title motion-glide" id="space-title" aria-label="Space options" title="Space options" aria-haspopup="menu"></button>
   <details id="sidebar-menu">
     <summary class="icon motion-glide" aria-label="Sidebar Actions" title="Sidebar Actions"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#more"/></svg></summary>
     <div class="menu">
@@ -100,11 +103,15 @@
     <div id="space-scroll" class="space-scroll">
       <div id="spaces" class="spaces" role="group" aria-label="Spaces"></div>
     </div>
-    <button id="new-space" class="icon motion-glide" aria-label="New Space" title="New Space">
+    <button id="new-space" class="icon motion-glide" aria-label="New space or folder" title="New space or folder" aria-haspopup="menu">
       <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#plus"/></svg>
     </button>
   </div>
 </footer>
+</div>
+<div id="downloads-preview" class="downloads-preview" hidden role="region" aria-label="Recent downloads">
+  <div class="preview-title">Recent Downloads</div>
+  <div id="preview-rows" class="lib-rows" role="list"></div>
 </div>
 <dialog id="archive" aria-labelledby="archive-title">
   <div class="library-header">
@@ -192,9 +199,24 @@
          title="Move right for brighter, more vivid colors, including in dark mode. Move left for the soft look.">
   <label class="caption slider-label" for="space-grain">Grain</label>
   <input id="space-grain" class="wide" type="range" min="0" max="1" step="0.01">
-  <label class="separate-logins"><input id="space-logins" type="checkbox"> Separate logins for this Space</label>
   <div class="dialog-actions">
     <button id="save-space" class="primary motion-glide">Done</button>
+  </div>
+</dialog>
+<dialog id="delete-space" aria-labelledby="delete-space-title" aria-describedby="delete-space-info">
+  <h1 id="delete-space-title"></h1>
+  <p id="delete-space-info"></p>
+  <div class="dialog-actions">
+    <button id="cancel-delete-space" type="button" autofocus>Cancel</button>
+    <button id="confirm-delete-space" type="button" class="danger">Delete</button>
+  </div>
+</dialog>
+<dialog id="forget-site" aria-labelledby="forget-site-title" aria-describedby="forget-site-info">
+  <h1 id="forget-site-title"></h1>
+  <p id="forget-site-info"></p>
+  <div class="dialog-actions">
+    <button id="cancel-forget-site" type="button" autofocus>Cancel</button>
+    <button id="confirm-forget-site" type="button" class="danger">Forget</button>
   </div>
 </dialog>
 <dialog id="folder-editor" aria-labelledby="folder-editor-title">
@@ -205,5 +227,6 @@
     <button id="save-folder" class="primary motion-glide">Create</button>
   </div>
 </dialog>
+<input id="clipboard-copy" type="text" readonly tabindex="-1" aria-hidden="true">
 </body>
 </html>

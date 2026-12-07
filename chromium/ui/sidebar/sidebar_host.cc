@@ -1,5 +1,7 @@
 #include "ui/sidebar/sidebar_host.h"
 
+#include <algorithm>
+
 #include "platform/platform.h"
 
 namespace birch::ui {
@@ -29,6 +31,14 @@ void SidebarHost::UpdateDownloads(const std::string& json) {
   page_->Send("downloads.state", json);
 }
 
+void SidebarHost::UpdateRecent(const std::string& json) {
+  if (json == recent_json_) return;
+  recent_json_ = json;
+  page_->Send("downloads.recent", json);
+}
+
+void SidebarHost::DownloadLanded() { page_->Send("downloads.land", "{}"); }
+
 void SidebarHost::UpdateBackdrop(const std::string& json) {
   if (json == backdrop_json_) return;
   backdrop_json_ = json;
@@ -51,6 +61,18 @@ void SidebarHost::FocusAddress() {
 void SidebarHost::EndAddressEditing() {
   new_tab_mode_=false;focus_pending_=false;
   page_->Send("address.dismiss", "{}");
+}
+void SidebarHost::CopyText(const std::string& text) {
+  page_->Send("clipboard.copy", "{\"text\":" + uc::JsonQuote(text) + "}");
+}
+void SidebarHost::CustomizeSpace() {
+  page_->Send("space.customize", "{}");
+}
+
+void SidebarHost::BeginRename(const std::string& id) {
+  if (id.empty()) return;
+  page_->Focus();
+  page_->Send("row.rename", "{\"id\":" + uc::JsonQuote(id) + "}");
 }
 void SidebarHost::SendFocus() {
   page_->Focus();
@@ -75,8 +97,41 @@ std::vector<std::string> SidebarHost::RowTitles() const {
 
 bool SidebarHost::IsShownTab(const std::string& id) const {
   for (const core::SidebarRow& r : state_.rows) {
-    if (!r.target_id.empty() && (r.target_id == id || r.item_id == id)) {
+    if (r.target_id.empty()) continue;
+    if (r.target_id == id || r.item_id == id) return true;
+    for (const std::string& pane : r.panes) {
+      if (pane == id) return true;
+    }
+  }
+  return false;
+}
+
+bool SidebarHost::IsShownFolder(const std::string& id) const {
+  for (const core::SidebarRow& r : state_.rows) {
+    if (r.kind == core::SidebarRow::Kind::kFolder && r.item_id == id) {
       return true;
+    }
+  }
+  return false;
+}
+
+bool SidebarHost::IsShownItem(const std::string& id) const {
+  for (const core::SidebarRow& r : state_.rows) {
+    if (r.kind == core::SidebarRow::Kind::kSeparator) continue;
+    if (r.item_id == id || (!r.target_id.empty() && r.target_id == id)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool SidebarHost::IsShownPane(const std::string& split_id,
+                              const std::string& pane_id) const {
+  for (const core::SidebarRow& r : state_.rows) {
+    if (r.kind == core::SidebarRow::Kind::kSplit && r.item_id == split_id) {
+      for (const std::string& pane : r.panes) {
+        if (pane == pane_id) return true;
+      }
     }
   }
   return false;
@@ -88,6 +143,32 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kUpdateCheck: actions_->CheckForUpdates(); break;
     case uc::Kind::kUpdateInstall: actions_->InstallUpdate(); break;
     case uc::Kind::kSidebarAction:
+      if (m.action == "space.delete" || m.action == "space.logins" ||
+          m.action == "space.sleep") {
+        if ((state_.is_private && m.action != "space.sleep") ||
+            std::none_of(state_.spaces.begin(), state_.spaces.end(),
+                         [&](const core::Space& space) { return space.id == m.id; })) {
+          platform::Log("sidebar: space action unavailable");
+          break;
+        }
+      } else if (m.action.rfind("tab.", 0) == 0 || m.action.rfind("split.", 0) == 0) {
+        if (!IsShownTab(m.id) ||
+            (m.action == "split.removeTab" && !IsShownPane(m.id, m.target)) ||
+            (m.action == "split.open" && !m.target.empty() && !IsShownTab(m.target))) {
+          platform::Log("sidebar: row action on an item it doesn't show ignored");
+          break;
+        }
+      } else if (m.action == "item.rename") {
+        if (!IsShownItem(m.id)) {
+          platform::Log("sidebar: rename on an item it doesn't show ignored");
+          break;
+        }
+      } else if (m.action == "folder.ungroup" || m.action == "folder.createInside") {
+        if (!IsShownFolder(m.id)) {
+          platform::Log("sidebar: folder action on a folder it doesn't show ignored");
+          break;
+        }
+      }
       actions_->SidebarAction(m);
       break;
     case uc::Kind::kUiReady:
@@ -98,6 +179,7 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
       asks_.Resend();
       site_controls_.Resend();
       if (!downloads_json_.empty()) page_->Send("downloads.state", downloads_json_);
+      if (!recent_json_.empty()) page_->Send("downloads.recent", recent_json_);
       if (!backdrop_json_.empty()) page_->Send("sidebar.backdrop", backdrop_json_);
       if (focus_pending_ || new_tab_mode_) {
         SendFocus();
@@ -150,14 +232,28 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kSiteBlockSet:
     case uc::Kind::kClearRun:
     case uc::Kind::kClearForget:
+    case uc::Kind::kSiteForget:
     case uc::Kind::kUbolOpen:
       actions_->SiteControl(m);
+      break;
+    case uc::Kind::kSitePanelOpen:
+    case uc::Kind::kPopupOpen:
+    case uc::Kind::kPopupOpenAll:
+    case uc::Kind::kPopupAllowSite:
+    case uc::Kind::kPopupSetSite:
+      actions_->SitePanelAction(m);
       break;
     case uc::Kind::kMediaToggle:
     case uc::Kind::kMediaMute:
     case uc::Kind::kMediaSeek:
     case uc::Kind::kMediaSelect:
       actions_->MediaAction(m);
+      break;
+    case uc::Kind::kTabCopyUrl:
+      actions_->CopyCurrentUrl();
+      break;
+    case uc::Kind::kClipboardReady:
+      actions_->CopyClipboardReady();
       break;
     case uc::Kind::kLibraryShow:
     case uc::Kind::kHistorySearch:
@@ -206,6 +302,8 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kSettingsHistory:
     case uc::Kind::kSettingsEmptyCache:
     case uc::Kind::kSettingsDefaultBrowser:
+    case uc::Kind::kWebsiteDataList:
+    case uc::Kind::kWebsiteDataRemove:
     case uc::Kind::kShortcutSet:
     case uc::Kind::kShortcutReset:
     case uc::Kind::kShortcutResetAll:

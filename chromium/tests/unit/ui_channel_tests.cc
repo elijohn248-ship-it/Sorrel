@@ -8,11 +8,13 @@
 #include <string>
 
 #include "core/asks.h"
+#include "core/clear_data.h"
 #include "core/extension_id.h"
 #include "core/favicon_store.h"
 #include "core/json.h"
 #include "core/keybindings.h"
 #include "core/settings_edit.h"
+#include "core/site_panel.h"
 #include "core/ui_channel.h"
 #include "core/zoom_store.h"
 
@@ -245,7 +247,7 @@ int main() {
     Check("downloads state JSON", "yes",
           ok && j["running"] == 1 && j["rows"].size() == 1 ? "yes" : "no");
   }
-  Check("names listed", "72", std::to_string(uc::Names().size()));
+  Check("names listed", "82", std::to_string(uc::Names().size()));
   {
     uc::ParseResult r =
         Parse("tab.select", "{\"id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}");
@@ -375,6 +377,28 @@ int main() {
           Verdict("clear.forget", "{\"id\":\"https://example.com/\"}"));
     Check("clear.forget with extra address", "refused",
           Verdict("clear.forget", "{\"id\":" + id + ",\"address\":\"https://example.com/\"}"));
+    Check("websitedata.list", "accepted", Verdict("websitedata.list", "{}"));
+    Check("websitedata.list with extra field", "refused",
+          Verdict("websitedata.list", "{\"site\":\"example.com\"}"));
+    Check("websitedata.remove", "accepted",
+          Verdict("websitedata.remove", "{\"site\":\"example.com\"}"));
+    Check("websitedata.remove with URL", "refused",
+          Verdict("websitedata.remove", "{\"site\":\"https://example.com/\"}"));
+    Check("websitedata.remove without site", "refused",
+          Verdict("websitedata.remove", "{}"));
+    Check("site.forget", "accepted", Verdict("site.forget", "{\"site\":\"example.com\"}"));
+    Check("site.forget with traversal", "refused",
+          Verdict("site.forget", "{\"site\":\"../etc/passwd\"}"));
+    Check("site.forget with extra field", "refused",
+          Verdict("site.forget", "{\"site\":\"example.com\",\"extra\":1}"));
+    Check("site data summary: cookies + storage", "Cookies, Local storage",
+          birch::core::FormatSiteDataSummary({"cookies", "local_storage"}));
+    Check("site data summary: databases + offline + cache", "Databases, Offline data, Cache",
+          birch::core::FormatSiteDataSummary({"indexeddb", "websql", "service_workers", "cache_storage"}));
+    Check("site data summary: fallback", "Other data",
+          birch::core::FormatSiteDataSummary({"shared_storage"}));
+    Check("WebsiteDataStateJson", "{\"loading\":false,\"removing\":false,\"sites\":[{\"site\":\"example.com\",\"summary\":\"Cookies\"}]}",
+          birch::core::settings_edit::WebsiteDataStateJson(false, false, {{"example.com", "Cookies"}}));
   }
   // core/asks: which schemes skip the question when clicked, scheme shape,
   // what the card is sent.
@@ -404,6 +428,20 @@ int main() {
     Check("download grant is per site", "yes|no",
           std::string(g.HasDownload("a.example") ? "yes" : "no") + "|" +
               (g.HasDownload("b.example") ? "yes" : "no"));
+    Check("media wording: camera", "camera", ak::MediaWhat(true, false));
+    Check("media wording: microphone", "microphone", ak::MediaWhat(false, true));
+    Check("media wording: both", "camera and microphone", ak::MediaWhat(true, true));
+    Check("media wording: neither", "", ak::MediaWhat(false, false));
+    const std::string mk = ak::MediaKey("https://meet.example:443", "host.example", "camera");
+    Check("media answers start unasked", "-1", std::to_string(g.Media(mk)));
+    g.RememberMedia(mk, true);
+    g.RememberMedia(ak::MediaKey("https://meet.example:443", "host.example", "microphone"), false);
+    Check("a yes and a no are both remembered, per what", "1|0", std::to_string(g.Media(mk)) + "|" +
+          std::to_string(g.Media(ak::MediaKey("https://meet.example:443", "host.example", "microphone"))));
+    Check("the page it is embedded in matters", "-1", std::to_string(g.Media(
+          ak::MediaKey("https://meet.example:443", "other.example", "camera"))));
+    Check("so does the origin's port", "-1", std::to_string(g.Media(
+          ak::MediaKey("https://meet.example:8443", "host.example", "camera"))));
     ak::Request rq;
     rq.id = "x";
     rq.kind = ak::Kind::kDialog;
@@ -412,6 +450,12 @@ int main() {
     bool parsed = birch::core::ParseJson(ak::RequestJson(rq), &j);
     Check("card JSON keeps hostile text as text", "yes",
           parsed && j["message"] == rq.message && j["kind"] == "dialog" ? "yes" : "no");
+    rq.kind = ak::Kind::kPermission;
+    rq.what = "location";
+    rq.top = "</script>";
+    parsed = birch::core::ParseJson(ak::RequestJson(rq), &j);
+    Check("permission card carries what and the page it is part of", "yes",
+          parsed && j["kind"] == "permission" && j["what"] == "location" && j["top"] == "</script>" ? "yes" : "no");
   }
 
   // App -> UI: page-controlled text stays a JSON string value.
@@ -844,6 +888,260 @@ int main() {
   Check("surround colour", "#F9DFAF", uc::SurroundColor({"#FFAA00"}, false));
   Check("surround colour (private)", "#26232E", uc::SurroundColor({}, true));
   Check("JSON quote", "\"a\\\"b\\\\c\"", uc::JsonQuote("a\"b\\c"));
+
+  // Copy Link (tab.copyurl) and browser-side clipboard readiness (clipboard.ready).
+  for (const char* name : {"tab.copyurl", "clipboard.ready"}) {
+    Check(std::string(name) + " empty", "accepted", Verdict(name, "{}"));
+    Check(std::string(name) + " with url", "refused", Verdict(name, "{\"url\":\"https://x.example/\"}"));
+    Check(std::string(name) + " with id", "refused", Verdict(name, "{\"id\":" + id + "}"));
+    Check(std::string(name) + " with path", "refused", Verdict(name, "{\"path\":\"/etc/passwd\"}"));
+    Check(std::string(name) + " with script", "refused", Verdict(name, "{\"script\":\"alert(1)\"}"));
+    Check(std::string(name) + " with extra arg", "refused", Verdict(name, "{\"x\":1}"));
+  }
+  {
+    uc::SidebarState s;
+    s.address = birch::core::AddressBoxFor(std::string("https://example.com/a"));
+    s.full_url = "https://example.com/a";
+    s.copy_shortcut = "Ctrl+Shift+C";
+    s.selected_can_split = true;
+    birch::core::SidebarRow r;
+    r.kind = birch::core::SidebarRow::Kind::kSplit;
+    r.item_id = "0F8FAD5B-D9CB-469F-A165-70867728950E";
+    r.target_id = "11111111-1111-4111-8111-111111111111";
+    r.pinned = true;
+    r.loaded = true;
+    r.on_screen = true;
+    r.stacked = true;
+    r.pane_titles = {"One", "Two"};
+    s.rows.push_back(r);
+    Json j;
+    birch::core::ParseJson(uc::SidebarStateJson(s), &j);
+    Check("SidebarStateJson includes canCopy", "true", j["address"]["canCopy"].dump());
+    Check("SidebarStateJson includes copyShortcut", "Ctrl+Shift+C",
+          j["address"]["copyShortcut"].get<std::string>());
+    Check("SidebarStateJson includes selectedCanSplit", "true", j["selectedCanSplit"].dump());
+    Check("SidebarStateJson includes row pinned", "true", j["rows"][0]["pinned"].dump());
+    Check("SidebarStateJson includes row stacked", "true", j["rows"][0]["stacked"].dump());
+    Check("SidebarStateJson includes row paneTitles", "[\"One\",\"Two\"]",
+          j["rows"][0]["paneTitles"].dump());
+  }
+
+  // Row-menu sidebar.action validation (bad UUID, unknown action, extra args).
+  auto side_msg = [&](const std::string& act, const std::string& aid,
+                      const std::string& target = "", const std::string& text = "",
+                      const std::string& extra = "", int index = 0, double value = 0) {
+    return std::string("{\"action\":\"") + act + "\",\"id\":" + aid +
+           ",\"target\":" + (target.empty() ? "\"\"" : target) +
+           ",\"text\":\"" + text + "\",\"extra\":\"" + extra +
+           "\",\"index\":" + std::to_string(index) + ",\"value\":" +
+           std::to_string(value) + "}";
+  };
+  const std::string tid = "\"11111111-1111-4111-8111-111111111111\"";
+  for (const char* act : {"tab.pin", "tab.favorite", "tab.duplicate", "tab.copyURL",
+                          "tab.sleep", "tab.sleepOthers", "tab.closeUnpin",
+                          "tab.backToPinned", "tab.pinHere",
+                          "split.separate", "split.stacked", "split.swap",
+                          "split.rotate", "split.pin"}) {
+    Check(std::string("sidebar.action ") + act + " accepted", "accepted",
+          Verdict("sidebar.action", side_msg(act, id)));
+    Check(std::string("sidebar.action ") + act + " bad uuid", "refused",
+          Verdict("sidebar.action", side_msg(act, "\"not-a-uuid\"")));
+    Check(std::string("sidebar.action ") + act + " extra text", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "x")));
+    Check(std::string("sidebar.action ") + act + " extra target", "refused",
+          Verdict("sidebar.action", side_msg(act, id, tid)));
+    Check(std::string("sidebar.action ") + act + " extra index", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "", "", 1)));
+    Check(std::string("sidebar.action ") + act + " extra value", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "", "", 0, 1)));
+  }
+  for (const char* act : {"tab.moveToSpace", "split.moveToSpace", "split.removeTab"}) {
+    Check(std::string("sidebar.action ") + act + " accepted", "accepted",
+          Verdict("sidebar.action", side_msg(act, id, tid)));
+    Check(std::string("sidebar.action ") + act + " missing target", "refused",
+          Verdict("sidebar.action", side_msg(act, id)));
+    Check(std::string("sidebar.action ") + act + " bad target", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "\"bad\"")));
+    Check(std::string("sidebar.action ") + act + " extra extra", "refused",
+          Verdict("sidebar.action", side_msg(act, id, tid, "", "x")));
+  }
+  Check("sidebar.action split.open stacked=1", "accepted",
+        Verdict("sidebar.action", side_msg("split.open", id, "", "", "", 0, 1)));
+  Check("sidebar.action split.open with target", "accepted",
+        Verdict("sidebar.action", side_msg("split.open", id, tid, "", "", 0, 0)));
+  Check("sidebar.action split.open bad target", "refused",
+        Verdict("sidebar.action", side_msg("split.open", id, "\"bad\"", "", "", 0, 0)));
+  Check("sidebar.action split.open bad value", "refused",
+        Verdict("sidebar.action", side_msg("split.open", id, "", "", "", 0, 2)));
+  Check("sidebar.action unknown tab action", "refused",
+        Verdict("sidebar.action", side_msg("tab.eval", id)));
+
+  for (const std::string act : {"space.delete", "space.sleep", "space.logins"}) {
+    Check(act + " accepts a Space UUID", "accepted",
+          Verdict("sidebar.action", side_msg(act, id)));
+    Check(act + " requires a UUID", "refused",
+          Verdict("sidebar.action", side_msg(act, "\"not-an-id\"")));
+    Check(act + " refuses a target", "refused",
+          Verdict("sidebar.action", side_msg(act, id, tid)));
+    Check(act + " refuses text", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "name")));
+    Check(act + " refuses extra", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "", "extra")));
+    Check(act + " refuses an index", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "", "", 1)));
+    Check(act + " checks whether value 1 is allowed",
+          act == "space.logins" ? "accepted" : "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "", "", 0, 1)));
+    Check(act + " refuses fractional values", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "", "", 0, 0.5)));
+  }
+  const auto space_action = Parse("sidebar.action",
+      side_msg("space.delete", "\"abcdef12-abcd-4abc-8abc-abcdef123456\""));
+  Check("Space action canonicalizes the id", "ABCDEF12-ABCD-4ABC-8ABC-ABCDEF123456",
+        space_action.message ? space_action.message->id : "");
+
+  // Rename and folder context menu sidebar.action schemas.
+  Check("sidebar.action item.rename accepted", "accepted",
+        Verdict("sidebar.action", side_msg("item.rename", id, "", "My Tab")));
+  Check("sidebar.action item.rename empty text accepted", "accepted",
+        Verdict("sidebar.action", side_msg("item.rename", id, "", "")));
+  Check("sidebar.action item.rename 96 ASCII chars accepted", "accepted",
+        Verdict("sidebar.action", side_msg("item.rename", id, "", std::string(96, 'a'))));
+  {
+    std::string utf8_96;
+    for (int i = 0; i < 96; ++i) utf8_96 += "\xC3\xA9";  // 96 'é' chars (192 bytes)
+    Check("sidebar.action item.rename 96 UTF-8 chars accepted", "accepted",
+          Verdict("sidebar.action", side_msg("item.rename", id, "", utf8_96)));
+    utf8_96 += "\xC3\xA9";
+    Check("sidebar.action item.rename 97 UTF-8 chars refused", "refused",
+          Verdict("sidebar.action", side_msg("item.rename", id, "", utf8_96)));
+  }
+  Check("sidebar.action item.rename 97 ASCII chars refused", "refused",
+        Verdict("sidebar.action", side_msg("item.rename", id, "", std::string(97, 'a'))));
+  Check("sidebar.action item.rename control char refused", "refused",
+        Verdict("sidebar.action", side_msg("item.rename", id, "", "bad\\nname")));
+  Check("sidebar.action item.rename bad uuid refused", "refused",
+        Verdict("sidebar.action", side_msg("item.rename", "\"not-a-uuid\"", "", "Ok")));
+  Check("sidebar.action item.rename extra target refused", "refused",
+        Verdict("sidebar.action", side_msg("item.rename", id, tid, "Ok")));
+  Check("sidebar.action item.rename extra extra refused", "refused",
+        Verdict("sidebar.action", side_msg("item.rename", id, "", "Ok", "x")));
+  Check("sidebar.action item.rename extra index refused", "refused",
+        Verdict("sidebar.action", side_msg("item.rename", id, "", "Ok", "", 1)));
+  Check("sidebar.action item.rename extra value refused", "refused",
+        Verdict("sidebar.action", side_msg("item.rename", id, "", "Ok", "", 0, 1)));
+  for (const char* act : {"folder.ungroup", "folder.createInside"}) {
+    Check(std::string("sidebar.action ") + act + " accepted", "accepted",
+          Verdict("sidebar.action", side_msg(act, id)));
+    Check(std::string("sidebar.action ") + act + " bad uuid refused", "refused",
+          Verdict("sidebar.action", side_msg(act, "\"bad\"")));
+    Check(std::string("sidebar.action ") + act + " extra target refused", "refused",
+          Verdict("sidebar.action", side_msg(act, id, tid)));
+    Check(std::string("sidebar.action ") + act + " extra text refused", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "x")));
+    Check(std::string("sidebar.action ") + act + " extra extra refused", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "", "x")));
+    Check(std::string("sidebar.action ") + act + " extra index refused", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "", "", 1)));
+    Check(std::string("sidebar.action ") + act + " extra value refused", "refused",
+          Verdict("sidebar.action", side_msg(act, id, "", "", "", 0, 1)));
+  }
+
+
+  // The site panel and blocked pop-ups (owner-approved 2026-12-06).
+  {
+    const std::string pid = "\"0f8fad5b-d9cb-469f-a165-70867728950e\"";
+    Check("sitepanel.open takes nothing", "accepted", Verdict("sitepanel.open", "{}"));
+    Check("sitepanel.open refuses a tab id", "refused", Verdict("sitepanel.open", "{\"id\":" + pid + "}"));
+    Check("sitepanel.open refuses an address", "refused", Verdict("sitepanel.open", "{\"url\":\"https://a.example/\"}"));
+    uc::ParseResult o = Parse("popup.open", "{\"id\":" + pid + "}");
+    Check("popup.open keeps the row id", "0F8FAD5B-D9CB-469F-A165-70867728950E",
+          o.message ? o.message->id : "refused");
+    Check("popup.open without an id", "refused", Verdict("popup.open", "{}"));
+    Check("popup.open with an address instead of an id", "refused",
+          Verdict("popup.open", "{\"id\":\"https://a.example/\"}"));
+    Check("popup.open with a host", "refused", Verdict("popup.open", "{\"id\":\"example.com\"}"));
+    Check("popup.open with an extra url", "refused",
+          Verdict("popup.open", "{\"id\":" + pid + ",\"url\":\"https://a.example/\"}"));
+    Check("popup.openall takes nothing", "accepted", Verdict("popup.openall", "{}"));
+    Check("popup.openall refuses an id", "refused", Verdict("popup.openall", "{\"id\":" + pid + "}"));
+    uc::ParseResult a = Parse("popup.allowsite", "{\"site\":\"example.com\"}");
+    Check("popup.allowsite keeps the site", "example.com", a.message ? a.message->text : "refused");
+    Check("popup.allowsite refuses an address", "refused",
+          Verdict("popup.allowsite", "{\"site\":\"https://example.com/\"}"));
+    Check("popup.allowsite refuses a path", "refused", Verdict("popup.allowsite", "{\"site\":\"/etc/passwd\"}"));
+    Check("popup.allowsite refuses uppercase", "refused", Verdict("popup.allowsite", "{\"site\":\"Example.com\"}"));
+    Check("popup.allowsite refuses a script", "refused", Verdict("popup.allowsite", "{\"site\":\"alert(1)\"}"));
+    Check("popup.allowsite without a site", "refused", Verdict("popup.allowsite", "{}"));
+    Check("popup.allowsite site as a number", "refused", Verdict("popup.allowsite", "{\"site\":5}"));
+    Check("popup.allowsite extra key", "refused",
+          Verdict("popup.allowsite", "{\"site\":\"example.com\",\"x\":1}"));
+    uc::ParseResult sw = Parse("popup.setsite", "{\"site\":\"example.com\",\"allowed\":true}");
+    Check("popup.setsite keeps site and switch", "example.com|true",
+          sw.message ? sw.message->text + "|" + (sw.message->enabled ? "true" : "false") : "refused");
+    Check("popup.setsite off", "false",
+          Parse("popup.setsite", "{\"site\":\"example.com\",\"allowed\":false}").message->enabled ? "true" : "false");
+    Check("popup.setsite allowed as text", "refused",
+          Verdict("popup.setsite", "{\"site\":\"example.com\",\"allowed\":\"yes\"}"));
+    Check("popup.setsite without allowed", "refused", Verdict("popup.setsite", "{\"site\":\"example.com\"}"));
+    Check("popup.setsite with an address", "refused",
+          Verdict("popup.setsite", "{\"site\":\"https://example.com\",\"allowed\":true}"));
+    Check("popup.setsite extra key", "refused",
+          Verdict("popup.setsite", "{\"site\":\"example.com\",\"allowed\":true,\"id\":" + pid + "}"));
+    // Settings ▸ Websites "Pop-ups allowed on" uses the existing list messages.
+    for (const char* name : {"settings.list.add", "settings.list.remove"}) {
+      Check(std::string(name) + " popupAllowedSites", "accepted",
+            Verdict(name, "{\"list\":\"popupAllowedSites\",\"site\":\"example.com\"}"));
+    }
+    Check("popupAllowedSites is a list setting", "yes",
+          birch::core::settings_edit::IsListSetting("popupAllowedSites") ? "yes" : "no");
+    {
+      birch::core::Settings st;
+      const bool added = birch::core::settings_edit::ListAdd(&st, "popupAllowedSites", "example.com");
+      const bool twice = birch::core::settings_edit::ListAdd(&st, "popupAllowedSites", "example.com");
+      Check("ListAdd popupAllowedSites once", "1|1|1", std::string(added ? "1" : "0") + "|" + (twice ? "1" : "0") +
+                                                           "|" + std::to_string(st.popupAllowedSites.size()));
+      const bool removed = birch::core::settings_edit::ListRemove(&st, "popupAllowedSites", "example.com");
+      Check("ListRemove popupAllowedSites", "1|0", std::string(removed ? "1" : "0") + "|" +
+                                                     std::to_string(st.popupAllowedSites.size()));
+    }
+    // The facts the app sends.
+    namespace sp = birch::core::site_panel;
+    Check("button none off the web", "none", sp::ButtonState(false, 3, true));
+    Check("button quiet on a plain page", "quiet", sp::ButtonState(true, 0, false));
+    Check("button blocked wins", "blocked", sp::ButtonState(true, 2, true));
+    Check("button location", "location", sp::ButtonState(true, 0, true));
+    Check("popup label drops scheme and query", "ads.example.net/open",
+          sp::PopupLabel("https://ads.example.net/open?x=1#y"));
+    Check("popup label shortens", "yes", sp::PopupLabel("https://a.example/" + std::string(200, 'p')).size() <= 84 ? "yes" : "no");
+    birch::core::Json j;
+    bool ok = birch::core::ParseJson(sp::ButtonJson("T", "blocked", 2, "a\"b</script>"), &j);
+    Check("button JSON keeps hostile text as text", "yes",
+          ok && j["state"] == "blocked" && j["count"] == 2 && j["site"] == "a\"b</script>" ? "yes" : "no");
+    sp::State st;
+    st.tab_id = "T";
+    st.site = "example.com";
+    st.shown = "example.com";
+    st.popups.push_back({"I1", "x.example/a"});
+    st.blocked = 3;
+    st.allowed = true;
+    st.can_save = false;
+    st.location = "denied";
+    ok = birch::core::ParseJson(sp::PanelJson(st), &j);
+    Check("panel JSON", "yes",
+          ok && j["blocked"] == 3 && j["popups"].size() == 1 && j["popups"][0]["label"] == "x.example/a" &&
+                  j["allowed"] == true && j["canSave"] == false && j["location"] == "denied" && j["auto"] == false
+              ? "yes" : "no");
+    st.location = "allowed";
+    ok = birch::core::ParseJson(sp::PanelJson(st), &j);
+    Check("panel JSON says allowed", "allowed", ok ? j["location"].get<std::string>() : "");
+    st.location = "unavailable";
+    ok = birch::core::ParseJson(sp::PanelJson(st), &j);
+    Check("panel JSON says unavailable", "unavailable", ok ? j["location"].get<std::string>() : "");
+    st.location = "<script>";
+    ok = birch::core::ParseJson(sp::PanelJson(st), &j);
+    Check("panel JSON never carries another location word", "none", ok ? j["location"].get<std::string>() : "");
+  }
 
   std::printf("ui-channel: summary checks=%d failed=%d\n", g_checks, g_failed);
   return g_failed == 0 ? 0 : 1;

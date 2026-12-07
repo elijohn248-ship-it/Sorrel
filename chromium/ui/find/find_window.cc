@@ -37,7 +37,7 @@ void MainWindow::FindOpenChanged(bool open) {
   SyncEscape();
 }
 
-void MainWindow::SyncEscape() { SetPeekEscape(peek_open() || find_open()); }
+void MainWindow::SyncEscape() { SetPeekEscape(peek_open() || find_open() || site_panel_open_); }
 
 void MainWindow::FindSelectionChanging(const std::string& next) {
   if (!find_open()) return;

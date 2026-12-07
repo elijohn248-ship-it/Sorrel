@@ -18,6 +18,10 @@ body { display: flex; justify-content: flex-end; }
   color: var(--text);
 }
 
+/* The pinned view resizes with its native holder. Hidden and floating views
+   keep the stored surface width while the holder clips their slide. */
+body[data-mode="pinned"] #sidebar-surface { width: 100%; }
+
 #grain {
   position: absolute;
   inset: 0;
@@ -150,9 +154,9 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 0;
   height: 34px;
-  padding: 0 4px 0 10px;
+  padding: 0 5px 0 10px;
   border-radius: var(--radius-pill);
   background: var(--url-pill);
   font-size: var(--font-md);
@@ -177,10 +181,28 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
 }
 .not-secure {
   flex: none;
+  margin-right: 6px;
   font-size: var(--font-xs);
   font-weight: 600;
   color: var(--not-secure);
 }
+.not-secure[hidden] { display: none; }
+.copy-link {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-left: 4px;
+  border-radius: var(--radius-md);
+  display: grid;
+  place-items: center;
+  color: var(--text-soft);
+}
+.copy-link[hidden] { display: none; }
+.copy-link:hover { background: var(--hover); color: var(--text); }
+.copy-link:active { background: var(--selected); transform: scale(0.94); }
+.copy-link .ic { width: 13px; height: 13px; }
+.site-controls:not([hidden]) { margin-left: 4px; }
+.copy-link:not([hidden]) ~ .site-controls:not([hidden]) { margin-left: 1px; }
 
 .space-heading {
   flex: 1;
@@ -329,10 +351,33 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
 .tabs li.tab:active {
   transform: scale(0.985);
 }
+.tabs li.tab.renaming:active {
+  transform: none;
+}
 .tabs li.folder {
   font-weight: 500;
 }
 .tabs li.folder:hover { background: var(--hover); }
+.tabs li.renaming .row-main { flex: none; }
+.tabs li.renaming .title,
+.tabs li.renaming .close { display: none; }
+.rename-input {
+  flex: 1;
+  min-width: 0;
+  margin-inline-start: 7px;
+  padding: 2px 5px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--pill-focus);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.25;
+  cursor: text;
+}
+.rename-input:focus {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 0;
+}
 
 .tabs li.section {
   color: var(--text-soft);
@@ -770,13 +815,6 @@ dialog h1 { font-size: var(--font-md); margin: 0 0 9px; }
 .color-count .round:hover:not(:disabled) { color: var(--text); }
 .color-count .round:disabled { opacity: 0.35; }
 input.wide { display: block; width: 100%; margin: 0; }
-.separate-logins {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 14px;
-  font-size: var(--font-sm);
-}
 .dialog-actions { margin-top: 10px; }
 .dialog-actions button { padding: 5px 10px; border-radius: var(--radius-sm); }
 .dialog-actions button:hover { background: var(--hover); }
@@ -795,15 +833,46 @@ input.wide { display: block; width: 100%; margin: 0; }
 #archive-rows button:hover:not(:disabled) { background: var(--hover); }
 #archive-message:empty { display: none; }
 
-/* Split view: the tab rows' context menu and the refusal toast. */
+/* Tab/split/favorite rows' context menu and the refusal toast. */
 .row-menu {
   position: fixed;
   inset-block-start: auto;
   right: auto;
   z-index: 20;
+  max-width: calc(100vw - 8px);
+  background: var(--surface);
+  border: 1px solid var(--surface-line);
 }
-.row-menu[hidden], #toast[hidden] { display: none; }
+.row-menu:focus { outline: none; }
+.row-submenu {
+  z-index: 21;
+}
+.row-menu[hidden], .row-submenu[hidden], #toast[hidden] { display: none; }
+.row-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.row-menu .menu-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row-menu .menu-arrow, .row-menu .menu-check {
+  width: 12px;
+  height: 12px;
+  color: var(--text-soft);
+}
+.menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--surface-line);
+}
 .row-menu button:disabled { opacity: 0.45; }
+#delete-space-info, #forget-site-info { margin: 0; color: var(--text-soft); }
+#delete-space .danger, #forget-site .danger { color: var(--danger); }
 #toast {
   position: fixed;
   inset-inline: 10px;
@@ -850,3 +919,16 @@ input.wide { display: block; width: 100%; margin: 0; }
 #sidebar-surface > :not(.top):not(#grain),
 .top button, .top .address, .top input,
 body > :not(#sidebar-surface), dialog, details, .menu { -webkit-app-region: no-drag; }
+#clipboard-copy {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0.001;
+  pointer-events: none;
+  user-select: text;
+  -webkit-user-select: text;
+}

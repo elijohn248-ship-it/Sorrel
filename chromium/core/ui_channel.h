@@ -48,6 +48,17 @@ enum class Kind {
   kSiteBlockSet,    // siteblock.set   {id: uuid, enabled: bool}  (tab shown; enabled = blocking on)
   kClearRun,        // clear.run       {range: text, history, siteData, cache: bool}
   kClearForget,     // clear.forget    {id: uuid}                 (tab shown: Forget This Site)
+  kSiteForget,      // site.forget     {site}                     confirm Forget This Site for active tab's site
+  kWebsiteDataList,   // websitedata.list   {}                   list sites with stored data (normal profiles)
+  kWebsiteDataRemove, // websitedata.remove {site}                 remove cookies and site storage for one site
+  // The site panel and blocked pop-ups (owner-approved 2026-12-06; names are lowercase, as the channel requires: popup.openall, popup.allowsite, popup.setsite; PARITY row
+  // 2026-12-04). Ids are rows the app made for the blocked pop-ups it last
+  // showed (never an address); the app acts on the selected tab it showed.
+  kSitePanelOpen,   // sitepanel.open  {}                    site button or right-click on the address box
+  kPopupOpen,       // popup.open      {id: uuid}            one blocked pop-up as a new tab
+  kPopupOpenAll,    // popup.openall   {}
+  kPopupAllowSite,  // popup.allowsite {site}                Always Allow: add the site, open them (::text)
+  kPopupSetSite,    // popup.setsite   {site, allowed}       the panel's switch (::text, ::enabled)
   kUbolOpen,        // ubol.open       {id: uuid}                 (tab shown: open uBOL's settings page in a new tab)
   // The Library's Downloads and History sections (wave 3, agent 8). Ids are
   // row ids the app made for what it last showed (never an address, a file
@@ -123,6 +134,9 @@ enum class Kind {
   kShortcutReset,     // shortcut.reset  {command}            (::target)
   kShortcutResetAll,  // shortcut.resetall {}
   kShortcutRecord,    // shortcut.record {enabled}            the page is (not) recording a key press
+  // Sidebar pill Copy Link button and browser-side clipboard copy helper.
+  kTabCopyUrl,        // tab.copyurl     {}                   copy the active page's committed URL
+  kClipboardReady,    // clipboard.ready {}                   off-screen readonly field is selected for Copy()
 };
 
 struct Message {
@@ -154,9 +168,15 @@ std::vector<std::string> Names();
 
 // What the sidebar shows. Only what is on screen: titles, ids, the address
 // box text (real origin) and the selected tab's full address for editing.
+struct SidebarSpaceInfo {
+  bool has_live_tabs = false;
+  size_t tab_count = 0;
+};
+
 struct SidebarState {
   std::string space_title;
   std::vector<Space> spaces;
+  std::map<std::string, SidebarSpaceInfo> space_info;
   std::string current_space, sidebar_mode = "pinned";
   Theme theme;
   bool native_hover = false;
@@ -168,11 +188,13 @@ struct SidebarState {
   std::vector<SidebarRow> rows;
   std::string selected_id;
   AddressBox address;
-  std::string full_url;  // the selected tab's address, for editing
+  std::string full_url;       // the selected tab's address, for editing
+  std::string copy_shortcut;  // e.g. "Ctrl+Shift+C", empty when unbound
   bool can_go_back = false;
   bool can_go_forward = false;
   bool can_reload = false;
   bool loading = false;
+  bool selected_can_split = false;
 };
 // {"space":{…},"rows":[…],"selected":…,"address":{…},"nav":{…}}
 std::string SidebarStateJson(const SidebarState& state);

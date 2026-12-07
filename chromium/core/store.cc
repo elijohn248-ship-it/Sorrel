@@ -118,6 +118,8 @@ void AddRows(const std::vector<Item>& items, SidebarRow::Kind kind, int depth,
     row.parent_id = parent_id;
     row.index = index;
     row.section = section;
+    row.pinned = (section == "pinned");
+    row.favorite = (kind == SidebarRow::Kind::kFavorite);
     if (it.is_folder) {
       row.kind = SidebarRow::Kind::kFolder;
       row.expanded = it.expanded;
@@ -130,7 +132,11 @@ void AddRows(const std::vector<Item>& items, SidebarRow::Kind kind, int depth,
     if (it.IsSplit()) {
       row.kind = SidebarRow::Kind::kSplit;
       row.target_id = it.children.empty() ? std::string() : it.children[0].id;
-      for (const Item& pane : it.children) row.panes.push_back(pane.id);
+      row.stacked = it.split ? it.split->stacked : false;
+      for (const Item& pane : it.children) {
+        row.panes.push_back(pane.id);
+        row.pane_titles.push_back(pane.DisplayTitle());
+      }
     } else {
       row.kind = kind;
       row.target_id = it.id;
@@ -346,6 +352,71 @@ bool Store::MoveSpace(const std::string& space_id, size_t index) {
   return true;
 }
 
+bool Store::DeleteSpace(std::string space_id, std::string* next_space_id) {
+  auto& spaces = state_.spaces;
+  if (spaces.size() <= 1) {
+    return false;
+  }
+  const auto it = std::find_if(spaces.begin(), spaces.end(),
+      [&space_id](const Space& space) { return space.id == space_id; });
+  if (it == spaces.end()) {
+    return false;
+  }
+  const size_t idx = static_cast<size_t>(it - spaces.begin());
+  spaces.erase(it);
+  const std::string replacement = spaces[idx > 0 ? idx - 1 : 0].id;
+  if (state_.current_space_id == space_id) {
+    state_.current_space_id = replacement;
+  }
+  if (state_.windows) {
+    for (BrowserWindowState& w : *state_.windows) {
+      if (w.current_space_id == space_id) {
+        w.current_space_id = replacement;
+      }
+    }
+  }
+  PruneSavedSelections();
+  dirty_ = true;
+  if (next_space_id) {
+    *next_space_id = replacement;
+  }
+  return true;
+}
+
+namespace {
+void CollectLeafIds(const std::vector<Item>& items,
+                    std::vector<std::string>* out) {
+  for (const Item& item : items) {
+    if (item.IsTab()) {
+      out->push_back(item.id);
+    } else {
+      CollectLeafIds(item.children, out);
+    }
+  }
+}
+}  // namespace
+
+std::vector<std::string> Store::SpaceTabIds(const std::string& space_id) const {
+  std::vector<std::string> out;
+  const Space* space = FindSpace(space_id);
+  if (!space) {
+    return out;
+  }
+  CollectLeafIds(space->pinned, &out);
+  CollectLeafIds(space->today, &out);
+  return out;
+}
+
+size_t Store::SpaceConfirmTabCount(const std::string& space_id) const {
+  const Space* space = FindSpace(space_id);
+  if (!space) {
+    return 0;
+  }
+  std::vector<std::string> pinned_tabs;
+  CollectLeafIds(space->pinned, &pinned_tabs);
+  return pinned_tabs.size() + space->today.size();
+}
+
 bool Store::SetSeparateLogins(const std::string& space_id, bool separate) {
   Space* space = MutableSpace(space_id);
   if (!space) {
@@ -382,6 +453,30 @@ std::string Store::AddFolder(const std::string& space_id,
   list->push_back(std::move(folder));
   dirty_ = true;
   return list->back().id;
+}
+
+bool Store::RenameItem(const std::string& item_id, const std::string& text) {
+  Item* it = MutableItem(item_id);
+  if (!it || it->IsSplit()) {
+    return false;
+  }
+  const std::string trimmed = TrimSpaces(text);
+  if (it->is_folder) {
+    if (!trimmed.empty() && it->title != trimmed) {
+      it->title = trimmed;
+      dirty_ = true;
+    }
+    return true;
+  }
+  const std::optional<std::string> next =
+      (trimmed.empty() || trimmed == it->title)
+          ? std::nullopt
+          : std::optional<std::string>(trimmed);
+  if (it->custom_title != next) {
+    it->custom_title = next;
+    dirty_ = true;
+  }
+  return true;
 }
 
 bool Store::SetFolderExpanded(const std::string& folder_id, bool expanded) {
@@ -442,16 +537,64 @@ bool Store::MoveItem(const std::string& item_id,
 
 std::string Store::AddTab(const std::string& space_id, const std::string& url,
                           const std::string& title) {
+  return AddTabAfter(space_id, url, title, {});
+}
+
+std::string Store::AddTabAfter(const std::string& space_id,
+                               const std::string& url,
+                               const std::string& title,
+                               const std::string& after_id) {
   for (Space& sp : state_.spaces) {
     if (sp.id == space_id) {
       Item tab = Item::NewTab(bundled_page::Current(url), title);
       std::string id = tab.id;
-      sp.today.insert(sp.today.begin(), std::move(tab));
+      auto pos = sp.today.begin();
+      if (!after_id.empty()) {
+        const Item* split = SplitWithPane(sp.today, after_id);
+        const std::string& unit_id = split ? split->id : after_id;
+        auto it = std::find_if(sp.today.begin(), sp.today.end(),
+                               [&](const Item& item) { return item.id == unit_id; });
+        if (it != sp.today.end()) {
+          pos = it + 1;
+        }
+      }
+      sp.today.insert(pos, std::move(tab));
       dirty_ = true;
       return id;
     }
   }
   return std::string();
+}
+
+bool Store::SetPinnedUrl(const std::string& item_id, const std::string& url) {
+  if (!IsFavorite(item_id) && !IsPinned(item_id)) {
+    return false;
+  }
+  Item* it = MutableItem(item_id);
+  if (!it || !it->IsTab()) {
+    return false;
+  }
+  const std::string saved = bundled_page::Saved(url);
+  if (it->pinned_url != saved) {
+    it->pinned_url = saved;
+    dirty_ = true;
+  }
+  return true;
+}
+
+bool Store::ResetToPinnedUrl(const std::string& item_id) {
+  if (!IsFavorite(item_id) && !IsPinned(item_id)) {
+    return false;
+  }
+  Item* it = MutableItem(item_id);
+  if (!it || !it->IsTab() || !it->pinned_url) {
+    return false;
+  }
+  if (it->url != it->pinned_url) {
+    it->url = it->pinned_url;
+    dirty_ = true;
+  }
+  return true;
 }
 
 Store::CloseResult Store::CloseTab(const std::string& item_id) {
@@ -481,11 +624,15 @@ void Store::RememberClosed(const Item& item, const std::string& space_id) {
   for (const auto& child : item.children) RememberClosed(child, space_id);
 }
 
-std::optional<std::string> Store::ReopenClosedTab() {
+std::optional<std::string> Store::ReopenClosedTab(
+    const std::string& current_space_id) {
   while (!closed_tabs_.empty()) {
     ClosedTab tab = std::move(closed_tabs_.back());
     closed_tabs_.pop_back();
-    auto id = AddTab(tab.space_id, tab.url, tab.title);
+    // A tab closed before its Space was deleted reopens in the current Space.
+    const std::string& destination = FindSpace(tab.space_id) ? tab.space_id :
+        (current_space_id.empty() ? state_.current_space_id : current_space_id);
+    auto id = AddTab(destination, tab.url, tab.title);
     if (!id.empty()) return id;
   }
   return std::nullopt;
@@ -662,6 +809,13 @@ Item* Store::MutableItem(const std::string& item_id) {
 }  // namespace birch::core
 
 namespace birch::core {
+bool Store::SetSidebarWidth(int width) {
+  if (state_.sidebar_width == width) return false;
+  state_.sidebar_width = width;
+  dirty_ = true;
+  return true;
+}
+
 void Store::SetSidebarCollapsed(bool collapsed) {
   if(state_.sidebar_collapsed!=collapsed) {state_.sidebar_collapsed=collapsed;dirty_=true;}
 }

@@ -26,3 +26,12 @@ The topical reference files once planned (`mac-*.md`, `chromium-*.md`, `ui-polis
 Everything the branches added after the snapshot (Chromium wave 3: command bar, navigation policy, Library, Peek, pop-ups, split view, find, memory, motion, Linux frame/sidebar work, CEF patch) is in `docs/agent-reference/archive/branches-2026-11-30/` (`CLAUDE.md` ▸ Chromium edition there is the current Chromium reference; open only the heading you need). `docs/agent-reference/archive/CLAUDE.md` and `AGENTS.md` there are the complete originals (git `HEAD` at the migration, 50bfb7b), since updated with `main`'s changes through 3abaf43 (2026-12-04: Settings redesign, site panel, location, pop-ups; the archived `BUGS.md`/`PROGRESS.md` too); the condensed `AGENTS.md` rules above them are authoritative where stricter. Verify branch status live: archived text is evidence, not current state. Later entries may supersede older status descriptions, never silently supersede safety rules.
 
 Prefer Sonnet for bounded implementation and integration; escalate genuine architecture blockers to a stronger model. Do not spawn parallel agents by default. Use concise reports and batched tool output. Preserve required verification even when optimizing token use.
+
+## Chromium edition
+
+Sidebar resizing on `cx-sidebar-resize` reuses the bundled split separator and its existing
+`split.drag` messages. The pinned handle previews the 190–420 px width at frame cadence.
+Release updates `sidebarWidth` through the existing Store save path. A private window keeps
+its width in its own in-memory Store. The floating and hidden sidebar have no resize handle.
+
+Permissions (`cx-permission-prompts`, spec S3): camera and microphone are asked in the sidebar card (`core/asks.h` `kPermission`, `engine/cef/page.cc` `OnRequestMediaAccessPermission`) with the Mac's wording; a yes or no is remembered per asking origin + page host + kind until quit in normal windows (`Grants::Media`), never in private ones. Location is refused without a question: allowing it makes Chromium contact Google's location service (S8), so it is asked only when `BIRCH_TEST_LOCATION=1` in a test run (`engine::LocationAsksEnabled`). That path never keeps a grant: Chromium stores Accept/Deny per site, so the stored rules are emptied after a no, when the page reloads, leaves, is switched away from or closes, and at every browser creation (`ForgetStoredLocation`). Notifications, screen capture and every other type stay refused. `BIRCH_TEST=perm` (`tests/hooks/perm_hooks.cc`) covers it.

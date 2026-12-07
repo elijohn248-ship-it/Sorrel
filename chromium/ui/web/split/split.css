@@ -11,3 +11,8 @@ html, body { background: var(--gap, var(--surround)); margin: 0; height: 100%; o
 }
 :root.stacked #grip { width: 36px; height: 3px; }
 #divider:hover #grip, #divider.dragging #grip { opacity: 1; }
+
+:root.sidebar-resize #divider { cursor: ew-resize; }
+:root.sidebar-resize #grip { display: none; }
+:root.sidebar-resize body { background-image: var(--resize-backdrop, none); background-size: 100% 100%; }
+:root.sidebar-resize.glass, :root.sidebar-resize.glass body { background: transparent; }

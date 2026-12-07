@@ -1,4 +1,5 @@
 #include "app/shell.h"
+#include "app/clear_data.h"
 #include "app/library_data.h"
 #include "app/site_controls.h"
 
@@ -441,6 +442,43 @@ namespace birch::app {
 void Shell::EvictTab(const std::string& id) {
   for(const auto& window:windows_) window->SleepPage(id);
 }
+
+void Shell::DeleteSpace(ui::MainWindow* origin, const std::string& id) {
+  if (origin->is_private()) return;
+  const auto tabs = store_->SpaceTabIds(id);
+  std::string replacement;
+  if (!store_->DeleteSpace(id, &replacement)) return;
+  // Like macOS, removing a Space closes its pages and keeps its login data.
+  for (const auto& window : windows_) {
+    if (!window->is_private()) window->SpaceDeleted(id, replacement, tabs);
+  }
+  StoreChanged(origin);
+}
+
+void Shell::SetSpaceLogins(ui::MainWindow* origin, const std::string& id,
+                           bool separate) {
+  if (origin->is_private()) return;
+  const auto* space = store_->FindSpace(id);
+  if (!space || space->profile_id.has_value() == separate ||
+      !store_->SetSeparateLogins(id, separate)) return;
+  const auto tabs = store_->SpaceTabIds(id);
+  for (const auto& window : windows_) {
+    if (!window->is_private()) window->ReloadSpacePages(id, tabs);
+  }
+  StoreChanged(origin);
+}
+
+size_t Shell::SleepSpace(ui::MainWindow* origin, const std::string& id) {
+  if (!origin->store().FindSpace(id)) return 0;
+  size_t slept = 0;
+  for (const auto& window : windows_) {
+    if (!window->destroyed() && &window->store() == &origin->store()) {
+      slept += window->SleepTabs(core::SleepTrigger::kManual, id);
+    }
+  }
+  StoreChanged(origin);
+  return slept;
+}
 }
 
 namespace birch::app {
@@ -709,6 +747,15 @@ std::string Shell::MakeDefaultBrowser() {
   const std::string err = platform::SetDefaultBrowser();
   NotifySettingsChanged();
   return err;
+}
+
+void Shell::ListWebsiteData(std::function<void(std::vector<core::WebsiteDataRow>)> done) {
+  app::ListWebsiteData(std::move(done));
+}
+
+void Shell::RemoveWebsiteData(const std::vector<std::string>& sites,
+                              std::function<void()> done) {
+  app::RemoveWebsiteData(sites, std::move(done));
 }
 
 void Shell::KeybindingsChanged() {

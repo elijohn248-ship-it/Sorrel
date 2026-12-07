@@ -17,6 +17,7 @@
 #define BIRCH_CORE_DOWNLOADS_H_
 
 #include <cstdint>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -91,8 +92,10 @@ class DownloadList {
   std::vector<SavedDownload> ForSave() const;
   // Aggregate of the running downloads a window shows: count, and the
   // combined fraction (0..1; -1 when no running download knows its size).
-  int RunningCount(bool is_private) const;
-  double RunningFraction(bool is_private) const;
+  // |skip|: engine ids left out (downloads whose icon is still flying to the
+  // Library button count once it lands).
+  int RunningCount(bool is_private, const std::set<uint32_t>* skip = nullptr) const;
+  double RunningFraction(bool is_private, const std::set<uint32_t>* skip = nullptr) const;
 
  private:
   void Trim();

@@ -203,3 +203,22 @@
 #archive .download-row .lib-main { padding-inline: 4px; }
 .download-row[data-state="running"] .lib-main:disabled { opacity: 1; }
 .download-row[data-state="missing"] .download-icon { opacity: 0.55; }
+
+/* Landing rings on the Library button (downloads.land). */
+#library-button .land-ring {
+  position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  border: 1.5px solid var(--accent);
+}
+
+/* Resting on the Library button: the most recent downloads (as the Mac's popover). */
+.downloads-preview {
+  position: fixed; z-index: 30; padding: 8px 6px 6px;
+  border-radius: var(--radius-xl);
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--surface-line); box-shadow: var(--shadow-panel);
+}
+.downloads-preview[hidden] { display: none; }
+.preview-title {
+  padding: 2px 8px 4px; font-size: var(--font-xs); font-weight: 600; color: var(--text-soft);
+}
+.downloads-preview .lib-rows { max-height: none; }

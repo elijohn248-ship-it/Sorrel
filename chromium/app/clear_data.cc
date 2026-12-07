@@ -62,4 +62,48 @@ bool ForgetSite(const std::string& address_or_host,
   return true;
 }
 
+void ListWebsiteData(std::function<void(std::vector<core::WebsiteDataRow>)> done) {
+  engine::ListStoredSites([done = std::move(done)](const std::vector<engine::StoredSite>& sites) {
+    std::vector<core::WebsiteDataRow> rows;
+    rows.reserve(sites.size());
+    for (const engine::StoredSite& s : sites) {
+      rows.push_back({s.site, s.summary});
+    }
+    done(std::move(rows));
+  });
+}
+
+namespace {
+
+class RemoveWebsiteJob : public std::enable_shared_from_this<RemoveWebsiteJob> {
+ public:
+  RemoveWebsiteJob(std::vector<std::string> sites, std::function<void()> done)
+      : sites_(std::move(sites)), done_(std::move(done)) {}
+
+  void Next() {
+    if (index_ >= sites_.size()) {
+      done_();
+      return;
+    }
+    engine::ClearScope scope;
+    scope.cookies = true;
+    scope.site_storage = true;
+    scope.site_key = sites_[index_++];
+    auto self = shared_from_this();
+    engine::ClearStoredData(scope, [self](const engine::ClearOutcome&) { self->Next(); });
+  }
+
+ private:
+  std::vector<std::string> sites_;
+  std::function<void()> done_;
+  size_t index_ = 0;
+};
+
+}  // namespace
+
+void RemoveWebsiteData(const std::vector<std::string>& sites,
+                       std::function<void()> done) {
+  std::make_shared<RemoveWebsiteJob>(sites, std::move(done))->Next();
+}
+
 }  // namespace birch::app

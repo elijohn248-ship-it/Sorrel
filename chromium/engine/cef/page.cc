@@ -8,9 +8,11 @@
 // default for external protocols is to refuse).
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <map>
 #include <mutex>
 #include <set>
+#include <utility>
 #include <vector>
 
 #include "include/cef_client.h"
@@ -117,6 +119,45 @@ std::string Origin(const std::string& url) {
   return port.empty() ? out : out + ":" + port;
 }
 
+// scheme://host[:port] of an http(s) address as Chromium parses it; "" for
+// anything else (no host, credentials in it, another scheme). What a
+// camera/microphone answer is remembered under and what a location reset names.
+std::string WebOrigin(const std::string& url) {
+  CefURLParts parts;
+  if (url.empty() || !CefParseURL(url, parts) ||
+      CefString(&parts.host).empty() || !CefString(&parts.username).empty() ||
+      !CefString(&parts.password).empty()) {
+    return std::string();
+  }
+  std::string scheme = CefString(&parts.scheme).ToString();
+  if (scheme != "http" && scheme != "https") return std::string();
+  std::string out = scheme + "://" + CefString(&parts.host).ToString();
+  std::string port = CefString(&parts.port).ToString();
+  return port.empty() ? out : out + ":" + port;
+}
+
+// Chromium stores what a prompt's Accept or Deny decided for a site, and a
+// location answer must never be remembered (the Mac asks every time). So after
+// every location answer, and when the page goes, the context's stored
+// location rules are emptied. See Page::Client::ForgetLocation.
+void ForgetStoredLocation(CefRefPtr<CefRequestContext> context, const char* why = "") {
+  if (!context) return;
+  CefRefPtr<CefValue> current =
+      context->GetPreference("profile.content_settings.exceptions.geolocation");
+  if (current && current->GetType() == VTYPE_DICTIONARY &&
+      current->GetDictionary()->GetSize() == 0) {
+    return;
+  }
+  platform::Log(std::string("perm: emptying stored location rules (") + why + ")");
+  CefRefPtr<CefValue> empty = CefValue::Create();
+  empty->SetDictionary(CefDictionaryValue::Create());
+  CefString error;
+  if (!context->SetPreference("profile.content_settings.exceptions.geolocation",
+                              empty, error)) {
+    platform::Log("perm: stored location rules not emptied: " + error.ToString());
+  }
+}
+
 std::string PermissionNames(uint32_t bits) {
   std::string out;
   auto add = [&out](const std::string& n) { out += out.empty() ? n : "," + n; };
@@ -205,14 +246,18 @@ bool PopupUrlAllowed(const std::string& url) {
 
 class PrivateContextHandler : public CefRequestContextHandler {
  public:
+  explicit PrivateContextHandler(std::function<void()> ready = {})
+      : ready_(std::move(ready)) {}
   void OnRequestContextInitialized(
       CefRefPtr<CefRequestContext> context) override {
     RegisterBirchSchemeHandler(context);
     privacy::ApplyProfilePrefs(context, "private");
     ApplyDisplayPrefs(context, false);
+    if (ready_) std::exchange(ready_, {})();
   }
 
  private:
+  std::function<void()> ready_;
   IMPLEMENT_REFCOUNTING(PrivateContextHandler);
 };
 
@@ -296,6 +341,25 @@ void ResetSiteZooms() {
     ClearChromiumHostZooms(profile->context());
   }
   platform::Log("display: every site zoom reset");
+}
+
+// Whether a location question is asked at all. It is not, in every shipped
+// build: with stock CEF, a page that is allowed its location makes Chromium
+// ask Google's location service (www.googleapis.com, measured in the NetLog
+// by the permission test), a new outbound destination (spec S8). Location is
+// therefore refused without a question until the owner approves a way that
+// stays on this computer. The question's whole path is kept, and runs only in
+// test runs with BIRCH_TEST_LOCATION=1 (which that test's NetLog shows).
+bool LocationAsksEnabled() {
+  return platform::IsTestRun() && platform::EnvOn("BIRCH_TEST_LOCATION");
+}
+
+std::string StoredLocationRulesForTest() {
+  if (!platform::IsTestRun()) return "{}";
+  CefRefPtr<CefValue> v = Profile::Normal()->context()->GetPreference(
+      "profile.content_settings.exceptions.geolocation");
+  if (!v || v->GetType() != VTYPE_DICTIONARY) return "missing";
+  return CefWriteJSON(v, JSON_WRITER_DEFAULT).ToString();
 }
 
 std::string ChromiumHostZoomsForTest() {
@@ -400,14 +464,29 @@ std::shared_ptr<Profile> Profile::ForSpace(const std::string& profile_id) {
   if (found != profiles.end()) return found->second;
   extensions::PrepareBuiltInBlocking();  // uBOL runs in the normal profile
   CefRequestContextSettings settings;
-  if (!platform::IsTestRun() || platform::EnvOn("BIRCH_PERSIST")) {
+  const bool persist = !platform::IsTestRun() || platform::EnvOn("BIRCH_PERSIST");
+  if (persist) {
     CefString(&settings.cache_path) = core::JoinPath(
       core::JoinPath(platform::ProfileDir(), "Chromium"), "Space-" + id);
   }
-  auto profile = std::make_shared<Profile>(false,
-    CefRequestContext::CreateContext(settings, new PrivateContextHandler()));
+  auto profile = std::make_shared<Profile>(false, nullptr);
+  profile->ready_ = !persist;
+  profile->context_ = CefRequestContext::CreateContext(
+      settings, new PrivateContextHandler([weak = std::weak_ptr<Profile>(profile)] {
+        if (auto initialized = weak.lock()) {
+          initialized->ready_ = true;
+          auto callbacks = std::move(initialized->ready_callbacks_);
+          for (auto& callback : callbacks) callback();
+        }
+      }));
   profiles[id] = profile;
   return profile;
+}
+
+bool Profile::DeferUntilReady(std::function<void()> callback) {
+  if (ready_) return false;
+  ready_callbacks_.push_back(std::move(callback));
+  return true;
 }
 
 // ---- the per-page client ----------------------------------------------------------------
@@ -506,6 +585,7 @@ class Page::Client : public CefClient,
       icon_ready_ = false;
       icon_tried_.clear();
       icon_done_ = false;
+      ClearBlockedPopups();
       if (media_audible_ || !players_.empty()) {
         players_.clear();
         media_audible_ = false;
@@ -695,12 +775,76 @@ class Page::Client : public CefClient,
     }
     if (user_gesture && OpensNewTab(disposition) && !url.empty()) {
       OpenInNewTab(url, disposition != CEF_WOD_NEW_BACKGROUND_TAB);
+    } else if (!url.empty() && url != "about:blank" && SchemeIsWeb(url) && popup_allowed_ &&
+               popup_allowed_(committed_url_)) {
+      // The person allowed pop-ups on this site (Settings ▸ Websites, or the
+      // site panel): a tab, never a window.
+      g_stats.popups_site_allowed++;
+      OpenInNewTab(url, true);
     } else {
       g_stats.popups_blocked++;
+      NoteBlockedPopup(url);
       platform::Log("popup: blocked origin=" + Origin(url) +
                     " gesture=" + (user_gesture ? "yes" : "no"));
     }
     return true;  // every other pop-up: never a separate pop-up browser
+  }
+  static bool SchemeIsWeb(const std::string& url) {
+    const std::string scheme = SchemeOf(url);
+    return scheme == "http" || scheme == "https";
+  }
+  // A pop-up with a real address is kept (at most 10) for the site panel to
+  // open; a blank or non-web one is only counted (nothing to open later).
+  void NoteBlockedPopup(const std::string& url) {
+    if (!url.empty() && url != "about:blank" && SchemeIsWeb(url)) {
+      blocked_popups_.push_back({core::NewUuid(), url});
+      if (blocked_popups_.size() > 10) blocked_popups_.erase(blocked_popups_.begin());
+    } else {
+      blocked_blank_ = std::min(blocked_blank_ + 1, 10);
+    }
+    if (observer_) observer_->OnPagePopupsChanged(true);
+  }
+  std::string TakeBlocked(const std::string& id) {
+    for (auto it = blocked_popups_.begin(); it != blocked_popups_.end(); ++it) {
+      if (it->id == id) {
+        std::string url = it->url;
+        blocked_popups_.erase(it);
+        if (observer_) observer_->OnPagePopupsChanged(false);
+        return url;
+      }
+    }
+    return std::string();
+  }
+  std::vector<std::string> TakeAllBlocked() {
+    std::vector<std::string> urls;
+    for (const BlockedPopup& b : blocked_popups_) urls.push_back(b.url);
+    blocked_popups_.clear();
+    blocked_blank_ = 0;
+    if (observer_) observer_->OnPagePopupsChanged(false);
+    return urls;
+  }
+  void ClearBlockedPopups() {
+    if (blocked_popups_.empty() && blocked_blank_ == 0 &&
+        location_ == LocationStatus::kNone) {
+      return;
+    }
+    blocked_popups_.clear();
+    blocked_blank_ = 0;
+    location_ = LocationStatus::kNone;
+    if (observer_) observer_->OnPagePopupsChanged(false);
+  }
+  // The page left or reloaded: its location answer is gone with it.
+  void EndLocation() {
+    if (browser_) ForgetStoredLocation(browser_->GetHost()->GetRequestContext(), "page left");
+    if (location_ != LocationStatus::kNone) {
+      location_ = LocationStatus::kNone;
+      if (observer_) observer_->OnPagePopupsChanged(false);
+    }
+  }
+  void OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
+                   TransitionType) override {
+    // A reload or a new document: the location question starts over.
+    if (frame->IsMain()) EndLocation();
   }
   void OnBeforePopupAborted(CefRefPtr<CefBrowser>, int) override {
     pending_popups_.clear();
@@ -747,6 +891,9 @@ class Page::Client : public CefClient,
   void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
     browser_ = browser;
     NoteBrowserCreated();
+    // Location answers are never kept: whatever an earlier run (or a crash,
+    // or the old always-deny code) left in this profile is emptied.
+    ForgetStoredLocation(browser->GetHost()->GetRequestContext(), "browser created");
     devtools_ = browser->GetHost()->AddDevToolsMessageObserver(this);
     // Native lifecycle observations only. No evaluation, page binding or
     // page-controlled command. Retain media pages conservatively until closed.
@@ -773,8 +920,9 @@ class Page::Client : public CefClient,
     });
     return true;
   }
-  void OnBeforeClose(CefRefPtr<CefBrowser>) override {
+  void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {
     DropAsk("page closed");
+    ForgetStoredLocation(browser->GetHost()->GetRequestContext(), "page closed");
     browser_ = nullptr;
     devtools_ = nullptr;
     view_ = nullptr;
@@ -969,23 +1117,59 @@ class Page::Client : public CefClient,
     HandleDownloadUpdated(private_, item, cancel);
   }
 
-  // CefPermissionHandler: nothing is ever granted here. Wave-3 agent 7 adds
-  // the asking UI; until then every request is refused.
+  // CefPermissionHandler (spec S3). Camera, microphone and location are asked
+  // in the sidebar's card (core/asks.h kPermission), with the Mac's wording;
+  // nothing is granted without the person's yes. Notifications, screen
+  // capture and every other type stay refused without a question. A tab that
+  // isn't on screen, a page that isn't http(s) and a full queue refuse too.
   bool OnRequestMediaAccessPermission(
       CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
       const CefString& requesting_origin, uint32_t requested_permissions,
       CefRefPtr<CefMediaAccessCallback> callback) override {
-    if (requested_permissions & CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE) {
-      g_stats.camera_requests++;
+    const bool camera = requested_permissions & CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE;
+    const bool microphone = requested_permissions & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE;
+    if (camera) g_stats.camera_requests++;
+    if (microphone) g_stats.microphone_requests++;
+    constexpr uint32_t kCapture = CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE |
+                                  CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE;
+    const std::string asker = WebOrigin(requesting_origin.ToString());
+    const std::string what = core::asks::MediaWhat(camera, microphone);
+    const std::string top = AskSite();
+    const std::string site = HostOf(requesting_origin.ToString());
+    auto refuse = [&](const char* why) {
+      platform::Log("perm: media request origin=" + Origin(requesting_origin.ToString()) +
+                    " bits=" + std::to_string(requested_permissions) +
+                    " decision=deny (" + why + ")");
+      callback->Cancel();
+      return true;
+    };
+    if (what.empty() || (requested_permissions & ~kCapture)) return refuse("not just camera/microphone");
+    if (asker.empty() || top.empty() || site.empty()) return refuse("no web origin");
+    const std::string key = core::asks::MediaKey(asker, top, what);
+    if (!private_) {
+      const int known = g_grants.Media(key);
+      if (known >= 0) {
+        platform::Log("perm: media request origin=" + asker + " what=" + what +
+                      " decision=" + (known ? "allow" : "deny") + " (remembered until quit)");
+        if (known) {
+          g_stats.permissions_granted++;
+          callback->Continue(requested_permissions);
+        } else {
+          callback->Cancel();
+        }
+        return true;
+      }
     }
-    if (requested_permissions & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE) {
-      g_stats.microphone_requests++;
-    }
-    platform::Log("perm: media request origin=" +
-                  Origin(requesting_origin.ToString()) +
-                  " bits=" + std::to_string(requested_permissions) +
-                  " decision=deny");
-    callback->Cancel();
+    if (Hidden()) return refuse("hidden page");
+    PendingAsk ask;
+    ask.request.kind = core::asks::Kind::kPermission;
+    ask.request.what = what;
+    ask.request.site = site;
+    ask.request.top = top == site ? std::string() : top;
+    ask.media_cb = callback;
+    ask.media_bits = requested_permissions;
+    ask.media_key = key;
+    if (!RaisePermission(std::move(ask))) return refuse("nowhere to ask");
     return true;
   }
   bool OnShowPermissionPrompt(
@@ -1011,10 +1195,40 @@ class Page::Client : public CefClient,
     if (requested_permissions & ~known) {
       g_stats.other_permission_requests++;
     }
+    const std::string names = PermissionNames(requested_permissions);
+    if (requested_permissions == CEF_PERMISSION_TYPE_GEOLOCATION) {
+      const std::string asker = WebOrigin(requesting_origin.ToString());
+      const std::string site = HostOf(requesting_origin.ToString());
+      const std::string top = AskSite();
+      if (!LocationAsksEnabled() || asker.empty() || site.empty() || top.empty() || Hidden()) {
+        platform::Log("perm: prompt id=" + std::to_string(prompt_id) + " origin=" +
+                      Origin(requesting_origin.ToString()) + " types=" + names +
+                      " decision=deny (" +
+                      (!LocationAsksEnabled() ? "location is not available yet"
+                       : Hidden() ? "hidden page" : "no web origin") + ")");
+        DenyLocation(callback);
+        return true;
+      }
+      PendingAsk ask;
+      ask.request.kind = core::asks::Kind::kPermission;
+      ask.request.what = "location";
+      ask.request.site = site;
+      ask.request.top = top == site ? std::string() : top;
+      ask.location_cbs.push_back(callback);
+      ask.location_origin = asker;
+      platform::Log("perm: prompt id=" + std::to_string(prompt_id) + " origin=" +
+                    asker + " types=" + names + " asking");
+      if (!RaisePermission(std::move(ask))) {
+        platform::Log("perm: location refused, nowhere to ask");
+        DenyLocation(callback);
+      }
+      return true;
+    }
+    // Notifications and everything else: refused, never asked, never stored
+    // as a grant.
     platform::Log("perm: prompt id=" + std::to_string(prompt_id) +
                   " origin=" + Origin(requesting_origin.ToString()) +
-                  " types=" + PermissionNames(requested_permissions) +
-                  " decision=deny");
+                  " types=" + names + " decision=deny");
     callback->Continue(CEF_PERMISSION_RESULT_DENY);
     return true;
   }
@@ -1187,6 +1401,12 @@ class Page::Client : public CefClient,
     std::string download_name;
     CefRefPtr<CefBeforeDownloadCallback> download_cb;
     CefRefPtr<CefJSDialogCallback> dialog_cb;
+    // kPermission: what each answer acts on (never leaves the engine).
+    CefRefPtr<CefMediaAccessCallback> media_cb;
+    uint32_t media_bits = 0;
+    std::string media_key;
+    std::vector<CefRefPtr<CefPermissionPromptCallback>> location_cbs;
+    std::string location_origin;
   };
 
   // The real host of the page showing (http/https only), "" otherwise.
@@ -1202,10 +1422,13 @@ class Page::Client : public CefClient,
       platform::Log("asks: refused, another question is open");
       return false;
     }
+    return TryRaise(ask);
+  }
+  bool TryRaise(PendingAsk& ask) {
     ask.request.id = core::NewUuid();
-    ask.request.site = AskSite();
+    if (ask.request.site.empty()) ask.request.site = AskSite();
     ask.request.remembers = !private_;
-    ask_ = std::move(ask);
+    ask_ = ask;
     g_stats.asks_raised++;
     platform::Log("asks: raised kind=" + KindName(ask_->request.kind) +
                   " site=" + ask_->request.site +
@@ -1222,6 +1445,13 @@ class Page::Client : public CefClient,
   }
   // The question goes away unanswered: what it held is refused.
   void DropAsk(const char* why) {
+    // Questions waiting behind the open one go with it, refused.
+    while (!queued_.empty()) {
+      PendingAsk waiting = std::move(queued_.front());
+      queued_.pop_front();
+      platform::Log(std::string("asks: queued question refused (") + why + ")");
+      ResolvePermission(waiting, false);
+    }
     if (!ask_) {
       return;
     }
@@ -1235,6 +1465,9 @@ class Page::Client : public CefClient,
                   ") kind=" + KindName(a.request.kind));
     if (a.dialog_cb) {
       a.dialog_cb->Continue(false, CefString());
+    }
+    if (a.request.kind == core::asks::Kind::kPermission) {
+      ResolvePermission(a, false);  // no answer is a no
     }
     // a download's callback is dropped unexecuted: CEF cancels the download.
     if (observer_) {
@@ -1271,6 +1504,13 @@ class Page::Client : public CefClient,
         if (!private_) g_grants.AllowDownload(site);
         ContinueDownload(private_, a.download_id, a.download_name,
                          a.download_cb);
+        NoteDownload(a.download_id, a.download_name);
+        break;
+      case core::asks::Kind::kPermission:
+        if (!private_ && !a.media_key.empty()) {
+          g_grants.RememberMedia(a.media_key, allow);  // until Birch quits
+        }
+        ResolvePermission(a, allow);
         break;
       case core::asks::Kind::kDialog:
         if (silence && a.request.can_silence) {
@@ -1282,7 +1522,98 @@ class Page::Client : public CefClient,
         }
         break;
     }
+    RaiseQueued();
     return true;
+  }
+
+  // ---- camera, microphone, location (spec S3) ------------------------------
+  // A permission question goes to the card like any other; one that arrives
+  // while another is open waits behind it (at most three), and a location
+  // question from the origin already being asked about joins it, as the Mac's.
+  bool RaisePermission(PendingAsk ask) {
+    if (!observer_) return false;
+    if (ask_) {
+      if (ask_->request.kind == core::asks::Kind::kPermission &&
+          ask_->request.what == "location" && ask.request.what == "location" &&
+          ask_->location_origin == ask.location_origin) {
+        for (auto& cb : ask.location_cbs) ask_->location_cbs.push_back(cb);
+        return true;
+      }
+      if (queued_.size() >= 3) {
+        platform::Log("asks: refused, too many questions waiting");
+        return false;
+      }
+      queued_.push_back(std::move(ask));
+      return true;
+    }
+    return TryRaise(ask);
+  }
+  void RaiseQueued() {
+    while (!ask_ && !queued_.empty()) {
+      PendingAsk next = std::move(queued_.front());
+      queued_.pop_front();
+      if (!TryRaise(next)) ResolvePermission(next, false);
+    }
+  }
+  void DenyLocation(CefRefPtr<CefPermissionPromptCallback> callback) {
+    // An explicit refusal, not a dismissal: repeated dismissals make Chromium
+    // block a site on its own. What Chromium stores for it is emptied.
+    callback->Continue(CEF_PERMISSION_RESULT_DENY);
+    NoteLocation(false);
+    ForgetLocationSoon();
+  }
+  // The answer reaches Chromium's callbacks; |allow| false is also what a
+  // question that went away unanswered gets.
+  void ResolvePermission(PendingAsk& a, bool allow) {
+    if (a.media_cb) {
+      if (allow) {
+        g_stats.permissions_granted++;
+        a.media_cb->Continue(a.media_bits);
+      } else {
+        a.media_cb->Cancel();
+      }
+      a.media_cb = nullptr;
+    }
+    if (!a.location_cbs.empty()) {
+      for (auto& cb : a.location_cbs) {
+        cb->Continue(allow ? CEF_PERMISSION_RESULT_ACCEPT : CEF_PERMISSION_RESULT_DENY);
+      }
+      if (allow) g_stats.permissions_granted++;
+      a.location_cbs.clear();
+      NoteLocation(allow);
+      // A no leaves nothing to keep, so what Chromium stored is emptied now.
+      // A yes must stay stored while the page uses it (emptying it at once
+      // revokes the grant and the page gets PERMISSION_DENIED); it is emptied
+      // when the page reloads, leaves, is switched away from or closes
+      // (EndLocation), and at the next start.
+      if (!allow) {
+        ForgetLocationSoon();
+      } else {
+        ++location_generation_;
+      }
+    }
+  }
+  void NoteLocation(bool allowed) {
+    location_ = allowed ? LocationStatus::kAllowed : LocationStatus::kDenied;
+    if (observer_) observer_->OnPagePopupsChanged(false);
+  }
+  // Chromium saves a prompt's Accept or Deny for the site; the Mac keeps
+  // nothing, so the saved rules are emptied right after, again shortly (in
+  // case the write came later) and when the page goes.
+  void ForgetLocationSoon() {
+    CefRefPtr<Client> self(this);
+    const int generation = ++location_generation_;
+    for (int delay : {0, 300, 1500}) {
+      PostUI(
+          [self, generation] {
+            // A later answer (a yes, which must stay stored while the page
+            // uses it) cancels the wipes an earlier no scheduled.
+            if (self->browser_ && generation == self->location_generation_) {
+              ForgetStoredLocation(self->browser_->GetHost()->GetRequestContext(), "after a no");
+            }
+          },
+          delay);
+    }
   }
 
   // A navigation the person made (a link click, a typed or loaded address,
@@ -1338,6 +1669,11 @@ class Page::Client : public CefClient,
   // user gesture, or an address they typed or opened) within 15 s. A click
   // on <a download> or a blob: link starts no navigation, so it counts as
   // page-started and asks once per site (the safe side).
+  // The window learns a download of this page is going ahead (its icon flies).
+  void NoteDownload(uint32_t id, const std::string& name) {
+    if (observer_) observer_->OnPageDownloadStarted(id, name);
+  }
+
   bool DownloadStarting(CefRefPtr<CefBrowser> browser,
                         CefRefPtr<CefDownloadItem> item,
                         const CefString& suggested_name,
@@ -1347,14 +1683,18 @@ class Page::Client : public CefClient,
                                            item->GetOriginalUrl().ToString()};
     if (NavigationWasPersons(urls)) {
       g_stats.downloads_allowed_unasked++;
-      return HandleBeforeDownload(browser, private_, item, suggested_name,
-                                  callback);
+      const bool handled = HandleBeforeDownload(browser, private_, item,
+                                                suggested_name, callback);
+      NoteDownload(item->GetId(), suggested_name.ToString());
+      return handled;
     }
     if (!site.empty() && !private_ && g_grants.HasDownload(site)) {
       g_stats.downloads_allowed_unasked++;
       platform::Log("asks: download allowed, site was allowed earlier");
-      return HandleBeforeDownload(browser, private_, item, suggested_name,
-                                  callback);
+      const bool handled = HandleBeforeDownload(browser, private_, item,
+                                                suggested_name, callback);
+      NoteDownload(item->GetId(), suggested_name.ToString());
+      return handled;
     }
     if (Hidden() || site.empty()) {
       // A tab that isn't on screen never gets to ask.
@@ -1568,11 +1908,13 @@ class Page::Client : public CefClient,
   }
 
   static std::string KindName(core::asks::Kind k) {
-    return k == core::asks::Kind::kOpenApp    ? "app"
-           : k == core::asks::Kind::kDownload ? "download"
-                                              : "dialog";
+    return k == core::asks::Kind::kOpenApp       ? "app"
+           : k == core::asks::Kind::kDownload    ? "download"
+           : k == core::asks::Kind::kPermission  ? "permission"
+                                                 : "dialog";
   }
   std::optional<PendingAsk> ask_;
+  std::deque<PendingAsk> queued_;  // permission questions waiting behind ask_
   // The latest main-frame navigation's addresses (a redirect chain), whether
   // a person made it, and when; the address Birch is re-issuing after a yes.
   std::vector<std::string> nav_urls_;
@@ -1591,6 +1933,15 @@ class Page::Client : public CefClient,
   bool icon_done_ = false;
   std::string icon_document_;
   std::set<std::string> icon_tried_;
+
+  // Blocked pop-ups and the location line (the site panel).
+ public:
+  std::vector<BlockedPopup> blocked_popups_;
+  int blocked_blank_ = 0;
+  LocationStatus location_ = LocationStatus::kNone;
+  int location_generation_ = 0;
+  std::function<bool(const std::string&)> popup_allowed_;
+ private:
 
   PageObserver* observer_;
   bool private_;
@@ -1842,6 +2193,19 @@ void Page::Stop() {
     client_->browser_->StopLoad();
   }
 }
+const std::vector<BlockedPopup>& Page::blocked_popups() const { return client_->blocked_popups_; }
+int Page::blocked_popup_count() const {
+  return static_cast<int>(client_->blocked_popups_.size()) + client_->blocked_blank_;
+}
+std::string Page::TakeBlockedPopup(const std::string& id) { return client_->TakeBlocked(id); }
+std::vector<std::string> Page::TakeAllBlockedPopups() { return client_->TakeAllBlocked(); }
+LocationStatus Page::location_status() const { return client_->location_; }
+void Page::EndLocation() {
+  if (client_) client_->EndLocation();
+}
+void Page::SetPopupAllowCheck(std::function<bool(const std::string&)> check) {
+  client_->popup_allowed_ = std::move(check);
+}
 bool Page::Zoom(int direction) {
   if (!client_ || !client_->browser_ || !profile_) return false;
   const double now = zoom_factor();
@@ -1983,13 +2347,13 @@ bool Page::closed() const {
   return client_->closed_;
 }
 
-void Page::Close() {
+void Page::Close(bool force) {
   if (client_->closed_) {
     return;
   }
   client_->closing_single_ = true;
   if (client_->browser_) {
-    client_->browser_->GetHost()->CloseBrowser(false);
+    client_->browser_->GetHost()->CloseBrowser(force);
   }
 }
 
@@ -2008,25 +2372,32 @@ std::string Page::RendererKeyForTest() const {
   return RendererKeyOf(client_->browser_->GetMainFrame());
 }
 
-// The one production DevTools call that is not a fixed media subscription
-// (owner-approved 2026-11-27; never widen it to other methods or page input):
-// a fixed method name, Birch-chosen parameters, never page-supplied text.
-// There is no CEF API to clear an origin's site storage (engine/clear_data.h).
-bool Page::ClearOriginStorage(const std::string& origin,
-                              std::function<void(bool ok)> done) {
-  if (!client_->browser_ || !client_->devtools_) {
-    return false;
-  }
-  // http(s)://host[:port] with host characters only.
+namespace {
+
+bool ValidHttpOrigin(const std::string& origin) {
   std::string rest;
   if (origin.rfind("https://", 0) == 0) rest = origin.substr(8);
   else if (origin.rfind("http://", 0) == 0) rest = origin.substr(7);
-  bool valid = !rest.empty();
+  if (rest.empty()) return false;
   for (char c : rest) {
-    valid = valid && ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
-                      c == '.' || c == '-' || c == ':');
+    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+          c == '.' || c == '-' || c == ':')) {
+      return false;
+    }
   }
-  if (!valid) {
+  return true;
+}
+
+}  // namespace
+
+// Production DevTools calls beyond the fixed media subscriptions and identity
+// override (owner-approved: Storage.clearDataForOrigin 2026-11-27,
+// Storage.getUsageAndQuota 2026-12-06; never widen to other methods or page
+// input): fixed method names, Birch-chosen parameters, never page-supplied text.
+// There is no CEF API to inspect or clear an origin's site storage.
+bool Page::ClearOriginStorage(const std::string& origin,
+                              std::function<void(bool ok)> done) {
+  if (!client_->browser_ || !client_->devtools_ || !ValidHttpOrigin(origin)) {
     return false;
   }
   CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
@@ -2038,6 +2409,45 @@ bool Page::ClearOriginStorage(const std::string& origin,
   client_->pending_[id] = [done](bool ok, const std::string&) { done(ok); };
   if (client_->browser_->GetHost()->ExecuteDevToolsMethod(
           id, "Storage.clearDataForOrigin", params) == 0) {
+    client_->pending_.erase(id);
+    return false;
+  }
+  return true;
+}
+
+bool Page::GetOriginStorageUsage(
+    const std::string& origin,
+    std::function<void(bool ok, const std::vector<std::string>& types)> done) {
+  if (!client_->browser_ || !client_->devtools_ || !ValidHttpOrigin(origin)) {
+    return false;
+  }
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  params->SetString("origin", origin);
+  int id = client_->next_message_id_++;
+  client_->pending_[id] = [done](bool ok, const std::string& json) {
+    std::vector<std::string> types;
+    core::Json doc;
+    if (ok && core::ParseJson(json, &doc) && doc.is_object()) {
+      bool saw_breakdown_positive = false;
+      if (doc.contains("usageBreakdown") && doc["usageBreakdown"].is_array()) {
+        for (const core::Json& entry : doc["usageBreakdown"]) {
+          if (!entry.is_object()) continue;
+          const std::string kind = entry.value("storageType", "");
+          const double usage = entry.value("usage", 0.0);
+          if (usage > 0.0 && !kind.empty()) {
+            saw_breakdown_positive = true;
+            if (kind != "cookies") types.push_back(kind);
+          }
+        }
+      }
+      if (!saw_breakdown_positive && doc.value("usage", 0.0) > 0.0) {
+        types.push_back("other");
+      }
+    }
+    done(ok, types);
+  };
+  if (client_->browser_->GetHost()->ExecuteDevToolsMethod(
+          id, "Storage.getUsageAndQuota", params) == 0) {
     client_->pending_.erase(id);
     return false;
   }

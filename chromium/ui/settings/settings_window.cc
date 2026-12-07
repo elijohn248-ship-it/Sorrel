@@ -112,6 +112,23 @@ void MainWindow::SettingsEmptyCache(std::function<void()> done) {
   ctx_.host->EmptyCache(std::move(done));
 }
 
+void MainWindow::SettingsWebsiteDataList(std::function<void(std::vector<core::WebsiteDataRow>)> done) {
+  if (ctx_.is_private) {
+    done({});
+    return;
+  }
+  ctx_.host->ListWebsiteData(std::move(done));
+}
+
+void MainWindow::SettingsWebsiteDataRemove(const std::vector<std::string>& sites,
+                                           std::function<void()> done) {
+  if (ctx_.is_private) {
+    done();
+    return;
+  }
+  ctx_.host->RemoveWebsiteData(sites, std::move(done));
+}
+
 std::vector<se::ShortcutRow> MainWindow::SettingsShortcuts() {
   const std::string user = ReadUserKeys();
   const core::Keybindings& keys = SharedKeys();

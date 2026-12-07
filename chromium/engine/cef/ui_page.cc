@@ -503,6 +503,12 @@ void UiPage::Focus() {
     client_->view_->RequestFocus();
   }
 }
+void UiPage::Copy() {
+  if (!client_->browser_ || client_->closed_) {
+    return;
+  }
+  client_->browser_->GetMainFrame()->Copy();
+}
 namespace {
 class FileDialogDone : public CefRunFileDialogCallback {
  public:
