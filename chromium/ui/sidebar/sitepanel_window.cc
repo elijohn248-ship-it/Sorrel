@@ -56,7 +56,7 @@ void MainWindow::PushSiteButton() {
   engine::Page* page = sel ? PageFor(*sel) : nullptr;
   const bool web = sel && url && IsWebAddress(*url);
   const int blocked = web && page ? page->blocked_popup_count() : 0;
-  const bool location = web && page && page->location_denied();
+  const bool location = web && page && page->location_status() == engine::LocationStatus::kAllowed;
   const std::string site =
       web ? core::SiteDisplay(core::UrlHost(*url)).value_or(std::string()) : std::string();
   sidebar_->site_controls().ShowButton(core::site_panel::ButtonJson(
@@ -93,7 +93,9 @@ void MainWindow::PushSitePanel(bool by_itself) {
   state.secure = url->rfind("https://", 0) == 0;
   state.allowed = PopupsAllowedFor(*url);
   state.can_save = !ctx_.is_private;
-  state.location_denied = page->location_denied();
+  state.location = !engine::LocationAsksEnabled() ? "unavailable"
+                   : page->location_status() == engine::LocationStatus::kAllowed ? "allowed"
+                   : page->location_status() == engine::LocationStatus::kDenied ? "denied" : "none";
   state.by_itself = by_itself;
   state.blocked = page->blocked_popup_count();
   const std::vector<engine::BlockedPopup>& list = page->blocked_popups();

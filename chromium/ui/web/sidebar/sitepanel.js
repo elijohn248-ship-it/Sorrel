@@ -4,7 +4,7 @@
 // never remembered). The app sends:
 //   sitebutton.state {id, state: none|quiet|blocked|location, count, site}
 //   sitepanel.show   {id, site, shown, secure, popups: [{id, label}], blocked,
-//                     allowed, canSave, location: none|denied, auto}
+//                     allowed, canSave, location: none|denied|allowed|unavailable, auto}
 //   sitepanel.close  {}
 // and gets sitepanel.open {} (the button, a right-click on the address box, or
 // a click outside while the panel shows: the window toggles it), popup.open
@@ -57,7 +57,7 @@
         (current.site ? " on " + current.site : "");
     } else if (current.state === "location") {
       icon = "location";
-      tip = "This page may not use your location";
+      tip = "This page may use your location until you leave or reload";
     }
     button.replaceChildren(BirchIcons.icon(icon));
     button.title = tip;
@@ -173,8 +173,10 @@
       msg.canSave === false && msg.allowed ? detail + " (until you quit)" : detail, sw, "sp-popups");
     kids.push(popupsRow);
     // location: this page only, never remembered
-    kids.push(row(msg.location === "denied" ? "location-off" : "location", "Location",
-      msg.location === "denied" ? "Not allowed this time" : "Asks every time", null, "sp-location"));
+    kids.push(row(msg.location === "denied" || msg.location === "unavailable" ? "location-off" : "location", "Location",
+      msg.location === "denied" ? "Not allowed this time"
+        : msg.location === "allowed" ? "Allowed until you leave or reload"
+        : msg.location === "unavailable" ? "Not available in this edition yet" : "Asks every time", null, "sp-location"));
     const settings = el("button", "sp-btn sp-plain motion-glide", "Pop-up Settings…");
     settings.type = "button";
     settings.addEventListener("click", () => {

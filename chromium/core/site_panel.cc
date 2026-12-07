@@ -5,10 +5,10 @@
 
 namespace birch::core::site_panel {
 
-std::string ButtonState(bool web_page, int blocked, bool location_denied) {
+std::string ButtonState(bool web_page, int blocked, bool location_allowed) {
   if (!web_page) return "none";
   if (blocked > 0) return "blocked";
-  return location_denied ? "location" : "quiet";
+  return location_allowed ? "location" : "quiet";
 }
 
 std::string ButtonJson(const std::string& tab_id, const std::string& state, int blocked,
@@ -32,7 +32,8 @@ std::string PanelJson(const State& s) {
   Json out = {{"id", s.tab_id},     {"site", s.site},       {"shown", s.shown},
               {"secure", s.secure}, {"popups", popups},     {"blocked", s.blocked},
               {"allowed", s.allowed}, {"canSave", s.can_save},
-              {"location", s.location_denied ? "denied" : "none"},
+              {"location", s.location == "allowed" || s.location == "denied" || s.location == "unavailable"
+                             ? s.location : std::string("none")},
               {"auto", s.by_itself}};
   return out.dump(-1, ' ', false, Json::error_handler_t::replace);
 }

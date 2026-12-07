@@ -48,10 +48,23 @@ std::string Shorten(const std::string& text, size_t max_bytes) {
   return out;
 }
 
+std::string MediaWhat(bool camera, bool microphone) {
+  if (camera && microphone) return "camera and microphone";
+  if (camera) return "camera";
+  if (microphone) return "microphone";
+  return std::string();
+}
+
+std::string MediaKey(const std::string& origin, const std::string& top,
+                     const std::string& what) {
+  return origin + "|" + top + "|" + what;
+}
+
 std::string RequestJson(const Request& r) {
-  const char* kind = r.kind == Kind::kOpenApp    ? "app"
-                     : r.kind == Kind::kDownload ? "download"
-                                                 : "dialog";
+  const char* kind = r.kind == Kind::kOpenApp     ? "app"
+                     : r.kind == Kind::kDownload  ? "download"
+                     : r.kind == Kind::kPermission ? "permission"
+                                                  : "dialog";
   Json j = {{"id", r.id},
             {"kind", kind},
             {"site", r.site},
@@ -61,7 +74,9 @@ std::string RequestJson(const Request& r) {
             {"message", r.message},
             {"default", r.default_text},
             {"canSilence", r.can_silence},
-            {"remembers", r.remembers}};
+            {"remembers", r.remembers},
+            {"what", r.what},
+            {"top", r.top}};
   return j.dump(-1, ' ', false, Json::error_handler_t::replace);
 }
 

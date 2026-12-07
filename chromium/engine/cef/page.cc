@@ -8,6 +8,7 @@
 // default for external protocols is to refuse).
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <map>
 #include <mutex>
 #include <set>
@@ -116,6 +117,45 @@ std::string Origin(const std::string& url) {
   std::string port = CefString(&parts.port).ToString();
   std::string out = CefString(&parts.scheme).ToString() + "://" + host;
   return port.empty() ? out : out + ":" + port;
+}
+
+// scheme://host[:port] of an http(s) address as Chromium parses it; "" for
+// anything else (no host, credentials in it, another scheme). What a
+// camera/microphone answer is remembered under and what a location reset names.
+std::string WebOrigin(const std::string& url) {
+  CefURLParts parts;
+  if (url.empty() || !CefParseURL(url, parts) ||
+      CefString(&parts.host).empty() || !CefString(&parts.username).empty() ||
+      !CefString(&parts.password).empty()) {
+    return std::string();
+  }
+  std::string scheme = CefString(&parts.scheme).ToString();
+  if (scheme != "http" && scheme != "https") return std::string();
+  std::string out = scheme + "://" + CefString(&parts.host).ToString();
+  std::string port = CefString(&parts.port).ToString();
+  return port.empty() ? out : out + ":" + port;
+}
+
+// Chromium stores what a prompt's Accept or Deny decided for a site, and a
+// location answer must never be remembered (the Mac asks every time). So after
+// every location answer, and when the page goes, the context's stored
+// location rules are emptied. See Page::Client::ForgetLocation.
+void ForgetStoredLocation(CefRefPtr<CefRequestContext> context, const char* why = "") {
+  if (!context) return;
+  CefRefPtr<CefValue> current =
+      context->GetPreference("profile.content_settings.exceptions.geolocation");
+  if (current && current->GetType() == VTYPE_DICTIONARY &&
+      current->GetDictionary()->GetSize() == 0) {
+    return;
+  }
+  platform::Log(std::string("perm: emptying stored location rules (") + why + ")");
+  CefRefPtr<CefValue> empty = CefValue::Create();
+  empty->SetDictionary(CefDictionaryValue::Create());
+  CefString error;
+  if (!context->SetPreference("profile.content_settings.exceptions.geolocation",
+                              empty, error)) {
+    platform::Log("perm: stored location rules not emptied: " + error.ToString());
+  }
 }
 
 std::string PermissionNames(uint32_t bits) {
@@ -301,6 +341,25 @@ void ResetSiteZooms() {
     ClearChromiumHostZooms(profile->context());
   }
   platform::Log("display: every site zoom reset");
+}
+
+// Whether a location question is asked at all. It is not, in every shipped
+// build: with stock CEF, a page that is allowed its location makes Chromium
+// ask Google's location service (www.googleapis.com, measured in the NetLog
+// by the permission test), a new outbound destination (spec S8). Location is
+// therefore refused without a question until the owner approves a way that
+// stays on this computer. The question's whole path is kept, and runs only in
+// test runs with BIRCH_TEST_LOCATION=1 (which that test's NetLog shows).
+bool LocationAsksEnabled() {
+  return platform::IsTestRun() && platform::EnvOn("BIRCH_TEST_LOCATION");
+}
+
+std::string StoredLocationRulesForTest() {
+  if (!platform::IsTestRun()) return "{}";
+  CefRefPtr<CefValue> v = Profile::Normal()->context()->GetPreference(
+      "profile.content_settings.exceptions.geolocation");
+  if (!v || v->GetType() != VTYPE_DICTIONARY) return "missing";
+  return CefWriteJSON(v, JSON_WRITER_DEFAULT).ToString();
 }
 
 std::string ChromiumHostZoomsForTest() {
@@ -765,11 +824,27 @@ class Page::Client : public CefClient,
     return urls;
   }
   void ClearBlockedPopups() {
-    if (blocked_popups_.empty() && blocked_blank_ == 0 && !location_denied_) return;
+    if (blocked_popups_.empty() && blocked_blank_ == 0 &&
+        location_ == LocationStatus::kNone) {
+      return;
+    }
     blocked_popups_.clear();
     blocked_blank_ = 0;
-    location_denied_ = false;
+    location_ = LocationStatus::kNone;
     if (observer_) observer_->OnPagePopupsChanged(false);
+  }
+  // The page left or reloaded: its location answer is gone with it.
+  void EndLocation() {
+    if (browser_) ForgetStoredLocation(browser_->GetHost()->GetRequestContext(), "page left");
+    if (location_ != LocationStatus::kNone) {
+      location_ = LocationStatus::kNone;
+      if (observer_) observer_->OnPagePopupsChanged(false);
+    }
+  }
+  void OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
+                   TransitionType) override {
+    // A reload or a new document: the location question starts over.
+    if (frame->IsMain()) EndLocation();
   }
   void OnBeforePopupAborted(CefRefPtr<CefBrowser>, int) override {
     pending_popups_.clear();
@@ -816,6 +891,9 @@ class Page::Client : public CefClient,
   void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
     browser_ = browser;
     NoteBrowserCreated();
+    // Location answers are never kept: whatever an earlier run (or a crash,
+    // or the old always-deny code) left in this profile is emptied.
+    ForgetStoredLocation(browser->GetHost()->GetRequestContext(), "browser created");
     devtools_ = browser->GetHost()->AddDevToolsMessageObserver(this);
     // Native lifecycle observations only. No evaluation, page binding or
     // page-controlled command. Retain media pages conservatively until closed.
@@ -842,8 +920,9 @@ class Page::Client : public CefClient,
     });
     return true;
   }
-  void OnBeforeClose(CefRefPtr<CefBrowser>) override {
+  void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {
     DropAsk("page closed");
+    ForgetStoredLocation(browser->GetHost()->GetRequestContext(), "page closed");
     browser_ = nullptr;
     devtools_ = nullptr;
     view_ = nullptr;
@@ -1038,23 +1117,59 @@ class Page::Client : public CefClient,
     HandleDownloadUpdated(private_, item, cancel);
   }
 
-  // CefPermissionHandler: nothing is ever granted here. Wave-3 agent 7 adds
-  // the asking UI; until then every request is refused.
+  // CefPermissionHandler (spec S3). Camera, microphone and location are asked
+  // in the sidebar's card (core/asks.h kPermission), with the Mac's wording;
+  // nothing is granted without the person's yes. Notifications, screen
+  // capture and every other type stay refused without a question. A tab that
+  // isn't on screen, a page that isn't http(s) and a full queue refuse too.
   bool OnRequestMediaAccessPermission(
       CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
       const CefString& requesting_origin, uint32_t requested_permissions,
       CefRefPtr<CefMediaAccessCallback> callback) override {
-    if (requested_permissions & CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE) {
-      g_stats.camera_requests++;
+    const bool camera = requested_permissions & CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE;
+    const bool microphone = requested_permissions & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE;
+    if (camera) g_stats.camera_requests++;
+    if (microphone) g_stats.microphone_requests++;
+    constexpr uint32_t kCapture = CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE |
+                                  CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE;
+    const std::string asker = WebOrigin(requesting_origin.ToString());
+    const std::string what = core::asks::MediaWhat(camera, microphone);
+    const std::string top = AskSite();
+    const std::string site = HostOf(requesting_origin.ToString());
+    auto refuse = [&](const char* why) {
+      platform::Log("perm: media request origin=" + Origin(requesting_origin.ToString()) +
+                    " bits=" + std::to_string(requested_permissions) +
+                    " decision=deny (" + why + ")");
+      callback->Cancel();
+      return true;
+    };
+    if (what.empty() || (requested_permissions & ~kCapture)) return refuse("not just camera/microphone");
+    if (asker.empty() || top.empty() || site.empty()) return refuse("no web origin");
+    const std::string key = core::asks::MediaKey(asker, top, what);
+    if (!private_) {
+      const int known = g_grants.Media(key);
+      if (known >= 0) {
+        platform::Log("perm: media request origin=" + asker + " what=" + what +
+                      " decision=" + (known ? "allow" : "deny") + " (remembered until quit)");
+        if (known) {
+          g_stats.permissions_granted++;
+          callback->Continue(requested_permissions);
+        } else {
+          callback->Cancel();
+        }
+        return true;
+      }
     }
-    if (requested_permissions & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE) {
-      g_stats.microphone_requests++;
-    }
-    platform::Log("perm: media request origin=" +
-                  Origin(requesting_origin.ToString()) +
-                  " bits=" + std::to_string(requested_permissions) +
-                  " decision=deny");
-    callback->Cancel();
+    if (Hidden()) return refuse("hidden page");
+    PendingAsk ask;
+    ask.request.kind = core::asks::Kind::kPermission;
+    ask.request.what = what;
+    ask.request.site = site;
+    ask.request.top = top == site ? std::string() : top;
+    ask.media_cb = callback;
+    ask.media_bits = requested_permissions;
+    ask.media_key = key;
+    if (!RaisePermission(std::move(ask))) return refuse("nowhere to ask");
     return true;
   }
   bool OnShowPermissionPrompt(
@@ -1073,10 +1188,6 @@ class Page::Client : public CefClient,
     }
     if (requested_permissions & CEF_PERMISSION_TYPE_GEOLOCATION) {
       g_stats.location_requests++;
-      if (!location_denied_) {
-        location_denied_ = true;
-        if (observer_) observer_->OnPagePopupsChanged(false);
-      }
     }
     if (requested_permissions & CEF_PERMISSION_TYPE_NOTIFICATIONS) {
       g_stats.notification_requests++;
@@ -1084,10 +1195,40 @@ class Page::Client : public CefClient,
     if (requested_permissions & ~known) {
       g_stats.other_permission_requests++;
     }
+    const std::string names = PermissionNames(requested_permissions);
+    if (requested_permissions == CEF_PERMISSION_TYPE_GEOLOCATION) {
+      const std::string asker = WebOrigin(requesting_origin.ToString());
+      const std::string site = HostOf(requesting_origin.ToString());
+      const std::string top = AskSite();
+      if (!LocationAsksEnabled() || asker.empty() || site.empty() || top.empty() || Hidden()) {
+        platform::Log("perm: prompt id=" + std::to_string(prompt_id) + " origin=" +
+                      Origin(requesting_origin.ToString()) + " types=" + names +
+                      " decision=deny (" +
+                      (!LocationAsksEnabled() ? "location is not available yet"
+                       : Hidden() ? "hidden page" : "no web origin") + ")");
+        DenyLocation(callback);
+        return true;
+      }
+      PendingAsk ask;
+      ask.request.kind = core::asks::Kind::kPermission;
+      ask.request.what = "location";
+      ask.request.site = site;
+      ask.request.top = top == site ? std::string() : top;
+      ask.location_cbs.push_back(callback);
+      ask.location_origin = asker;
+      platform::Log("perm: prompt id=" + std::to_string(prompt_id) + " origin=" +
+                    asker + " types=" + names + " asking");
+      if (!RaisePermission(std::move(ask))) {
+        platform::Log("perm: location refused, nowhere to ask");
+        DenyLocation(callback);
+      }
+      return true;
+    }
+    // Notifications and everything else: refused, never asked, never stored
+    // as a grant.
     platform::Log("perm: prompt id=" + std::to_string(prompt_id) +
                   " origin=" + Origin(requesting_origin.ToString()) +
-                  " types=" + PermissionNames(requested_permissions) +
-                  " decision=deny");
+                  " types=" + names + " decision=deny");
     callback->Continue(CEF_PERMISSION_RESULT_DENY);
     return true;
   }
@@ -1260,6 +1401,12 @@ class Page::Client : public CefClient,
     std::string download_name;
     CefRefPtr<CefBeforeDownloadCallback> download_cb;
     CefRefPtr<CefJSDialogCallback> dialog_cb;
+    // kPermission: what each answer acts on (never leaves the engine).
+    CefRefPtr<CefMediaAccessCallback> media_cb;
+    uint32_t media_bits = 0;
+    std::string media_key;
+    std::vector<CefRefPtr<CefPermissionPromptCallback>> location_cbs;
+    std::string location_origin;
   };
 
   // The real host of the page showing (http/https only), "" otherwise.
@@ -1275,10 +1422,13 @@ class Page::Client : public CefClient,
       platform::Log("asks: refused, another question is open");
       return false;
     }
+    return TryRaise(ask);
+  }
+  bool TryRaise(PendingAsk& ask) {
     ask.request.id = core::NewUuid();
-    ask.request.site = AskSite();
+    if (ask.request.site.empty()) ask.request.site = AskSite();
     ask.request.remembers = !private_;
-    ask_ = std::move(ask);
+    ask_ = ask;
     g_stats.asks_raised++;
     platform::Log("asks: raised kind=" + KindName(ask_->request.kind) +
                   " site=" + ask_->request.site +
@@ -1295,6 +1445,13 @@ class Page::Client : public CefClient,
   }
   // The question goes away unanswered: what it held is refused.
   void DropAsk(const char* why) {
+    // Questions waiting behind the open one go with it, refused.
+    while (!queued_.empty()) {
+      PendingAsk waiting = std::move(queued_.front());
+      queued_.pop_front();
+      platform::Log(std::string("asks: queued question refused (") + why + ")");
+      ResolvePermission(waiting, false);
+    }
     if (!ask_) {
       return;
     }
@@ -1308,6 +1465,9 @@ class Page::Client : public CefClient,
                   ") kind=" + KindName(a.request.kind));
     if (a.dialog_cb) {
       a.dialog_cb->Continue(false, CefString());
+    }
+    if (a.request.kind == core::asks::Kind::kPermission) {
+      ResolvePermission(a, false);  // no answer is a no
     }
     // a download's callback is dropped unexecuted: CEF cancels the download.
     if (observer_) {
@@ -1346,6 +1506,12 @@ class Page::Client : public CefClient,
                          a.download_cb);
         NoteDownload(a.download_id, a.download_name);
         break;
+      case core::asks::Kind::kPermission:
+        if (!private_ && !a.media_key.empty()) {
+          g_grants.RememberMedia(a.media_key, allow);  // until Birch quits
+        }
+        ResolvePermission(a, allow);
+        break;
       case core::asks::Kind::kDialog:
         if (silence && a.request.can_silence) {
           silenced_ = true;
@@ -1356,7 +1522,98 @@ class Page::Client : public CefClient,
         }
         break;
     }
+    RaiseQueued();
     return true;
+  }
+
+  // ---- camera, microphone, location (spec S3) ------------------------------
+  // A permission question goes to the card like any other; one that arrives
+  // while another is open waits behind it (at most three), and a location
+  // question from the origin already being asked about joins it, as the Mac's.
+  bool RaisePermission(PendingAsk ask) {
+    if (!observer_) return false;
+    if (ask_) {
+      if (ask_->request.kind == core::asks::Kind::kPermission &&
+          ask_->request.what == "location" && ask.request.what == "location" &&
+          ask_->location_origin == ask.location_origin) {
+        for (auto& cb : ask.location_cbs) ask_->location_cbs.push_back(cb);
+        return true;
+      }
+      if (queued_.size() >= 3) {
+        platform::Log("asks: refused, too many questions waiting");
+        return false;
+      }
+      queued_.push_back(std::move(ask));
+      return true;
+    }
+    return TryRaise(ask);
+  }
+  void RaiseQueued() {
+    while (!ask_ && !queued_.empty()) {
+      PendingAsk next = std::move(queued_.front());
+      queued_.pop_front();
+      if (!TryRaise(next)) ResolvePermission(next, false);
+    }
+  }
+  void DenyLocation(CefRefPtr<CefPermissionPromptCallback> callback) {
+    // An explicit refusal, not a dismissal: repeated dismissals make Chromium
+    // block a site on its own. What Chromium stores for it is emptied.
+    callback->Continue(CEF_PERMISSION_RESULT_DENY);
+    NoteLocation(false);
+    ForgetLocationSoon();
+  }
+  // The answer reaches Chromium's callbacks; |allow| false is also what a
+  // question that went away unanswered gets.
+  void ResolvePermission(PendingAsk& a, bool allow) {
+    if (a.media_cb) {
+      if (allow) {
+        g_stats.permissions_granted++;
+        a.media_cb->Continue(a.media_bits);
+      } else {
+        a.media_cb->Cancel();
+      }
+      a.media_cb = nullptr;
+    }
+    if (!a.location_cbs.empty()) {
+      for (auto& cb : a.location_cbs) {
+        cb->Continue(allow ? CEF_PERMISSION_RESULT_ACCEPT : CEF_PERMISSION_RESULT_DENY);
+      }
+      if (allow) g_stats.permissions_granted++;
+      a.location_cbs.clear();
+      NoteLocation(allow);
+      // A no leaves nothing to keep, so what Chromium stored is emptied now.
+      // A yes must stay stored while the page uses it (emptying it at once
+      // revokes the grant and the page gets PERMISSION_DENIED); it is emptied
+      // when the page reloads, leaves, is switched away from or closes
+      // (EndLocation), and at the next start.
+      if (!allow) {
+        ForgetLocationSoon();
+      } else {
+        ++location_generation_;
+      }
+    }
+  }
+  void NoteLocation(bool allowed) {
+    location_ = allowed ? LocationStatus::kAllowed : LocationStatus::kDenied;
+    if (observer_) observer_->OnPagePopupsChanged(false);
+  }
+  // Chromium saves a prompt's Accept or Deny for the site; the Mac keeps
+  // nothing, so the saved rules are emptied right after, again shortly (in
+  // case the write came later) and when the page goes.
+  void ForgetLocationSoon() {
+    CefRefPtr<Client> self(this);
+    const int generation = ++location_generation_;
+    for (int delay : {0, 300, 1500}) {
+      PostUI(
+          [self, generation] {
+            // A later answer (a yes, which must stay stored while the page
+            // uses it) cancels the wipes an earlier no scheduled.
+            if (self->browser_ && generation == self->location_generation_) {
+              ForgetStoredLocation(self->browser_->GetHost()->GetRequestContext(), "after a no");
+            }
+          },
+          delay);
+    }
   }
 
   // A navigation the person made (a link click, a typed or loaded address,
@@ -1651,11 +1908,13 @@ class Page::Client : public CefClient,
   }
 
   static std::string KindName(core::asks::Kind k) {
-    return k == core::asks::Kind::kOpenApp    ? "app"
-           : k == core::asks::Kind::kDownload ? "download"
-                                              : "dialog";
+    return k == core::asks::Kind::kOpenApp       ? "app"
+           : k == core::asks::Kind::kDownload    ? "download"
+           : k == core::asks::Kind::kPermission  ? "permission"
+                                                 : "dialog";
   }
   std::optional<PendingAsk> ask_;
+  std::deque<PendingAsk> queued_;  // permission questions waiting behind ask_
   // The latest main-frame navigation's addresses (a redirect chain), whether
   // a person made it, and when; the address Birch is re-issuing after a yes.
   std::vector<std::string> nav_urls_;
@@ -1679,7 +1938,8 @@ class Page::Client : public CefClient,
  public:
   std::vector<BlockedPopup> blocked_popups_;
   int blocked_blank_ = 0;
-  bool location_denied_ = false;
+  LocationStatus location_ = LocationStatus::kNone;
+  int location_generation_ = 0;
   std::function<bool(const std::string&)> popup_allowed_;
  private:
 
@@ -1939,7 +2199,10 @@ int Page::blocked_popup_count() const {
 }
 std::string Page::TakeBlockedPopup(const std::string& id) { return client_->TakeBlocked(id); }
 std::vector<std::string> Page::TakeAllBlockedPopups() { return client_->TakeAllBlocked(); }
-bool Page::location_denied() const { return client_->location_denied_; }
+LocationStatus Page::location_status() const { return client_->location_; }
+void Page::EndLocation() {
+  if (client_) client_->EndLocation();
+}
 void Page::SetPopupAllowCheck(std::function<bool(const std::string&)> check) {
   client_->popup_allowed_ = std::move(check);
 }

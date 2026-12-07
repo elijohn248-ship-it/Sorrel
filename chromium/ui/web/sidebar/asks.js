@@ -1,5 +1,7 @@
 // The question card: another app, a download nobody clicked for, a page's
-// JavaScript dialog. The app sends one question at a time ("asks.show") as
+// JavaScript dialog, and a page's wish to use the camera, microphone or
+// location (the Mac's wording; q.site is the host that asks, q.top the page
+// it is part of when that differs). The app sends one question at a time ("asks.show") as
 // JSON; every word from the page or the site goes in with textContent. The
 // answer carries back only the question's id and the person's choice
 // (ask.answer); what it acts on (which app, which file, the dialog's
@@ -65,6 +67,18 @@
         body: `It wants to save “${q.file || "a file"}” to your Downloads folder. You didn’t click a download link.`,
         allow: "Allow", deny: "Don’t Allow",
         note: q.remembers ? `Birch remembers a yes for ${site} until you quit.` : "Private window: Birch asks every time.",
+      };
+    }
+    if (q.kind === "permission") {
+      const location = q.what === "location";
+      const part = q.top && q.top !== q.site ? `It is part of ${q.top}. ` : "";
+      return {
+        title: `Allow ${site} to use your ${location ? "location" : String(q.what || "camera or microphone")}?`,
+        body: part + (location
+          ? "It can use your location until you leave or reload the page. Birch will ask again next time."
+          : q.remembers ? "Birch remembers this choice until you quit." : "In a private window Birch asks every time."),
+        allow: "Allow", deny: "Don’t Allow",
+        note: "",
       };
     }
     return {

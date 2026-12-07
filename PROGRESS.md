@@ -65,7 +65,7 @@ Snapshot from supplied documentation (latest recorded publication 2026-11-26). V
 - Linux test package: https://github.com/elijohn248-ship-it/Sorrel/releases/tag/linux-test-45760158451 .
 
 ## Remaining Chromium work
-Consult current `docs/chromium-agents.md` and verify actual branch contents for remaining command bar, bangs, keybindings, Control+Tab, Peek, split, Library/history/downloads, blocking/extensions, permission prompts, HTTPS-first, settings and production packaging/updating. Do not infer completion from a green early shell test.
+Consult current `docs/chromium-agents.md` and verify actual branch contents for remaining command bar, bangs, keybindings, Control+Tab, Peek, split, Library/history/downloads, blocking/extensions, HTTPS-first, settings and production packaging/updating. Do not infer completion from a green early shell test.
 
 ## Outstanding verification and limitations
 - Zorin actual installer/authentication, keyboard/mouse/hover/swipe/drag, animation, DPI/multi-monitor and signed-in behavior.

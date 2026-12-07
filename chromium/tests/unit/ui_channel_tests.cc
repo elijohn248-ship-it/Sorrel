@@ -405,6 +405,20 @@ int main() {
     Check("download grant is per site", "yes|no",
           std::string(g.HasDownload("a.example") ? "yes" : "no") + "|" +
               (g.HasDownload("b.example") ? "yes" : "no"));
+    Check("media wording: camera", "camera", ak::MediaWhat(true, false));
+    Check("media wording: microphone", "microphone", ak::MediaWhat(false, true));
+    Check("media wording: both", "camera and microphone", ak::MediaWhat(true, true));
+    Check("media wording: neither", "", ak::MediaWhat(false, false));
+    const std::string mk = ak::MediaKey("https://meet.example:443", "host.example", "camera");
+    Check("media answers start unasked", "-1", std::to_string(g.Media(mk)));
+    g.RememberMedia(mk, true);
+    g.RememberMedia(ak::MediaKey("https://meet.example:443", "host.example", "microphone"), false);
+    Check("a yes and a no are both remembered, per what", "1|0", std::to_string(g.Media(mk)) + "|" +
+          std::to_string(g.Media(ak::MediaKey("https://meet.example:443", "host.example", "microphone"))));
+    Check("the page it is embedded in matters", "-1", std::to_string(g.Media(
+          ak::MediaKey("https://meet.example:443", "other.example", "camera"))));
+    Check("so does the origin's port", "-1", std::to_string(g.Media(
+          ak::MediaKey("https://meet.example:8443", "host.example", "camera"))));
     ak::Request rq;
     rq.id = "x";
     rq.kind = ak::Kind::kDialog;
@@ -413,6 +427,12 @@ int main() {
     bool parsed = birch::core::ParseJson(ak::RequestJson(rq), &j);
     Check("card JSON keeps hostile text as text", "yes",
           parsed && j["message"] == rq.message && j["kind"] == "dialog" ? "yes" : "no");
+    rq.kind = ak::Kind::kPermission;
+    rq.what = "location";
+    rq.top = "</script>";
+    parsed = birch::core::ParseJson(ak::RequestJson(rq), &j);
+    Check("permission card carries what and the page it is part of", "yes",
+          parsed && j["kind"] == "permission" && j["what"] == "location" && j["top"] == "</script>" ? "yes" : "no");
   }
 
   // App -> UI: page-controlled text stays a JSON string value.
@@ -1076,12 +1096,21 @@ int main() {
     st.blocked = 3;
     st.allowed = true;
     st.can_save = false;
-    st.location_denied = true;
+    st.location = "denied";
     ok = birch::core::ParseJson(sp::PanelJson(st), &j);
     Check("panel JSON", "yes",
           ok && j["blocked"] == 3 && j["popups"].size() == 1 && j["popups"][0]["label"] == "x.example/a" &&
                   j["allowed"] == true && j["canSave"] == false && j["location"] == "denied" && j["auto"] == false
               ? "yes" : "no");
+    st.location = "allowed";
+    ok = birch::core::ParseJson(sp::PanelJson(st), &j);
+    Check("panel JSON says allowed", "allowed", ok ? j["location"].get<std::string>() : "");
+    st.location = "unavailable";
+    ok = birch::core::ParseJson(sp::PanelJson(st), &j);
+    Check("panel JSON says unavailable", "unavailable", ok ? j["location"].get<std::string>() : "");
+    st.location = "<script>";
+    ok = birch::core::ParseJson(sp::PanelJson(st), &j);
+    Check("panel JSON never carries another location word", "none", ok ? j["location"].get<std::string>() : "");
   }
 
   std::printf("ui-channel: summary checks=%d failed=%d\n", g_checks, g_failed);

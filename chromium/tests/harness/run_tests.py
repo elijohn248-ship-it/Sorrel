@@ -557,9 +557,50 @@ def test_download():
 
 
 def test_perm():
-    run = run_app("perm", {"BIRCH_TEST": "perm", "BIRCH_FAKE_MEDIA": "1"}, 120)
-    record("permissions refused by default", "PASS" if passed(run) else "FAIL",
-           check_lines(run) + grep(run, "perm:"))
+    """Camera, microphone and location are asked (card, the Mac's wording);
+    notifications and the rest stay refused; frames, hidden tabs, tab
+    switches, private windows and the queue (perm_hooks.cc). The same run
+    records a NetLog: allowing the camera and location must contact nobody
+    but the fixture server."""
+    d = tempfile.mkdtemp(prefix="birch-perm.")
+    netlog = os.path.join(d, "netlog.json")
+    shot = os.path.join(A.out, f"permission-card-{A.platform}.png")
+    run = run_app("perm", {"BIRCH_TEST": "perm", "BIRCH_FAKE_MEDIA": "1",
+                           "BIRCH_HOLD": "3", "BIRCH_NETLOG": netlog}, 300,
+                  marker="perm: hold camera card", during=lambda _p: screenshot(shot))
+    record("permissions: camera, microphone and location asked, the rest refused",
+           "PASS" if passed(run) else "FAIL",
+           check_lines(run) + grep(run, "perm:", 60) + [f"screenshot taken: {run['during']}"])
+    if not os.path.exists(netlog):
+        record("permissions: no network beyond the fixture server", "FAIL", "no NetLog written")
+        return
+    r = netlog_check.analyze(netlog)
+    ev = ["hosts requested: " + ", ".join(r["requested"]),
+          "addresses contacted: " + ", ".join(r["contacted"]),
+          "non-fixture requests/connections: " +
+          (json.dumps(r["offenders"], sort_keys=True) if r["offenders"] else "none")]
+    record("permissions: camera, microphone and refused location contact only the fixture server",
+           "PASS" if not r["offenders"] else "FAIL", ev)
+
+    # The location question's code path (kept, off in shipped builds): the
+    # same scenario with BIRCH_TEST_LOCATION=1. Its NetLog is expected to show
+    # Google's location service being contacted once a page is allowed its
+    # location; that is why the shipped build does not ask (spec S8), and
+    # this evidence is recorded, not required.
+    d2 = tempfile.mkdtemp(prefix="birch-perm-loc.")
+    netlog2 = os.path.join(d2, "netlog.json")
+    run2 = run_app("perm-location", {"BIRCH_TEST": "perm", "BIRCH_FAKE_MEDIA": "1",
+                                     "BIRCH_TEST_LOCATION": "1", "BIRCH_NETLOG": netlog2}, 300)
+    record("permissions: location question path (test-only, off when shipped)",
+           "PASS" if passed(run2) else "FAIL",
+           check_lines(run2) + grep(run2, "perm:", 20))
+    if os.path.exists(netlog2):
+        r2 = netlog_check.analyze(netlog2)
+        record("permissions: why location is off: allowing it contacts a non-fixture host (informational)",
+               "PASS",
+               ["non-fixture requests/connections with a page allowed its location: " +
+                (json.dumps(sorted(r2["offenders"]), sort_keys=True) if r2["offenders"] else "none")],
+               required=False)
 
 
 def test_tls():

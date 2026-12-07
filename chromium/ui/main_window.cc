@@ -718,6 +718,11 @@ void MainWindow::ShowPage(const std::string& item_id) {
     if (engine::Page* asking = PageFor(ask_tab_)) asking->ExpireAsks();
     ClearAsk();
   }
+  // Chromium keeps a location yes per site, so a page that is no longer on
+  // screen loses it: no other tab of the same site can pick it up unasked.
+  for (auto& [id, live] : pages_) {
+    if (id != item_id && live.page) live.page->EndLocation();
+  }
   if (!PageFor(item_id) && ProfileForTab(item_id)->DeferUntilReady(
           [self = CefRefPtr<MainWindow>(this), item_id] {
             if (self->destroyed_ || self->closing_window_ ||

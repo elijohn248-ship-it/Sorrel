@@ -627,52 +627,6 @@ BIRCH_TEST_SCENARIO(download) {
   Sleep(1000);
 }
 
-// ---- permissions: requests reach Birch and are refused ------------------------------------
-
-BIRCH_TEST_SCENARIO(perm) {
-  LoadStep("permission page", M,
-           "http://127.0.0.1:" + HttpPort() + "/perm.html",
-           [](const std::string& u) { return EndsWith(u, "/perm.html"); });
-  EvalStep("camera", M, "cam",
-           "navigator.mediaDevices.getUserMedia({video:true}).then("
-           "function(){return 'granted'},function(e){return e.name})",
-           true);
-  EvalStep("microphone", M, "mic",
-           "navigator.mediaDevices.getUserMedia({audio:true}).then("
-           "function(){return 'granted'},function(e){return e.name})",
-           true);
-  EvalStep("location", M, "geo",
-           "new Promise(function(r){navigator.geolocation.getCurrentPosition("
-           "function(){r('granted')},function(e){r('error'+e.code)},"
-           "{timeout:10000})})",
-           true, 20000);
-  EvalStep("notifications", M, "notif", "Notification.requestPermission()",
-           true);
-  EvalStep("permission states", M, "states",
-           "Promise.all(['camera','microphone','geolocation','notifications']"
-           ".map(function(n){return navigator.permissions.query({name:n})"
-           ".then(function(s){return n+'='+s.state},function(){return n+'=?'})"
-           "})).then(function(a){return a.join(',')})");
-  Then("permission results", [] {
-    const engine::EngineStats& s = engine::Stats();
-    Expect("perm", "camera result", "NotAllowedError", Value("cam"));
-    Expect("perm", "microphone result", "NotAllowedError", Value("mic"));
-    Expect("perm", "location result", "error1", Value("geo"));
-    Expect("perm", "notification result", "denied", Value("notif"));
-    Expect("perm", "camera request reached Birch", "yes",
-           YesNo(s.camera_requests > 0));
-    Expect("perm", "microphone request reached Birch", "yes",
-           YesNo(s.microphone_requests > 0));
-    Expect("perm", "location request reached Birch", "yes",
-           YesNo(s.location_requests > 0));
-    Expect("perm", "notification request reached Birch", "yes",
-           YesNo(s.notification_requests > 0));
-    Expect("perm", "nothing granted afterwards", "no",
-           YesNo(Has(Value("states"), "granted")));
-    platform::Log("perm: states " + Value("states"));
-  });
-}
-
 // ---- certificates: a bad one never loads ----------------------------------------------------
 
 BIRCH_TEST_SCENARIO(tls) {

@@ -192,6 +192,9 @@ using PopupHandler = std::function<bool(std::unique_ptr<Page>& popup,
                                         const PopupInfo& info)>;
 void SetPopupHandler(PopupHandler handler);
 
+// The answer to a page's location question (core/asks.h kPermission).
+enum class LocationStatus { kNone, kDenied, kAllowed };
+
 class Page {
  public:
   // Starts loading |url| in |profile|. |observer| must outlive the Page or be
@@ -314,9 +317,13 @@ class Page {
   std::string TakeBlockedPopup(const std::string& id);
   // Takes every openable target (oldest first) and forgets the blank ones.
   std::vector<std::string> TakeAllBlockedPopups();
-  // The page asked for the location and Birch said no (this document only;
-  // never remembered): the site panel's location line.
-  bool location_denied() const;
+  // How the person answered this document's location question (never
+  // remembered, cleared when the page navigates or reloads): the site panel's
+  // location line and the site button's location icon.
+  LocationStatus location_status() const;
+  // The person switched away from this page: its location access (a stored
+  // allow is held only while it is on screen) ends. UI thread.
+  void EndLocation();
   // Whether pop-ups from this page's site are allowed right now (the app
   // answers with popupAllowedSites; private windows keep a session list that
   // is never saved). Takes the page's committed address. Per page.
@@ -365,13 +372,21 @@ bool CancelDownload(uint32_t id);
 
 // Counters for test hooks (what reached Birch's handlers). Read on the UI
 // thread; no addresses are kept.
+// Whether the location question is asked at all (false in shipped builds:
+// allowing it would contact Google's location service, spec S8).
+bool LocationAsksEnabled();
+
+// Test runs only ("{}" otherwise): what Chromium has stored as location rules
+// for the normal profile (a location answer is never kept; spec S3).
+std::string StoredLocationRulesForTest();
+
 struct EngineStats {
   int camera_requests = 0;
   int microphone_requests = 0;
   int location_requests = 0;
   int notification_requests = 0;
   int other_permission_requests = 0;
-  int permissions_granted = 0;  // must stay 0
+  int permissions_granted = 0;  // explicit yes answers only (camera/microphone/location card, or a remembered yes)
   int certificate_errors = 0;
   int popups_blocked = 0;
   int popups_site_allowed = 0;  // gesture-less pop-ups opened as tabs for an allowed site

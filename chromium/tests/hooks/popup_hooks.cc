@@ -210,8 +210,8 @@ BIRCH_TEST_SCENARIO(popup) {
     Expect("popup", "...naming the block and offering Open and Always Allow", "yes",
            YesNo(panel.find("Pop-up blocked") != std::string::npos && panel.find("Open") != std::string::npos &&
                  panel.find("Always Allow") != std::string::npos));
-    Expect("popup", "...and the location line says it asks every time", "yes",
-           YesNo(panel.find("Asks every time") != std::string::npos));
+    Expect("popup", "...and the location line says location is not available yet", "yes",
+           YesNo(panel.find("Not available in this edition yet") != std::string::npos));
     Expect("popup", "the window knows the panel is open", "yes", YesNo(M()->site_panel_open()));
   });
   // Esc closes it.

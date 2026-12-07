@@ -6,7 +6,7 @@
 // Facts (owner-approved 2026-12-06):
 //   sitebutton.state {id, state: none|quiet|blocked|location, count, site}
 //   sitepanel.show   {id, site, shown, secure, popups: [{id, label}], blank,
-//                     allowed, canSave, location: none|denied, auto}
+//                     allowed, canSave, location: none|denied|allowed|unavailable, auto}
 //   sitepanel.close  {}
 #ifndef BIRCH_CORE_SITE_PANEL_H_
 #define BIRCH_CORE_SITE_PANEL_H_
@@ -30,12 +30,16 @@ struct State {
   int blocked = 0;        // popups.size() plus blank windows
   bool allowed = false;   // pop-ups allowed on this site now
   bool can_save = false;  // false in a private window: the switch lasts this session
-  bool location_denied = false;
+  // How this page's last location question was answered (never remembered):
+  // "none", "denied" or "allowed"; cleared when the page navigates or reloads.
+  // "unavailable" while the edition does not ask (see engine::LocationAsksEnabled).
+  std::string location = "none";
   bool by_itself = false; // opened because of a block (auto-closes)
 };
 
-// "none" when nothing to show, "quiet" for a web page, "blocked" with a count.
-std::string ButtonState(bool web_page, int blocked, bool location_denied);
+// "none" when nothing to show, "quiet" for a web page, "blocked" with a count,
+// "location" while the page may use the location (the Mac's location.fill).
+std::string ButtonState(bool web_page, int blocked, bool location_allowed);
 std::string ButtonJson(const std::string& tab_id, const std::string& state, int blocked,
                        const std::string& site);
 std::string PanelJson(const State& state);
