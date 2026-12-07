@@ -2225,7 +2225,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                 let fake = env["SORREL_FAKE_LOCATION"] ?? ""
                 let want = fake.split(separator: ",").compactMap { Double($0) }
-                let wantText = want.count == 2 ? String(format: "position %.4f,%.4f", want[0], want[1]) : "error 2"
+                // SORREL_FAKE_MACOS_LOCATION: macOS's own answer about Birch. Refused = the page is told no (error 1).
+                let mac = env["SORREL_FAKE_MACOS_LOCATION"] ?? ""
+                let macRefuses = mac == "off" || mac.hasSuffix(":no")
+                let wantText = macRefuses ? "error 1"
+                    : want.count == 2 ? String(format: "position %.4f,%.4f", want[0], want[1]) : "error 2"
                 load(answer: true) { got in
                     let parts = got.split(separator: "|", maxSplits: 1).map(String.init)
                     check("page visible", "visible", parts.first ?? "")
@@ -2233,10 +2237,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     check("asked first", "Allow example.org", Engine.shared.lastLocationPrompt ?? "none")
                     // The site panel shows how this page stands, and only for as long as WebKit keeps the yes.
                     if let page = self.store.selected?.page {
-                        check("panel: allowed this page", "allowed", "\(page.locationStatus)")
-                        check("address box: location button", "location", "\(self.main?.sidebar.siteButtonState ?? .none)")
+                        check("panel: allowed this page", macRefuses ? "denied" : "allowed", "\(page.locationStatus)")
+                        if !macRefuses {
+                            check("address box: location button", "location", "\(self.main?.sidebar.siteButtonState ?? .none)")
+                        }
                         let panel = SitePanel.present(for: page, byItself: false)
-                        check("panel: says allowed", "Allowed until you leave or reload", panel?.locationLabel?.stringValue ?? "no panel")
+                        check("panel: says allowed", macRefuses ? "Not allowed this time" : "Allowed until you leave or reload",
+                              panel?.locationLabel?.stringValue ?? "no panel")
                         panel?.close(animated: false)
                         page.webView.reload()
                     }
@@ -2251,7 +2258,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         let first = self.store.currentSpace.today.first { $0.page?.webView.url?.host == "example.org" && $0 !== self.store.selected }
                         check("reload forgets the yes", "none", "\(first?.page?.locationStatus ?? .denied)")
                         check("provider installed", "true", "\(GeolocationProvider.shared.isInstalled)")
-                        check("provider started only after a yes", "1", "\(GeolocationProvider.shared.starts)")
+                        check("provider started only after a yes", macRefuses ? "0" : "1", "\(GeolocationProvider.shared.starts)")
+                        check("macOS asked at most once", mac.hasPrefix("ask") ? "1" : "0", "\(GeolocationProvider.shared.fakeMacPrompts)")
                         log("geoprov: summary failed=\(failures)")
                         NSApp.terminate(nil)
                     }

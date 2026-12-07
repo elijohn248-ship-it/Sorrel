@@ -1111,8 +1111,11 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         if isQuietTest {
             debugLocationAsks += 1
             lastLocationPrompt = message
-            decisionHandler(debugLocationAnswer ?? false)
-            noteLocationAnswer(debugLocationAnswer ?? false, in: webView)
+            let finish = { [weak self] (granted: Bool) in
+                decisionHandler(granted)
+                self?.noteLocationAnswer(granted, in: webView)
+            }
+            if debugLocationAnswer == true { GeolocationProvider.shared.prepare(finish) } else { finish(false) }
             return
         }
         let alert = NSAlert()
@@ -1123,10 +1126,14 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         alert.addButton(withTitle: "Allow")
         locationAsks[id] = [decisionHandler]
         sheet(alert, for: webView) { [weak self] response in
-            let granted = response == .alertSecondButtonReturn
-            let waiting = self?.locationAsks.removeValue(forKey: id) ?? [decisionHandler]
-            waiting.forEach { $0(granted) }
-            self?.noteLocationAnswer(granted, in: webView)
+            let finish = { (granted: Bool) in
+                let waiting = self?.locationAsks.removeValue(forKey: id) ?? [decisionHandler]
+                waiting.forEach { $0(granted) }
+                self?.noteLocationAnswer(granted, in: webView)
+            }
+            // A yes waits for macOS's own one-time question about Birch first: the page's timeout starts the
+            // moment WebKit hears yes (GeolocationProvider.prepare).
+            if response == .alertSecondButtonReturn { GeolocationProvider.shared.prepare(finish) } else { finish(false) }
         }
     }
 
