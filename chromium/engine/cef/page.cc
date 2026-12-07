@@ -2001,6 +2001,37 @@ void Page::ToggleMediaPlayback() {
   RunInFrames(client_->browser_, client_->Facts().playing ? kMediaPause : kMediaResume);
 }
 
+void Page::TogglePictureInPicture(std::function<void(bool)> done) {
+  static const char kPictureInPicture[] =
+      "(async function(){const docs=[];"
+      "function walk(w){let d;try{d=w.document;}catch(e){return;}docs.push(d);"
+      "for(const f of d.querySelectorAll('iframe,frame')){try{walk(f.contentWindow);}catch(e){}}}"
+      "walk(window);"
+      "for(const d of docs){if(d.pictureInPictureElement){await d.exitPictureInPicture();return 'closed';}}"
+      "const v=[];for(const d of docs)for(const e of d.querySelectorAll('video'))"
+      "if(e.readyState>=1&&e.videoWidth>0&&!e.disablePictureInPicture)v.push(e);"
+      "v.sort((a,b)=>Number(a.paused)-Number(b.paused)||b.videoWidth*b.videoHeight-a.videoWidth*a.videoHeight);"
+      "if(!v[0])return 'none';"
+      "try{await v[0].requestPictureInPicture();return 'opened';}catch(e){return 'none';}})()";
+  if (!client_->browser_ || !client_->devtools_) {
+    if (done) done(false);
+    return;
+  }
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  params->SetString("expression", kPictureInPicture);
+  params->SetBool("userGesture", true);
+  params->SetBool("awaitPromise", true);
+  params->SetBool("returnByValue", true);
+  int id = client_->next_message_id_++;
+  client_->pending_[id] = [done](bool ok, const std::string& json) {
+    if (done) done(ok && json.find("\"value\":\"none\"") == std::string::npos);
+  };
+  if (client_->browser_->GetHost()->ExecuteDevToolsMethod(id, "Runtime.evaluate", params) == 0) {
+    client_->pending_.erase(id);
+    if (done) done(false);
+  }
+}
+
 void Page::SeekMedia(bool forward) {
   RunInFrames(client_->browser_, std::string(kMediaSeekBody) + (forward ? "(15);" : "(-15);"));
 }
