@@ -156,7 +156,8 @@ const std::set<std::string>& Supported() {
                                "settings.open", "settings.storage", "data.clearRecent", "data.manage", "site.forget",
                                "mini.new", "space.new",
                                "tab.print", "window.show", "config.open", "cache.empty", "blocking.toggleSite",
-                               "extensions.manage", "data.clear", "history.clear", "tab.openInFallback"};
+                               "extensions.manage", "data.clear", "history.clear", "tab.openInFallback",
+                               "video.pictureInPicture"};
 #if defined(__linux__)
     s.insert("updates.check");  // the Linux test updater; Windows has none
 #endif
