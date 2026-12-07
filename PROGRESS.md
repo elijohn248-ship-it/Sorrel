@@ -22,6 +22,12 @@ Snapshot from supplied documentation (latest recorded publication 2026-11-26). V
 - Verified on Zorin, stock CEF, private Xvfb + Openbox: zero Birch warnings; unit spec 857, ui-channel 689, sidebar-store 87, commandbar 30, import 157; full `run_tests.py` 34/34 groups, 1,234 app checks, NetLog, NetLog control and sandbox all pass. Patched CEF and Windows not run.
 - Not merged: `site-permissions` (WIP 61d9b53, unreviewed, based on 50bfb7b; needs porting and owner approval as a security behaviour change), `origin/chromium-cef-proto` and `origin/chromium-qt-proto` (superseded prototypes).
 
+## Owner's daily Linux app from `main` (2026-12-06, owner-requested)
+
+- `chromium/tools/install_local_linux.sh` builds a clean `main` (outside the repo, `../birch-main-build`), runs the five unit suites, and only then installs for the current user: `~/.local/opt/birch` (previous build kept as `birch.old`), launcher `~/.local/bin/birch` (clears every `BIRCH_*` variable, so never a test run), `birch.desktop` + hicolor icon (web-link MIME types listed, default browser only if the owner picks it; `StartupWMClass=Birch` as measured). Normal profile `~/.local/share/birch`. No root, AppArmor or system change: it relies on Zorin's `apparmor_restrict_unprivileged_userns = 0` and stops if namespaces are restricted. Agents run it only when the owner asks (AGENTS.md: rebuilding the daily app).
+- First install: `main` @ 20bee1c. Unit spec 857, ui-channel 758, sidebar-store 87, commandbar 39, import 157; `run_tests.py` on the installed binary (private Xvfb + Openbox, scratch profiles) shell, private, perm, perm-location, tls, privacy, blocking, identity, settings, settings-relaunch, NetLog, NetLog control, sandbox: 14/14 groups pass. Not opened on the owner's desktop by the agent.
+- Open caveat for daily use: CEF pin 158.0.3 (Chromium 158.0.8127.18) is behind stable CEF 158.0.7 (8127.108, 2026-12-03); a local build gets security fixes only when the pin is raised (owner approval) and the script re-run.
+
 ## Chromium Settings redesign (2026-12-06, `cx-settings-redesign`)
 
 - Branch `cx-settings-redesign` from `cx-visual-match` (f0a4c25), local, not pushed or merged. Settings rebuilt as the Mac's redesigned window (nine pages, search, grouped cards, Mac motion) and the spec 3.0.0 display settings implemented: default page zoom (Ctrl+= / Ctrl+- / Ctrl+0, per-site zoom.json, Reset All) and minimum font size, live on open pages. Details, evidence and what was left out: BUGS.md. PARITY.md: Chromium removed from the Settings redesign row (iOS remains).
