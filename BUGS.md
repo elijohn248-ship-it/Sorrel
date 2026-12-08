@@ -18,6 +18,17 @@ From the branches merged into `cx-baseline` (2026-11-30); full entries and every
 
 - **Open, Chromium Windows CI (run 46282439278 on `94032b2`, 2026-11-29).** The build now passes (`shellapi.h` fix). App tests fail in three groups, none touching the polish files; Windows had never run on this baseline. (1) **downloads:** `birch.exe` exited `0xC0000005` during the first normal download (the Library/downloads code from `e937dfd`) in this run only; the group passed in runs 46300066372 and 46306990047, so it is intermittent. Needs a Windows crash dump, not diagnosed. (2) **motion:** the runner reports Reduce Motion on, so 13 checks that expect it off fail (test assumes the OS setting). (3) **memory:** the Linux memory-pressure steps time out on Windows (Linux-only feature tested on Windows). Editions: Chromium Windows only.
 
+## Recent Mac WebKit fixes
+
+### Visible temporary tab cannot ask to save a download (fixed 2026-12-08, branch `codex/download-cancellation`)
+
+- **Repro:** from a visible page, click Download to open a temporary tab. The opener navigates to a preparation page and submits a cookie-protected POST to the temporary tab. The server replies with a file attachment.
+- **Expected:** the temporary tab can ask for download approval. Allow saves the original transfer. A block or denial explains why no file was saved.
+- **Actual:** WebKit delivered the download to the temporary tab's navigation delegate, but `WKDownload.webView` referred to the detached opener. Birch returned no destination and WebKit reported `NSURLErrorDomain` code `-999`, replacing Birch's block message with “Download cancelled.”
+- **Cause and fix:** use the view from the navigation callback for the sheet. Keep the same gesture, site grant and concurrent-prompt checks. Keep Birch's refusal message when WebKit reports the rejected destination, and reserve the cancellation message for an explicit cancel.
+- **Editions:** Mac only. The source/target mismatch is in Mac WebKit's download delegate and Birch's AppKit sheet routing.
+- **Still to confirm:** signed-in D2L uses this path. Click Download once on the affected item and confirm whether it saves after Allow or shows a specific block or failure.
+
 ## Recent Chromium regressions to preserve
 
 - **Chromium's pinned sidebar had a fixed width (2026-12-05, `cx-sidebar-resize`).** Repro: drag the right edge of a pinned sidebar. Expected: the sidebar and page card resize together between 190 and 420 px; the width survives a normal window relaunch. Actual: the layout read `sidebarWidth` but the edge had no drag handler. The bundled split separator now drives the pinned edge and the existing Store saves on release. The Xvfb harness also exercises the window resize border, hover reveal, floating sidebar and private-window isolation. **Editions:** Chromium desktop. The Mac already provides this interaction.

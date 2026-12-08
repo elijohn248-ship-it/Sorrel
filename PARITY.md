@@ -68,3 +68,5 @@ The Mac reference pass on `cx-macos-ui-match` ports existing desktop interaction
 | Separate security and release scope | The baseline refuses camera, microphone, location and notification requests. Bundled blocking and the baseline extension flows remain in place. General extension installation or updates, changes to blocking, new network requests, and production installer and updater work are separate decisions with their own review. |
 
 Space management (`cx-space-menu`, 2026-12-05) brings existing Mac actions to the Chromium sidebar. Waiting for a disk-backed Space request context before opening its first tab is specific to CEF.
+
+The temporary-tab download fix (`codex/download-cancellation`, 2026-12-08) is specific to how Mac WebKit reports the opener and how Birch routes the AppKit approval sheet. The refusal message is preserved across this delegate's follow-up failure callback. No parity debt.

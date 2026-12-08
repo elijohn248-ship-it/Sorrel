@@ -2,6 +2,10 @@
 
 Snapshot from supplied documentation (latest recorded publication 2026-11-26). Verify live git ancestry, current worktrees, CI and branch permissions before implementation. No merge or release authorization is implied.
 
+## Mac WebKit
+
+- **Learning-platform downloads (2026-12-08, `codex/download-cancellation`):** Reproduced the detached-opener failure with a visible temporary tab, cookie-protected POST and attachment. Birch now puts its approval sheet on the tab receiving the download and preserves the reason when a request is blocked or denied. The direct and async iframe fixtures saved the expected bytes. The temporary-tab fixture reaches the native sheet, Don’t Allow writes no file, hidden and simultaneous requests remain blocked, and an interrupted transfer reports failure. Debug and release builds passed with the same three warnings as the task base. The download and Library hook completed its file transfer and archive restore, the security checks passed, and both normal and private downloads retained quarantine flags 0083. The approval-to-save step is still unverified. Signed-in D2L still needs the owner check in BUGS.md.
+
 ## Branch layout (2026-12-05)
 
 - Chromium work happens in one worktree, `~/Documents/ChatGPT/sorrel/birch-chromium`, on branch `chromium` (pushed; started from `cx-macos-ui-match` 5167d25, which contains every earlier Chromium branch). Task branches start from `chromium`. Its builds take dependencies from its own `build/deps` (stock CEF) and the patched CEF in `../cef-build/dist`.

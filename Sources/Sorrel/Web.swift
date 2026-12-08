@@ -211,6 +211,9 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     /// Sites allowed to start downloads without a click, until Sorrel quits.
     private var downloadGrants: Set<String> = []
     private var downloadPromptOpen = false
+    // WebKit can report the opener on WKDownload.webView even when the download is in its new tab.
+    private let downloadViews = NSMapTable<WKDownload, WKWebView>.weakToStrongObjects()
+    private let rejectedDownloads = NSHashTable<WKDownload>.weakObjects()
 
     func clearFinishedDownloads() {
         downloads.removeAll { $0.state != .running }
@@ -629,10 +632,12 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     }
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        downloadViews.setObject(webView, forKey: download)
         download.delegate = self
     }
 
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        downloadViews.setObject(webView, forKey: download)
         download.delegate = self
     }
 
@@ -1150,38 +1155,55 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
                   suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
         // A download the person didn't click for needs their OK, once per site until Sorrel quits.
         let started = sorrelStartedDownloads.remove(ObjectIdentifier(download)) != nil
+        let webView = downloadViews.object(forKey: download) ?? download.webView
+        downloadViews.removeObject(forKey: download)
         let site = download.webView?.url?.host?.lowercased() ?? download.originatingFrame.securityOrigin.host.lowercased()
         if started || download.isUserInitiated || downloadGrants.contains(site) {
-            chooseDestination(for: download, response: response, suggestedFilename: suggestedFilename, completionHandler: completionHandler)
+            chooseDestination(for: download, in: webView, response: response, suggestedFilename: suggestedFilename, completionHandler: completionHandler)
+            return
+        }
+        let source = site.isEmpty ? "a page" : site
+        guard let webView, webView.window != nil, !downloadPromptOpen, !isQuietTest else {
+            // Hidden tabs and repeated requests don't get to ask (tests record it instead of asking).
+            if isQuietTest { lastDownloadPrompt = "\(site): \(suggestedFilename)" }
+            let message = downloadPromptOpen
+                ? "Blocked an additional download while another is awaiting approval"
+                : "Blocked a download from \(source) because its tab isn’t visible"
+            rejectDownload(download, message: message, completionHandler: completionHandler)
             return
         }
         let name = suggestedFilename.isEmpty ? "a file" : "“\(suggestedFilename)”"
-        guard let webView = download.webView, webView.window != nil, !downloadPromptOpen, !isQuietTest else {
-            // Hidden tabs and repeated requests don't get to ask (tests record it instead of asking).
-            if isQuietTest { lastDownloadPrompt = "\(site): \(suggestedFilename)" }
-            onToast?("Blocked a download from \(site.isEmpty ? "a page" : site)")
-            completionHandler(nil)
-            return
-        }
         let alert = NSAlert()
         alert.messageText = "Allow \(site.isEmpty ? "this page" : site) to download files?"
-        alert.informativeText = "It wants to save \(name) to your Downloads folder. You didn’t click a download link."
+        alert.informativeText = "It wants to save \(name) to your Downloads folder."
         alert.addButton(withTitle: "Allow")
         alert.addButton(withTitle: "Don’t Allow")
         downloadPromptOpen = true
         sheet(alert, for: webView) { [weak self] answer in
             guard let self else { completionHandler(nil); return }
             self.downloadPromptOpen = false
-            guard answer == .alertFirstButtonReturn else { completionHandler(nil); return }
+            guard answer == .alertFirstButtonReturn else {
+                let message = answer == .alertSecondButtonReturn ? "Download not allowed" : "Download cancelled"
+                self.rejectDownload(download, message: message, completionHandler: completionHandler)
+                return
+            }
             self.downloadGrants.insert(site)
-            self.chooseDestination(for: download, response: response, suggestedFilename: suggestedFilename, completionHandler: completionHandler)
+            self.chooseDestination(for: download, in: webView, response: response, suggestedFilename: suggestedFilename, completionHandler: completionHandler)
         }
+    }
+
+    /// WebKit reports a nil destination as a failure. Keep Birch's reason for refusing it on screen.
+    private func rejectDownload(_ download: WKDownload, message: String, completionHandler: (URL?) -> Void) {
+        rejectedDownloads.add(download)
+        onToast?(message)
+        completionHandler(nil)
     }
 
     /// What a quiet test saw instead of the download prompt.
     private(set) var lastDownloadPrompt: String?
 
-    private func chooseDestination(for download: WKDownload, response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+    private func chooseDestination(for download: WKDownload, in webView: WKWebView?, response: URLResponse,
+                                   suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
         var dir = Sandbox.downloads
         if let override = ProcessInfo.processInfo.environment["SORREL_DOWNLOADS"] {   // testing: never write to the real folder
             dir = URL(fileURLWithPath: override, isDirectory: true)
@@ -1197,7 +1219,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             n += 1
         }
         downloadDestinations[ObjectIdentifier(download)] = dest
-        let isPrivate = download.webView.flatMap({ page($0) })?.isPrivate == true
+        let isPrivate = webView.flatMap({ page($0) })?.isPrivate == true
         if isPrivate { privateDownloads.insert(ObjectIdentifier(download)) }
         let record = DownloadRecord(file: dest)
         record.download = download
@@ -1215,7 +1237,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
                 NotificationCenter.default.post(name: .sorrelDownloads, object: nil)
             }
         }
-        record.shownInWindow = onDownloadStarted?(record, download.webView) ?? false
+        record.shownInWindow = onDownloadStarted?(record, webView) ?? false
         downloads.insert(record, at: 0)
         if downloads.count > 40 { downloads.removeLast() }
         NotificationCenter.default.post(name: .sorrelDownloads, object: nil)
@@ -1309,20 +1331,27 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        downloadViews.removeObject(forKey: download)
         privateDownloads.remove(ObjectIdentifier(download))
-        let dest = downloadDestinations.removeValue(forKey: ObjectIdentifier(download))
-        let cancelled = (error as NSError).code == NSURLErrorCancelled
-        if let r = record(for: download) {
-            r.state = .failed
-            r.cancelled = r.cancelled || cancelled
-            r.observation = nil
-            r.finished = Date()
+        downloadDestinations.removeValue(forKey: ObjectIdentifier(download))
+        if rejectedDownloads.contains(download) {
+            rejectedDownloads.remove(download)
+            return
+        }
+        let downloadRecord = record(for: download)
+        if let downloadRecord {
+            downloadRecord.state = .failed
+            downloadRecord.observation = nil
+            downloadRecord.finished = Date()
             NotificationCenter.default.post(name: .sorrelDownloads, object: nil)
         }
-        if cancelled {
+        if downloadRecord?.cancelled == true {
             onToast?("Download cancelled")
         } else {
-            onToast?("Download failed: \(dest?.lastPathComponent ?? error.localizedDescription)")
+            let error = error as NSError
+            let stopped = error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled
+            let reason = stopped ? "The transfer stopped before it finished." : error.localizedDescription
+            onToast?("Download failed: \(reason)")
         }
     }
 }
