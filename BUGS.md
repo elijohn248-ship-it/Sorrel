@@ -20,6 +20,22 @@ From the branches merged into `cx-baseline` (2026-11-30); full entries and every
 
 ## Recent Mac WebKit fixes
 
+### Right-click ▸ Download Image did nothing (fixed 2026-12-11, branch `user-fixes`)
+
+- **Repro:** a search engine's image results (or any page), right-click an image ▸ Download Image, or a link ▸ Download Linked File.
+- **Expected:** the file saves to Downloads and shows in the Library, as in Safari.
+- **Actual:** nothing happened; no file, no row, no message.
+- **Cause and fix:** WebKit creates these downloads itself and hands them to the private UI-delegate method `_webView:contextMenuDidCreateDownload:` (the one Safari implements). Birch didn't implement it, so the download had no delegate and never got a destination. `Engine.contextMenuDidCreateDownload` now adopts it like any clicked download (no "allow downloads" question, since the person chose the menu item; private pages stay private; same quarantine `0083` path).
+- **Verified:** `SORREL_CTXDOWNLOADTEST` (new) drives WebKit's real page menu: with the fix the image (bytes identical) and the linked file save with no question; with the method removed the same run saves nothing (reproduced). `SORREL_QTNTEST` 7/7 and `SORREL_SECTEST2` (a page-started download still asks) unchanged; release build 3 warnings, as before. **Not verified:** real search sites (Google/Bing/DuckDuckGo image panels) by hand.
+- **Editions:** Mac now. Chromium and iOS: check that their image save (CEF "Save image as…", iOS long-press) works; PARITY.md.
+
+### Opening a D2L download from the Library shows a white tab (open, 2026-12-11, needs the owner)
+
+- **Report:** a file downloaded from D2L (e.g. a Word document) opens a new white tab when clicked in Birch's Library ▸ Downloads.
+- **What the code does:** a Library download row hands the file to macOS (`NSWorkspace.open`), which picks the app by the file's extension. Birch is only offered `.html`/`.xhtml` files, so a white Birch tab means the saved file is a web page, not the document: most likely D2L answered the download with an HTML page (a viewer, sign-in or error page) that needs D2L's scripts and is blank when opened from disk. A downloaded `.html` file itself opens fine in Birch (`SORREL_CTXDOWNLOADTEST` checks it).
+- **Owner check:** right-click the row ▸ Show in Finder: what is the file's full name (its extension)? In the white tab, what does the address box show (just `file:` or the site, and the last part)? If it ends `.html`, also say what D2L page the Download button was on (Content topic, Assignments feedback, …).
+- **Editions:** to decide once the cause is known.
+
 ### Visible temporary tab cannot ask to save a download (fixed 2026-12-08, branch `codex/download-cancellation`)
 
 - **Repro:** from a visible page, click Download to open a temporary tab. The opener navigates to a preparation page and submits a cookie-protected POST to the temporary tab. The server replies with a file attachment.

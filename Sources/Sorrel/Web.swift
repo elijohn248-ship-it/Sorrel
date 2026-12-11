@@ -54,7 +54,17 @@ final class SorrelWebView: WKWebView {
             if let id = item.identifier?.rawValue, let title = renames[id] { item.title = title }
         }
         super.willOpenMenu(menu, with: event)
+        // Test runs (SORREL_CTXDOWNLOADTEST): choose one item of the real menu, then close it.
+        if isQuietTest, let pick = Self.testMenuPick {
+            Self.testMenuSeen = menu.items.compactMap { $0.identifier?.rawValue }
+            DispatchQueue.main.async {
+                if let i = menu.items.firstIndex(where: { $0.identifier?.rawValue == pick }) { menu.performActionForItem(at: i) }
+                menu.cancelTracking()
+            }
+        }
     }
+    static var testMenuPick: String?
+    static var testMenuSeen: [String] = []
 }
 
 /// One file being downloaded, or downloaded recently (finished ones from normal windows are remembered
@@ -1147,6 +1157,20 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     /// Told by `GeolocationProvider` when a page that was allowed starts asking for positions.
     func warnMacLocationOff() {
         onToast?("Location is off for Birch in System Settings ▸ Privacy & Security ▸ Location Services")
+    }
+
+    // MARK: Context-menu downloads
+
+    /// "Download Image" and "Download Linked File" in the page's right-click menu. WebKit creates the download
+    /// and hands it to this private UI-delegate method (the one Safari implements); without it the download had
+    /// no delegate, never got a destination, and nothing happened (e.g. images in search results).
+    /// The person chose the menu item, so it counts as clicked: no "allow downloads" question. Private pages'
+    /// downloads stay private (`chooseDestination` reads the web view's page).
+    @objc(_webView:contextMenuDidCreateDownload:)
+    func contextMenuDidCreateDownload(_ webView: WKWebView, download: WKDownload) {
+        downloadViews.setObject(webView, forKey: download)
+        sorrelStartedDownloads.insert(ObjectIdentifier(download))
+        download.delegate = self
     }
 
     // MARK: Downloads

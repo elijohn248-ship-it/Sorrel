@@ -2423,6 +2423,67 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
         }
+        if let base = env["SORREL_CTXDOWNLOADTEST"].flatMap(URL.init(string:)), let dir = env["SORREL_DOWNLOADS"] {
+            // Right-click ▸ Download Image / Download Linked File through WebKit's real page menu (a search results
+            // page's images), then a downloaded .html opened in Birch (the Library's Open, or Finder) must show its
+            // page, not a blank tab, reaching nothing outside its folder. Serve SORREL_CTXDOWNLOADTEST's folder
+            // (page.html with #img and #link) from 127.0.0.1; SORREL_CTXOTHER = a folder under /private/tmp holding
+            // pic.png, which the opened file must not load. Logs `ctxdl:` expected/got booleans.
+            func check(_ what: String, _ ok: Bool) { log("ctxdl: \(what) expected=true got=\(ok) -> \(ok ? "PASS" : "FAIL")") }
+            let folder = URL(fileURLWithPath: dir, isDirectory: true)
+            func rightClick(_ wv: WKWebView, at p: NSPoint, pick: String) {
+                SorrelWebView.testMenuPick = pick
+                let inWindow = wv.convert(p, to: nil)
+                for type in [NSEvent.EventType.rightMouseDown, .rightMouseUp] {
+                    if let e = NSEvent.mouseEvent(with: type, location: inWindow, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: wv.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                        wv.window?.sendEvent(e)
+                    }
+                }
+            }
+            func files() -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { !$0.hasPrefix(".") }.sorted() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                guard let wv = self.activeWebView else { check("page open", false); NSApp.terminate(nil); return }
+                rightClick(wv, at: NSPoint(x: 60, y: 150), pick: "WKMenuItemIdentifierDownloadImage")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                    log("ctxdl: menu items \(SorrelWebView.testMenuSeen.joined(separator: ","))")
+                    check("image menu offered Download Image", SorrelWebView.testMenuSeen.contains("WKMenuItemIdentifierDownloadImage"))
+                    let image = files().first { $0.hasSuffix(".png") }
+                    let original = try? Data(contentsOf: base.appendingPathComponent("pic.png"))
+                    check("image saved to Downloads", image != nil)
+                    check("image bytes match", image.flatMap { try? Data(contentsOf: folder.appendingPathComponent($0)) } == original && original != nil)
+                    check("no allow-downloads question", Engine.shared.lastDownloadPrompt == nil)
+                    SorrelWebView.testMenuSeen = []
+                    rightClick(wv, at: NSPoint(x: 330, y: 150), pick: "WKMenuItemIdentifierDownloadLinkedFile")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                        check("link menu offered Download Linked File", SorrelWebView.testMenuSeen.contains("WKMenuItemIdentifierDownloadLinkedFile"))
+                        check("linked file saved", files().contains("notes.txt"))
+                        SorrelWebView.testMenuPick = nil
+                        // A downloaded page, opened the way the Library's Open / Finder hands it to Birch.
+                        let html = folder.appendingPathComponent("saved page.html")
+                        let other = "/private/tmp/" + (ProcessInfo.processInfo.environment["SORREL_CTXOTHER"] ?? "x") + "/pic.png"
+                        try? (#"<html><body><p id=t>local-page-ok</p><img id=s src="sibling.png"><img id=o src="file://"# + other + #""></body></html>"#).write(to: html, atomically: true, encoding: .utf8)
+                        try? FileManager.default.copyItem(at: folder.appendingPathComponent(image ?? "pic.png"), to: folder.appendingPathComponent("sibling.png"))
+                        self.open([html])
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                            // "Links from other apps" opens it in a mini window by default, else a tab.
+                            let opened = Settings.current.externalLinksOpenInMiniWindow
+                                ? MiniWindowController.all.last?.page : self.store.selected.flatMap({ $0.page })
+                            guard let page = opened else { check("file tab opened", false); NSApp.terminate(nil); return }
+                            check("file tab shows the file's address", page.webView.url?.isFileURL == true)
+                            page.webView.callAsyncJavaScript("const r = await fetch('sibling.png').then(() => 'read', () => 'blocked'); return [document.getElementById('t')?.textContent ?? '', document.getElementById('o')?.naturalWidth ?? -1, r]",
+                                                             arguments: [:], in: nil, in: .page) { result in
+                                let got = (try? result.get()) as? [Any]
+                                check("file page content shown (not blank)", got?.first as? String == "local-page-ok")
+                                check("file outside its folder not loaded", (got?[1] as? NSNumber)?.intValue == 0)
+                                check("script can't read the file beside it", got?.last as? String == "blocked")
+                                NSApp.terminate(nil)
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if let spec = env["SORREL_IMPORTDRY"] {
             // Browser import, readers only: "<source id>:<folder or file>[;…]". Logs counts, never titles or addresses.
             for part in spec.split(separator: ";") {
