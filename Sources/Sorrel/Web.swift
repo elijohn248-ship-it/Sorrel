@@ -120,6 +120,9 @@ final class Page: NSObject {
     let profileID: UUID?
     /// Private pages keep nothing: no history, no saved cookies, no icon cache.
     var isPrivate = false
+    /// Opened by another page (window.open, a target=_blank link or form, a pop-up the person let through).
+    /// Such a tab that only delivers a file is closed afterwards, as Safari does (`closeAfterDownload`).
+    var openedByPage = false
     weak var item: Item?
     /// Used by mini windows, which show a page that is not a tab yet.
     var onChange: ((Page) -> Void)?
@@ -643,12 +646,32 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
         downloadViews.setObject(webView, forKey: download)
+        noteEmptyDownloadTab(webView, download)
         download.delegate = self
     }
 
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
         downloadViews.setObject(webView, forKey: download)
+        noteEmptyDownloadTab(webView, download)
         download.delegate = self
+    }
+
+    /// A tab another page opened just to deliver a file (learning sites such as D2L open one for each download)
+    /// stays blank once the file starts downloading. Like Safari and Chrome, close it once the download has its
+    /// answer (saved, or refused): after the approval question, which shows on that tab.
+    private func noteEmptyDownloadTab(_ webView: WKWebView, _ download: WKDownload) {
+        guard let p = page(webView), p.openedByPage, webView.backForwardList.currentItem == nil else { return }
+        emptyDownloadTabs.setObject(webView, forKey: download)
+    }
+    private let emptyDownloadTabs = NSMapTable<WKDownload, WKWebView>.weakToWeakObjects()
+    /// Test runs only: let a site download without the approval question (as if Allow was clicked once).
+    func testAllowDownloads(from host: String) { if isQuietTest { downloadGrants.insert(host) } }
+
+    private func closeAfterDownload(_ webView: WKWebView) {
+        // Still nothing else in it (the opener may have sent it somewhere else meanwhile).
+        // Still nothing shown in it (WebKit may still call it loading: the navigation is just becoming the download).
+        guard let p = page(webView), webView.backForwardList.currentItem == nil else { return }
+        onPageClosed?(p)
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -900,6 +923,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         }
         let newPage = makePage(profileID: source?.profileID, configuration: configuration,
                                isPrivate: source?.isPrivate ?? false)
+        newPage.openedByPage = true
         onNewPage?(newPage, source)
         return newPage.webView
     }
@@ -946,6 +970,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         }
         guard let cfg = source.webView.configuration.copy() as? WKWebViewConfiguration else { return }
         let newPage = makePage(profileID: source.profileID, configuration: cfg, isPrivate: source.isPrivate)
+        newPage.openedByPage = true
         onNewPage?(newPage, source)
         newPage.webView.load(request)
     }
@@ -1184,13 +1209,22 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
 
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
                   suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+        let emptyTab = emptyDownloadTabs.object(forKey: download)
+        emptyDownloadTabs.removeObject(forKey: download)
+        let finish: (URL?) -> Void = { [weak self] destination in
+            completionHandler(destination)
+            if let emptyTab { DispatchQueue.main.async { self?.closeAfterDownload(emptyTab) } }
+        }
         // A download the person didn't click for needs their OK, once per site until Sorrel quits.
         let started = sorrelStartedDownloads.remove(ObjectIdentifier(download)) != nil
         let webView = downloadViews.object(forKey: download) ?? download.webView
         downloadViews.removeObject(forKey: download)
-        let site = download.webView?.url?.host?.lowercased() ?? download.originatingFrame.securityOrigin.host.lowercased()
+        // The page that asked; a tab with nothing in it yet (opened just for this file) has no address, so then
+        // the address the file comes from.
+        let site = [download.webView?.url?.host, download.originatingFrame.securityOrigin.host, response.url?.host]
+            .compactMap { $0?.lowercased() }.first { !$0.isEmpty } ?? ""
         if started || download.isUserInitiated || downloadGrants.contains(site) {
-            chooseDestination(for: download, in: webView, response: response, suggestedFilename: suggestedFilename, completionHandler: completionHandler)
+            chooseDestination(for: download, in: webView, response: response, suggestedFilename: suggestedFilename, completionHandler: finish)
             return
         }
         let source = site.isEmpty ? "a page" : site
@@ -1200,7 +1234,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             let message = downloadPromptOpen
                 ? "Blocked an additional download while another is awaiting approval"
                 : "Blocked a download from \(source) because its tab isn’t visible"
-            rejectDownload(download, message: message, completionHandler: completionHandler)
+            rejectDownload(download, message: message, completionHandler: finish)
             return
         }
         let name = suggestedFilename.isEmpty ? "a file" : "“\(suggestedFilename)”"
@@ -1211,15 +1245,15 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         alert.addButton(withTitle: "Don’t Allow")
         downloadPromptOpen = true
         sheet(alert, for: webView) { [weak self] answer in
-            guard let self else { completionHandler(nil); return }
+            guard let self else { finish(nil); return }
             self.downloadPromptOpen = false
             guard answer == .alertFirstButtonReturn else {
                 let message = answer == .alertSecondButtonReturn ? "Download not allowed" : "Download cancelled"
-                self.rejectDownload(download, message: message, completionHandler: completionHandler)
+                self.rejectDownload(download, message: message, completionHandler: finish)
                 return
             }
             self.downloadGrants.insert(site)
-            self.chooseDestination(for: download, in: webView, response: response, suggestedFilename: suggestedFilename, completionHandler: completionHandler)
+            self.chooseDestination(for: download, in: webView, response: response, suggestedFilename: suggestedFilename, completionHandler: finish)
         }
     }
 

@@ -37,12 +37,15 @@ From the branches merged into `cx-baseline` (2026-11-30); full entries and every
 - **Verified:** reproduced first (error 3). After: `SORREL_GEOPROVIDERTEST` 13/13 in each of four cases: macOS already allows, macOS asks and says yes after 6.5 s (position delivered), macOS asks and says no (error 1, provider never started), macOS already off (error 1); macOS asked once at most. `tools/popup-test.sh` 65/65, `SORREL_WINDOWTEST` 22/22. Same compiler warnings as before. **Not verified:** the real macOS prompt, real CoreLocation positions, and Top Hat itself (needs the owner).
 - **Editions:** Mac only (the provider and macOS's prompt for Birch exist only in the Mac WebKit edition; iOS uses WebKit's built-in provider, Chromium refuses location for now).
 
-### Opening a D2L download from the Library shows a white tab (open, 2026-12-11, needs the owner)
+### A tab opened just to deliver a download stays blank (D2L "white tab"; fixed 2026-12-11, branch `download-tab`)
 
-- **Report:** a file downloaded from D2L (e.g. a Word document) opens a new white tab when clicked in Birch's Library ▸ Downloads.
-- **What the code does:** a Library download row hands the file to macOS (`NSWorkspace.open`), which picks the app by the file's extension. Birch is only offered `.html`/`.xhtml` files, so a white Birch tab means the saved file is a web page, not the document: most likely D2L answered the download with an HTML page (a viewer, sign-in or error page) that needs D2L's scripts and is blank when opened from disk. A downloaded `.html` file itself opens fine in Birch (`SORREL_CTXDOWNLOADTEST` checks it).
-- **Owner check:** right-click the row ▸ Show in Finder: what is the file's full name (its extension)? In the white tab, what does the address box show (just `file:` or the site, and the last part)? If it ends `.html`, also say what D2L page the Download button was on (Content topic, Assignments feedback, …).
-- **Editions:** to decide once the cause is known.
+- **Report:** downloading a Word document from D2L leaves a new white tab (first described as opening from the Library; the owner confirmed the saved file is a real `.docx`).
+- **Repro:** a page opens a new tab (window.open, a `target=_blank` link or form, or a let-through pop-up) whose first response is a file. Isolated: `SORREL_DLTABTEST` (new) opens `Lecture Notes.docx` in a page-opened tab.
+- **Expected:** as in Safari and Chrome, the file downloads and the empty tab closes.
+- **Actual:** the file downloaded, and the tab stayed open with nothing in it.
+- **Cause and fix:** nothing closed a tab whose only navigation became a download. Pages opened by another page are now marked (`Page.openedByPage`); if a download starts in one that has shown nothing (`backForwardList.currentItem == nil`), `closeAfterDownload` closes it once the download has its answer: saved, refused or "Don't Allow" (the approval question shows on that tab first, since 0.7.1). Tabs the person opened, and page-opened tabs that showed a page, are left alone. Also: such a tab has no address of its own yet, so the approval question now names the file's site instead of none.
+- **Verified:** `SORREL_DLTABTEST` 7/7: both files save, the page-opened download tab closes (also when the download is refused), a page-opened tab showing a page stays, a tab opened by the person stays, the opener stays. With the close switched off the two close checks fail (reproduced). `SORREL_CTXDOWNLOADTEST` 10/10, `SORREL_QTNTEST` 7/7, `SORREL_SECTEST2` (page-started download still asks), `tools/popup-test.sh` 65/65; release build 3 warnings, as before. **Not verified:** D2L itself signed in.
+- **Editions:** Mac now; Chromium and iOS to check (PARITY.md).
 
 ### Visible temporary tab cannot ask to save a download (fixed 2026-12-08, branch `codex/download-cancellation`)
 

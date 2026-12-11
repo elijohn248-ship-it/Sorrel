@@ -2492,6 +2492,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
         }
+        if let base = env["SORREL_DLTABTEST"].flatMap(URL.init(string:)), let dir = env["SORREL_DOWNLOADS"] {
+            // A tab a page opens only to deliver a file (D2L's downloads) closes once the download has its answer,
+            // as in Safari; one showing a page stays; a tab the person opened stays; a refused download's tab closes
+            // too. Serve SORREL_DLTABTEST (with "Lecture Notes.docx" and page.html) from 127.0.0.1. Logs `dltab:`.
+            func check(_ what: String, _ ok: Bool) { log("dltab: \(what) expected=true got=\(ok) -> \(ok ? "PASS" : "FAIL")") }
+            let docx = base.appendingPathComponent("Lecture Notes.docx"), html = base.appendingPathComponent("page.html")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                guard let opener = self.store.selected, let openerPage = opener.page else { check("opener", false); NSApp.terminate(nil); return }
+                let space = self.store.currentSpace
+                func ids() -> Set<ObjectIdentifier> { Set(space.today.map(ObjectIdentifier.init)) }
+                let before = ids()
+                Engine.shared.testAllowDownloads(from: "127.0.0.1")
+                Engine.shared.openBlockedPopup(URLRequest(url: docx), from: openerPage)
+                Engine.shared.openBlockedPopup(URLRequest(url: html), from: openerPage)
+                let typed = self.store.newTab(url: docx.absoluteString, select: false)
+                _ = Engine.shared.ensurePage(for: typed)
+                let opened = ids().subtracting(before)
+                check("three new tabs opened", opened.count == 3)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                    let left = space.today.filter { opened.contains(ObjectIdentifier($0)) }
+                    let saved = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".docx") }
+                    check("both docx files saved", saved.count == 2)
+                    check("page-opened download tab closed", left.count == 2)
+                    check("page-opened tab showing a page stays", left.contains { $0.url?.hasSuffix("page.html") == true })
+                    check("tab the person opened stays", left.contains { $0 === typed })
+                    check("opener still there", space.today.contains { $0 === opener } || space.pinned.contains { $0 === opener })
+                    // Refused (no approval in a test): the empty tab still closes.
+                    let before2 = ids()
+                    if let p = opener.page { Engine.shared.openBlockedPopup(URLRequest(url: URL(string: "http://localhost:" + (base.port.map(String.init) ?? "80") + "/Lecture%20Notes.docx")!), from: p) }
+                    let opened2 = ids().subtracting(before2)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                        check("refused download's empty tab closed", opened2.count == 1 && !space.today.contains { opened2.contains(ObjectIdentifier($0)) })
+                        NSApp.terminate(nil)
+                    }
+                }
+            }
+        }
         if let spec = env["SORREL_IMPORTDRY"] {
             // Browser import, readers only: "<source id>:<folder or file>[;…]". Logs counts, never titles or addresses.
             for part in spec.split(separator: ";") {
