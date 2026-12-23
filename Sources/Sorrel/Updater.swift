@@ -399,7 +399,7 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
         switch card {
         case .ready: relaunchToUpdate()
         case .failed: retry()
-        case .gaveUp: Store.shared.newTab(url: "https://github.com/\(UpdateConfig.repository)/releases/latest")
+        case .gaveUp: Store.normal.newTab(url: "https://github.com/\(UpdateConfig.repository)/releases/latest")
         default: break
         }
     }

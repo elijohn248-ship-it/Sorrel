@@ -281,7 +281,7 @@ final class ThemeEditor: NSViewController, NSTextFieldDelegate {
 
     private func setIcon(_ emoji: String) {
         iconWell.emoji = emoji
-        Store.shared.updateSpace(space, icon: emoji)
+        Store.normal.updateSpace(space, icon: emoji)
     }
 
     /// Slides the full emoji list up over the editor; picking one slides it back down.
@@ -301,7 +301,7 @@ final class ThemeEditor: NSViewController, NSTextFieldDelegate {
             guard mode.contains("pick") else { return }
             let picked = emojiSheet.debugPickFirst() ?? "-"
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [self] in
-                log("emoji: picked=\(picked) spaceIcon=\(Store.shared.currentSpace.icon) well=\(iconWell.emoji) "
+                log("emoji: picked=\(picked) spaceIcon=\(Store.normal.currentSpace.icon) well=\(iconWell.emoji) "
                     + "\(emojiSheet.debugState()) editorAlpha=\(String(format: "%.2f", content.alphaValue))")
             }
         }
@@ -320,7 +320,7 @@ final class ThemeEditor: NSViewController, NSTextFieldDelegate {
     func controlTextDidChange(_ obj: Notification) {
         guard let field = obj.object as? NSTextField else { return }
         if field === nameField {
-            Store.shared.updateSpace(space, name: nameField.stringValue)
+            Store.normal.updateSpace(space, name: nameField.stringValue)
         }
     }
 
@@ -347,7 +347,7 @@ final class ThemeEditor: NSViewController, NSTextFieldDelegate {
         wheel.colors = wells.map(\.color)
         addButton.isEnabled = wells.count < 3
         removeButton.isEnabled = wells.count > 1
-        if commit { Store.shared.setTheme(theme, for: space) }
+        if commit { Store.normal.setTheme(theme, for: space) }
     }
 
     private func commitFromControls() {
@@ -358,7 +358,7 @@ final class ThemeEditor: NSViewController, NSTextFieldDelegate {
         theme.brightness = brightness.doubleValue
         wheel.brightness = theme.brightnessAmount
         refreshSwatches()
-        Store.shared.setTheme(theme, for: space)
+        Store.normal.setTheme(theme, for: space)
     }
 
     private func refreshSwatches() {
@@ -398,7 +398,7 @@ final class ThemeEditor: NSViewController, NSTextFieldDelegate {
             w.mouseDragged(with: ev(.leftMouseDragged, end))
         }
         w.mouseUp(with: ev(.leftMouseUp, end))
-        return Store.shared.currentSpace.theme.colors.joined(separator: ",")
+        return Store.normal.currentSpace.theme.colors.joined(separator: ",")
     }
 
     func debugSetGrain(_ v: Double) {

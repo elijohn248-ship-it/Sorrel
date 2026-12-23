@@ -308,7 +308,7 @@ final class ItemCell: NSTableCellView, NSTextFieldDelegate {
         self.item = item
         if !item.isContainer {
             // Pinned tabs: "−" while loaded, then "×" (close and unpin) once asleep. Other tabs: "×".
-            let pinned = Store.shared.isPinned(item)
+            let pinned = Store.owning(item).isPinned(item)
             let mode: TabActionButton.Mode = pinned && item.page != nil ? .unload : .close
             closeButton.setMode(mode, animated: sameItem && window != nil)
             closeButton.toolTip = mode == .unload ? "Unload Tab" : (pinned ? "Close and Unpin" : "Close")
@@ -1361,11 +1361,12 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
             SitePanel.toggle(for: page)
         }
         extensionsChanged()
+        spaceBar.extensionsButton.isHidden = store.isPrivate
         favorites.heightConstraint = favorites.heightAnchor.constraint(equalToConstant: 0)
         favorites.onClick = { [weak self] in self?.store.select($0) }
         favorites.menuProvider = { [weak self] in self?.menu(for: $0) ?? NSMenu() }
         favorites.onDropItem = { [weak self] id in
-            guard let self, let item = self.store.item(id: id), !self.store.isFavorite(item) else { return }
+            guard let self, !self.store.isPrivate, let item = self.store.item(id: id), !self.store.isFavorite(item) else { return }
             self.store.move(item, to: .favorites)
         }
         spaceBar.onSelect = { [weak self] in self?.store.switchSpace(to: $0) }
@@ -1542,7 +1543,8 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
         }
         shownSpaceID = sp.id
         spaceIcon.title = sp.icon
-        spaceName.stringValue = sp.name + (sp.profileID != nil ? "  ·  separate logins" : "")
+        spaceName.stringValue = sp.name + (store.isPrivate ? "  ·  nothing saved" : sp.profileID != nil ? "  ·  separate logins" : "")
+        spaceName.toolTip = store.isPrivate ? "History, cookies and logins from this window are forgotten when it closes. Files you download stay." : nil
         spaceBar.reload(store.spaces, current: sp)
         reloadOutline()
         refreshNavigation()
@@ -1877,6 +1879,10 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
     /// Right-click on the space itself (anywhere that is not a tab or folder).
     func spaceAreaMenu() -> NSMenu {
         let m = NSMenu()
+        if store.isPrivate {
+            m.addItem(ActionMenuItem("New Tab") { Commands.shared.run("tab.new") })
+            return m
+        }
         m.addItem(ActionMenuItem("Customize Space…") { [weak self] in self?.showThemeEditor() })
         m.addItem(.separator())
         m.addItem(ActionMenuItem("New Tab") { Commands.shared.run("tab.new") })
@@ -1918,12 +1924,14 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
             self.store.newTab(url: u, title: item.title, in: self.store.space(containing: item))
         })
         m.addItem(.separator())
-        if !fav {
+        if !fav, !store.isPrivate {
             m.addItem(ActionMenuItem(pinned ? "Unpin Tab" : "Pin Tab") { [weak self] in self?.store.togglePin(item) })
         }
-        m.addItem(ActionMenuItem(fav ? "Remove from Favorites" : "Add to Favorites") { [weak self] in
-            self?.store.toggleFavorite(item)
-        })
+        if !store.isPrivate {
+            m.addItem(ActionMenuItem(fav ? "Remove from Favorites" : "Add to Favorites") { [weak self] in
+                self?.store.toggleFavorite(item)
+            })
+        }
         if !fav, store.spaces.count > 1 {
             let sub = NSMenu()
             let home = store.space(containing: item)
@@ -2028,7 +2036,9 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
         m.addItem(removeParent)
         m.addItem(.separator())
         let pinned = store.isPinned(sv)
-        m.addItem(ActionMenuItem(pinned ? "Unpin Split View" : "Pin Split View") { [weak self] in self?.store.togglePin(sv) })
+        if !store.isPrivate {
+            m.addItem(ActionMenuItem(pinned ? "Unpin Split View" : "Pin Split View") { [weak self] in self?.store.togglePin(sv) })
+        }
         if store.spaces.count > 1 {
             let sub = NSMenu()
             let home = store.space(containing: sv)
@@ -2048,14 +2058,16 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
 
     func menu(for space: Space) -> NSMenu {
         let m = NSMenu()
-        m.addItem(ActionMenuItem("Customize Space…") { [weak self] in
-            self?.store.switchSpace(to: space)
-            self?.showThemeEditor()
-        })
-        m.addItem(.separator())
-        m.addItem(ActionMenuItem("Keep Separate Logins", checked: space.profileID != nil) { [weak self] in
-            self?.store.setSeparateLogins(space.profileID == nil, for: space)
-        })
+        if !store.isPrivate {
+            m.addItem(ActionMenuItem("Customize Space…") { [weak self] in
+                self?.store.switchSpace(to: space)
+                self?.showThemeEditor()
+            })
+            m.addItem(.separator())
+            m.addItem(ActionMenuItem("Keep Separate Logins", checked: space.profileID != nil) { [weak self] in
+                self?.store.setSeparateLogins(space.profileID == nil, for: space)
+            })
+        }
         let sleep = ActionMenuItem("Put Tabs in This Space to Sleep") { [weak self] in
             guard let self else { return }
             let n = self.store.sleepTabs(self.store.tabs(inSpace: space))
@@ -2063,6 +2075,7 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
         }
         sleep.isEnabled = store.tabs(inSpace: space).contains { $0.page != nil }
         m.addItem(sleep)
+        if store.isPrivate { return m }
         m.addItem(.separator())
         let del = ActionMenuItem("Delete Space…") { [weak self] in self?.confirmDelete(space) }
         del.isEnabled = store.spaces.count > 1
@@ -2076,7 +2089,8 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
     }
 
     @objc private func extensionsChanged() {
-        pill.setExtensions(Extensions.shared.loaded) { [weak self] entry in self?.menu(forExtension: entry) ?? NSMenu() }
+        // Extensions don't run in private windows.
+        pill.setExtensions(store.isPrivate ? [] : Extensions.shared.loaded) { [weak self] entry in self?.menu(forExtension: entry) ?? NSMenu() }
     }
 
     @objc private func extensionActionChanged(_ note: Notification) {
@@ -2239,8 +2253,10 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
 
     private func showAddMenu(from anchor: NSView) {
         let m = NSMenu()
-        m.addItem(ActionMenuItem("New Space") { Commands.shared.run("space.new") })
-        m.addItem(ActionMenuItem("New Folder") { Commands.shared.run("folder.new") })
+        if !store.isPrivate {
+            m.addItem(ActionMenuItem("New Space") { Commands.shared.run("space.new") })
+            m.addItem(ActionMenuItem("New Folder") { Commands.shared.run("folder.new") })
+        }
         m.addItem(ActionMenuItem("New Tab") { Commands.shared.run("tab.new") })
         m.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.height + 4), in: anchor)
     }
@@ -2306,6 +2322,11 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
         let sp = store.currentSpace
         let p = sp.pinned.count
 
+        // A private window has no pinned tabs: anything dropped above its tabs lands first among them.
+        if store.isPrivate, item == nil ? (0...p + 1).contains(index) : item is Marker {
+            outlineView.setDropItem(nil, dropChildIndex: p + 2)
+            return .move
+        }
         if item == nil {
             if index < 0 { return dragged.isFolder ? [] : .move }
             if index > p, dragged.isFolder { return [] }       // folders live with the pinned tabs

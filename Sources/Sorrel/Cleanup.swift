@@ -47,7 +47,7 @@ enum Cleanup {
     /// Private windows are left out: their store lives only as long as the window.
     static var stores: [WKWebsiteDataStore] {
         var out = [Engine.store(for: nil)]
-        for space in Store.shared.spaces {
+        for space in Store.normal.spaces {
             guard let id = space.profileID else { continue }
             let s = Engine.store(for: id)
             if !out.contains(where: { $0 === s }) { out.append(s) }
@@ -63,13 +63,13 @@ enum Cleanup {
             if since == .distantPast {
                 History.shared.clear()
                 Engine.shared.clearFinishedDownloads()
-                Store.shared.clearArchive()
+                Store.normal.clearArchive()
             } else {
                 History.shared.remove(since: since)
                 for r in Engine.shared.downloads where r.state != .running && (r.finished ?? r.started) >= since {
                     Engine.shared.removeDownload(r)
                 }
-                Store.shared.clearArchive(since: since)
+                Store.normal.clearArchive(since: since)
             }
         }
         var types = Set<String>()
@@ -92,7 +92,7 @@ enum Cleanup {
     /// icon and zoom, in every space. Open tabs stay open.
     static func forget(site: String, completion: @escaping () -> Void) {
         History.shared.remove(site: site)
-        Store.shared.clearArchive(site: site)
+        Store.normal.clearArchive(site: site)
         FaviconStore.shared.forget(site: site)
         ZoomStore.shared.forget(site: site)
         fetchSites { all in
@@ -283,6 +283,14 @@ enum Cleanup {
         return (used, ProcessInfo.processInfo.physicalMemory)
     }
 
+    private static var privateStores: [Store] { AppDelegate.shared.privateWindows.map(\.store) }
+
+    /// Puts idle tabs to sleep in every window. A private tab's history stays in memory, like the tab itself.
+    @discardableResult
+    static func sleepIdleTabs(olderThanMinutes minutes: Double) -> Int {
+        ([Store.normal] + privateStores).reduce(0) { $0 + $1.sleepIdleTabs(olderThanMinutes: minutes) }
+    }
+
     /// Reclaim idle background pages when macOS needs memory, rather than waiting for the normal timer.
     /// Keep recently used pages warm: five minutes at warning, one minute at critical. The user's shorter
     /// sleep interval still wins, and "Never" still disables automatic sleeping. Store applies the same
@@ -295,7 +303,7 @@ enum Cleanup {
         let configured = Settings.current.sleepTabsAfterMinutes
         guard configured > 0 else { return 0 }
         let minutes = min(configured, event.contains(.critical) ? 1 : 5)
-        return Store.profile.sleepIdleTabs(olderThanMinutes: minutes)
+        return sleepIdleTabs(olderThanMinutes: minutes)
     }
 
     /// Zen's "unload all tabs", plus emptying the caches WebKit keeps in memory: every tab not on screen goes
@@ -304,7 +312,7 @@ enum Cleanup {
     /// (nil when it didn't measurably fall: other apps move the number too).
     static func freeMemory(completion: @escaping (_ slept: Int, _ freed: UInt64?) -> Void) {
         let before = memoryInUse()?.used
-        let slept = Store.shared.sleepTabs()
+        let slept = Store.normal.sleepTabs() + privateStores.reduce(0) { $0 + $1.sleepTabs() }
         FaviconStore.shared.trimMemory()
         URLCache.shared.removeAllCachedResponses()
         let group = DispatchGroup()

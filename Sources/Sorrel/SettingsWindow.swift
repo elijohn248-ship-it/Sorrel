@@ -1526,7 +1526,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
 
     /// Fills in the live numbers on Memory & Storage.
     func refreshStorage() {
-        let (awake, asleep) = Store.shared.tabCounts
+        let (awake, asleep) = Store.normal.tabCounts
         var mem = "\(awake) tab\(awake == 1 ? "" : "s") awake · \(asleep) asleep"
         if let m = Cleanup.memoryInUse() {
             mem += "\nThis Mac: \(Cleanup.memory(m.used)) of \(Cleanup.memory(m.total)) in use"

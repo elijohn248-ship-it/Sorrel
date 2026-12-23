@@ -1,6 +1,6 @@
 # Birch visual reference
 
-**Visual version: 1.0.0** (2026-12-05). Generated from the Mac (WebKit) edition. Plan and reasons: `docs/visual-reference.md` (branch `visual-reference-plan`).
+**Visual version: 1.0.0** (2026-12-05). Generated from the Mac (WebKit) edition; `look-window.private.*` regenerated 2026-12-22 on `private-window`, when the private window became a full window (every other file and the version unchanged). Plan and reasons: `docs/visual-reference.md` (branch `visual-reference-plan`).
 
 `spec/fixtures/` makes behaviour checkable; this folder does the same for look and motion. The Mac app writes everything here from its real views and real animations. Nobody edits these files by hand: change the Mac app, regenerate, bump `visual_version`. Another edition (Chromium) dumps the same states under the same ids and compares.
 

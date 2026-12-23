@@ -1,4 +1,5 @@
 import AppKit
+import WebKit
 
 // MARK: - Item (a tab or a folder)
 
@@ -18,6 +19,10 @@ final class Item: NSObject, Codable {
 
     // Runtime only.
     var browserWindowID: UUID?
+    /// Set for a private window's tabs: the in-memory store its pages use. Kept on the tab itself, so a private
+    /// tab can never be given a normal page, whatever window is in front.
+    var privateData: WKWebsiteDataStore?
+    var isPrivate: Bool { privateData != nil }
     var page: Page?
     weak var parent: Item?
     /// A sleeping tab's back/forward history and scroll position, restored when it wakes.
@@ -157,10 +162,21 @@ extension Notification.Name {
 
 final class Store {
     static let profile = Store()
-    /// Commands without a view use the most recently focused normal window.
+    /// Commands without a view use the most recently focused window, private ones included.
     static var shared: Store { AppDelegate.shared?.main?.store ?? profile }
+    /// The most recently focused normal window: for whatever is saved, and for extensions, which never see
+    /// private windows.
+    static var normal: Store { AppDelegate.shared?.normalMain?.store ?? profile }
+    /// The store a tab belongs to, whichever window is in front.
+    static func owning(_ item: Item) -> Store {
+        guard item.isPrivate else { return normal }
+        return AppDelegate.shared?.privateWindows.first { $0.store.windowID == item.browserWindowID }?.store ?? normal
+    }
 
     private let owner: Store?
+    /// A private window's cookies and site data, shared by its tabs and gone when it closes. nil = a normal window.
+    let privateData: WKWebsiteDataStore?
+    var isPrivate: Bool { privateData != nil }
     let windowID: UUID
     private var currentSpaceID: UUID
     private var selections: [UUID: UUID]
@@ -179,10 +195,37 @@ final class Store {
     var windowState: BrowserWindowState {
         BrowserWindowState(id: windowID, currentSpaceID: currentSpace.id, selections: selections)
     }
-    private var sessions: [Store] { AppDelegate.shared?.windows.map { $0.store } ?? [self] }
+    private var sessions: [Store] { isPrivate ? [self] : AppDelegate.shared?.windows.map { $0.store } ?? [self] }
+
+    /// A private window's own store: one space, held in memory. Nothing in it is ever written to disk
+    /// (`scheduleSave`, `saveNow`, `saveArchive`), shared with another window, or restored.
+    init(privateData: WKWebsiteDataStore, sidebarWidth: Double) {
+        owner = nil
+        self.privateData = privateData
+        windowID = UUID()
+        let space = Space(name: "Private", icon: "🕵️", theme: Theme(colors: ["#26262B", "#3A3550"], angle: 315, intensity: 1))
+        currentSpaceID = space.id
+        selections = [:]
+        storedState = AppState(spaces: [space], favorites: [], currentSpaceID: space.id, sidebarWidth: sidebarWidth)
+    }
+
+    /// The private window closed: its pages go, then everything they stored.
+    func endPrivateSession() {
+        guard let privateData else { return }
+        for item in allTabs.map(\.item) {
+            item.page?.teardown()
+            item.page = nil
+            item.savedState = nil
+        }
+        for space in spaces { space.today = [] }
+        selections = [:]
+        storedClosedStack = []
+        privateData.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
+    }
 
     init(windowState: BrowserWindowState) {
         owner = Store.profile
+        privateData = nil
         windowID = windowState.id
         currentSpaceID = windowState.currentSpaceID
         selections = windowState.selections
@@ -234,6 +277,7 @@ final class Store {
 
     private init() {
         owner = nil
+        privateData = nil
         windowID = UUID()
         currentSpaceID = UUID()
         selections = [:]
@@ -392,16 +436,18 @@ final class Store {
     }
 
     func scheduleSave() {
+        if isPrivate { return }
         if let owner { owner.scheduleSave(); return }
         saver.schedule { [weak self] in self?.saveNow() }
     }
 
     func saveNow() {
+        if isPrivate { return }
         if let owner { owner.saveNow(); return }
-        if let app = AppDelegate.shared, !app.windows.isEmpty {
+        if let app = AppDelegate.shared, let front = app.normalMain {
             state.windows = app.windows.map { $0.store.windowState }
-            state.currentSpaceID = app.main.store.currentSpace.id
-            for sp in spaces { sp.selectedID = app.main.store.selectedID(in: sp) }
+            state.currentSpaceID = front.store.currentSpace.id
+            for sp in spaces { sp.selectedID = front.store.selectedID(in: sp) }
         }
         let enc = JSONEncoder()
         enc.dateEncodingStrategy = .iso8601
@@ -528,6 +574,7 @@ final class Store {
         let sp = space ?? currentSpace
         let item = Item(url: url, title: title)
         item.browserWindowID = windowID
+        item.privateData = privateData
         if let page {
             item.page = page
             page.item = item
@@ -735,6 +782,7 @@ final class Store {
     // MARK: Archive
 
     private func saveArchive() {
+        if isPrivate { return }
         let enc = JSONEncoder()
         enc.dateEncodingStrategy = .iso8601
         if let data = try? enc.encode(archive) { try? data.write(to: Paths.archive, options: .atomic) }
@@ -745,7 +793,7 @@ final class Store {
     /// The tab on screen in each space is never touched, and neither are pinned tabs or favorites.
     @discardableResult
     func archiveStaleTabs(olderThanHours hours: Double) -> Int {
-        guard hours > 0 else { return 0 }
+        guard hours > 0, !isPrivate else { return 0 }
         let cutoff = Date().addingTimeInterval(-hours * 3600)
         var count = 0
         for space in state.spaces {
@@ -847,6 +895,8 @@ final class Store {
     /// Moves an item. `index` nil means "at the end".
     func move(_ item: Item, to loc: Location, index: Int? = nil) {
         guard let (oldLoc, oldIdx) = locate(item) else { return }
+        // A private window has nothing to keep a tab in: no pinned tabs, folders or favorites.
+        if isPrivate { guard case .today = loc else { return } }
         // Only folders take items inside them.
         if case .pinned(_, let parent) = loc, let parent, !parent.isFolder { return }
         if item.isSplit, case .favorites = loc { return }
@@ -887,7 +937,7 @@ final class Store {
     }
 
     func toggleFavorite(_ item: Item) {
-        guard !item.isContainer else { return }
+        guard !item.isContainer, !isPrivate else { return }
         // Favorites are single tabs, so a tab leaves its split view first.
         if split(containing: item) != nil { removeFromSplit(item) }
         if isFavorite(item) {
