@@ -131,6 +131,21 @@ final class History {
         if let data = try? Data(contentsOf: Paths.history),
            let list = try? dec.decode([Entry].self, from: data) {
             for e in list { entries[e.url] = e }
+        } else {
+            Paths.keepUnreadable(Paths.history)
+        }
+    }
+
+    /// Copies kept of an unreadable history file hold browsing history too, so clearing history removes them.
+    /// `before`: only the copies made before then (the automatic "remove history after…" rule).
+    private func forgetUnreadableCopies(before date: Date = .distantFuture) {
+        let fm = FileManager.default
+        for file in (try? fm.contentsOfDirectory(at: Paths.support, includingPropertiesForKeys: nil)) ?? [] {
+            let name = file.deletingPathExtension().lastPathComponent
+            guard file.pathExtension == "json", name.hasPrefix("history.unreadable-"),
+                  let made = TimeInterval(name.dropFirst("history.unreadable-".count)),
+                  Date(timeIntervalSince1970: made) < date else { continue }
+            try? fm.removeItem(at: file)
         }
     }
 
@@ -159,6 +174,7 @@ final class History {
 
     func clear() {
         entries = [:]
+        forgetUnreadableCopies()
         saveNow()
         changed()
     }
@@ -172,6 +188,7 @@ final class History {
     func remove(since date: Date) -> Int {
         let before = entries.count
         entries = entries.filter { $0.value.last < date }
+        forgetUnreadableCopies()
         return finishRemoving(before)
     }
 
@@ -180,6 +197,7 @@ final class History {
     func remove(olderThan date: Date) -> Int {
         let before = entries.count
         entries = entries.filter { $0.value.last >= date }
+        forgetUnreadableCopies(before: date)
         return finishRemoving(before)
     }
 
@@ -187,6 +205,7 @@ final class History {
     func remove(url: String) {
         let before = entries.count
         entries[url] = nil
+        forgetUnreadableCopies()
         finishRemoving(before)
     }
 
@@ -195,6 +214,7 @@ final class History {
     func remove(site: String) -> Int {
         let before = entries.count
         entries = entries.filter { Site.key(URL(string: $0.key)?.host) != site }
+        forgetUnreadableCopies()
         return finishRemoving(before)
     }
 

@@ -4,6 +4,8 @@ Snapshot from supplied documentation (latest recorded publication 2026-11-26). V
 
 ## Mac WebKit
 
+- **Audit fixes (2026-12-23, branch `audit-fixes` from `main` 9409047, local, not pushed or merged):** six audit bugs and the sidebar hover highlight (BUGS.md). Includes an unbuilt Chromium part. Owner check pending.
+
 - **Full private window (2026-12-22, branch `private-window` from `main` 11a53a4, local, not pushed or merged):** ⇧⌘N opens a full browser window with an in-memory private space instead of a mini window (BUGS.md). Owner check pending.
 
 - **Birch 0.7.2 published (2026-12-11):** build 14, tag `v0.7.2`, commit `1867298`, branch `release-0.7.2` (pushed; worktree `~/sorrel-release-0.7.2`), cut from local main (v0.7.1 + right-click Download Image fix, empty download-tab close, location wait). The [release](https://github.com/elijohn248-ship-it/Sorrel/releases/tag/v0.7.2) is public. Verified on the release build: `tools/update-test.sh` (all steps as expected), `SORREL_CTXDOWNLOADTEST` 10/10, `SORREL_DLTABTEST` 7/7, `SORREL_QTNTEST` 7/7; public feed names build 14, public zip SHA-256 matches the tested zip, Ed25519 verifies, disk image served. Signed ad-hoc (no `signing.keychain-db`). Next build number: 15 or higher. `origin/main` was not pushed (same as 0.7.1). Farflung scroll lag not reproduced (`scroll-lag` branch, unmerged measuring hook); waiting on the owner's checks.

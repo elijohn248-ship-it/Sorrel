@@ -20,6 +20,17 @@ From the branches merged into `cx-baseline` (2026-11-30); full entries and every
 
 ## Recent Mac WebKit fixes
 
+### Audit fixes (fixed 2026-12-23, branch `audit-fixes`, owner check pending)
+
+- **Every sidebar row the list scrolls past stays highlighted (owner report).** Expected: only the row under the cursor. Cause: AppKit sends no "exited" for a tracking area replaced while the row moves, so rows stayed hovered. `SidebarRowView.dropStaleHover` now checks the cursor on scrolling and on tracking-area updates. `SORREL_ROWHOVERTEST` replays the event order with a stand-in cursor. Editions: Mac (AppKit only).
+- **A new-tab link with tracking parameters, or to http://, replaced the page it was on.** Repro: `<a target=_blank href="/b.html?utm_source=x">`. Cause: a new-tab request has no target frame, was treated as this tab's own, and its cleaned/https load went into this tab. The new tab's own first request now does that work (`loadsHere`, Web.swift). `SORREL_POPUPTEST` plain/utm/http links: each opens a tab.
+- **A damaged settings.json or history.json was overwritten with nothing kept.** A copy is now kept as `<name>.unreadable-<unix>.json`; the reset itself is unchanged (spec/saved-data.md). Clearing history deletes history copies.
+- **Chrome extensions were installed and updated without checking their signature.** `ChromePackage` (ported from `security-fixes` a3eafbd) checks the publisher key against the extension id and every signature before anything is unpacked; waiting updates are checked again when swapped in. `tools/chrome-signature-fixtures.py` + `SORREL_CRXSIGTEST`: 39 packages. No real store package was tried (tests never contact the store). The rest of `security-fixes` (Peek address strip, always asking for mail/phone links) is not included.
+- **A deleted space's separate logins stayed on disk,** as did those of a space put back on the shared logins. `RetiredLogins` (Cleanup.swift) empties them at once and deletes the store at the next launch: WebKit refuses while the run that used it lives, and crashes if asked before it has started (both measured with a stand-alone program). Logins shared with another space are kept. Clear Browsing Data ▸ cookies, all time, also removes stores left by earlier versions. `SORREL_RETIRETEST` covers the rules with a stand-in; tests keep no real store.
+- **Filter lists and extensions were only checked at launch.** The 5-minute timer now asks too: lists after 4 days as before, a failed download again after 4, 8, 16… minutes up to 6 hours; extensions every 3 days, or 6 hours after a check that had no connection. Same servers as before; fetched extension updates still start at the next launch. `SORREL_LISTTEST`.
+- **The Chrome Web Store was told Chrome 131.** It now gets the same date-based version as companion sites (`Engine.chromeVersion`).
+- **Editions:** Mac. The login clean-up was also written for Chromium (`core/retired_logins`); **CI must build it**: only the core part was compiled and tested here. Others: PARITY.md.
+
 ### ⇧⌘N opened a mini window instead of a private browser window (fixed 2026-12-22, branch `private-window`, owner check pending)
 
 - **Report (owner, 2026-12-22):** a new incognito tab makes a mini Birch, not a new window with a private space.

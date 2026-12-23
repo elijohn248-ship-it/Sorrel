@@ -66,6 +66,14 @@ enum Paths {
         return dir
     }()
     static var state: URL { support.appendingPathComponent("state.json") }
+    /// Never silently discard a file that could not be read: a copy stays beside it as
+    /// "<name>.unreadable-<unix seconds>.json" before anything overwrites it.
+    static func keepUnreadable(_ file: URL) {
+        guard FileManager.default.fileExists(atPath: file.path) else { return }
+        let name = file.deletingPathExtension().lastPathComponent
+        let backup = support.appendingPathComponent("\(name).unreadable-\(Int(Date().timeIntervalSince1970)).json")
+        try? FileManager.default.copyItem(at: file, to: backup)
+    }
     static var archive: URL { support.appendingPathComponent("archive.json") }
     static var zoom: URL { support.appendingPathComponent("zoom.json") }
     static var history: URL { support.appendingPathComponent("history.json") }
@@ -208,6 +216,7 @@ struct Settings: Codable {
             }
             return s
         }
+        Paths.keepUnreadable(Paths.settings)
         let s = Settings()
         s.save()
         return s

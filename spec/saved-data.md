@@ -58,7 +58,7 @@ Loading (`settings-decode.json`):
 
 - Missing file → defaults, written out.
 - A `null` value → that field's default. An integer where a Double is expected is fine. An empty list stays empty (not the default list).
-- **One field of the wrong type, or invalid JSON → the whole file is replaced by defaults** (Birch's current behaviour; an edition must not keep partial values either).
+- **One field of the wrong type, or invalid JSON → the whole file is replaced by defaults** (Birch's current behaviour; an edition must not keep partial values either). The unreadable file is first copied to `settings.unreadable-<unix seconds>.json`.
 - Migration: `settingsVersion` < 2 → if `sidebarHoverEdgeWidth` is exactly 8 it becomes 14; then version 2 is written back. A version-2 file keeps 8.
 
 | Field | Default | Portable? |
@@ -95,7 +95,7 @@ A JSON array of `{url, title, spaceID, date}` (date = when archived), newest fir
 
 ## history.json
 
-A JSON array of `{url, title, visits, last}`, all required, unordered. One entry per exact URL string. Only `http`/`https` pages are recorded, on page load finish, never from private windows. A visit adds 1 and sets `last` to now; an empty page title keeps the old title. Saved 3 s after a change; when more than 20,000 pages exist, the newest 15,000 are kept. Unreadable → empty. Portable. Behaviour fixtures: `history-behaviour.json` (list order, search ranking, the command bar's "top host match", import merging, removal by site/date).
+A JSON array of `{url, title, visits, last}`, all required, unordered. One entry per exact URL string. Only `http`/`https` pages are recorded, on page load finish, never from private windows. A visit adds 1 and sets `last` to now; an empty page title keeps the old title. Saved 3 s after a change; when more than 20,000 pages exist, the newest 15,000 are kept. Unreadable → copied to `history.unreadable-<unix seconds>.json`, then empty. Clearing any history also deletes those copies; the automatic age rule deletes the ones older than its limit. Portable. Behaviour fixtures: `history-behaviour.json` (list order, search ranking, the command bar's "top host match", import merging, removal by site/date).
 
 ## bangs.json (custom bangs)
 

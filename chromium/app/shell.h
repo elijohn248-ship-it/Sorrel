@@ -5,6 +5,7 @@
 #define BIRCH_APP_SHELL_H_
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -106,6 +107,7 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   bool FocusExistingTab(ui::MainWindow* source,const std::string& id) override;
   void EvictTab(const std::string& id) override;
   void DeleteSpace(ui::MainWindow* origin, const std::string& id) override;
+  void RetireLogins(const std::optional<std::string>& profile_id);
   void SetSpaceLogins(ui::MainWindow* origin, const std::string& id,
                       bool separate) override;
   size_t SleepSpace(ui::MainWindow* origin, const std::string& id) override;

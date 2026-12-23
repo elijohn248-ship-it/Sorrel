@@ -1205,6 +1205,7 @@ final class Store {
         }
         let wasCurrent = space.id == currentSpaceID
         state.spaces.remove(at: idx)
+        if !isPrivate, let id = space.profileID { RetiredLogins.retire(id) }
         if wasCurrent {
             currentSpaceID = state.spaces[max(0, idx - 1)].id
             post(.sorrelSpace)
@@ -1241,12 +1242,14 @@ final class Store {
 
     /// Gives a space its own cookies and logins, or returns it to the shared set.
     func setSeparateLogins(_ separate: Bool, for space: Space) {
-        space.profileID = separate ? (space.profileID ?? UUID()) : nil
+        let old = space.profileID
+        space.profileID = separate ? (old ?? UUID()) : nil
         // Pages keep the storage they were created with, so reload them from scratch.
         for t in tabs(in: space.pinned) + tabs(in: space.today) {
             t.page?.teardown()
             t.page = nil
         }
+        if !separate, !isPrivate, let old { RetiredLogins.retire(old) }
         post(.sorrelSpace)
         post(.sorrelSelection)
         scheduleSave()

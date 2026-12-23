@@ -4,12 +4,15 @@
 #include "app/site_controls.h"
 
 #include <algorithm>
+#include <optional>
+#include <set>
 
 #include "include/cef_app.h"
 #include "include/cef_task.h"
 
 #include "core/codec.h"
 #include "core/peek.h"
+#include "core/retired_logins.h"
 #include "core/settings_edit.h"
 #include "engine/clear_data.h"
 #include "core/state_file.h"
@@ -103,6 +106,13 @@ void Shell::OnEngineReady() {
   platform::RegisterUrlHandler();
   engine::extensions::SetCookieNoticeBlocking(settings_.blockCookieNotices,
                                               /*startup=*/true);
+  // The engine is up, so this is the only Birch on the profile, and no Space
+  // has opened its storage yet.
+  std::set<std::string> logins_in_use;
+  for (const auto& space : store_->state().spaces) {
+    if (space.profile_id) logins_in_use.insert(*space.profile_id);
+  }
+  core::DeleteRetiredLogins(profile_dir_, logins_in_use);
   std::vector<core::WindowSession> sessions = store_->RestoreWindows();
   for (const auto& session : sessions) {
     ui::WindowContext ctx;
@@ -443,12 +453,23 @@ void Shell::EvictTab(const std::string& id) {
   for(const auto& window:windows_) window->SleepPage(id);
 }
 
+// Separate logins no Space uses any more: deleted at the next launch.
+void Shell::RetireLogins(const std::optional<std::string>& profile_id) {
+  if (!profile_id) return;
+  for (const auto& space : store_->state().spaces) {
+    if (space.profile_id == profile_id) return;
+  }
+  core::RetireLogins(profile_dir_, *profile_id);
+}
+
 void Shell::DeleteSpace(ui::MainWindow* origin, const std::string& id) {
   if (origin->is_private()) return;
   const auto tabs = store_->SpaceTabIds(id);
+  const auto* space = store_->FindSpace(id);
+  const auto logins = space ? space->profile_id : std::nullopt;
   std::string replacement;
   if (!store_->DeleteSpace(id, &replacement)) return;
-  // Like macOS, removing a Space closes its pages and keeps its login data.
+  RetireLogins(logins);  // like macOS: a Space's separate logins go with it
   for (const auto& window : windows_) {
     if (!window->is_private()) window->SpaceDeleted(id, replacement, tabs);
   }
@@ -459,8 +480,10 @@ void Shell::SetSpaceLogins(ui::MainWindow* origin, const std::string& id,
                            bool separate) {
   if (origin->is_private()) return;
   const auto* space = store_->FindSpace(id);
-  if (!space || space->profile_id.has_value() == separate ||
-      !store_->SetSeparateLogins(id, separate)) return;
+  if (!space || space->profile_id.has_value() == separate) return;
+  const auto logins = space->profile_id;
+  if (!store_->SetSeparateLogins(id, separate)) return;
+  RetireLogins(logins);
   const auto tabs = store_->SpaceTabIds(id);
   for (const auto& window : windows_) {
     if (!window->is_private()) window->ReloadSpacePages(id, tabs);

@@ -109,9 +109,24 @@ final class SidebarRowView: NSTableRowView {
         let a = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways], owner: self)
         addTrackingArea(a)
         area = a
+        dropStaleHover()
     }
 
-    override func mouseEntered(with event: NSEvent) { setHovered(true) }
+    /// Tests only: a stand-in cursor position, in window coordinates.
+    static var debugCursor: NSPoint?
+
+    /// Scrolling moves rows under a still cursor, and AppKit sends no "exited" for a tracking area that was
+    /// replaced meanwhile, so a row that has moved away checks for itself.
+    func dropStaleHover() {
+        guard isHovered, let window else { return }
+        if !holds(Self.debugCursor ?? window.mouseLocationOutsideOfEventStream) { setHovered(false) }
+    }
+
+    /// Whether a point (window coordinates) is on the part of the row that shows.
+    private func holds(_ p: NSPoint) -> Bool { visibleRect.contains(convert(p, from: nil)) }
+
+    // An "entered" can arrive after the row has scrolled on.
+    override func mouseEntered(with event: NSEvent) { setHovered(holds(event.locationInWindow)) }
     override func mouseExited(with event: NSEvent) { setHovered(false) }
 
     private func setHovered(_ h: Bool) {
@@ -1346,6 +1361,11 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
         scroll.scrollerStyle = .overlay
         scroll.autohidesScrollers = true
         scroll.automaticallyAdjustsContentInsets = false
+        // Rows that scroll out from under the cursor stop being highlighted (SidebarRowView.dropStaleHover).
+        scroll.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: nil) { [weak self] _ in
+            self?.outline.enumerateAvailableRowViews { row, _ in (row as? SidebarRowView)?.dropStaleHover() }
+        }
         pager = SpacePager(clip: spaceClip, page: spaceContainer, offset: spaceOffset)
         pager.onPosition = { [weak self] p in self?.spaceBar.show(position: p) }
         pager.onTheme = { [weak self] a, b, f in self?.controller?.blendTheme(a, b, f) }
@@ -2211,6 +2231,35 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
     var debugDownloadsRing: String { spaceBar.downloadsButton.debugRing }
     var debugPreview: DownloadsPreview? { previewPopover?.contentViewController as? DownloadsPreview }
     var debugStripRows: [String] { ["height=\(Int(downloadsStrip.debugHeight))"] + downloadsStrip.rows.map { $0.debugDescription_ } }
+    /// SORREL_ROWHOVERTEST: scrolls the tab list under a stand-in cursor that never moves. As AppKit does while
+    /// scrolling, the row that arrives under it is told "entered" and no row is ever told "exited".
+    func debugRowHoverTest(log: @escaping (String) -> Void) {
+        func rows() -> [SidebarRowView] {
+            var out: [SidebarRowView] = []
+            outline.enumerateAvailableRowViews { row, _ in if let r = row as? SidebarRowView { out.append(r) } }
+            return out
+        }
+        let clip = scroll.contentView
+        let p = clip.convert(NSPoint(x: clip.bounds.midX, y: clip.bounds.minY + 100), to: nil)
+        SidebarRowView.debugCursor = p
+        var most = 0, seen = Set<ObjectIdentifier>()
+        for step in 0..<40 {
+            clip.scroll(to: NSPoint(x: 0, y: CGFloat(step * 11)))
+            scroll.reflectScrolledClipView(clip)
+            outline.layoutSubtreeIfNeeded()
+            if let row = rows().first(where: { $0.visibleRect.contains($0.convert(p, from: nil)) }),
+               let e = NSEvent.enterExitEvent(with: .mouseEntered, location: p, modifierFlags: [], timestamp: 0,
+                                              windowNumber: window?.windowNumber ?? 0, context: nil, eventNumber: 0,
+                                              trackingNumber: 0, userData: nil) {
+                row.mouseEntered(with: e)
+                seen.insert(ObjectIdentifier(row))
+            }
+            most = max(most, rows().filter(\.isHovered).count)
+        }
+        SidebarRowView.debugCursor = nil
+        log("rowhover: rows passed under the cursor=\(seen.count) scrolled=\(Int(clip.bounds.minY))")
+        log("rowhover: most rows highlighted at once expected=1 got=\(most)")
+    }
     func debugShowPreview() { hoverPreview(true) }
 
     func showExtensionsMenu(from anchor: NSView? = nil) {
@@ -2269,6 +2318,9 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
         alert.messageText = "Delete “\(space.name)”?"
         alert.informativeText = count == 0 ? "This space has no tabs."
             : "Its \(count) tab\(count == 1 ? "" : "s") and folders will be removed. This can’t be undone."
+        if let id = space.profileID, !store.spaces.contains(where: { $0 !== space && $0.profileID == id }) {
+            alert.informativeText += " Its separate logins and website data will be deleted too."
+        }
         alert.addButton(withTitle: "Delete")
         alert.addButton(withTitle: "Cancel")
         alert.beginSheetModal(for: window) { [weak self] response in

@@ -180,6 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Put away long-unused tabs shortly after launch, then keep checking.
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.archiveStaleTabs() }
         Cleanup.applyAutomaticRules()
+        RetiredLogins.sweep()
         let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
         pressure.setEventHandler { [weak self] in
             guard let self, !self.isTerminating, let event = self.memoryPressureSource?.data else { return }
@@ -191,6 +192,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.archiveStaleTabs()
             Cleanup.sleepIdleTabs(olderThanMinutes: Settings.current.sleepTabsAfterMinutes)
             Cleanup.applyAutomaticRules()
+            // Birch can stay open for weeks: each of these decides for itself whether it is due.
+            Blocker.shared.refreshIfDue()
+            Extensions.shared.updateBlockerIfNeeded()
+            Extensions.shared.updateChromeExtensionsIfNeeded()
         }
         if !pendingURLs.isEmpty {
             open(pendingURLs)
@@ -1825,6 +1830,71 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let handled = Extensions.shared.handleKey(event)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                     log("action: pressed \(Extensions.shortcutText(for: c) ?? "?") for \(c.id) handled=\(handled) popupOpen=\(Extensions.shared.isPopupOpen)")
+                }
+            }
+        }
+        if let path = env["SORREL_CRXSIGTEST"] {
+            // Signed, tampered and mismatched packages from tools/chrome-signature-fixtures.py.
+            struct Case: Decodable { let name: String; let id: String; let accept: Bool }
+            do {
+                let root = URL(fileURLWithPath: path)
+                let cases = try JSONDecoder().decode([Case].self, from: Data(contentsOf: root.appendingPathComponent("cases.json")))
+                for test in cases {
+                    let data = try Data(contentsOf: root.appendingPathComponent(test.name + ".crx"))
+                    let accepted = (try? ChromePackage.archive(data, expectedID: test.id)) != nil
+                    log("crxsig: \(test.name) expected=\(test.accept) got=\(accepted)")
+                }
+            } catch { log("crxsig: fixtures readable expected=true got=false") }
+            let asked = URLComponents(url: Extensions.chromeStoreSource(for: String(repeating: "a", count: 32)), resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "prodversion" }?.value ?? "none"
+            log("crxsig: store sees the companion-site Chrome version expected=true got=\(Engine.chromeUserAgent.contains("Chrome/\(asked) ")) (\(asked))")
+        }
+        if env["SORREL_ROWHOVERTEST"] != nil {
+            for i in 0..<60 { store.newTab(url: "", select: false).title = "Tab \(i)" }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.main.sidebar.debugRowHoverTest(log: log) }
+        }
+        if env["SORREL_RETIRETEST"] != nil {
+            // Which separate logins are deleted, and when. The deletion itself is a stand-in: tests keep no store on disk.
+            var gone: [UUID] = [], emptied: [UUID] = [], refuse = true
+            RetiredLogins.empty = { emptied.append($0) }
+            RetiredLogins.remove = { id, done in
+                if refuse { done(CocoaError(.fileLocking)) } else { gone.append(id); done(nil) }
+            }
+            let a = store.addSpace(name: "A"), b = store.addSpace(name: "B"), c = store.addSpace(name: "C")
+            let shared = UUID(), own = UUID()
+            a.profileID = shared; b.profileID = shared; c.profileID = own
+            store.removeSpace(a)
+            log("retire: logins another space shares are kept expected=true got=\(RetiredLogins.waiting.isEmpty)")
+            store.setSeparateLogins(false, for: b)
+            store.removeSpace(c)
+            log("retire: both sets written down expected=true got=\(Set(RetiredLogins.waiting) == [shared, own])")
+            log("retire: both emptied at once expected=true got=\(emptied == [shared, own])")
+            RetiredLogins.sweep()
+            log("retire: still in use, kept for later expected=2 got=\(RetiredLogins.waiting.count)")
+            b.profileID = shared
+            refuse = false
+            RetiredLogins.sweep()
+            log("retire: only the unused set deleted expected=true got=\(gone == [own])")
+            log("retire: nothing left waiting expected=true got=\(RetiredLogins.waiting.isEmpty)")
+        }
+        if let dir = env["SORREL_LIST_DIR"], env["SORREL_LISTTEST"] != nil {
+            // Filter lists while Birch stays open: SORREL_LIST_DIR starts empty; <dir>-ready holds the files.
+            let b = Blocker.shared
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                log("lists: first download failed expected=true got=\(b.lists.isEmpty && !b.isUpdating)")
+                for f in (try? FileManager.default.contentsOfDirectory(atPath: dir + "-ready")) ?? [] {
+                    try? FileManager.default.copyItem(atPath: dir + "-ready/" + f, toPath: dir + "/" + f)
+                }
+                b.refreshIfDue(now: Date().addingTimeInterval(60))
+                log("lists: no retry after a minute expected=false got=\(b.isUpdating)")
+                b.refreshIfDue(now: Date().addingTimeInterval(300))
+                log("lists: retry after five minutes expected=true got=\(b.isUpdating)")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+                    log("lists: loaded by the retry expected=true got=\(!b.lists.isEmpty)")
+                    b.refreshIfDue(now: Date().addingTimeInterval(3 * 86400))
+                    log("lists: 3 days old, left alone expected=false got=\(b.isUpdating)")
+                    b.refreshIfDue(now: Date().addingTimeInterval(5 * 86400))
+                    log("lists: 5 days old, refreshed expected=true got=\(b.isUpdating)")
                 }
             }
         }
