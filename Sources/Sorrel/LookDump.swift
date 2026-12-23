@@ -69,11 +69,8 @@ enum LookDump {
 
     /// The id of a window's content view, and the prefix for its controller's properties.
     static func rootID(for window: NSWindow) -> (String, String) {
-        if window.windowController is MainWindowController { return ("window", "") }
-        if let mini = window.windowController as? MiniWindowController {
-            let id = mini.isPrivate ? "private" : "mini"
-            return (id, id)
-        }
+        if let main = window.windowController as? MainWindowController { return main.store.isPrivate ? ("private", "private") : ("window", "") }
+        if window.windowController is MiniWindowController { return ("mini", "mini") }
         if window.windowController is SettingsWindowController { return ("settings", "settings") }
         if NSStringFromClass(type(of: window)).contains("Popover") { return ("popover", "popover") }
         return ("window-" + String(describing: type(of: window)), "other")
@@ -101,7 +98,10 @@ enum LookDump {
         let states = makeStates(m, fx).filter { s in only.map { $0.contains { s.name.hasPrefix($0) } } ?? true }
         var queue: [(TimeInterval, () -> Void)] = []
         var written = 0
-        for appearance in ["light", "dark"] {
+        // The private window comes after everything else: a window that opens and closes makes the main sidebar
+        // draw again, which must not touch the other states.
+        let others = states.filter { $0.name != "window/private" }, last = states.filter { $0.name == "window/private" }
+        for (appearance, states) in [("light", others), ("dark", others), ("light", last), ("dark", last)] {
             queue.append((0.2, {
                 NSApp.appearance = NSAppearance(named: appearance == "dark" ? .darkAqua : .aqua)
                 m.applyTheme(animated: false)
@@ -261,10 +261,6 @@ enum LookDump {
         add("window/fullscreen-pinned", setup: { m.windowWillEnterFullScreen(enter) }, teardown: { m.windowDidExitFullScreen(exit) })
         add("window/fullscreen-hidden", setup: { m.debugSetSidebar("hidden"); m.windowWillEnterFullScreen(enter) },
             teardown: { m.windowDidExitFullScreen(exit); m.debugSetSidebar("pinned") })
-        var privateWindow: MiniWindowController?
-        add("window/private", windows: { privateWindow?.window.map { [$0] } ?? [] }, setup: {
-            privateWindow = MiniWindowController.present(url: URL(string: "birch://spec-private"), isPrivate: true)
-        }, teardown: { privateWindow?.close(); privateWindow = nil })
 
         // Theme
         for (i, p) in Theme.presets.enumerated() { add("theme/preset-\(i)", setup: theme(p)) }
@@ -395,6 +391,13 @@ enum LookDump {
             }, teardown: { store.unsplit(store.unit(fx.selected)); store.select(fx.selected) })
         }
         todayOrder = fx.space.today
+
+        var privateWindow: MainWindowController?
+        add("window/private", windows: { privateWindow?.window.map { [$0] } ?? [] }, setup: {
+            privateWindow = AppDelegate.shared.newPrivateWindow(url: URL(string: "birch://spec-private"), present: false)
+            privateWindow?.window?.setContentSize(size)
+            privateWindow?.window?.orderBack(nil)
+        }, teardown: { privateWindow?.close(); privateWindow = nil })
         return states
     }
 }

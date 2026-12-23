@@ -8,8 +8,8 @@ For a navigation in a tab's main frame:
 
 1. A scheme other than http, https, about, blob, data, file, javascript (or an extension page) → **ask to open another app** (security-invariants.md). Not a preview.
 2. Not a **user link click** (typed, redirect, form submit, script `window.open`, reload) or not http(s) → **navigate** normally.
-3. Cmd-click or middle-click → **background tab** (from a private window: a new private window instead).
-4. The page is not a sidebar tab (mini window, private window, Peek itself) → navigate.
+3. Cmd-click or middle-click → **background tab** (from a private window: in that same private window, or a new private window where the edition has no private tabs; never a normal tab).
+4. The page is not a sidebar tab (mini window, Peek itself; a private window's tabs are sidebar tabs) → navigate.
 5. Shift-click → **peek**, regardless of settings or sites.
 6. The page's host is on the excluded list (`peekExcludedSites` plus the search engine's host, matched with `Site.host(_:isIn:)`) → navigate. Search results open in the tab.
 7. Settings: `peekLinksFromAllTabs`, or `peekLinksFromPinnedTabs` and the tab is pinned or a favorite; otherwise navigate.

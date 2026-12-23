@@ -171,7 +171,7 @@ final class Page: NSObject {
         if let item {
             if let u = displayURL { item.url = u }
             if let t = webView.title, !t.isEmpty { item.title = t }
-            Store.shared.itemChanged(item)
+            Store.owning(item).itemChanged(item)
             Extensions.shared.tabChanged(item)
         }
         onChange?(self)
@@ -410,11 +410,12 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         return profileID.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .default()
     }
 
-    func makeConfiguration(profileID: UUID?, isPrivate: Bool = false) -> WKWebViewConfiguration {
+    /// `privateData`: the store a private window's tabs share. A private page without one gets its own.
+    func makeConfiguration(profileID: UUID?, isPrivate: Bool = false, privateData: WKWebsiteDataStore? = nil) -> WKWebViewConfiguration {
         let c = WKWebViewConfiguration()
         GeolocationProvider.shared.install(for: c)
         if isPrivate {
-            c.websiteDataStore = .nonPersistent()
+            c.websiteDataStore = privateData ?? .nonPersistent()
         } else {
             c.websiteDataStore = Self.store(for: profileID)
             // Extensions run on ordinary pages. Private windows stay out of their reach.
@@ -437,7 +438,8 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     /// Settings ▸ Websites changed: every open page takes the new minimum font size, and the new default zoom
     /// unless its site keeps a zoom of its own.
     func applyDisplaySettings() {
-        let views = Store.profile.allTabs.compactMap { $0.item.page?.webView } + MiniWindowController.all.map { $0.page.webView }
+        let stores = [Store.profile] + AppDelegate.shared.privateWindows.map(\.store)
+        let views = stores.flatMap(\.allTabs).compactMap { $0.item.page?.webView } + MiniWindowController.all.map { $0.page.webView }
         for wv in views {
             wv.configuration.preferences.minimumFontSize = CGFloat(Settings.current.minimumFontSize)
             let zoom = ZoomStore.shared.level(forHost: wv.url?.host)
@@ -445,8 +447,9 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         }
     }
 
-    func makePage(profileID: UUID?, configuration: WKWebViewConfiguration? = nil, isPrivate: Bool = false) -> Page {
-        let cfg = configuration ?? makeConfiguration(profileID: profileID, isPrivate: isPrivate)
+    func makePage(profileID: UUID?, configuration: WKWebViewConfiguration? = nil, isPrivate: Bool = false,
+                  privateData: WKWebsiteDataStore? = nil) -> Page {
+        let cfg = configuration ?? makeConfiguration(profileID: profileID, isPrivate: isPrivate, privateData: privateData)
         let wv = SorrelWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: cfg)
         wv.navigationDelegate = self
         wv.uiDelegate = self
@@ -460,9 +463,10 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
 
     func ensurePage(for item: Item) -> Page {
         if let p = item.page { return p }
-        let space = Store.shared.space(containing: item)
-        // An extension's own pages (its settings, for instance) need the extension's configuration.
-        let extensionConfig = item.url.flatMap { URL(string: $0) }.flatMap { Extensions.shared.configuration(forExtensionURL: $0) }
+        let space = Store.owning(item).space(containing: item)
+        // An extension's own pages (its settings, for instance) need the extension's configuration. Never in a
+        // private window: that configuration carries the normal logins.
+        let extensionConfig = item.isPrivate ? nil : item.url.flatMap { URL(string: $0) }.flatMap { Extensions.shared.configuration(forExtensionURL: $0) }
         if let extensionConfig, ProcessInfo.processInfo.environment["SORREL_EXTDIAG"] != nil {
             // Testing: record what goes wrong inside an extension's own page.
             let recorder = """
@@ -474,7 +478,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             extensionConfig.userContentController.addUserScript(
                 WKUserScript(source: recorder, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         }
-        let p = makePage(profileID: space?.profileID, configuration: extensionConfig)
+        let p = makePage(profileID: space?.profileID, configuration: extensionConfig, isPrivate: item.isPrivate, privateData: item.privateData)
         p.item = item
         item.page = p
         if let saved = item.savedState {
@@ -518,7 +522,8 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         var excluded = s.peekExcludedSites
         if let engine = URL(string: s.searchEngineURL.replacingOccurrences(of: "%s", with: "x"))?.host { excluded.append(engine) }
         if Site.host(page.webView.url?.host, isIn: excluded) { return false }
-        let pinned = Store.shared.isPinned(item) || Store.shared.isFavorite(item)
+        let home = Store.owning(item)
+        let pinned = home.isPinned(item) || home.isFavorite(item)
         guard s.peekLinksFromAllTabs || (s.peekLinksFromPinnedTabs && pinned) else { return false }
         let here = page.webView.url?.host ?? item.pinnedURL.flatMap { URL(string: $0)?.host }
         guard here != nil, url.host != nil else { return false }

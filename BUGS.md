@@ -20,6 +20,16 @@ From the branches merged into `cx-baseline` (2026-11-30); full entries and every
 
 ## Recent Mac WebKit fixes
 
+### ⇧⌘N opened a mini window instead of a private browser window (fixed 2026-12-22, branch `private-window`, owner check pending)
+
+- **Report (owner, 2026-12-22):** a new incognito tab makes a mini Birch, not a new window with a private space.
+- **Repro:** press ⇧⌘N, or File ▸ New Private Window.
+- **Expected:** a full window with its own private space: sidebar, tabs, split view, Peek, find.
+- **Actual:** a single-page mini window with no sidebar or tabs.
+- **Cause and fix:** private browsing existed only as a mode of `MiniWindowController`. It is now a `MainWindowController` on an in-memory `Store` whose tabs share one non-persistent data store (archive CLAUDE.md ▸ Private windows). The mini window's private mode is gone.
+- **Verified:** `SORREL_PRIVATETEST` (new) 26/26, pop-up test 65/65, `SORREL_WINDOWTEST` 22/22, and the find, memory, quarantine, security, media, picture-in-picture, Dock, tab-order, switcher, Settings and clean-up hooks; spec fixtures byte-identical; 3 build warnings, as before. **Not verified:** real sites and sign-ins by hand, keyboard feel, camera/microphone prompts.
+- **Editions:** Mac. Chromium and iOS: PARITY.md.
+
 ### Right-click ▸ Download Image did nothing (fixed 2026-12-11, branch `user-fixes`)
 
 - **Repro:** a search engine's image results (or any page), right-click an image ▸ Download Image, or a link ▸ Download Linked File.

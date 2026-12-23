@@ -69,7 +69,7 @@ extension ExtensionTab: WKWebExtensionTab {
     }
 
     var owner: MainWindowController? {
-        guard let item else { return nil }
+        guard let item, !item.isPrivate else { return nil }
         let windows = AppDelegate.shared.windows
         return windows.first { $0.store.displays(item) }
             ?? windows.first { $0.store.windowID == item.browserWindowID }
@@ -85,7 +85,7 @@ extension ExtensionTab: WKWebExtensionTab {
 
     func isPinned(for context: WKWebExtensionContext) -> Bool {
         guard let item else { return false }
-        return Store.shared.isPinned(item) || Store.shared.isFavorite(item)
+        return Store.normal.isPinned(item) || Store.normal.isFavorite(item)
     }
 
     func url(for context: WKWebExtensionContext) -> URL? {
@@ -130,7 +130,7 @@ extension ExtensionTab: WKWebExtensionTab {
     }
 
     func close(for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {
-        if let item { Store.shared.close(item) }
+        if let item { Store.normal.close(item) }
         completionHandler(nil)
     }
 }
@@ -855,15 +855,18 @@ final class Extensions: NSObject {
 
     // MARK: Telling extensions about tabs
 
-    func tabOpened(_ item: Item) { controller.didOpenTab(item.extensionTab) }
-    func tabClosed(_ item: Item) { controller.didCloseTab(item.extensionTab, windowIsClosing: false) }
+    // Private windows' tabs are never announced: extensions don't know they exist.
+
+    func tabOpened(_ item: Item) { if !item.isPrivate { controller.didOpenTab(item.extensionTab) } }
+    func tabClosed(_ item: Item) { if !item.isPrivate { controller.didCloseTab(item.extensionTab, windowIsClosing: false) } }
 
     func tabActivated(_ item: Item?, previous: Item?) {
-        guard let item, item !== previous else { return }
+        guard let item, item !== previous, !item.isPrivate else { return }
         controller.didActivateTab(item.extensionTab, previousActiveTab: previous?.extensionTab)
     }
 
     func tabChanged(_ item: Item) {
+        if item.isPrivate { return }
         controller.didChangeTabProperties([.URL, .title, .loading], for: item.extensionTab)
     }
 
@@ -877,7 +880,7 @@ final class Extensions: NSObject {
     /// Runs an extension's toolbar button: opens its pop-up, or sends it a click.
     func performAction(_ entry: ExtensionEntry) {
         guard let context = entry.context else { return }
-        let tab = Store.shared.selected?.extensionTab
+        let tab = Store.normal.selected?.extensionTab
         wakeBackground(of: entry, context: context) { context.performAction(for: tab) }
     }
 
@@ -921,7 +924,7 @@ final class Extensions: NSObject {
 
     /// The extension's toolbar button as it stands for a tab (the selected one unless told otherwise):
     /// its current icon, badge, label and enabled state. Extensions change these per site.
-    func action(for entry: ExtensionEntry, in item: Item? = Store.shared.selected) -> WKWebExtension.Action? {
+    func action(for entry: ExtensionEntry, in item: Item? = Store.normal.selected) -> WKWebExtension.Action? {
         entry.context?.action(for: item?.extensionTab)
     }
 
@@ -959,8 +962,8 @@ final class Extensions: NSObject {
 
     func openOptions(_ entry: ExtensionEntry) {
         guard let url = entry.context?.optionsPageURL else { return }
-        AppDelegate.shared.showMainWindow()
-        Store.shared.newTab(url: url.absoluteString, title: entry.name)
+        AppDelegate.shared.showNormalWindow()
+        Store.normal.newTab(url: url.absoluteString, title: entry.name)
     }
 
     /// A pop-up is only ever on screen while its popover is shown, so it must never count as hidden.
@@ -1064,7 +1067,7 @@ final class Extensions: NSObject {
         alert.informativeText = detail
         alert.addButton(withTitle: allow)
         alert.addButton(withTitle: "Don’t Allow")
-        if let window = AppDelegate.shared.main?.window {
+        if let window = AppDelegate.shared.normalMain?.window {
             alert.beginSheetModal(for: window) { completion($0 == .alertFirstButtonReturn) }
         } else {
             completion(alert.runModal() == .alertFirstButtonReturn)
@@ -1080,7 +1083,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
     }
 
     func webExtensionController(_ controller: WKWebExtensionController, focusedWindowFor extensionContext: WKWebExtensionContext) -> (any WKWebExtensionWindow)? {
-        AppDelegate.shared.main?.extensionWindow
+        AppDelegate.shared.main.flatMap { $0.store.isPrivate ? nil : $0.extensionWindow }
     }
 
     func webExtensionController(_ controller: WKWebExtensionController, openNewTabUsing configuration: WKWebExtension.TabConfiguration,
@@ -1089,8 +1092,8 @@ extension Extensions: WKWebExtensionControllerDelegate {
         if ProcessInfo.processInfo.environment["SORREL_EXTDIAG"] != nil {
             FileHandle.standardError.write("extlog[sorrel]: extension asked for a new tab: \(configuration.url?.absoluteString ?? "blank")\n".data(using: .utf8)!)
         }
-        AppDelegate.shared.showMainWindow()
-        let target = (configuration.window as? ExtensionWindow)?.controller ?? AppDelegate.shared.main!
+        AppDelegate.shared.showNormalWindow()
+        let target = (configuration.window as? ExtensionWindow)?.controller ?? AppDelegate.shared.normalMain!
         let item = target.store.newTab(url: configuration.url?.absoluteString ?? "", select: configuration.shouldBeActive)
         if !configuration.shouldBeActive { _ = Engine.shared.ensurePage(for: item) }
         completionHandler(item.extensionTab, nil)
@@ -1160,7 +1163,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
 
     func webExtensionController(_ controller: WKWebExtensionController, presentActionPopup action: WKWebExtension.Action,
                                 for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {
-        guard let popover = action.popupPopover, let main = (action.associatedTab as? ExtensionTab)?.owner ?? AppDelegate.shared.main else {
+        guard let popover = action.popupPopover, let main = (action.associatedTab as? ExtensionTab)?.owner ?? AppDelegate.shared.normalMain else {
             completionHandler(nil)
             return
         }

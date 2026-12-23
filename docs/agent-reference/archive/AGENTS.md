@@ -491,7 +491,7 @@ All app code is in `Sources/Sorrel/`. Biggest files: `Sidebar.swift` (~2400 line
 | `CommandBar.swift` | ⌘T bar and ⌘L in-place editor, suggestions |
 | `Peek.swift` | Link preview overlay; `Site` helpers (host display) |
 | `Split.swift` | Split view panes and divider |
-| `MiniWindow.swift` | Mini windows and private windows |
+| `MiniWindow.swift` | Mini windows (private windows are full windows: `MainWindow.swift`) |
 | `Downloads.swift`, `DownloadFlight.swift`, `Library.swift` | Downloads UI, the flying icon, Library (Downloads/History/Archive) |
 | `Cleanup.swift`, `ClearDataPanel.swift` | Clearing data, Forget This Site, sizes, Free Up Memory |
 | `Importer.swift`, `ImportView.swift` | Browser import (readers + UI card) |
