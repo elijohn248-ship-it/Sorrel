@@ -1331,7 +1331,11 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         let stem = (name as NSString).deletingPathExtension
         var dest = dir.appendingPathComponent(name)
         var n = 2
-        while FileManager.default.fileExists(atPath: dest.path) {
+        // A download that is still on its way may not have made its file yet: its name is taken all the same.
+        // Compared as a Mac disk does, where "Report.pdf" and "report.pdf" are one file.
+        func key(_ url: URL) -> String { url.path.precomposedStringWithCanonicalMapping.lowercased() }
+        let promised = Set(downloadDestinations.values.map(key))
+        while promised.contains(key(dest)) || FileManager.default.fileExists(atPath: dest.path) {
             dest = dir.appendingPathComponent(ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)")
             n += 1
         }

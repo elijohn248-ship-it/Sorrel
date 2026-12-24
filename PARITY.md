@@ -16,6 +16,7 @@ The iPhone/iPad app keeps the same list for its own changes in `~/birch-mobile/d
 
 | Date | Change (branch / commit) | Still needed by | Why not done yet / what's left |
 |---|---|---|---|
+| 2026-12-24 | Downloads that start together under one name each get their own (`download-names`: `Engine.chooseDestination`) | iOS, Chromium (check) | iOS: `DownloadStore.uniqueDestination` only looks at the disk, as the Mac did. Chromium: check that its download handler reserves the name; fix only if it doesn't. |
 | 2026-12-23 | A deleted space's separate logins are deleted (`audit-fixes`: `RetiredLogins`) | Chromium (verify), iOS (check) | Chromium: written (`core/retired_logins`, `Shell::RetireLogins`: folder deleted at the next launch), needs its first CI build and a run. iOS deletes the store right after closing the space, which WebKit may refuse as "in use"; check, and empty it first if so. |
 | 2026-12-23 | New-tab links with tracking parameters or http:// no longer replace the page they are on (`audit-fixes`: `loadsHere`) | iOS | `WebTab.decidePolicyFor` treats a missing target frame as the main frame, as the Mac did. Chromium opens such tabs itself (`OnBeforePopup`): not affected. |
 | 2026-12-23 | An unreadable history.json (and settings.json) is copied aside before it is replaced; clearing history deletes the copies (`audit-fixes`) | Chromium (history only), iOS | Chromium already does it for settings. iOS: `LocalStores`. |
