@@ -2629,6 +2629,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
         }
+        if let base = env["SORREL_SAMENAMETEST"], let dir = env["SORREL_DOWNLOADS"] {
+            // Six downloads offered under one name at the same moment (tools/same-name-server.py holds its answers
+            // until all six have asked; each body is its own number). Every one must be saved, whole, under its own name.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                guard let opener = self.store.selected?.page else { log("samename: opener expected=true got=false"); return }
+                Engine.shared.testAllowDownloads(from: "127.0.0.1")
+                for i in 1...6 { Engine.shared.openBlockedPopup(URLRequest(url: URL(string: base + "/file?" + String(i))!), from: opener) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+                    let files = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.lowercased().hasPrefix("report") }.sorted()
+                    let bodies = files.compactMap { try? String(contentsOfFile: dir + "/" + $0, encoding: .utf8) }.sorted()
+                    log("samename: saved expected=6 got=\(files.count)")
+                    log("samename: each file its own expected=123456 got=\(bodies.joined())")
+                    log("samename: failed downloads expected=0 got=\(Engine.shared.downloads.filter { $0.state == .failed }.count) | \(files)")
+                }
+            }
+        }
         if let base = env["SORREL_DLTABTEST"].flatMap(URL.init(string:)), let dir = env["SORREL_DOWNLOADS"] {
             // A tab a page opens only to deliver a file (D2L's downloads) closes once the download has its answer,
             // as in Safari; one showing a page stays; a tab the person opened stays; a refused download's tab closes

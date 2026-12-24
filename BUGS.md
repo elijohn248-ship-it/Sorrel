@@ -20,6 +20,13 @@ From the branches merged into `cx-baseline` (2026-11-30); full entries and every
 
 ## Recent Mac WebKit fixes
 
+### Two downloads with the same name at the same moment: one was lost (fixed 2026-12-24, branch `download-names`)
+
+- **Repro:** `SORREL_SAMENAMETEST` with `tools/same-name-server.py`: six downloads named Report.pdf / report.pdf, answered together.
+- **Expected:** six files, "Report.pdf" to "Report 6.pdf". **Actual:** five files and one failed download, in 3 of 3 runs. Nothing was overwritten.
+- **Cause and fix:** `Engine.chooseDestination` only avoided names already on disk, and a download that has just been given a name has no file yet. Names given to running downloads now count as taken, ignoring case.
+- **Editions:** Mac. Chromium and iOS: PARITY.md.
+
 ### Audit fixes (fixed 2026-12-23, branch `audit-fixes`, owner check pending)
 
 - **Every sidebar row the list scrolls past stays highlighted (owner report).** Expected: only the row under the cursor. Cause: AppKit sends no "exited" for a tracking area replaced while the row moves, so rows stayed hovered. `SidebarRowView.dropStaleHover` now checks the cursor on scrolling and on tracking-area updates. `SORREL_ROWHOVERTEST` replays the event order with a stand-in cursor. Editions: Mac (AppKit only).
