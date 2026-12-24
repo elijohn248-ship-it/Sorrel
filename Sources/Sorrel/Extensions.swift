@@ -285,6 +285,11 @@ final class Extensions: NSObject {
         return installed.first?.url
     }
 
+    /// A check that never got an answer (no connection) is due again in 6 hours, not in 3 days.
+    private static func checkAgainSoon(_ stamp: URL) {
+        try? FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(6 * 3600 - 3 * 86400)], ofItemAtPath: stamp.path)
+    }
+
     /// Looks for a newer official uBlock Origin Lite release and fetches it. It is used from the next launch.
     func updateBlockerIfNeeded(force: Bool = false, completion: ((String) -> Void)? = nil) {
         // Test runs never reach outside services on their own (see CLAUDE.md, Testing).
@@ -304,7 +309,8 @@ final class Extensions: NSObject {
         let session = URLSession(configuration: .ephemeral)
         var request = URLRequest(url: URL(string: "https://api.github.com/repos/uBlockOrigin/uBOL-home/releases/latest")!, timeoutInterval: 30)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        session.dataTask(with: request) { data, _, _ in
+        session.dataTask(with: request) { data, _, error in
+            if error != nil { Self.checkAgainSoon(stamp) }
             func finish(_ message: String) { DispatchQueue.main.async { completion?(message) } }
             guard let data, let release = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let tag = release["tag_name"] as? String, let assets = release["assets"] as? [[String: Any]] else {
@@ -315,6 +321,11 @@ final class Extensions: NSObject {
                 finish("uBlock Origin Lite is up to date (\(have))")
                 return
             }
+            // Fetched earlier, and waiting for the next launch.
+            if Self.manifestVersion(at: self.blockerHome.appendingPathComponent("ubol-\(tag)", isDirectory: true)) == tag {
+                finish("uBlock Origin Lite \(tag) is ready and will be used the next time Birch opens")
+                return
+            }
             // Only the official release location is accepted.
             let prefix = "https://github.com/uBlockOrigin/uBOL-home/releases/download/"
             guard let link = assets.compactMap({ $0["browser_download_url"] as? String })
@@ -322,7 +333,8 @@ final class Extensions: NSObject {
                 finish("The new uBlock Origin Lite release has no build Birch can use yet")
                 return
             }
-            session.downloadTask(with: url) { file, response, _ in
+            session.downloadTask(with: url) { file, response, error in
+                if error != nil { Self.checkAgainSoon(stamp) }
                 guard let file, (response as? HTTPURLResponse)?.statusCode == 200 else {
                     finish("Couldn’t download the uBlock Origin Lite update")
                     return
@@ -358,11 +370,11 @@ final class Extensions: NSObject {
 
     /// Where a Chrome Web Store extension is fetched from. Tests point SORREL_CRX_DIR at a folder of <id>.crx files
     /// (the store itself is off limits to tests).
-    private static func chromeStoreSource(for id: String) -> URL {
+    static func chromeStoreSource(for id: String) -> URL {
         if let dir = ProcessInfo.processInfo.environment["SORREL_CRX_DIR"] {
             return URL(fileURLWithPath: dir).appendingPathComponent("\(id).crx")
         }
-        return URL(string: "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=131.0.0.0&acceptformat=crx2,crx3&x=id%3D\(id)%26installsource%3Dondemand%26uc")!
+        return URL(string: "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=\(Engine.chromeVersion)&acceptformat=crx2,crx3&x=id%3D\(id)%26installsource%3Dondemand%26uc")!
     }
 
     /// Fetches a Chrome Web Store extension and unpacks it into `dest` (replacing whatever is there).
@@ -376,21 +388,23 @@ final class Extensions: NSObject {
         let source = Self.chromeStoreSource(for: id)
         // Second safeguard: whatever asks (update check or a new install), a test run never contacts the store.
         if isTestProfile && !source.isFileURL { fail("Test runs never contact the Chrome Web Store (use SORREL_CRX_DIR)"); return }
-        URLSession(configuration: .ephemeral).dataTask(with: source) { data, response, _ in
+        URLSession(configuration: .ephemeral).dataTask(with: source) { data, response, error in
+            if let error, !source.isFileURL {
+                DispatchQueue.main.async { completion(.failure(error)) }   // no connection: its own words say so
+                return
+            }
             let status = (response as? HTTPURLResponse)?.statusCode ?? (source.isFileURL ? 200 : 0)
             guard let data, status == 200, data.count > 16, data.prefix(4) == Data("Cr24".utf8) else {
                 fail("The Chrome Web Store didn’t return that extension. It may have been removed, or need a paid account.")
                 return
             }
-            // A .crx file is a zip with a signed header in front. Skip the header to reach the zip.
-            func u32(_ offset: Int) -> Int { Int(data.subdata(in: offset..<offset + 4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }.littleEndian) }
-            let version = u32(4)
-            let zipStart = version == 2 ? 16 + u32(8) + u32(12) : 12 + u32(8)
-            guard zipStart < data.count else { fail("That extension file couldn’t be read."); return }
+            let archive: Data
+            do { archive = try ChromePackage.archive(data, expectedID: id) }
+            catch { fail("The extension’s publisher or signature couldn’t be verified."); return }
             let fm = FileManager.default
             let zip = fm.temporaryDirectory.appendingPathComponent("sorrel-\(id)-\(UUID().uuidString).zip")
             do {
-                try data.subdata(in: zipStart..<data.count).write(to: zip)
+                try archive.write(to: zip)
                 defer { try? fm.removeItem(at: zip) }
                 try? fm.removeItem(at: dest)
                 try fm.createDirectory(at: dest, withIntermediateDirectories: true)
@@ -405,6 +419,10 @@ final class Extensions: NSObject {
                     try? fm.removeItem(at: dest)
                     fail("That download wasn’t a usable extension.")
                     return
+                }
+                // Retain authenticated bytes for re-verification and fresh extraction at activation.
+                if dest.pathExtension == "update" {
+                    try data.write(to: dest.appendingPathComponent(".sorrel-package.crx"), options: .atomic)
                 }
                 DispatchQueue.main.async { completion(.success(got)) }
             } catch {
@@ -457,6 +475,25 @@ final class Extensions: NSObject {
                running.isLoaded {
                 continue   // next launch
             }
+            // Discard legacy unsigned staging folders. Reconstruct from verified bytes so neither
+            // stale staged files nor an archive modified after download can become an update.
+            do {
+                let id = String(name.dropFirst("chrome-".count))
+                guard name.hasPrefix("chrome-") else { throw ChromePackage.Invalid.package }
+                let data = try Data(contentsOf: pending.appendingPathComponent(".sorrel-package.crx"))
+                let archive = try ChromePackage.archive(data, expectedID: id)
+                let zip = fm.temporaryDirectory.appendingPathComponent("sorrel-activate-\(UUID().uuidString).zip")
+                try archive.write(to: zip)
+                defer { try? fm.removeItem(at: zip) }
+                try fm.removeItem(at: pending)
+                try fm.createDirectory(at: pending, withIntermediateDirectories: true)
+                let unzip = Process()
+                unzip.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+                unzip.arguments = ["-x", "-k", zip.path, pending.path]
+                try unzip.run(); unzip.waitUntilExit()
+                guard unzip.terminationStatus == 0 else { throw ChromePackage.Invalid.package }
+                try? fm.removeItem(at: pending.appendingPathComponent("_metadata"))
+            } catch { try? fm.removeItem(at: pending); continue }
             guard let newVersion = Self.manifestVersion(at: pending) else { try? fm.removeItem(at: pending); continue }
             if let old = Self.manifestVersion(at: live), !Self.version(newVersion, isNewerThan: old) {
                 try? fm.removeItem(at: pending)   // already current (reinstalled by hand, say)
@@ -511,6 +548,7 @@ final class Extensions: NSObject {
                 defer { group.leave() }
                 switch result {
                 case .failure(let error):
+                    if (error as NSError).domain == NSURLErrorDomain { Self.checkAgainSoon(stamp) }
                     results.append("\(entry.name): \(error.localizedDescription)")
                 case .success(let got):
                     if Self.version(got, isNewerThan: newest) {

@@ -1,9 +1,11 @@
 #include <algorithm>
 #include <cstdio>
+#include <filesystem>
 
 #include "core/codec.h"
 #include "core/lifecycle.h"
 #include "core/memory_pressure.h"
+#include "core/retired_logins.h"
 #include "core/state_file.h"
 #include "core/store.h"
 
@@ -396,7 +398,37 @@ void SpaceDeletion() {
 
 }  // namespace
 
+namespace {
+
+// Separate logins of deleted Spaces (core/retired_logins.h).
+void RetiredSpaceLogins() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("birch-retired-" + NewUuid());
+  const std::string profile = dir.string();
+  const std::string gone = NewUuid(), kept = NewUuid(), other = NewUuid();
+  for (const std::string& id : {gone, kept, other}) {
+    fs::create_directories(dir / "Chromium" / ("Space-" + id) / "Network");
+  }
+  Check("nothing retired, nothing deleted", DeleteRetiredLogins(profile, {}) == 0);
+  Check("a name that is no UUID is refused", !RetireLogins(profile, "../../x"));
+  Check("two sets of logins retired",
+        RetireLogins(profile, gone) && RetireLogins(profile, kept));
+  Check("only the unused set is deleted", DeleteRetiredLogins(profile, {kept}) == 1 &&
+        !fs::exists(dir / "Chromium" / ("Space-" + gone)) &&
+        fs::exists(dir / "Chromium" / ("Space-" + kept)));
+  Check("logins never retired are untouched",
+        fs::exists(dir / "Chromium" / ("Space-" + other)));
+  Check("the list is finished", !fs::exists(dir / "retired-logins.txt") &&
+        DeleteRetiredLogins(profile, {}) == 0 &&
+        fs::exists(dir / "Chromium" / ("Space-" + kept)));
+  std::error_code error;
+  fs::remove_all(dir, error);
+}
+
+}  // namespace
+
 int main() {
+  RetiredSpaceLogins();
   FreeUpMemoryAndPressure();
   SidebarEditing();
   SpaceDeletion();

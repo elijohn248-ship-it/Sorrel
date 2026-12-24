@@ -308,15 +308,16 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     /// Opened from a page without asking, but only when the person clicked the link.
     private static let quietExternalSchemes: Set<String> = ["mailto", "tel", "sms", "facetime", "facetime-audio"]
 
-    /// What the few sites in `Extensions.isChromeCompanionSite` see. Chrome's user agent carries only its
+    /// The Chrome version the few sites in `Extensions.isChromeCompanionSite` and the Chrome Web Store see. Chrome's user agent carries only its
     /// major version, and a fixed number ages into sites' "update your browser" warnings, so it is
     /// counted from Chrome 142 (2025-10-28) at one release per 31 days: Chrome ships every 4 weeks with
     /// longer gaps at holidays, so this stays current or slightly behind, never ahead.
-    static let chromeUserAgent: String = {
+    static let chromeVersion: String = {
         let anchor = Date(timeIntervalSince1970: 1_761_609_600) // 2025-10-28 00:00 UTC
         let days = max(0, Int(Date().timeIntervalSince(anchor) / 86_400))
-        return "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/\(142 + days / 31).0.0.0 Safari/537.36"
+        return "\(142 + days / 31).0.0.0"
     }()
+    static let chromeUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/\(chromeVersion) Safari/537.36"
 
     /// The Safari version Sorrel presents ("Version/<this> Safari/605.1.15"), so sites treat it exactly
     /// like the Safari on this Mac. It is read from the installed Safari, which always runs on the same
@@ -539,6 +540,9 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         guard let url = navigationAction.request.url else { decisionHandler(.allow); return }
         let scheme = (url.scheme ?? "").lowercased()
         let isMain = navigationAction.targetFrame?.isMainFrame ?? true
+        // No target frame = the link opens a new tab. Whatever restarts a load (clean address, https, Chrome's
+        // identity) is left to that tab's own first request: here it would replace the page the link is on.
+        let loadsHere = isMain && navigationAction.targetFrame != nil
         let id = ObjectIdentifier(webView)
 
         if isMain, let ownPage = internalLoads[id], ownPage == url {
@@ -581,7 +585,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             decisionHandler(.cancel)
             return
         }
-        if isMain, scheme.hasPrefix("http") {
+        if loadsHere, scheme.hasPrefix("http") {
             Blocker.shared.willNavigate(toHost: url.host, controller: webView.configuration.userContentController)
             // A Chrome extension's own website expects Chrome. Everywhere else Sorrel stays Safari.
             let wantsChrome = Extensions.shared.isChromeCompanionSite(url)
@@ -609,7 +613,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
                 return
             }
         }
-        if isMain, scheme == "http", Settings.current.httpsFirst,
+        if loadsHere, scheme == "http", Settings.current.httpsFirst,
            (navigationAction.request.httpMethod ?? "GET") == "GET",
            let host = url.host?.lowercased(), Self.canUpgrade(url), !insecureAllowed.contains(host) {
             decisionHandler(.cancel)
@@ -627,7 +631,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             }
             return
         }
-        if isMain, Settings.current.stripTrackingParameters,
+        if loadsHere, Settings.current.stripTrackingParameters,
            (navigationAction.request.httpMethod ?? "GET") == "GET",
            navigationAction.navigationType == .linkActivated || navigationAction.navigationType == .other,
            let cleaned = URLCleaner.clean(url) {

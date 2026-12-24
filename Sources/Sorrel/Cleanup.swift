@@ -81,6 +81,11 @@ enum Cleanup {
         }
         guard !types.isEmpty else { completion(); return }
         let group = DispatchGroup()
+        if kinds.contains(.siteData), since == .distantPast {
+            // Logins of spaces deleted before Birch removed them with the space.
+            group.enter()
+            RetiredLogins.retireLeftovers { group.leave() }
+        }
         for s in stores {
             group.enter()
             s.removeData(ofTypes: types, modifiedSince: since) { group.leave() }
@@ -338,5 +343,71 @@ enum Cleanup {
         let tabs = "\(slept) tab\(slept == 1 ? "" : "s") asleep"
         guard let freed, freed > 0 else { return tabs }
         return tabs + " · about " + memory(freed) + " of memory freed"
+    }
+}
+
+/// The separate cookies and site data of spaces that were deleted, or that went back to the shared logins.
+/// They are emptied at once. The empty store itself goes later: WebKit refuses to delete one that this run of the
+/// app has used ("Data store is in use", even long after its pages closed), so each is written down first
+/// (retired-logins.json) and deleted at the next launch.
+enum RetiredLogins {
+    private static var file: URL { Paths.support.appendingPathComponent("retired-logins.json") }
+    private static var busy: Set<UUID> = []
+
+    static var waiting: [UUID] {
+        (try? JSONDecoder().decode([UUID].self, from: Data(contentsOf: file))) ?? []
+    }
+    private static func save(_ ids: [UUID]) {
+        if ids.isEmpty { try? FileManager.default.removeItem(at: file); return }
+        if let data = try? JSONEncoder().encode(ids) { try? data.write(to: file, options: .atomic) }
+    }
+
+    /// Deletes a store. Test runs keep everything in memory and must never delete a real one: they set their own.
+    static var remove: (UUID, @escaping (Error?) -> Void) -> Void = { id, done in
+        if isTestProfile { done(nil); return }
+        _ = WKWebsiteDataStore.default()   // starts WebKit: before that, deleting a store crashes the app
+        WKWebsiteDataStore.remove(forIdentifier: id) { error in DispatchQueue.main.async { done(error) } }
+    }
+
+    /// Empties a store that may still be in use. Tests: see `remove`.
+    static var empty: (UUID) -> Void = { id in
+        if isTestProfile { return }
+        WKWebsiteDataStore(forIdentifier: id).removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
+    }
+
+    static func retire(_ id: UUID) {
+        guard !inUse(id) else { return }   // imported spaces can share one set of logins
+        if !waiting.contains(id) { save(waiting + [id]) }
+        empty(id)
+        // Again once the pages that were just closed have written their last.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { if !inUse(id) { empty(id) } }
+    }
+
+    private static func inUse(_ id: UUID) -> Bool { Store.profile.state.spaces.contains { $0.profileID == id } }
+
+    static func sweep() {
+        for id in waiting where !busy.contains(id) {
+            // Birch stopped before the space's removal was saved: the space is back, and keeps its logins.
+            if inUse(id) { save(waiting.filter { $0 != id }); continue }
+            busy.insert(id)
+            remove(id) { error in
+                busy.remove(id)
+                if error == nil { save(waiting.filter { $0 != id }) }
+            }
+        }
+    }
+
+    /// Clear Browsing Data ▸ cookies, all time: also every store no space uses any more.
+    static func retireLeftovers(completion: @escaping () -> Void) {
+        if isTestProfile { completion(); return }
+        _ = WKWebsiteDataStore.default()   // as in `remove`
+        WKWebsiteDataStore.fetchAllDataStoreIdentifiers { ids in
+            DispatchQueue.main.async {
+                let old = ids.filter { !inUse($0) && !waiting.contains($0) }
+                if !old.isEmpty { save(waiting + old) }
+                sweep()
+                completion()
+            }
+        }
     }
 }

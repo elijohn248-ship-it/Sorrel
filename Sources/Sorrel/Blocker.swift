@@ -440,6 +440,21 @@ final class Blocker {
         }
     }
 
+    /// Failed downloads in a row, and when the next try is due.
+    private var failures = 0
+    private var retryAt = Date.distantPast
+
+    /// Called every few minutes: fetches lists that never arrived, and refreshes old ones while Birch stays open.
+    /// After a failure it waits 4 minutes, then 8, 16, … up to 6 hours.
+    func refreshIfDue(now: Date = Date()) {
+        guard Settings.current.blockAds, !isUpdating, now >= retryAt else { return }
+        if lists.isEmpty || Set(meta.sources) != Set(wantedSources.map { $0.id }) {
+            start()
+        } else if now.timeIntervalSince(meta.updated ?? .distantPast) > 4 * 86400 {
+            update()
+        }
+    }
+
     private func lookUp(_ ids: ArraySlice<String>, found: [WKContentRuleList], completion: @escaping ([WKContentRuleList]) -> Void) {
         guard let id = ids.first else { completion(found); return }
         store.lookUpContentRuleList(forIdentifier: id) { [weak self] list, _ in
@@ -468,11 +483,15 @@ final class Blocker {
     }
 
     private func download(_ sources: ArraySlice<Source>, texts: [String], completion: @escaping ([String]) -> Void) {
-        guard let source = sources.first, let url = URL(string: source.url) else { completion(texts); return }
+        guard let source = sources.first, var url = URL(string: source.url) else { completion(texts); return }
+        // Testing: <id>.txt files in a folder stand in for the list servers.
+        if isTestProfile, let dir = ProcessInfo.processInfo.environment["SORREL_LIST_DIR"] {
+            url = URL(fileURLWithPath: dir).appendingPathComponent(source.id + ".txt")
+        }
         var req = URLRequest(url: url, timeoutInterval: 60)
         req.httpShouldHandleCookies = false
         session.dataTask(with: req) { [weak self] data, response, _ in
-            let ok = (response as? HTTPURLResponse)?.statusCode == 200
+            let ok = (response as? HTTPURLResponse)?.statusCode == 200 || (url.isFileURL && data != nil)
             let text = (ok ? data : nil).flatMap { String(data: $0, encoding: .utf8) }
             DispatchQueue.main.async {
                 // A real list is tens of thousands of lines; anything tiny is an error page.
@@ -566,6 +585,8 @@ final class Blocker {
     private func finish(error: String?, completion: ((Bool) -> Void)?) {
         isUpdating = false
         lastError = error
+        failures = error == nil ? 0 : failures + 1
+        retryAt = error == nil ? .distantPast : Date().addingTimeInterval(min(6 * 3600, 240 * pow(2, Double(min(failures, 10) - 1))))
         changed()
         completion?(error == nil)
     }
