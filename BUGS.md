@@ -31,6 +31,16 @@ From the branches merged into `cx-baseline` (2026-11-30); full entries and every
 - **The Chrome Web Store was told Chrome 131.** It now gets the same date-based version as companion sites (`Engine.chromeVersion`).
 - **Editions:** Mac. The login clean-up was also written for Chromium (`core/retired_logins`); **CI must build it**: only the core part was compiled and tested here. Others: PARITY.md.
 
+### A site that needs a smartcard said "The network connection was lost" (fixed 2026-12-23, branch `cert-message`, owner check pending)
+
+- **Repro:** without a smartcard, open a site that requires a client certificate (`https://citrixaccesspiv.va.gov/`).
+- **Expected:** the page says the site needs a smartcard or certificate.
+- **Actual:** the general error page with "The network connection was lost", as if the internet were down.
+- **Cause and fix:** the server asks for a certificate during the TLS handshake and hangs up without one; the system reports only a lost connection. `Engine` now notes which host asked (`certificateAsks`) and `showError` shows its own page when that same host then drops the connection (`needsCertificate`). The certificate request itself is still answered by the system's default handling, so nothing new is sent or trusted.
+- **Verified:** that site by `https://` and `http://`, and Try again; a dropped connection with no certificate request keeps the general page; a site that only optionally asks (`client.badssl.com`) still shows its own page; `SORREL_SECTEST` identical to before; 3 build warnings, as before. **Not verified:** a Mac with a real smartcard.
+- **Not included:** signing in with a smartcard. It needs a certificate picker and perhaps a new entitlement (owner approval).
+- **Editions:** Mac. Chromium and iOS: PARITY.md.
+
 ### ⇧⌘N opened a mini window instead of a private browser window (fixed 2026-12-22, branch `private-window`, owner check pending)
 
 - **Report (owner, 2026-12-22):** a new incognito tab makes a mini Birch, not a new window with a private space.

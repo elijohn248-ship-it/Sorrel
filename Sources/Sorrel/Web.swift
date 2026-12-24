@@ -298,6 +298,8 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     private var upgrades: [ObjectIdentifier: URL] = [:]
     /// Web view -> the http:// address offered by the "not secure" warning showing in it.
     private var insecureOffers: [ObjectIdentifier: URL] = [:]
+    /// Web view -> the host that asked for a certificate (often from a smartcard) while its page was opening.
+    private var certificateAsks: [ObjectIdentifier: String] = [:]
     /// Sites the person chose to open without encryption, until Sorrel quits.
     private var insecureAllowed: Set<String> = []
     /// Site + scheme pairs the person let open another app, until Sorrel quits.
@@ -687,6 +689,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         // An https:// upgrade that got this far worked.
         let id = ObjectIdentifier(webView)
         internalLoads[id] = nil
+        certificateAsks[id] = nil
         // Anything other than the not-secure warning itself ends its offer to continue.
         if let offer = insecureOffers[id], webView.url?.absoluteString != offer.absoluteString { insecureOffers[id] = nil }
         // A new page starts with a clean slate for dialogs and blocked pop-ups.
@@ -722,6 +725,10 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
                  completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         let method = challenge.protectionSpace.authenticationMethod
+        if method == NSURLAuthenticationMethodClientCertificate {
+            // The system still answers it (below); this only lets showError explain a refusal.
+            certificateAsks[ObjectIdentifier(webView)] = challenge.protectionSpace.host.lowercased()
+        }
         guard [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest, NSURLAuthenticationMethodNTLM].contains(method),
               challenge.previousFailureCount < 3 else {
             completionHandler(.performDefaultHandling, nil)
@@ -765,8 +772,14 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
         if e.domain == "WebKitErrorDomain" && (e.code == 102 || e.code == 204) { return }
         let failing = (e.userInfo[NSURLErrorFailingURLErrorKey] as? URL) ?? webView.url
-        // A plain http:// address Sorrel tried over https:// first, and the secure version failed.
         let id = ObjectIdentifier(webView)
+        let askedForCertificate = certificateAsks.removeValue(forKey: id)
+        if Self.needsCertificate(e, failingHost: failing?.host, askedBy: askedForCertificate) {
+            upgrades[id] = nil
+            showCertificateNeeded(for: failing, in: webView)
+            return
+        }
+        // A plain http:// address Sorrel tried over https:// first, and the secure version failed.
         if let tried = upgrades[id], failing?.scheme == "https", failing?.host?.lowercased() == tried.host?.lowercased() {
             upgrades[id] = nil
             showInsecureWarning(for: tried, in: webView)
@@ -795,6 +808,36 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
                 onclick="if(this.dataset.u)location.replace(this.dataset.u)">Try again</button></main>
         """
         loadInternalPage(html, baseURL: failing, in: webView)
+    }
+
+    /// The site wanted a certificate from this Mac and ended the connection without one. The system often reports
+    /// that only as a lost connection, so those errors count just when this same site had asked for a certificate.
+    static func needsCertificate(_ error: NSError, failingHost: String?, askedBy host: String?) -> Bool {
+        guard error.domain == NSURLErrorDomain else { return false }
+        switch error.code {
+        case NSURLErrorClientCertificateRequired, NSURLErrorClientCertificateRejected:
+            return true
+        case NSURLErrorNetworkConnectionLost, NSURLErrorSecureConnectionFailed:
+            return host != nil && failingHost?.lowercased() == host
+        default:
+            return false
+        }
+    }
+
+    private func showCertificateNeeded(for url: URL?, in webView: WKWebView) {
+        let address = Self.escapeHTML(url?.absoluteString ?? "")
+        let html = """
+        <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+        <title>Smartcard or certificate needed</title>\(Self.pageStyle)
+        <main><h1>This site needs a smartcard or certificate</h1>
+        <p>It asked for a certificate to prove who you are, usually from a smartcard such as a government ID badge,
+        and closed the connection because it didn’t accept one. Your internet connection is working.</p>
+        <p>Sorrel can’t choose a certificate for a site yet. If you have a smartcard, connect it and open this page
+        in Safari. If you don’t, look for another way to sign in on the site.</p>
+        <p>\(address)</p>
+        <button data-u="\(address)" onclick="if(this.dataset.u)location.replace(this.dataset.u)">Try again</button></main>
+        """
+        loadInternalPage(html, baseURL: url, in: webView)
     }
 
     // MARK: HTTPS-first
