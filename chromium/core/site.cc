@@ -222,17 +222,45 @@ std::optional<std::string> SiteKey(const std::optional<std::string>& host) {
   return out;
 }
 
+namespace {
+// Four numbers of at most three digits: an IPv4 address as Chromium writes it.
+bool IsNumericAddress(const std::string& host) {
+  int parts = 1, digits = 0;
+  for (char c : host) {
+    if (c == '.') {
+      if (digits == 0) return false;
+      ++parts;
+      digits = 0;
+    } else if (c >= '0' && c <= '9' && digits < 3) {
+      ++digits;
+    } else {
+      return false;
+    }
+  }
+  return parts == 4 && digits > 0;
+}
+}  // namespace
+
+std::optional<std::string> SiteSettingsKey(const std::optional<std::string>& host) {
+  return host && IsNumericAddress(*host) ? host : SiteKey(host);
+}
+
 bool SiteHostIsIn(const std::optional<std::string>& host,
                   const std::vector<std::string>& list) {
   if (!host || host->empty()) {
     return false;
   }
   std::string h = ToLowerAscii(*host);
+  const bool numeric = IsNumericAddress(h);
   std::optional<std::string> key = SiteKey(h);
   std::string brand = key ? Split(*key, '.')[0] : std::string();
   for (const std::string& raw : list) {
     std::string entry = TrimSpaces(ToLowerAscii(raw));
     if (entry.empty()) {
+      continue;
+    }
+    if (numeric) {
+      if (h == entry) return true;
       continue;
     }
     if (entry.find('.') != std::string::npos) {

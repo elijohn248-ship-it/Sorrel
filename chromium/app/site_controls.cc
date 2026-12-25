@@ -53,7 +53,7 @@ bool IsOff(const std::string& address_or_host, bool is_private) {
 bool SetOff(const std::string& address_or_host, bool off, bool is_private,
             std::string* site) {
   std::optional<std::string> host = HostOf(address_or_host);
-  std::optional<std::string> key = core::SiteKey(host);
+  std::optional<std::string> key = core::SiteSettingsKey(host);
   if (!host || !key || (!is_private && !g_settings)) {
     return false;
   }

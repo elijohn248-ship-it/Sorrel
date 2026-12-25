@@ -242,6 +242,23 @@ BIRCH_TEST_SCENARIO(asks) {
     Snap();
   });
 
+  // The page's own a.click(), without the person's click, is not a click. Before
+  // any real click here: Chromium counts a click for a few seconds after it.
+  EvalStep("script clicks a mailto: link", M, "n6b",
+           "(function(){var a=document.createElement('a');"
+           "a.href='mailto:script@example.com';document.body.appendChild(a);"
+           "a.click();return 'clicked'})()");
+  WaitCard("a scripted mailto: click asks", M, "card6b");
+  Then("scripted mailto asks", [] {
+    Expect("asks", "a mailto: link clicked by the page's script asks", "yes",
+           YesNo(Has(Value("card6b"), "mailto")));
+    Expect("asks", "and nothing opened", "0",
+           Delta(engine::Stats().apps_opened, g_base.apps_opened));
+  });
+  SidebarClickStep("Don't Open scripted mailto", M, "c6b", "#ask-deny");
+  WaitNoCard("card gone", M, "gone6b");
+  Then("count again", [] { Snap(); });
+
   // Clicked mail links go; the page's own navigation and other schemes ask.
   EvalStep("click a mailto: link", M, "n6",
            "(function(){var a=document.createElement('a');"

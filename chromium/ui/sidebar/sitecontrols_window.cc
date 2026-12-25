@@ -10,6 +10,7 @@
 #include "app/clear_data.h"
 #include "app/site_controls.h"
 #include "core/clear_data.h"
+#include "core/site.h"
 #include "core/site_controls.h"
 #include "engine/extensions/ubol_page.h"
 #include "platform/platform.h"
@@ -33,7 +34,7 @@ void MainWindow::PushSiteControls() {
     state.tab_id = *sel;
     state.can_toggle = true;
     state.off = app::site_controls::IsOff(*url, ctx_.is_private);
-    state.site = core::SiteKeyOf(*url);
+    state.site = core::SiteSettingsKey(core::UrlHost(*url)).value_or(std::string());
     state.built_in =
         ctx_.is_private || ctx_.store->CurrentSpace(ctx_.session).profile_id.has_value();
     state.is_private = ctx_.is_private;

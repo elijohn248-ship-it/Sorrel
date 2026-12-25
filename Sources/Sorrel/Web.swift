@@ -579,7 +579,12 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         if !["http", "https", "about", "blob", "data", "file", "javascript"].contains(scheme),
            !Extensions.shared.isExtensionURL(url) {
             // mailto:, zoommtg:, facetime: and friends belong to other apps. Pages must ask first.
-            if isMain { openInOtherApp(url, from: webView, clicked: navigationAction.navigationType == .linkActivated) }
+            // A page's own a.click() is reported as .linkActivated too, so WebKit's gesture flag must agree. If a later
+            // WebKit drops the flag, clickOpenedWindow says no and Birch asks.
+            if isMain {
+                openInOtherApp(url, from: webView, clicked: navigationAction.navigationType == .linkActivated
+                               && Self.clickOpenedWindow(navigationAction))
+            }
             decisionHandler(.cancel)
             return
         }
@@ -916,6 +921,9 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
 
     /// What a quiet test saw instead of a prompt.
     private(set) var lastExternalPrompt: String?
+    /// What a quiet test would have handed to another app without asking (scheme only; nothing is opened).
+    private(set) var lastExternalOpen: String?
+    func testForgetExternal() { lastExternalPrompt = nil; lastExternalOpen = nil }
 
     /// A page wants to open another app (zoommtg:, vscode:, …). Clicked mail and phone links just go;
     /// everything else asks, once per site and app until Sorrel quits.
@@ -928,6 +936,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         let site = webView.url?.host?.lowercased() ?? ""
         let key = site + "|" + scheme
         if externalGrants.contains(key) || (clicked && Self.quietExternalSchemes.contains(scheme)) {
+            if isQuietTest { lastExternalOpen = scheme; return }   // testing: record, never open
             NSWorkspace.shared.open(url)
             return
         }
@@ -997,7 +1006,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     /// to WebKit as before (silent), rather than guessing.
     static let decidesPopups = WKNavigationAction.instancesRespond(to: NSSelectorFromString("_isUserInitiated"))
 
-    /// WebKit's own answer to "did a click (or key press) allow this window?": true within its gesture rules
+    /// WebKit's own answer to "did a click (or key press) allow this window (or this link to another app)?": true within its gesture rules
     /// (the click itself, short timers, a quick fetch), false once that has run out (measured: 1.5 s later).
     static func clickOpenedWindow(_ action: WKNavigationAction) -> Bool {
         let sel = NSSelectorFromString("_isUserInitiated")

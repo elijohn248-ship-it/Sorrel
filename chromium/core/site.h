@@ -28,7 +28,12 @@ std::string PunycodeHost(const std::string& host);
 // when the last is 2 characters and the second-last is co/com/org/net/ac/
 // gov/edu, otherwise the last 2. Empty or missing host -> nullopt.
 std::optional<std::string> SiteKey(const std::optional<std::string>& host);
-// Site.host(_:isIn:) (Peek exclusions).
+// The key a per-site choice (pop-ups, blocking) is saved under: SiteKey, except
+// that a numeric address stays whole. SiteKey turns 192.168.0.1 and 10.0.0.1
+// both into "0.1", which would make different machines share one answer.
+std::optional<std::string> SiteSettingsKey(const std::optional<std::string>& host);
+// Site.host(_:isIn:) (Peek exclusions, pop-ups, blocking). A numeric address
+// matches only itself, so an old saved "0.1" covers no address any more.
 bool SiteHostIsIn(const std::optional<std::string>& host,
                   const std::vector<std::string>& list);
 // Site.display: only a leading "www." (any case) is removed.

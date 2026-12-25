@@ -2527,6 +2527,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
         }
+        if env["SORREL_APPLINKTEST"] != nil {
+            // Links to other apps (spec S11): a mail, phone, message or FaceTime link opens without asking only after
+            // a real click. A page's own a.click(), which WebKit also reports as an activated link, must ask, from
+            // the page or from a frame in it. The scripts run in the page itself: evaluateJavaScript would count as a
+            // click. Nothing is opened (Engine.lastExternalOpen records it). No network. Logs `applink:` expected/got.
+            let tab = self.store.newTab(url: "about:blank")
+            func frame(_ target: String) -> String {
+                "<iframe srcdoc=\"<a id=a target=\(target) href='mailto:someone@example.com'>x</a><script>setTimeout(()=>a.click(),300)</script>\"></iframe>"
+            }
+            func scripted(_ url: String) -> String { "<a id=a href='\(url)'>x</a><script>setTimeout(()=>a.click(),300)</script>" }
+            func real(_ url: String) -> String { "<a id=real href='\(url)' style='display:block;height:200px'>x</a>" }
+            // name, page, whether it gets a real click, expected answer
+            let cases: [(String, String, Bool, String)] = [
+                ("scripted mailto", scripted("mailto:someone@example.com"), false, "ask"),
+                ("scripted tel", scripted("tel:5550100"), false, "ask"),
+                ("scripted sms", scripted("sms:5550100"), false, "ask"),
+                ("scripted facetime", scripted("facetime:someone@example.com"), false, "ask"),
+                ("scripted mailto in a new tab", scripted("mailto:someone@example.com").replacingOccurrences(of: "<a ", with: "<a target=_blank "), false, "ask"),
+                ("scripted mailto in a frame, to the page", frame("_top"), false, "ask"),
+                ("scripted mailto in a frame, to a new tab", frame("_blank"), false, "ask"),
+                ("clicked mailto", real("mailto:someone@example.com"), true, "open"),
+                ("clicked sms", real("sms:5550100"), true, "open"),
+            ]
+            func realClick(_ wv: WKWebView) {
+                guard let w = wv.window else { return }
+                let p = wv.convert(NSPoint(x: 60, y: wv.isFlipped ? 60 : wv.bounds.height - 60), to: nil)
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    if let e = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                        type == .leftMouseDown ? wv.mouseDown(with: e) : wv.mouseUp(with: e)
+                    }
+                }
+            }
+            func run(_ i: Int) {
+                guard i < cases.count, let wv = tab.page?.webView else {
+                    // Per-site choices keep a numeric address whole: 192.168.0.1 and 10.0.0.1 are different sites.
+                    SiteRules.set(.scriptsOff, true, for: "192.168.0.1")
+                    Engine.shared.allowPopups(on: "192.168.0.1")
+                    let own = SiteRules.applies(.scriptsOff, to: "192.168.0.1") && Engine.shared.popupsAllowed(on: "192.168.0.1")
+                    let other = SiteRules.applies(.scriptsOff, to: "10.0.0.1") || Engine.shared.popupsAllowed(on: "10.0.0.1")
+                    log("applink: numeric address keeps its own choice expected=true got=\(own)")
+                    log("applink: another numeric address shares it expected=false got=\(other)")
+                    log("applink: done")
+                    NSApp.terminate(nil)
+                    return
+                }
+                let (name, html, click, expected) = cases[i]
+                Engine.shared.testForgetExternal()
+                wv.loadHTMLString("<!doctype html><body style='margin:0'>" + html, baseURL: URL(string: "https://example.org/")!)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    if click { realClick(wv) }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                        let got = Engine.shared.lastExternalOpen != nil ? "open" : Engine.shared.lastExternalPrompt != nil ? "ask" : "nothing"
+                        log("applink: \(name) expected=\(expected) got=\(got)")
+                        run(i + 1)
+                    }
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { run(0) }
+        }
         if let spec = env["SORREL_QTNTEST"], let file = URL(string: spec), let dir = env["SORREL_DOWNLOADS"] {
             // Download marking: the same file from a normal tab and a private window. Both must end with Safari's
             // quarantine flags (0083: downloaded, by a sandboxed app, without the hard 0x0004 bit); only the normal

@@ -4,6 +4,8 @@ Snapshot from supplied documentation (latest recorded publication 2026-11-26). V
 
 ## Mac WebKit
 
+- **Scripted clicks on mail and phone links (2026-12-24, branch `claude/agitated-bun-b8a52d` from `main` d26c7a4, local, not pushed or merged):** they now ask first on the Mac (BUGS.md). Includes an unbuilt Chromium fix for numeric addresses.
+
 - **Ad blocking controls and YouTube (2026-12-24, branch `shields` from `main` 58b637b, worktree `~/sorrel-shields`, local, not pushed or merged):** Settings ▸ Ad Blocking and two site panel switches (Block ads and trackers, JavaScript). `BlockerLink` sends uBlock Origin Lite the messages its own dashboard sends, so Birch's switch, strength, extra lists and exceptions now reach it (before, they only changed Birch's own lists). `YouTube.swift`: uBOL's unmodified page script runs on YouTube in private windows, where extensions can't; background videos aren't stopped by "Continue watching?"; Shorts and suggestions can be hidden. `SiteRules`: a private window's per-site choices stay in memory. Verified: `SORREL_SHIELDTEST`, `SORREL_YOUTUBETEST`, settings 33, popup 65, private 26, memory 17, media, SECTEST same as `main`. Not done: `spec/visual/` not regenerated for the new Settings page; owner check pending.
 
 - **Audit fixes (2026-12-23, branch `audit-fixes` from `main` 9409047, local, not pushed or merged):** six audit bugs and the sidebar hover highlight (BUGS.md). Includes an unbuilt Chromium part. Owner check pending.

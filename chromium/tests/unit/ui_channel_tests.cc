@@ -14,6 +14,7 @@
 #include "core/json.h"
 #include "core/keybindings.h"
 #include "core/settings_edit.h"
+#include "core/site.h"
 #include "core/site_panel.h"
 #include "core/ui_channel.h"
 #include "core/zoom_store.h"
@@ -1104,6 +1105,20 @@ int main() {
       const bool removed = birch::core::settings_edit::ListRemove(&st, "popupAllowedSites", "example.com");
       Check("ListRemove popupAllowedSites", "1|0", std::string(removed ? "1" : "0") + "|" +
                                                      std::to_string(st.popupAllowedSites.size()));
+    }
+    // Numeric addresses keep per-site choices apart (SiteKey makes both "0.1").
+    {
+      auto key = [](const char* h) { return birch::core::SiteSettingsKey(std::string(h)).value_or("none"); };
+      auto in = [](const char* h, const char* entry) {
+        return std::string(birch::core::SiteHostIsIn(std::string(h), {entry}) ? "yes" : "no");
+      };
+      Check("settings key of a numeric address", "192.168.0.1", key("192.168.0.1"));
+      Check("settings key of a name", "example.com", key("www.example.com"));
+      Check("settings key of a name with numbers", "0.example", key("192.168.0.example"));
+      Check("a numeric address matches itself", "yes", in("192.168.0.1", "192.168.0.1"));
+      Check("another numeric address doesn't", "no", in("10.0.0.1", "192.168.0.1"));
+      Check("an old shortened entry matches no address", "no|no", in("10.0.0.1", "0.1") + "|" + in("192.168.0.1", "0.1"));
+      Check("names still cover subdomains", "yes", in("a.example.com", "example.com"));
     }
     // The facts the app sends.
     namespace sp = birch::core::site_panel;

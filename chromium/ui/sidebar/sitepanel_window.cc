@@ -88,7 +88,7 @@ void MainWindow::PushSitePanel(bool by_itself) {
   core::site_panel::State state;
   state.tab_id = *sel;
   const std::optional<std::string> host = core::UrlHost(*url);
-  state.site = core::SiteKey(host).value_or(std::string());
+  state.site = core::SiteSettingsKey(host).value_or(std::string());
   state.shown = core::SiteDisplay(host).value_or(std::string());
   state.secure = url->rfind("https://", 0) == 0;
   state.allowed = PopupsAllowedFor(*url);
@@ -161,7 +161,7 @@ void MainWindow::SitePanelAction(const core::ui_channel::Message& m) {
     platform::Log("site panel: a message for a panel that isn't showing ignored");
     return;
   }
-  const std::string key = core::SiteKey(core::UrlHost(*url)).value_or(std::string());
+  const std::string key = core::SiteSettingsKey(core::UrlHost(*url)).value_or(std::string());
   auto allow = [&](bool on) {
     if (ctx_.is_private) {
       if (on) {

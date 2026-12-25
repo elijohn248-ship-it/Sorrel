@@ -21,6 +21,20 @@ From the branches merged into `cx-baseline` (2026-11-30); full entries and every
 
 ## Recent Mac WebKit fixes
 
+### A page's own script could open Mail, Messages, Phone or FaceTime with no click and no question (fixed 2026-12-24, branch `claude/agitated-bun-b8a52d`)
+
+- **Repro:** `tools/applink-test.sh` (`SORREL_APPLINKTEST`; opens nothing, no network): a page runs `a.click()` on a `mailto:`, `tel:`, `sms:` or `facetime:` link, itself, into a new tab, or from an embedded frame.
+- **Expected (spec S11):** Birch asks first. **Actual:** 7 of 7 scripted cases went straight to the other app.
+- **Cause and fix:** WebKit reports a script's `a.click()` as `.linkActivated`, the same as a real one, and that alone counted as clicked. WebKit's gesture flag (`Engine.clickOpenedWindow`, already used for pop-ups) must now agree; if a later WebKit drops the flag, Birch asks. Really clicked links still open at once.
+- **Editions:** Mac fixed. Chromium not affected by reading the code (it uses Chromium's user-gesture flag); a scripted click was added to its `asks` test, not run yet. iOS fixed separately.
+
+### Chromium: numeric addresses ending in the same two numbers shared pop-up and blocking choices (fixed 2026-12-24, branch `claude/agitated-bun-b8a52d`, not built yet)
+
+- **Expected:** allowing pop-ups or switching blocking off on 192.168.0.1 covers that address only. **Actual:** the choice was saved as "0.1", which also matches 10.0.0.1.
+- **Fix:** `core::SiteSettingsKey` keeps a numeric address whole, and `SiteHostIsIn` matches one only exactly, so an old saved "0.1" no longer covers anything (choose again; the dead entry can be removed in Settings). `SiteKey` and the spec fixtures are unchanged.
+- **Editions:** Chromium. Mac not affected: it saves the full address (checked in `SORREL_APPLINKTEST`). iOS fixed separately.
+- **Checked:** `core/site.cc` compiled on the Mac and run against the new unit checks and the key, list, display and same-site cases of `site.json`. The app, its full unit tests and `BIRCH_TEST=asks` need a CI run.
+
 ### Two downloads with the same name at the same moment: one was lost (fixed 2026-12-24, branch `download-names`)
 
 - **Repro:** `SORREL_SAMENAMETEST` with `tools/same-name-server.py`: six downloads named Report.pdf / report.pdf, answered together.
