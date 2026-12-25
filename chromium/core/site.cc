@@ -242,6 +242,9 @@ bool IsNumericAddress(const std::string& host) {
 }  // namespace
 
 std::optional<std::string> SiteSettingsKey(const std::optional<std::string>& host) {
+  if (host && host->find(':') != std::string::npos) {
+    return ToLowerAscii(*host);  // IPv6, also one ending in an IPv4 address
+  }
   return host && IsNumericAddress(*host) ? host : SiteKey(host);
 }
 

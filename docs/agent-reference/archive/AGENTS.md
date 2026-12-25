@@ -365,7 +365,8 @@ Rules for every test run:
 | `SORREL_DOWNLOADS=<dir>` | Downloads go to a scratch folder |
 | `SORREL_FEATURETEST`, `SORREL_DAILYTEST` | Broad smoke tests (shortcuts, archive, private; sleep, downloads, history) |
 | `SORREL_SECTEST`, `SORREL_SECTEST2` | Security behaviour (HTTPS-first, warnings, private ⌘-click, data:, dialogs, downloads) |
-| `SORREL_APPLINKTEST` | Links to other apps: scripted clicks ask, real clicks on mail links open (recorded, never launched); numeric addresses keep separate choices and are forgotten separately. Run `tools/applink-test.sh` |
+| `SORREL_APPLINKTEST` | Links to other apps: scripted clicks ask, real clicks on mail links open (recorded, never launched); numeric addresses keep separate choices. Run `tools/applink-test.sh` |
+| `SORREL_FORGETTEST` | Forget This Site on IPv4, IPv6 and named sites clears only the chosen one. Run `tools/forget-test.sh` |
 | `SORREL_PEEKTEST`, `SORREL_HOVERTEST`, `SORREL_SPLITTEST`, `SORREL_SWIPETEST`, `SORREL_SPACEROWTEST`, `SORREL_TYPETEST`, `SORREL_THEMETEST`, `SORREL_CLEANTEST`, `SORREL_FLIGHTTEST`, `SORREL_DOWNLOADTEST`, `SORREL_IMPORTTEST`, `SORREL_GEOTEST` | Feature-specific end-to-end checks |
 | `SORREL_EXTTEST=1\|ui\|protonpass`, `SORREL_EXTDIAG=<id part>` | Extensions; passive diagnostics |
 | `SORREL_UPDATETEST=…` + `SORREL_UPDATE_FEED=file:///…` | The updater (or just run `tools/update-test.sh`) |

@@ -279,6 +279,10 @@ final class LibraryView: NSView {
         alert.alertStyle = .warning
         alert.messageText = "Forget \(site)?"
         alert.informativeText = "Birch removes its history, archived tabs, cookies, site data, cached files and zoom level, in every space. You will be signed out of it. Open tabs stay open."
+        if site.contains(":") {
+            // WebKit doesn't list local storage it keeps for IPv6 addresses (SORREL_FORGETTEST), so it can't be removed alone.
+            alert.informativeText += " Local storage for an address like this stays until you clear all site data in Clear Browsing Data."
+        }
         alert.addButton(withTitle: "Forget")
         alert.addButton(withTitle: "Cancel")
         let forget = {

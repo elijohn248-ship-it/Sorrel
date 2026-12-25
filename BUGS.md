@@ -30,9 +30,10 @@ From the branches merged into `cx-baseline` (2026-11-30); full entries and every
 
 ### Forget This Site on a numeric address also cleared other addresses (fixed 2026-12-24, branch `claude/agitated-bun-b8a52d`; Chromium not built yet)
 
-- **Repro:** `tools/applink-test.sh`: history, an archived tab, zoom and a cookie for 192.168.0.1 and 10.0.0.1, then forget 192.168.0.1.
-- **Expected:** 10.0.0.1 keeps everything. **Actual:** all four were gone, because both addresses shorten to "0.1".
-- **Fix:** Mac: `Site.forgetKey` keeps a numeric address whole, used wherever something is forgotten and in the question's wording. Chromium: `core::SiteKeyOf` does the same, which also lists each address by itself under Manage Website Data. `Site.key` / `SiteKey` are unchanged.
+- **Repro:** `tools/forget-test.sh` (`SORREL_FORGETTEST`, scratch profile, no network): history, an archived tab, zoom, icon, a cookie and local storage for two IPv4 addresses, two IPv6 addresses and named sites, then forget one at a time.
+- **Expected:** 10.0.0.1 keeps everything. **Actual:** its history, archived tab, zoom and cookie were gone too, because both addresses shorten to "0.1". Named sites are unchanged: forgetting www.example.com still covers example.com and its subdomains.
+- **Fix:** Mac: `Site.forgetKey` keeps a numeric address whole, used wherever something is forgotten and in the question's wording. Chromium: `core::SiteKeyOf` does the same, which also lists each address by itself under Manage Website Data. `Site.key` / `SiteKey` are unchanged. WebKit names its site-data records by the whole address, so they match exactly.
+- **Known limits:** WebKit keeps local storage for IPv6 addresses without listing it, so forgetting one can't remove it; the question says so, and clearing all site data does remove it (tested in memory only). Chromium: the command bar's Forget This Site does nothing for an IPv6 address, because the UI channel's site check (`ValidSite`) refuses colons; forgetting it from History or the Clear Browsing Data card should work. Allowing it is a channel change and needs the owner's OK.
 - **Editions:** Mac fixed and tested. Chromium: core code checked on the Mac, needs a CI run. iOS: check (PARITY.md).
 
 ### Chromium: numeric addresses ending in the same two numbers shared pop-up and blocking choices (fixed 2026-12-24, branch `claude/agitated-bun-b8a52d`, not built yet)

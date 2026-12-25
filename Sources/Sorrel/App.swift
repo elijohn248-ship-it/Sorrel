@@ -2527,6 +2527,93 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
         }
+        if env["SORREL_FORGETTEST"] != nil {
+            // Forget This Site (Site.forgetKey) on numeric addresses, IPv4 and IPv6, and on a named site: only the chosen
+            // one is cleared. Every host gets a page that stores a cookie and local storage in the test build's in-memory
+            // store (loadHTMLString, no network), plus history, an archived tab, zoom and an icon. Logs `forget:`
+            // expected/got, and WebKit's own names for its records. Known limit: WebKit keeps local storage for IPv6
+            // addresses but doesn't list it, so forgetting one leaves it; clearing all site data removes it.
+            let tab = self.store.newTab(url: "about:blank")
+            let hosts = ["192.168.0.1", "10.0.0.1", "[2001:db8::1]", "[2001:db8::2]", "www.example.com", "a.example.com", "example.org"]
+            func bare(_ h: String) -> String { h.trimmingCharacters(in: CharacterSet(charactersIn: "[]")) }
+            func icon(_ h: String) -> URL { Paths.favicons.appendingPathComponent(bare(h) + ".png") }
+            func states(_ done: @escaping ([String: String]) -> Void) {
+                Engine.store(for: nil).httpCookieStore.getAllCookies { jar in
+                    Cleanup.fetchSites { sites in
+                        log("forget: records (info) \(sites.map { "\($0.name) [\($0.summary)]" })")
+                        var out: [String: String] = [:]
+                        for h in hosts {
+                            let parts = [History.shared.list(limit: 50).contains { $0.url.contains("//\(h)/") } ? "history" : "",
+                                         Store.normal.archive.contains { $0.url.contains("//\(h)/") } ? "archive" : "",
+                                         ZoomStore.shared.level(forHost: bare(h)) == 1.5 ? "zoom" : "",
+                                         FileManager.default.fileExists(atPath: icon(h).path) ? "icon" : "",
+                                         jar.contains { bare($0.domain) == bare(h) } ? "cookie" : "",
+                                         // WebKit names a record by its registrable domain, or the whole address.
+                                         sites.contains { ($0.name == bare(h) || $0.name == h || h.hasSuffix("." + $0.name))
+                                             && $0.types.contains(WKWebsiteDataTypeLocalStorage) } ? "storage" : ""]
+                            out[h] = parts.filter { !$0.isEmpty }.joined(separator: "+").nonEmpty ?? "nothing"
+                        }
+                        done(out)
+                    }
+                }
+            }
+            let all = "history+archive+zoom+icon+cookie+storage"
+            func check(_ when: String, gone: Set<String>, then next: @escaping () -> Void) {
+                states { got in
+                    for h in hosts { log("forget: \(when), \(h) has expected=\(gone.contains(h) ? "nothing" : h.hasPrefix("[") ? all.replacingOccurrences(of: "+storage", with: "") : all) got=\(got[h] ?? "?")") }
+                    next()
+                }
+            }
+            func forget(_ h: String, _ next: @escaping () -> Void) {
+                let key = Site.forgetKey(URL(string: "https://\(h)/")?.host) ?? ""
+                log("forget: asked about \(key)")
+                Cleanup.forget(site: key, completion: next)
+            }
+            /// What a page on the host reads back now: WebKit may keep storage it doesn't list.
+            func stored(_ h: String, expected: String, _ next: @escaping () -> Void) {
+                guard let wv = tab.page?.webView else { next(); return }
+                wv.loadHTMLString("<p>x", baseURL: URL(string: "https://\(h)/")!)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                    wv.evaluateJavaScript("String(localStorage.getItem('k'))") { r, e in
+                        log("forget: a page on \(h) reads local storage expected=\(expected) got=\(r ?? e?.localizedDescription ?? "nil")")
+                        next()
+                    }
+                }
+            }
+            func seed(_ i: Int) {
+                guard i < hosts.count, let wv = tab.page?.webView else {
+                    check("before", gone: []) {
+                        forget("192.168.0.1") { check("after 192.168.0.1", gone: ["192.168.0.1"]) {
+                            forget("[2001:db8::1]") { check("after [2001:db8::1]", gone: ["192.168.0.1", "[2001:db8::1]"]) {
+                                forget("www.example.com") {
+                                    check("after www.example.com", gone: ["192.168.0.1", "[2001:db8::1]", "www.example.com", "a.example.com"]) {
+                                        stored("192.168.0.1", expected: "null") { stored("10.0.0.1", expected: "v") { stored("[2001:db8::2]", expected: "v") {
+                                            Cleanup.clear(.siteData, since: .distantPast) {
+                                                log("forget: cleared all site data")
+                                                stored("[2001:db8::1]", expected: "null") { stored("[2001:db8::2]", expected: "null") {
+                                                    log("forget: done")
+                                                    NSApp.terminate(nil)
+                                                } }
+                                            }
+                                        } } }
+                                    }
+                                }
+                            } }
+                        } }
+                    }
+                    return
+                }
+                let h = hosts[i]
+                History.shared.record(url: URL(string: "https://\(h)/")!, title: h)
+                Store.normal.testArchive(url: "https://\(h)/")
+                ZoomStore.shared.set(1.5, forHost: bare(h))
+                try? FileManager.default.createDirectory(at: Paths.favicons, withIntermediateDirectories: true)
+                try? Data([0]).write(to: icon(h))
+                wv.loadHTMLString("<script>document.cookie='a=1; max-age=3600'; localStorage.setItem('k', 'v')</script>", baseURL: URL(string: "https://\(h)/")!)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { seed(i + 1) }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { seed(0) }
+        }
         if env["SORREL_APPLINKTEST"] != nil {
             // Links to other apps (spec S11): a mail, phone, message or FaceTime link opens without asking only after
             // a real click. A page's own a.click(), which WebKit also reports as an activated link, must ask, from
@@ -2569,39 +2656,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     let other = SiteRules.applies(.scriptsOff, to: "10.0.0.1") || Engine.shared.popupsAllowed(on: "10.0.0.1")
                     log("applink: numeric address keeps its own choice expected=true got=\(own)")
                     log("applink: another numeric address shares it expected=false got=\(other)")
-                    // Forget This Site on one numeric address leaves another alone: history, archive, zoom, cookies.
-                    let hosts = ["192.168.0.1", "10.0.0.1"]
-                    let cookies = Engine.store(for: nil).httpCookieStore
-                    let group = DispatchGroup()
-                    for h in hosts {
-                        History.shared.record(url: URL(string: "http://\(h)/")!, title: h)
-                        Store.normal.testArchive(url: "http://\(h)/")
-                        ZoomStore.shared.set(1.5, forHost: h)
-                        if let c = HTTPCookie(properties: [.domain: h, .path: "/", .name: "a", .value: "1", .expires: Date().addingTimeInterval(3600)]) {
-                            group.enter()
-                            cookies.setCookie(c) { group.leave() }
-                        }
-                    }
-                    func state(_ h: String, _ jar: [HTTPCookie]) -> String {
-                        [History.shared.list(limit: 50).contains { $0.url.contains("//\(h)/") } ? "history" : "",
-                         Store.normal.archive.contains { $0.url.contains("//\(h)/") } ? "archive" : "",
-                         ZoomStore.shared.level(forHost: h) == 1.5 ? "zoom" : "",
-                         jar.contains { $0.domain == h } ? "cookie" : ""].filter { !$0.isEmpty }.joined(separator: "+").nonEmpty ?? "nothing"
-                    }
-                    let all = "history+archive+zoom+cookie"
-                    group.notify(queue: .main) {
-                        cookies.getAllCookies { before in
-                            for h in hosts { log("applink: before forgetting, \(h) has expected=\(all) got=\(state(h, before))") }
-                            Cleanup.forget(site: Site.forgetKey("192.168.0.1") ?? "") {
-                                cookies.getAllCookies { after in
-                                    log("applink: forgotten 192.168.0.1 has expected=nothing got=\(state(hosts[0], after))")
-                                    log("applink: 10.0.0.1 still has expected=\(all) got=\(state(hosts[1], after))")
-                                    log("applink: done")
-                                    NSApp.terminate(nil)
-                                }
-                            }
-                        }
-                    }
+                    log("applink: done")
+                    NSApp.terminate(nil)
                     return
                 }
                 let (name, html, click, expected) = cases[i]

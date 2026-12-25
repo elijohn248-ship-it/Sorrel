@@ -1122,6 +1122,12 @@ int main() {
       // Forget This Site: one numeric address leaves another alone.
       Check("forget key of a numeric address", "192.168.0.1|192.168.0.1",
             birch::core::SiteKeyOf("http://192.168.0.1:8080/x") + "|" + birch::core::SiteKeyOf("192.168.0.1"));
+      Check("forget key of an IPv6 address: page, cookie domain, bare", "2001:db8::1|2001:db8::1|2001:db8::1",
+            birch::core::SiteKeyOf("http://[2001:db8::1]:8080/x") + "|" + birch::core::SiteKeyOf("[2001:db8::1]") + "|" +
+                birch::core::SiteKeyOf("2001:db8::1"));
+      Check("forget key of an IPv6 address ending in an IPv4 one", "::ffff:192.168.0.1",
+            birch::core::SiteKeyOf("http://[::ffff:192.168.0.1]/"));
+      Check("a host with a port is not IPv6", "example.com", birch::core::SiteKeyOf("a.example.com:8080"));
       Check("forget key of a name", "example.com", birch::core::SiteKeyOf("https://www.a.example.com/x"));
       birch::core::History history;
       history.Record("http://192.168.0.1/", "one", 1000);

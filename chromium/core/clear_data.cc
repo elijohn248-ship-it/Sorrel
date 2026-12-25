@@ -35,8 +35,12 @@ bool ParseClearRange(const std::string& name, ClearRange* out) {
 std::string SiteKeyOf(const std::string& address_or_host) {
   std::optional<std::string> host = UrlHost(address_or_host);
   if (!host) {
-    // A bare host has no scheme authority; give it one.
-    host = UrlHost("https://" + address_or_host + "/");
+    // A bare host has no scheme authority; give it one. A bare IPv6 address
+    // (a key this function returned: "::1") needs its brackets back.
+    const bool ipv6 = address_or_host.find(':') != address_or_host.rfind(':') &&
+                      address_or_host.find_first_of("[/") == std::string::npos;
+    host = UrlHost(ipv6 ? "https://[" + address_or_host + "]/"
+                        : "https://" + address_or_host + "/");
   }
   std::optional<std::string> key = SiteSettingsKey(host);
   return key ? *key : std::string();
