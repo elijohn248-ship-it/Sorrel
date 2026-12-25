@@ -19,7 +19,9 @@
 #include "engine/engine.h"
 #include "engine/extensions/bundled.h"
 #include "platform/platform.h"
+#ifdef BIRCH_TEST_HOOKS
 #include "tests/hooks/hooks.h"
+#endif
 
 namespace birch::app {
 
@@ -140,9 +142,11 @@ void Shell::OnEngineReady() {
     SchedulePressureCheck(platform::IsTestRun() ? 1000 : 10000);
   }
 #endif
+#ifdef BIRCH_TEST_HOOKS
   if (platform::IsTestRun()) {
     tests::StartTests();
   }
+#endif
 }
 
 void Shell::OnRelaunch() {

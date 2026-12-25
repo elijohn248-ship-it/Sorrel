@@ -6,6 +6,7 @@
 #include "platform/platform.h"
 
 int main(int argc, char* argv[]) {
+  birch::platform::StripTestEnv();
   CefMainArgs main_args(argc, argv);
   birch::engine::AppCallbacks callbacks;
   callbacks.on_ready = [] { birch::app::Shell::Get().OnEngineReady(); };

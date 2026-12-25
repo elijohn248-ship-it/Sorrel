@@ -33,7 +33,7 @@ struct SiteInfo: Equatable {
             .filter { !$0.isEmpty })).sorted()
         return SiteInfo(host: host, shownHost: Site.display(host) ?? host, secure: scheme == "https",
                         blocked: blocked, blockedCount: page.blockedPopups.count + page.blockedBlankHosts.count,
-                        askers: askers, popupsAllowed: Engine.shared.popupsAllowed(on: host), location: page.locationStatus,
+                        askers: askers, popupsAllowed: Engine.shared.popupsAllowed(on: host, in: page), location: page.locationStatus,
                         blocking: Settings.current.blockAds && !SiteRules.applies(.blockingOff, to: page),
                         scripts: !SiteRules.applies(.scriptsOff, to: page))
     }
@@ -430,7 +430,7 @@ final class SitePanel: NSView {
     private func alwaysAllow() {
         guard let page else { return }
         keep()
-        for host in info.askers { Engine.shared.allowPopups(on: host) }
+        for host in info.askers { Engine.shared.allowPopups(on: host, in: page) }
         page.blockedBlankHosts = []
         Engine.shared.openBlockedPopups(from: page)
         page.changed()
@@ -469,7 +469,7 @@ final class SitePanel: NSView {
 
     @objc private func popupSwitchChanged(_ sender: NSSwitch) {
         keep()
-        if sender.state == .on { Engine.shared.allowPopups(on: info.host) } else { Engine.shared.blockPopups(on: info.host) }
+        if sender.state == .on { Engine.shared.allowPopups(on: info.host, in: page) } else { Engine.shared.blockPopups(on: info.host, in: page) }
         refresh()
         // The address box's state follows (its icon tint and tooltip).
         if let page { page.changed() }

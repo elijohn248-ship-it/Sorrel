@@ -7,7 +7,9 @@
 #include <shlobj.h>
 
 #include <ctime>
+#include <cwchar>
 #include <string>
+#include <vector>
 
 #include "core/codec.h"
 #include "platform/platform.h"
@@ -53,7 +55,30 @@ std::string KnownFolder(REFKNOWNFOLDERID id) {
 
 }  // namespace
 
+void StripTestEnv() {
+#ifndef BIRCH_TEST_HOOKS
+  LPWCH block = GetEnvironmentStringsW();
+  if (!block) return;
+  std::vector<std::wstring> drop;
+  for (const wchar_t* p = block; *p; p += wcslen(p) + 1) {
+    if (wcsncmp(p, L"BIRCH_", 6) == 0) {
+      const wchar_t* eq = wcschr(p, L'=');
+      drop.emplace_back(p, eq ? static_cast<size_t>(eq - p) : wcslen(p));
+    }
+  }
+  FreeEnvironmentStringsW(block);
+  for (const std::wstring& name : drop) {
+    SetEnvironmentVariableW(name.c_str(), nullptr);
+  }
+#endif
+}
+
 std::string Env(const char* name) {
+#ifndef BIRCH_TEST_HOOKS
+  if (name && core::StartsWith(name, "BIRCH_")) {
+    return std::string();
+  }
+#endif
   std::wstring wname = Wide(name);
   DWORD n = GetEnvironmentVariableW(wname.c_str(), nullptr, 0);
   if (n == 0) {

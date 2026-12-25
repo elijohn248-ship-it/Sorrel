@@ -11,7 +11,12 @@
 
 namespace birch::platform {
 
+// Removes BIRCH_* test hook variables from the process environment in shipping
+// builds (where BIRCH_TEST_HOOKS is not defined) before CEF starts (spec S19).
+void StripTestEnv();
+
 // Value of an environment variable (UTF-8), or "" when unset.
+// In shipping builds, BIRCH_* queries always return "".
 std::string Env(const char* name);
 // Set and not "0".
 bool EnvOn(const char* name);

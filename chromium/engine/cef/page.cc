@@ -1011,7 +1011,10 @@ class Page::Client : public CefClient,
         ShowInsecureWarning(frame, std::string());
         return true;
       }
-      if (g_policy.https_first && !AllowedHttpHosts().count(host)) {
+      const bool http_allowed =
+          private_ ? (profile_ && profile_->IsPrivateHttpAllowed(host))
+                   : (AllowedHttpHosts().count(host) > 0);
+      if (g_policy.https_first && !http_allowed) {
         if (std::optional<std::string> up = core::HttpsUpgrade(url)) {
           std::string target = *up;
           if (g_policy.strip_tracking_parameters) {
@@ -1864,7 +1867,11 @@ class Page::Client : public CefClient,
       return;
     }
     if (path == "/continue") {
-      AllowedHttpHosts().insert(warning_host_);
+      if (private_) {
+        if (profile_) profile_->AllowPrivateHttp(warning_host_);
+      } else {
+        AllowedHttpHosts().insert(warning_host_);
+      }
       g_stats.insecure_continues++;
       platform::Log("https-first: continue allowed origin=" +
                     Origin(warning_http_url_));

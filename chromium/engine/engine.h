@@ -89,6 +89,14 @@ class Profile {
   // (SetZoomStore) for normal and separate-login profiles; a store of its
   // own, in memory only, for a private one (gone with the profile).
   core::ZoomStore* zoom_store();
+  // Hosts allowed over plain HTTP after clicking Continue on the HTTPS-first
+  // warning in this private profile (memory only, gone when the profile closes).
+  bool IsPrivateHttpAllowed(const std::string& host) const {
+    return private_http_hosts_.count(host) > 0;
+  }
+  void AllowPrivateHttp(const std::string& host) {
+    if (private_) private_http_hosts_.insert(host);
+  }
 
   Profile(bool is_private, CefRefPtr<CefRequestContext> context)
       : private_(is_private), context_(context) {}
@@ -97,6 +105,7 @@ class Profile {
   bool private_;
   CefRefPtr<CefRequestContext> context_;
   std::unique_ptr<core::ZoomStore> own_zoom_;
+  std::set<std::string> private_http_hosts_;
   std::set<std::string> origins_;
   std::set<Page*> pages_;
   bool ready_ = true;

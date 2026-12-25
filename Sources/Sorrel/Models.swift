@@ -220,6 +220,7 @@ final class Store {
         for space in spaces { space.today = [] }
         selections = [:]
         storedClosedStack = []
+        Engine.shared.endPrivateSession(privateData)
         privateData.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
     }
 

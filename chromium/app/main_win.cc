@@ -15,6 +15,7 @@
 namespace {
 
 int Run(void* sandbox_info) {
+  birch::platform::StripTestEnv();
   CefMainArgs main_args(GetModuleHandle(nullptr));
   birch::engine::AppCallbacks callbacks;
   callbacks.on_ready = [] { birch::app::Shell::Get().OnEngineReady(); };

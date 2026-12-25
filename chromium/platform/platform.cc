@@ -13,7 +13,11 @@ bool EnvOn(const char* name) {
 }
 
 bool IsTestRun() {
+#ifdef BIRCH_TEST_HOOKS
   return !Env("BIRCH_HOME").empty();
+#else
+  return false;
+#endif
 }
 
 std::string ProfileDir() {

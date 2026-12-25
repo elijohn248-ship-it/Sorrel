@@ -108,12 +108,20 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 # The spec runner beside the app, in out/Release on every generator.
 set_target_properties(birch_spec_tests birch_ui_channel_tests birch_sidebar_store_tests birch_commandbar_tests birch_import_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CEF_TARGET_OUT_DIR}")
 
+# Test hooks (BIRCH_*) are compiled in only when BIRCH_TEST_HOOKS is ON.
+# Shipping release builds must pass -DBIRCH_TEST_HOOKS=OFF (spec S19).
+option(BIRCH_TEST_HOOKS "Compile in BIRCH_* test hooks (OFF for shipping builds)" ON)
+
 # Every module folder is globbed, so wave-3 agents add files without editing
 # this list (fewer merge conflicts). Platform files are picked per OS.
 file(GLOB_RECURSE BIRCH_APP_SRCS CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/engine/*.cc"
-  "${CMAKE_CURRENT_SOURCE_DIR}/ui/*.cc"
-  "${CMAKE_CURRENT_SOURCE_DIR}/tests/hooks/*.cc")
+  "${CMAKE_CURRENT_SOURCE_DIR}/ui/*.cc")
+if(BIRCH_TEST_HOOKS)
+  file(GLOB_RECURSE BIRCH_HOOK_SRCS CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/hooks/*.cc")
+  list(APPEND BIRCH_APP_SRCS ${BIRCH_HOOK_SRCS})
+endif()
 list(APPEND BIRCH_APP_SRCS app/shell.cc app/clear_data.cc app/library_data.cc app/site_controls.cc app/import_files.cc platform/platform.cc)
 
 # Birch's own UI pages (ui/web/) compiled into the app: the UI host serves
@@ -190,6 +198,9 @@ add_dependencies(birch libcef_dll_wrapper birch_icons)
 set_property(TARGET birch PROPERTY COMPILE_DEFINITIONS "")
 set_property(TARGET birch PROPERTY INCLUDE_DIRECTORIES "")
 birch_strict(birch)
+if(BIRCH_TEST_HOOKS)
+  target_compile_definitions(birch PRIVATE BIRCH_TEST_HOOKS=1)
+endif()
 
 # The icon beside the executable (the window loads birch.png at start), and
 # the licences every build must carry.

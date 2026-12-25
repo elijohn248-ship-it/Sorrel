@@ -1,17 +1,21 @@
 import WebKit
 
-/// Per-site choices made in the site panel: ads and trackers let through, or JavaScript switched off.
-/// In a normal window they are saved (`Settings.blockingDisabledSites`, `Settings.scriptsBlockedSites`). In a
-/// private window they live only as long as that window's in-memory store: which sites were visited privately
-/// must not end up in settings.json. Saved choices apply in private windows too.
+/// Per-site choices made in the site panel: ads and trackers let through, JavaScript switched off, or pop-ups allowed.
+/// In a normal window they are saved (`Settings.blockingDisabledSites`, `Settings.scriptsBlockedSites`,
+/// `Settings.popupAllowedSites`). In a private window they live only as long as that window's in-memory store:
+/// which sites were visited privately must not end up in settings.json. Saved choices apply in private windows too.
 enum SiteRules {
-    enum Kind { case blockingOff, scriptsOff }
+    enum Kind { case blockingOff, scriptsOff, popupsAllowed }
 
     private final class Overrides { var values: [Kind: [String: Bool]] = [:] }
     private static let privateChoices = NSMapTable<WKWebsiteDataStore, Overrides>.weakToStrongObjects()
 
     private static func saved(_ kind: Kind) -> [String] {
-        kind == .blockingOff ? Settings.current.blockingDisabledSites : Settings.current.scriptsBlockedSites
+        switch kind {
+        case .blockingOff: return Settings.current.blockingDisabledSites
+        case .scriptsOff: return Settings.current.scriptsBlockedSites
+        case .popupsAllowed: return Settings.current.popupAllowedSites
+        }
     }
 
     static func applies(_ kind: Kind, to host: String?, privateStore: WKWebsiteDataStore? = nil) -> Bool {
@@ -49,7 +53,11 @@ enum SiteRules {
         var sites = saved(kind)
         sites.removeAll { Site.host(host, isIn: [$0]) }
         if on { sites.append(site) }
-        if kind == .blockingOff { Settings.current.blockingDisabledSites = sites } else { Settings.current.scriptsBlockedSites = sites }
+        switch kind {
+        case .blockingOff: Settings.current.blockingDisabledSites = sites
+        case .scriptsOff: Settings.current.scriptsBlockedSites = sites
+        case .popupsAllowed: Settings.current.popupAllowedSites = sites
+        }
         Settings.current.save()
     }
 }

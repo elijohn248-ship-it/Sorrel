@@ -318,7 +318,9 @@ final class Extensions: NSObject {
             if error != nil { Self.checkAgainSoon(stamp) }
             func finish(_ message: String) { DispatchQueue.main.async { completion?(message) } }
             guard let data, let release = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let tag = release["tag_name"] as? String, let assets = release["assets"] as? [[String: Any]] else {
+                  let tag = release["tag_name"] as? String,
+                  tag.range(of: #"^[0-9]+(\.[0-9]+)*$"#, options: .regularExpression) != nil,
+                  let assets = release["assets"] as? [[String: Any]] else {
                 finish("Couldn’t check for a uBlock Origin Lite update")
                 return
             }

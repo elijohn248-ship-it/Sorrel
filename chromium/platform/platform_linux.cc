@@ -73,7 +73,29 @@ std::string GetAttr(const std::string& path, const char* name) {
 
 }  // namespace
 
+void StripTestEnv() {
+#ifndef BIRCH_TEST_HOOKS
+  if (!environ) return;
+  std::vector<std::string> drop;
+  for (char** p = environ; *p; ++p) {
+    const std::string entry(*p);
+    if (core::StartsWith(entry, "BIRCH_")) {
+      const size_t eq = entry.find('=');
+      drop.push_back(eq == std::string::npos ? entry : entry.substr(0, eq));
+    }
+  }
+  for (const std::string& name : drop) {
+    unsetenv(name.c_str());
+  }
+#endif
+}
+
 std::string Env(const char* name) {
+#ifndef BIRCH_TEST_HOOKS
+  if (name && core::StartsWith(name, "BIRCH_")) {
+    return std::string();
+  }
+#endif
   const char* v = std::getenv(name);
   return v ? std::string(v) : std::string();
 }
