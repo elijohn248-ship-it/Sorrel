@@ -372,7 +372,7 @@ enum LookDump {
         // Settings: every page, then a search
         let settings = SettingsWindowController.shared
         let settingsWindows: () -> [NSWindow] = { settings.window.map { [$0] } ?? [] }
-        let pages = ["General", "Privacy", "Websites", "Tabs", "Sidebar", "Memory & Storage", "Extensions", "Shortcuts", "Updates"]
+        let pages = ["General", "Privacy", "Blocking", "Websites", "Tabs", "Sidebar", "Memory & Storage", "Extensions", "Shortcuts", "Updates"]
         for page in pages {
             let slug = page.lowercased().replacingOccurrences(of: " & ", with: "-").replacingOccurrences(of: " ", with: "-")
             add("settings/\(slug)", wait: 1.2, windows: settingsWindows, setup: { settings.show(tabNamed: page) },

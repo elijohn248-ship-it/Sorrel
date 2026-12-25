@@ -84,6 +84,65 @@
     },
     {
       "expected" : {
+        "decoded_when_missing" : "new",
+        "default" : "new",
+        "swift_type" : "String"
+      },
+      "input" : {
+        "field" : "blockingSitesSync"
+      },
+      "name" : "blockingSitesSync"
+    },
+    {
+      "expected" : {
+        "decoded_when_missing" : [
+
+        ],
+        "default" : [
+
+        ],
+        "swift_type" : "Array<String>"
+      },
+      "input" : {
+        "field" : "scriptsBlockedSites"
+      },
+      "name" : "scriptsBlockedSites"
+    },
+    {
+      "expected" : {
+        "decoded_when_missing" : true,
+        "default" : true,
+        "swift_type" : "Bool"
+      },
+      "input" : {
+        "field" : "youtubeKeepPlaying"
+      },
+      "name" : "youtubeKeepPlaying"
+    },
+    {
+      "expected" : {
+        "decoded_when_missing" : false,
+        "default" : false,
+        "swift_type" : "Bool"
+      },
+      "input" : {
+        "field" : "youtubeHideShorts"
+      },
+      "name" : "youtubeHideShorts"
+    },
+    {
+      "expected" : {
+        "decoded_when_missing" : false,
+        "default" : false,
+        "swift_type" : "Bool"
+      },
+      "input" : {
+        "field" : "youtubeHideSuggested"
+      },
+      "name" : "youtubeHideSuggested"
+    },
+    {
+      "expected" : {
         "decoded_when_missing" : [
 
         ],
@@ -434,5 +493,5 @@
   "sources" : [
     "Support.swift Settings() and Settings.init(from:) (real)"
   ],
-  "spec_version" : "3.0.0"
+  "spec_version" : "4.0.0"
 }

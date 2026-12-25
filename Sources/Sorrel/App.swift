@@ -573,16 +573,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.main.sidebar.openLibrary(.archive)
         }
         c.register("blocking.toggleSite", "Turn Ad Blocking Off or On for This Site") { [unowned self] in
-            // With uBlock Origin Lite running, its own pop-up is where a site is switched off. It doesn't run in
-            // private windows, where the built-in lists do the blocking.
-            if self.main.store.isPrivate {
-                self.toggleBlockingForSite()
-            } else if let ubol = Extensions.shared.blocker, ubol.isLoaded {
-                self.showMainWindow()
-                Extensions.shared.performAction(ubol)
-            } else {
-                self.toggleBlockingForSite()
-            }
+            self.toggleBlockingForSite()
         }
         c.register("extensions.manage", "Manage Extensions…") { SettingsWindowController.shared.show(tabNamed: "Extensions") }
         c.register("extensions.menu", "Show Extensions") { [unowned self] in
@@ -634,19 +625,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func toggleBlockingForSite() {
-        guard let wv = activeWebView, let host = wv.url?.host, let site = Site.key(host) else { return }
-        var sites = Settings.current.blockingDisabledSites
-        let wasOff = Site.host(host, isIn: sites)
-        if wasOff {
-            sites.removeAll { Site.host(host, isIn: [$0]) }
-        } else {
-            sites.append(site)
+        guard let page = (activeWebView as? SorrelWebView)?.page, let url = page.webView.url,
+              url.scheme?.hasPrefix("http") == true, let site = Site.display(url.host) else { return }
+        let off = !SiteRules.applies(.blockingOff, to: page)
+        BlockerLink.shared.setBlocking(off: off, on: page) { [weak self] ok in
+            self?.main.showToast(!ok ? "Couldn’t change blocking on \(site)" : off ? "Ad blocking is off for \(site)" : "Ad blocking is on for \(site)")
         }
-        Settings.current.blockingDisabledSites = sites
-        Settings.current.save()
-        Blocker.shared.willNavigate(toHost: host, controller: wv.configuration.userContentController)
-        wv.reload()
-        main.showToast(wasOff ? "Ad blocking is on for \(site)" : "Ad blocking is off for \(site)")
     }
 
     // MARK: Archived tabs menu
@@ -1416,6 +1400,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.main.debugFindTest(shot: shot, log: log)
             }
         }
+
+        if let urls = env["SORREL_ADPROBE"] { debugAdProbe(urls, env: env, log: log) }
+        if let base = env["SORREL_SHIELDTEST"] { debugBlockingTest(base, log: log) }
+        if let part = env["SORREL_YOUTUBETEST"] { debugYouTubeTest(part, log: log) }
+        if let asks = env["SORREL_BLOCKERASK"] { debugBlockerAsk(asks, at: Double(env["SORREL_ASKAT"] ?? "") ?? 12, log: log) }
 
         if env["SORREL_PRIVATETEST"] != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.debugPrivateTest(shot: env["SORREL_SNAPSHOT_PRIVATE"], log: log) }

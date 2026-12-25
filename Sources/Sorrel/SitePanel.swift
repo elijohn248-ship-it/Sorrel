@@ -16,6 +16,9 @@ struct SiteInfo: Equatable {
     var askers: [String]
     var popupsAllowed: Bool
     var location: Page.LocationStatus
+    /// Ads and trackers are blocked here, and the site's own JavaScript runs (`SiteRules`).
+    var blocking: Bool
+    var scripts: Bool
 
     /// Nil for pages without a website behind them (Birch's own pages, blank tabs, files).
     static func of(_ page: Page) -> SiteInfo? {
@@ -30,7 +33,9 @@ struct SiteInfo: Equatable {
             .filter { !$0.isEmpty })).sorted()
         return SiteInfo(host: host, shownHost: Site.display(host) ?? host, secure: scheme == "https",
                         blocked: blocked, blockedCount: page.blockedPopups.count + page.blockedBlankHosts.count,
-                        askers: askers, popupsAllowed: Engine.shared.popupsAllowed(on: host), location: page.locationStatus)
+                        askers: askers, popupsAllowed: Engine.shared.popupsAllowed(on: host), location: page.locationStatus,
+                        blocking: Settings.current.blockAds && !SiteRules.applies(.blockingOff, to: page),
+                        scripts: !SiteRules.applies(.scriptsOff, to: page))
     }
 
     /// The line under "Location" in the panel. Birch never remembers a location answer, so this only ever
@@ -93,10 +98,13 @@ final class SitePanel: NSView {
 
     // Controls, for tests.
     private(set) var popupSwitch: NSSwitch?
+    private(set) var blockingSwitch: NSSwitch?
+    private(set) var scriptsSwitch: NSSwitch?
     private(set) var allowButton: NSButton?
     private(set) var openAllButton: NSButton?
     private(set) var openButtons: [NSButton] = []
     private(set) var locationLabel: NSTextField?
+    private(set) var blockingLabel: NSTextField?
     private(set) var titleText = ""
 
     // MARK: Showing
@@ -136,6 +144,8 @@ final class SitePanel: NSView {
         panel.place()
         panel.animateIn()
         panel.startWatching()
+        // The extension's own pop-up may have changed this site since Birch last asked.
+        if !page.isPrivate { BlockerLink.shared.exchange { [weak panel] in panel?.refresh() } }
         return panel
     }
 
@@ -216,13 +226,22 @@ final class SitePanel: NSView {
         }
         add("header", header(), spacingAfter: 12)
         if info.blockedCount > 0 { add("blocked-\(info.blockedCount)-\(info.blocked.joined())", blockedCard(), spacingAfter: 12) }
+        add("protection", sectionLabel("Protection on this site"), spacingAfter: 6)
+        let shield = panelSwitch(info.blocking, #selector(blockingSwitchChanged(_:)), "Block ads and trackers on \(info.shownHost)")
+        shield.isEnabled = Settings.current.blockAds
+        blockingSwitch = shield
+        let blockingRow = permissionRow(symbol: info.blocking ? "shield.lefthalf.filled" : "shield.slash", title: "Block ads and trackers",
+                                      detail: info.blocking ? "On" : Settings.current.blockAds ? "Off here" : "Off in Settings",
+                                      active: info.blocking, accessory: shield)
+        blockingLabel = blockingRow.arrangedLabel
+        add("blocking", blockingRow, spacingAfter: 6)
+        let scripts = panelSwitch(info.scripts, #selector(scriptsSwitchChanged(_:)), "Run JavaScript on \(info.shownHost)")
+        scriptsSwitch = scripts
+        add("scripts", permissionRow(symbol: "curlybraces", title: "JavaScript",
+                                     detail: info.scripts ? "Runs, as most sites need" : "Off: parts of the site may not work",
+                                     active: false, accessory: scripts), spacingAfter: 12)
         add("section", sectionLabel("Permissions for this site"), spacingAfter: 6)
-        let sw = NSSwitch()
-        sw.controlSize = .small
-        sw.state = info.popupsAllowed ? .on : .off
-        sw.target = self
-        sw.action = #selector(popupSwitchChanged(_:))
-        sw.setAccessibilityLabel("Allow pop-ups on \(info.shownHost)")
+        let sw = panelSwitch(info.popupsAllowed, #selector(popupSwitchChanged(_:)), "Allow pop-ups on \(info.shownHost)")
         popupSwitch = sw
         add("popups", permissionRow(symbol: "rectangle.on.rectangle", title: "Pop-ups and new windows",
                                     detail: info.popupDetail, active: info.popupsAllowed, accessory: sw), spacingAfter: 6)
@@ -234,14 +253,18 @@ final class SitePanel: NSView {
         }
         let loc = permissionRow(symbol: info.location == .denied ? "location.slash" : "location", title: "Location",
                                 detail: info.locationDetail, active: info.location == .allowed, accessory: stop)
-        locationLabel = loc.subviews.compactMap { $0 as? NSStackView }.first?.arrangedSubviews.last as? NSTextField
+        locationLabel = loc.arrangedLabel
         add("location-\(info.location)", loc, spacingAfter: 8)
         add("rule", Rule(), spacingAfter: 2)
-        let settings = PanelButton("Pop-up Settings…", style: .plain, tint: tint) { [weak self] in
+        let blocking = PanelButton("Ad Blocking Settings…", style: .plain, tint: tint) { [weak self] in
+            self?.close()
+            SettingsWindowController.shared.show(tabNamed: "Blocking")
+        }
+        let popups = PanelButton("Pop-ups…", style: .plain, tint: tint) { [weak self] in
             self?.close()
             SettingsWindowController.shared.show(tabNamed: "Privacy")
         }
-        add("footer", settings)
+        add("footer", NSStackView(views: [blocking, Spacer(), popups]))
         layoutSubtreeIfNeeded()
 
         if animated {
@@ -411,6 +434,37 @@ final class SitePanel: NSView {
         page.blockedBlankHosts = []
         Engine.shared.openBlockedPopups(from: page)
         page.changed()
+    }
+
+    private func panelSwitch(_ on: Bool, _ action: Selector, _ label: String) -> NSSwitch {
+        let sw = NSSwitch()
+        sw.controlSize = .small
+        sw.state = on ? .on : .off
+        sw.target = self
+        sw.action = action
+        sw.setAccessibilityLabel(label)
+        return sw
+    }
+
+    @objc private func blockingSwitchChanged(_ sender: NSSwitch) {
+        guard let page else { return }
+        keep()
+        // The new rules can take a few seconds to be ready; the page reloads once they are.
+        sender.isEnabled = false
+        blockingLabel?.stringValue = "Updating…"
+        BlockerLink.shared.setBlocking(off: sender.state == .off, on: page) { [weak self] ok in
+            guard let self, let page = self.page, let now = SiteInfo.of(page) else { return }
+            if now == self.info || !ok { self.build(animated: false) } else { self.refresh() }
+        }
+    }
+
+    @objc private func scriptsSwitchChanged(_ sender: NSSwitch) {
+        guard let page else { return }
+        keep()
+        SiteRules.set(.scriptsOff, sender.state == .off, for: info.host,
+                      privateStore: SiteRules.privateStore(of: page.webView, isPrivate: page.isPrivate))
+        page.webView.reload()
+        refresh()
     }
 
     @objc private func popupSwitchChanged(_ sender: NSSwitch) {
@@ -796,5 +850,12 @@ extension CALayer {
         g.fillMode = .backwards
         g.timingFunction = Motion.settle
         add(g, forKey: "riseIn")
+    }
+}
+
+private extension NSView {
+    /// The grey line under a permission row's title.
+    var arrangedLabel: NSTextField? {
+        subviews.compactMap { $0 as? NSStackView }.first?.arrangedSubviews.last as? NSTextField
     }
 }

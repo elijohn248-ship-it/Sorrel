@@ -345,7 +345,8 @@ final class Blocker {
     var statusText: String {
         if !Settings.current.blockAds { return "Off" }
         if Extensions.shared.hasActiveBlocker, !lists.isEmpty {
-            return "uBlock Origin Lite does the blocking. These lists cover private windows and the first moments after launch."
+            if BlockerLink.shared.level == 0 { return "Switched off in uBlock Origin Lite’s own settings. Private windows are still covered." }
+            return "On, with uBlock Origin Lite. Birch’s own lists cover private windows and the first moments after launch."
         }
         if isUpdating { return lists.isEmpty ? "Downloading filter lists…" : "Updating filter lists…" }
         if lists.isEmpty { return lastError ?? "Not loaded yet" }
@@ -379,6 +380,14 @@ final class Blocker {
         // Remove only Sorrel's own lists. Extensions (uBlock Origin Lite) attach their rules to the
         // same controller, and clearing everything would silently switch them off.
         for list in lists + previousLists { controller.remove(list) }
+        for list in youTubeLists { controller.remove(list) }
+        if let youTubeList { controller.add(youTubeList) }
+        if privateControllers.contains(controller) {
+            // A private page carries no scripts but this one (extensions stay out of private windows), so clearing
+            // them all is safe here. Never do it on an ordinary page: it would strip the extensions' scripts.
+            controller.removeAllUserScripts()
+            if Settings.current.blockAds, !disabled, let script = YouTube.adScript() { controller.addUserScript(script) }
+        }
         // When uBlock Origin Lite is running it does the blocking on ordinary pages; doing it twice is wasted work.
         if Extensions.shared.blockerInCharge, !privateControllers.contains(controller) { return }
         if Settings.current.blockAds, !disabled {
@@ -394,13 +403,11 @@ final class Blocker {
         }
     }
 
-    func isDisabled(forHost host: String?) -> Bool {
-        Site.host(host, isIn: Settings.current.blockingDisabledSites)
-    }
-
     /// Called as a tab starts loading a page, so blocking can be off for sites the user exempted.
-    func willNavigate(toHost host: String?, controller: WKUserContentController) {
-        let want = isDisabled(forHost: host)
+    func willNavigate(toHost host: String?, webView: WKWebView) {
+        let controller = webView.configuration.userContentController
+        let privateStore = SiteRules.privateStore(of: webView, isPrivate: privateControllers.contains(controller))
+        let want = SiteRules.applies(.blockingOff, to: host, privateStore: privateStore)
         let have = controllers.object(forKey: controller)?.boolValue
         if have == nil || have != want {
             controllers.setObject(NSNumber(value: want), forKey: controller)
@@ -413,13 +420,35 @@ final class Blocker {
         if Settings.current.blockAds, lists.isEmpty || Set(meta.sources) != Set(wantedSources.map { $0.id }) {
             start()
         }
+        loadYouTubeList()
         applyToAll()
         changed()
+    }
+
+    // MARK: YouTube tidying (YouTube.swift)
+
+    private var youTubeList: WKContentRuleList?
+    /// Every version made since launch, so an older one can be taken off pages that still carry it.
+    private var youTubeLists: [WKContentRuleList] = []
+
+    /// Compiles the hiding rules the settings ask for. Separate from the ad lists: they apply whoever does the blocking.
+    private func loadYouTubeList() {
+        let id = YouTube.hidingListID
+        if youTubeList?.identifier == id { return }
+        youTubeList = youTubeLists.first { $0.identifier == id }
+        guard let id, youTubeList == nil, let json = encode(YouTube.hidingRules) else { applyToAll(); return }
+        store.compileContentRuleList(forIdentifier: id, encodedContentRuleList: json) { [weak self] list, _ in
+            guard let self, let list else { return }
+            self.youTubeLists.append(list)
+            if YouTube.hidingListID == id { self.youTubeList = list }
+            self.applyToAll()
+        }
     }
 
     // MARK: Loading and updating
 
     func start() {
+        loadYouTubeList()
         guard Settings.current.blockAds else { return }
         let wanted = Set(wantedSources.map { $0.id })
         if lists.isEmpty, !meta.identifiers.isEmpty, Set(meta.sources) == wanted {

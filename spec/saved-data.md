@@ -69,6 +69,9 @@ Loading (`settings-decode.json`):
 | `blockAds` | true | yes (policy; each engine implements blocking its own way) |
 | `blockCookieNotices` | false | yes (policy) |
 | `blockingDisabledSites` | [] | yes |
+| `blockingSitesSync` (`new`, `pending`, `done`: whether the bundled uBlock Origin Lite has the list above) | `new` | no (this Mac's extension state) |
+| `scriptsBlockedSites` (hosts whose own JavaScript doesn't run) | [] | yes |
+| `youtubeKeepPlaying`, `youtubeHideShorts`, `youtubeHideSuggested` | true, false, false | yes |
 | `sleepTabsAfterMinutes` (0 = never) | 120 | yes |
 | `archiveAfterHours` (0 = never) | 24 | yes |
 | `removeHistoryAfterDays` (0 = never) | 0 | yes |

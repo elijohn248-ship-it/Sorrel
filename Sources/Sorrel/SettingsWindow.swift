@@ -620,6 +620,11 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
 
     // Privacy
     private var blockerStatus = NSTextField(labelWithString: "")
+    private var blockerSwitch: RowView?
+    private var blockerStrength: RowView?
+    private var blockerCookies: RowView?
+    private var blockerLists: [(row: RowView, ids: [String])] = []
+    private weak var blockerSites: NSTokenField?
 
     // Websites
     private var zoomRow: RowView?
@@ -685,7 +690,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Opens Settings on a page by its id ("General", "Privacy", "Websites", "Tabs", "Sidebar", "Memory & Storage",
+    /// Opens Settings on a page by its id ("General", "Privacy", "Blocking", "Websites", "Tabs", "Sidebar", "Memory & Storage",
     /// "Extensions", "Shortcuts", "Updates").
     func show(tabNamed name: String) {
         show(tab: panes.firstIndex { $0.id == name })
@@ -695,6 +700,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
         if let tab, panes.indices.contains(tab) { select(tab, animated: false) }
         Extensions.shared.discover()
         refreshStatus()
+        BlockerLink.shared.exchange()   // answers through refreshStatus
         reloadShortcuts()
         let wasVisible = window?.isVisible == true
         showWindow(nil)
@@ -853,7 +859,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
             pageBody.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
         ])
 
-        panes = [generalPane(), privacyPane(), websitesPane(), tabsPane(), sidebarPane(), storagePane(),
+        panes = [generalPane(), privacyPane(), blockingPane(), websitesPane(), tabsPane(), sidebarPane(), storagePane(),
                  extensionsPane(), shortcutsPane(), updatesPane()]
         for (i, pane) in panes.enumerated() {
             let item = SidebarItem(index: i, title: pane.title, image: Look.tile(pane.symbol, pane.tint, size: 20))
@@ -1278,23 +1284,11 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
     // MARK: Privacy
 
     private func privacyPane() -> Pane {
-        makePane("Privacy", "Privacy & Security", "Blocking, secure connections and what sites keep",
+        makePane("Privacy", "Privacy & Security", "Secure connections, tracking codes and what sites keep",
                  symbol: "hand.raised.fill", tint: .systemBlue, keywords: "security tracking") {
             let s = Settings.current
-            let blockRow = toggle("Block ads and trackers", Blocker.shared.statusText, s.blockAds, layout: .top,
-                                  extras: [button("Update Lists Now", small: true) { Blocker.shared.update() }],
-                                  keywords: "adblock content blocker ublock easylist easyprivacy") { [weak self] on in
-                self?.mutate(blocking: true) { $0.blockAds = on }
-            }
-            blockerStatus = blockRow.detailLabel ?? blockerStatus
             return [
                 section("Protection", [
-                    blockRow,
-                    toggle("Hide cookie notices",
-                           "Uses an extra filter list. It can occasionally break a site; add that site under Exceptions if so.",
-                           s.blockCookieNotices, keywords: "consent banner gdpr") { [weak self] on in
-                        self?.mutate(blocking: true) { $0.blockCookieNotices = on }
-                    },
                     toggle("Remove tracking codes from links",
                            "Strips utm_…, fbclid, gclid and similar tags from the addresses you open.",
                            s.stripTrackingParameters, keywords: "url cleaner parameters") { [weak self] on in
@@ -1307,10 +1301,6 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
                     },
                 ], footer: "Birch never sends analytics, crash reports or usage data."),
                 section("Exceptions", [
-                    row("Blocking is off on", "Pages on these sites aren’t filtered. Use this for a site that breaks.",
-                        sites(s.blockingDisabledSites, placeholder: "example.com") { [weak self] list in
-                            self?.mutate(blocking: true) { $0.blockingDisabledSites = list }
-                        }, layout: .stacked, keywords: "allow whitelist"),
                     row("Pop-ups allowed on",
                         "Pages on these sites may open new tabs a moment after your click (for example after loading). Elsewhere Birch blocks those and offers to open them.",
                         sites(s.popupAllowedSites, placeholder: "example.com") { [weak self] list in
@@ -1325,6 +1315,103 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
                 ]),
             ]
         }
+    }
+
+    // MARK: Ad blocking
+
+    /// One page for both blockers: Birch's own lists (Blocker.swift) and uBlock Origin Lite (BlockerLink.swift).
+    private func blockingPane() -> Pane {
+        makePane("Blocking", "Ad Blocking", "Ads, trackers and other clutter, on every site and on YouTube",
+                 symbol: "shield.lefthalf.filled", tint: .systemGreen, keywords: "shields adblock ublock") {
+            let s = Settings.current
+            let block = toggle("Block ads and trackers", Blocker.shared.statusText, s.blockAds, layout: .top,
+                               extras: [button("Update Lists Now", small: true) { Blocker.shared.update() }],
+                               keywords: "adblock content blocker ublock easylist easyprivacy video") { [weak self] on in
+                self?.mutate(blocking: true) { $0.blockAds = on }
+                BlockerLink.shared.setLevel(on ? BlockerLink.standard : 0)
+            }
+            blockerStatus = block.detailLabel ?? blockerStatus
+            let strength = choice("Strength", "Aggressive also hides the empty boxes ads leave behind. It can break a site; switch blocking off there if so.",
+                                  ["Standard", "Aggressive"], selected: 0, keywords: "filtering mode complete") { i in
+                BlockerLink.shared.setLevel(i == 0 ? BlockerLink.standard : BlockerLink.aggressive)
+            }
+            let cookies = toggle("Hide cookie notices", "It can occasionally break a site; add that site under Exceptions if so.",
+                                 s.blockCookieNotices, keywords: "consent banner gdpr") { [weak self] on in
+                self?.mutate(blocking: true) { $0.blockCookieNotices = on }
+                BlockerLink.shared.setLists([BlockerLink.cookieList], on: on)
+            }
+            func extra(_ title: String, _ detail: String, _ ids: [String], keywords: String) -> RowView {
+                let r = toggle(title, detail, false, keywords: keywords) { on in BlockerLink.shared.setLists(ids, on: on) }
+                blockerLists.append((r, ids))
+                return r
+            }
+            blockerLists = []
+            let overlays = extra("Hide newsletter and sign-up pop-overs", "The boxes that cover a page to ask for your email.",
+                                 [BlockerLink.overlayList], keywords: "overlay annoyances email")
+            let widgets = extra("Hide chat bubbles and share buttons", "Floating chat windows, and buttons for social networks.",
+                                BlockerLink.widgetLists, keywords: "social widgets facebook annoyances")
+            let prompts = extra("Hide “turn on notifications” prompts", "The boxes some sites draw over the page to ask.",
+                                [BlockerLink.promptList], keywords: "push annoyances")
+            blockerSwitch = block
+            blockerStrength = strength
+            blockerCookies = cookies
+            let exceptions = sites(s.blockingDisabledSites, placeholder: "example.com") { [weak self] list in
+                self?.mutate(blocking: true) { $0.blockingDisabledSites = list }
+                BlockerLink.shared.sitesEdited()
+            }
+            blockerSites = exceptions
+            return [
+                section("Everywhere", [block, strength, cookies, overlays, widgets, prompts]),
+                section("YouTube", [
+                    toggle("Keep playing in the background",
+                           "Videos in other tabs don’t stop to ask “Continue watching?”. One you paused stays paused.",
+                           s.youtubeKeepPlaying, keywords: "youtube music audio pause") { [weak self] on in
+                        self?.mutate { $0.youtubeKeepPlaying = on }
+                    },
+                    toggle("Hide Shorts", "On the home page, in search, subscriptions and the menu.",
+                           s.youtubeHideShorts, keywords: "youtube reels") { [weak self] on in
+                        self?.mutate(blocking: true) { $0.youtubeHideShorts = on }
+                    },
+                    toggle("Hide suggested videos", "Beside a video, and the tiles over its last seconds.",
+                           s.youtubeHideSuggested, keywords: "youtube recommendations related end screen") { [weak self] on in
+                        self?.mutate(blocking: true) { $0.youtubeHideSuggested = on }
+                    },
+                ], footer: "Ads in videos are blocked by “Block ads and trackers”, in private windows too. Reload open YouTube tabs after a change."),
+                section("Exceptions", [
+                    row("Blocking is off on", "Pages on these sites aren’t filtered. The site button in the address box adds one too.",
+                        exceptions, layout: .stacked, keywords: "allow whitelist"),
+                    row("JavaScript is off on", "These sites can’t run their own scripts. Many stop working without them.",
+                        sites(s.scriptsBlockedSites, placeholder: "example.com") { [weak self] list in
+                            self?.mutate { $0.scriptsBlockedSites = list }
+                        }, layout: .stacked, keywords: "noscript scripts block"),
+                ]),
+                section("More", [
+                    action("All filter lists and custom rules", "Regional lists, your own rules and per-site strength, in uBlock Origin Lite.",
+                           button: "Open…", keywords: "ublock dashboard language element picker") {
+                        if let ubol = Extensions.shared.blocker, ubol.isLoaded { Extensions.shared.openOptions(ubol) }
+                        else { SettingsWindowController.shared.show(tabNamed: "Extensions") }
+                    },
+                ]),
+            ]
+        }
+    }
+
+    /// Puts the blockers' real state in the controls: uBlock Origin Lite's own pop-up and dashboard can change it too.
+    private func refreshBlocking() {
+        let link = BlockerLink.shared, on = Settings.current.blockAds
+        func control<T: NSControl>(_ row: RowView?, _ type: T.Type) -> T? { row?.control as? T }
+        control(blockerSwitch, NSSwitch.self)?.state = on ? .on : .off
+        control(blockerCookies, NSSwitch.self)?.state = Settings.current.blockCookieNotices ? .on : .off
+        control(blockerCookies, NSSwitch.self)?.isEnabled = on
+        let ready = on && link.isAvailable && link.level != nil
+        control(blockerStrength, NSPopUpButton.self)?.isEnabled = ready
+        control(blockerStrength, NSPopUpButton.self)?.selectItem(at: link.level == BlockerLink.aggressive ? 1 : 0)
+        for (row, ids) in blockerLists {
+            control(row, NSSwitch.self)?.isEnabled = ready
+            control(row, NSSwitch.self)?.state = link.lists.isSuperset(of: ids) ? .on : .off
+        }
+        // Not while it is being typed in.
+        if let blockerSites, blockerSites.currentEditor() == nil { blockerSites.objectValue = Settings.current.blockingDisabledSites }
     }
 
     // MARK: Websites
@@ -1743,6 +1830,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
 
     @objc private func refreshStatus() {
         blockerStatus.stringValue = Blocker.shared.statusText
+        refreshBlocking()
         let handler = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!)
         let isDefault = handler.flatMap { Bundle(url: $0)?.bundleIdentifier } == Bundle.main.bundleIdentifier
         let name = handler?.deletingPathExtension().lastPathComponent ?? "another app"
@@ -2025,8 +2113,8 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
         }
         func row(_ title: String) -> RowView? { panes[current].rows.first { $0.title == title } }
 
-        check("nine-pages", panes.count == 9)
-        check("named-pages-exist", ["General", "Privacy", "Memory & Storage", "Extensions", "Tabs", "Sidebar", "Shortcuts",
+        check("ten-pages", panes.count == 10)
+        check("named-pages-exist", ["General", "Privacy", "Blocking", "Memory & Storage", "Extensions", "Tabs", "Sidebar", "Shortcuts",
                                     "Websites", "Updates"].allSatisfy { id in panes.contains { $0.id == id } })
         // Every page lays out: rows span their card and no wrapped text is cut short.
         for pane in panes {

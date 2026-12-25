@@ -224,6 +224,11 @@ final class Extensions: NSObject {
         return Date() >= at
     }
     var blocker: ExtensionEntry? { entries.first { $0.id == Self.blockerID } }
+    /// Where the uBlock Origin Lite in use is unpacked, whether or not it is switched on.
+    var blockerFolder: URL? {
+        guard case .bundled(let url)? = blocker?.source else { return nil }
+        return url
+    }
     var loaded: [ExtensionEntry] { entries.filter { $0.isLoaded } }
     var isPopupOpen: Bool { openPopover?.isShown ?? false }
 
@@ -655,6 +660,10 @@ final class Extensions: NSObject {
                     entry.companionSites = ChromeCompat.exactHostPatterns(matches).compactMap { try? WKWebExtension.MatchPattern(string: $0) }
                 }
                 context.isInspectable = true
+                // Testing: test pages keep their data in memory, which WebKit treats as private, so extensions' page
+                // scripts never reach them. SORREL_EXTPAGES=1 lets them in, as on the persistent store of the real app.
+                // Birch's own private windows have no extension controller at all, with or without this.
+                if isTestProfile, ProcessInfo.processInfo.environment["SORREL_EXTPAGES"] != nil { context.hasAccessToPrivateData = true }
 
                 // Switching an extension on grants what its manifest requires; the person agreed to that then, and
                 // it is recorded. Extensions update themselves, so a later version that requires more (every
@@ -763,12 +772,14 @@ final class Extensions: NSObject {
                     blockerTakeoverAt = Date().addingTimeInterval(Self.blockerHandoverDelay)
                     DispatchQueue.main.asyncAfter(deadline: .now() + Self.blockerHandoverDelay + 0.1) {
                         Blocker.shared.extensionBlockerChanged()
+                        BlockerLink.shared.exchange()
                         // By now the extension's rules are loaded; give back what that work used.
                         releaseFreedMemory()
                     }
                 }
             } else {
                 blockerTakeoverAt = nil
+                BlockerLink.shared.reset()
             }
             Blocker.shared.extensionBlockerChanged()
         }

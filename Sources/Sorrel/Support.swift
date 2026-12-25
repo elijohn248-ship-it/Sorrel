@@ -102,6 +102,18 @@ struct Settings: Codable {
     var blockCookieNotices = false
     /// Sites where blocking is turned off.
     var blockingDisabledSites: [String] = []
+    /// Whether uBlock Origin Lite has the list above (BlockerLink.swift): "new" before the first exchange,
+    /// "pending" when a change couldn't reach it yet, "done" once both agree.
+    var blockingSitesSync = "new"
+    /// Sites whose own JavaScript doesn't run. Empty by default: most sites need it.
+    var scriptsBlockedSites: [String] = []
+    /// A YouTube video playing in the background isn't stopped to ask "Continue watching?". On by default: nothing
+    /// leaves the Mac, and a paused video stays paused.
+    var youtubeKeepPlaying = true
+    /// Hide Shorts on YouTube. Off by default: a matter of taste.
+    var youtubeHideShorts = false
+    /// Hide the suggested videos beside and at the end of a YouTube video. Off by default: a matter of taste.
+    var youtubeHideSuggested = false
     /// Sites whose pages may open new tabs or windows without a fresh click (e.g. after waiting on their server).
     /// Empty by default: elsewhere such pop-ups are blocked, with a notice offering to open them.
     var popupAllowedSites: [String] = []
@@ -176,6 +188,11 @@ struct Settings: Codable {
         blockAds = try c.decodeIfPresent(Bool.self, forKey: .blockAds) ?? d.blockAds
         blockCookieNotices = try c.decodeIfPresent(Bool.self, forKey: .blockCookieNotices) ?? d.blockCookieNotices
         blockingDisabledSites = try c.decodeIfPresent([String].self, forKey: .blockingDisabledSites) ?? d.blockingDisabledSites
+        blockingSitesSync = try c.decodeIfPresent(String.self, forKey: .blockingSitesSync) ?? d.blockingSitesSync
+        scriptsBlockedSites = try c.decodeIfPresent([String].self, forKey: .scriptsBlockedSites) ?? d.scriptsBlockedSites
+        youtubeKeepPlaying = try c.decodeIfPresent(Bool.self, forKey: .youtubeKeepPlaying) ?? d.youtubeKeepPlaying
+        youtubeHideShorts = try c.decodeIfPresent(Bool.self, forKey: .youtubeHideShorts) ?? d.youtubeHideShorts
+        youtubeHideSuggested = try c.decodeIfPresent(Bool.self, forKey: .youtubeHideSuggested) ?? d.youtubeHideSuggested
         popupAllowedSites = try c.decodeIfPresent([String].self, forKey: .popupAllowedSites) ?? d.popupAllowedSites
         archiveAfterHours = try c.decodeIfPresent(Double.self, forKey: .archiveAfterHours) ?? d.archiveAfterHours
         controlTabUsesRecency = try c.decodeIfPresent(Bool.self, forKey: .controlTabUsesRecency) ?? d.controlTabUsesRecency

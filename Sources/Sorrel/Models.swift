@@ -754,6 +754,7 @@ final class Store {
     func canSleep(_ item: Item) -> Bool {
         guard let wv = item.page?.webView else { return false }
         if item.page?.mediaIsPlaying == true || PictureInPicture.shared.contains(wv) { return false }
+        if let played = item.page?.lastPlayed, Date().timeIntervalSince(played) < 60 { return false }
         if wv.isLoading || wv.cameraCaptureState != .none || wv.microphoneCaptureState != .none { return false }
         if wv.responds(to: Selector(("_isPlayingAudio"))), (wv.value(forKey: "_isPlayingAudio") as? Bool) == true { return false }
         if let u = wv.url, !(u.scheme ?? "").hasPrefix("http") { return false }

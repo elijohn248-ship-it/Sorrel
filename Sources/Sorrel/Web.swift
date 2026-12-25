@@ -127,7 +127,9 @@ final class Page: NSObject {
     /// Used by mini windows, which show a page that is not a tab yet.
     var onChange: ((Page) -> Void)?
     /// Native playback state, including media whose tab is muted. Keeps background music awake.
-    var mediaIsPlaying = false
+    var mediaIsPlaying = false { didSet { if oldValue { lastPlayed = Date() } } }
+    /// When something last played here. Between two videos nothing plays for a moment; that is not the moment to sleep.
+    private(set) var lastPlayed: Date?
     var favicon: NSImage?
     /// Pop-ups this page asked for and Birch blocked (no recent click), newest last; the address box offers to
     /// open them or allow the site. Memory only; cleared when the page navigates.
@@ -535,6 +537,16 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
 
     // MARK: Navigation
 
+    /// WebKit asks here first: the answer is the one below, plus whether the page's own scripts may run.
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, preferences: WKWebpagePreferences,
+                 decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
+        if navigationAction.targetFrame?.isMainFrame == true, let url = navigationAction.request.url, url.scheme?.hasPrefix("http") == true {
+            let privateStore = SiteRules.privateStore(of: webView, isPrivate: page(webView)?.isPrivate ?? false)
+            preferences.allowsContentJavaScript = !SiteRules.applies(.scriptsOff, to: url.host, privateStore: privateStore)
+        }
+        self.webView(webView, decidePolicyFor: navigationAction) { decisionHandler($0, preferences) }
+    }
+
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url else { decisionHandler(.allow); return }
@@ -586,7 +598,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             return
         }
         if loadsHere, scheme.hasPrefix("http") {
-            Blocker.shared.willNavigate(toHost: url.host, controller: webView.configuration.userContentController)
+            Blocker.shared.willNavigate(toHost: url.host, webView: webView)
             // A Chrome extension's own website expects Chrome. Everywhere else Sorrel stays Safari.
             let wantsChrome = Extensions.shared.isChromeCompanionSite(url)
             let isChrome = webView.customUserAgent == Self.chromeUserAgent
@@ -692,6 +704,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         certificateAsks[id] = nil
         // Anything other than the not-secure warning itself ends its offer to continue.
         if let offer = insecureOffers[id], webView.url?.absoluteString != offer.absoluteString { insecureOffers[id] = nil }
+        YouTube.pageCommitted(webView)
         // A new page starts with a clean slate for dialogs and blocked pop-ups.
         dialogCounts[id] = nil
         if let p = page(webView), !p.blockedPopups.isEmpty || !p.blockedBlankHosts.isEmpty || p.locationStatus != .none {
