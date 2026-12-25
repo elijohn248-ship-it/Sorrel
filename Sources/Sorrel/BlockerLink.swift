@@ -16,6 +16,8 @@ final class BlockerLink {
 
     /// Its strength on sites without a choice of their own: 0 off, 1 basic, 2 standard, 3 aggressive. Nil until asked.
     private(set) var level: Int?
+    /// The strength it last blocked with, so switching blocking off and on again doesn't lose "Aggressive".
+    private(set) var strength = BlockerLink.standard
     /// The filter lists it has switched on, by its own ids.
     private(set) var lists: Set<String> = []
 
@@ -28,6 +30,11 @@ final class BlockerLink {
     static let standard = 2, aggressive = 3
 
     var isAvailable: Bool { Extensions.shared.hasActiveBlocker }
+
+    /// Changes of Birch's still on their way. Until they arrive the extension's answers are out of date, and must
+    /// not replace what the person just chose.
+    private var changesWaiting = 0
+    var isChanging: Bool { changesWaiting > 0 }
 
     /// Changes go one after another: each reads the extension's settings before writing them back.
     private var last: Task<Void, Never>?
@@ -52,6 +59,7 @@ final class BlockerLink {
         guard let modes = try await ask(["what": "getFilteringModeDetails"]) as? Modes,
               let enabled = try await ask(["what": "getEnabledRulesets"]) as? [String] else { throw Failure.noAnswer }
         level = Self.modeNames.firstIndex { modes[$0]?.contains(Self.everywhere) == true }
+        if let level, level >= Self.standard { strength = level }
         lists = Set(enabled)
         return modes
     }
@@ -70,9 +78,22 @@ final class BlockerLink {
         }
         // While it is off everywhere it keeps no separate list of sites; Birch's list goes over when it is back on.
         guard let level, level != 0 else { return }
-        let want = Set(sites.map { $0.lowercased() }.filter { $0.contains(".") }), have = Set(modes["none"] ?? [])
+        let want = Set(sites.map { $0.lowercased() }.filter(Self.isHostname)), have = Set(modes["none"] ?? [])
         for site in have.subtracting(want).sorted() { _ = try await ask(["what": "setFilteringMode", "hostname": site, "level": level]) }
         for site in want.subtracting(have).sorted() { _ = try await ask(["what": "setFilteringMode", "hostname": site, "level": 0]) }
+    }
+
+    /// Anything else (a pasted address, say) would end up in the extension's rules, and one bad rule stops them all.
+    private static func isHostname(_ s: String) -> Bool {
+        s.contains(".") && !s.hasPrefix(".") && !s.hasSuffix(".")
+            && s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-" || $0 == "_") }
+    }
+
+    /// Takes over the sites switched off in the extension's own pop-up. While it is off everywhere it has no such list.
+    private func adoptSites(_ modes: Modes) {
+        guard Settings.current.blockingSitesSync == "done", level != 0 else { return }
+        let named = Settings.current.blockingDisabledSites.filter { !$0.contains(".") }
+        Settings.current.blockingDisabledSites = named + (modes["none"] ?? []).sorted()
     }
 
     @MainActor private func write(list ids: [String], on: Bool) async throws {
@@ -91,23 +112,24 @@ final class BlockerLink {
     func exchange(then done: (() -> Void)? = nil) {
         guard isAvailable, !(isTestProfile && ProcessInfo.processInfo.environment["SORREL_NOSYNC"] != nil) else { done?(); return }
         inTurn { [self] in
+            let blockedBefore = Settings.current.blockAds, cookiesBefore = Settings.current.blockCookieNotices
             defer { told(); done?() }
             do {
                 let modes = try await read()
                 let state = Settings.current.blockingSitesSync
                 if state == "done" {
-                    if level != 0 {
-                        let named = Settings.current.blockingDisabledSites.filter { !$0.contains(".") }
-                        Settings.current.blockingDisabledSites = named + (modes["none"] ?? []).sorted()
-                    }
+                    // A change made meanwhile is next in line, and goes over as it stands.
+                    if isChanging { return }
+                    adoptSites(modes)
                     Settings.current.blockCookieNotices = lists.contains(Self.cookieList)
                 } else {
                     // "new": keep what was switched off in the extension too. "pending": Birch's list as it stands.
                     let own = state == "new" ? (modes["none"] ?? []).filter { $0 != Self.everywhere } : []
                     let sites = Settings.current.blockingDisabledSites
                     Settings.current.blockingDisabledSites = sites + own.filter { !sites.contains($0) }
-                    let off = state == "pending" && !Settings.current.blockAds
-                    try await write(sites: Settings.current.blockingDisabledSites, level: off ? 0 : nil, over: modes)
+                    var newLevel: Int?
+                    if state == "pending" { newLevel = !Settings.current.blockAds ? 0 : level == 0 ? strength : nil }
+                    try await write(sites: Settings.current.blockingDisabledSites, level: newLevel, over: modes)
                     if state == "pending" || Settings.current.blockCookieNotices {
                         try await write(list: [Self.cookieList], on: Settings.current.blockCookieNotices)
                     }
@@ -115,8 +137,12 @@ final class BlockerLink {
                     Settings.current.blockingSitesSync = "done"
                 }
                 // Blocking that is running is never shown as off.
-                if let level, level > 0 { Settings.current.blockAds = true }
+                if !isChanging, let level, level > 0 { Settings.current.blockAds = true }
                 Settings.current.save()
+                // Birch's own lists (private windows) follow what was changed in the extension.
+                if Settings.current.blockAds != blockedBefore || Settings.current.blockCookieNotices != cookiesBefore {
+                    Blocker.shared.settingsChanged()
+                }
             } catch {}
         }
     }
@@ -124,6 +150,7 @@ final class BlockerLink {
     /// Runs a change to the extension. If it can't be reached, Birch's settings go over at the next exchange.
     private func change(_ work: @escaping @MainActor (Modes) async throws -> Void, done: ((Bool) -> Void)? = nil) {
         guard isAvailable else { markPending(); done?(true); return }
+        changesWaiting += 1
         inTurn { [self] in
             var worked = false
             do {
@@ -131,6 +158,7 @@ final class BlockerLink {
                 try await read()
                 worked = true
             } catch { markPending() }
+            changesWaiting -= 1
             told()
             done?(worked)
         }
@@ -172,9 +200,17 @@ final class BlockerLink {
             reload(true)
             return
         }
-        let before = Settings.current.blockingDisabledSites
+        var before = Settings.current.blockingDisabledSites
         SiteRules.set(.blockingOff, off, for: host)
-        change({ [self] modes in try await write(sites: Settings.current.blockingDisabledSites, over: modes) }) { ok in
+        change({ [self] modes in
+            // Only this site changes: what was switched off in the extension's pop-up since Birch last asked stays off.
+            if changesWaiting == 1 {
+                adoptSites(modes)
+                before = Settings.current.blockingDisabledSites
+                SiteRules.set(.blockingOff, off, for: host)
+            }
+            try await write(sites: Settings.current.blockingDisabledSites, over: modes)
+        }) { ok in
             if !ok {
                 Settings.current.blockingDisabledSites = before
                 Settings.current.save()
@@ -188,20 +224,25 @@ final class BlockerLink {
     private var page: WKWebView?
     private var loader: Loader?
     private var closing: DispatchWorkItem?
+    /// Questions without an answer yet. WebKit doesn't answer for a page that is gone, so `reset` does.
+    private var unanswered: [UUID: () -> Void] = [:]
 
     /// Sends one message and hands back the answer (JSON types), or why there was none.
     func send(_ message: [String: Any], completion: @escaping (Result<Any?, Error>) -> Void) {
         dispatchPrecondition(condition: .onQueue(.main))
-        open { [weak self] web in
-            guard let self, let web else { completion(.failure(Failure.notRunning)); return }
-            var answered = false
-            func answer(_ result: Result<Any?, Error>) {
-                guard !answered else { return }
-                answered = true
-                completion(result)
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 90) { answer(.failure(Failure.noAnswer)) }
-            // (The long limit: while WebKit rebuilds the extension's rules, an answer has been seen to take over 20 s.)
+        closing?.cancel()   // the page stays until this is answered
+        let id = UUID()
+        func answer(_ result: Result<Any?, Error>) {
+            guard unanswered.removeValue(forKey: id) != nil else { return }
+            closeLater()
+            completion(result)
+        }
+        unanswered[id] = { answer(.failure(Failure.notRunning)) }
+        // Counted from here, so that nothing can hold up the changes in line behind this one for good.
+        // (The long limit: while WebKit rebuilds the extension's rules, an answer has been seen to take over 20 s.)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 90) { answer(.failure(Failure.noAnswer)) }
+        open { web in
+            guard let web else { answer(.failure(Failure.notRunning)); return }
             // As text both ways: the answer may hold nulls and numbers WebKit's own conversion would reshape.
             web.callAsyncJavaScript("return JSON.stringify(await browser.runtime.sendMessage(message) ?? null);",
                                     arguments: ["message": message], in: nil, in: .page) { result in
@@ -213,7 +254,6 @@ final class BlockerLink {
                 case .failure(let error): answer(.failure(error))
                 }
             }
-            self.closeLater()
         }
     }
 
@@ -222,7 +262,10 @@ final class BlockerLink {
         closing?.cancel()
         page?.stopLoading()
         page = nil
+        let cutOff = loader
         loader = nil
+        cutOff?.finish(false)   // whoever waits for the page hears it isn't coming
+        unanswered.values.forEach { $0() }
         if !isAvailable { level = nil; lists = [] }
     }
 
@@ -259,7 +302,8 @@ final class BlockerLink {
     private final class Loader: NSObject, WKNavigationDelegate {
         var finished = false
         var waiting: [(Bool) -> Void] = []
-        private func finish(_ ok: Bool) {
+        func finish(_ ok: Bool) {
+            guard !finished else { return }
             finished = true
             let all = waiting
             waiting = []
@@ -268,5 +312,9 @@ final class BlockerLink {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finish(true) }
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { finish(false) }
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { finish(false) }
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            finish(false)
+            if BlockerLink.shared.page === webView { BlockerLink.shared.reset() }
+        }
     }
 }

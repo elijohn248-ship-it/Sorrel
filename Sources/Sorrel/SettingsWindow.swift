@@ -22,6 +22,8 @@ private enum Look {
     static let hover = pair(NSColor(white: 0, alpha: 0.045), NSColor(white: 1, alpha: 0.055))
     static let selection = pair(NSColor(white: 0, alpha: 0.085), NSColor(white: 1, alpha: 0.11))
     static let keycap = pair(NSColor(white: 0, alpha: 0.06), NSColor(white: 1, alpha: 0.1))
+    static let fieldBorder = pair(NSColor(white: 0, alpha: 0.2), NSColor(white: 1, alpha: 0.2))
+    static let fieldFill = pair(.white, NSColor(white: 1, alpha: 0.07))
     static let track = pair(NSColor(white: 0, alpha: 0.08), NSColor(white: 1, alpha: 0.1))
 
     /// A rounded colour tile with a white symbol, like the ones in System Settings' sidebar.
@@ -372,8 +374,60 @@ private final class UsageBar: Surface {
 }
 
 /// A list of sites as tokens that wraps onto as many lines as it needs.
+/// AppKit's own rounded field holds a single line, so this one draws its box itself.
 private final class SitesField: NSTokenField {
+    /// Keeps the sites clear of the box's edge.
+    private final class Cell: NSTokenFieldCell {
+        static let inset = NSSize(width: 5, height: 4)
+        override func drawingRect(forBounds rect: NSRect) -> NSRect {
+            super.drawingRect(forBounds: rect.insetBy(dx: Self.inset.width, dy: Self.inset.height))
+        }
+        override func cellSize(forBounds rect: NSRect) -> NSSize {
+            var inner = rect
+            inner.size.width -= Self.inset.width * 2
+            let s = super.cellSize(forBounds: inner)
+            return NSSize(width: s.width + Self.inset.width * 2, height: s.height + Self.inset.height * 2)
+        }
+    }
+    override class var cellClass: AnyClass? {
+        get { Cell.self }
+        set {}
+    }
+
+    private static let radius: CGFloat = 6
     private var measuredWidth: CGFloat = 0
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        isEditable = true
+        isSelectable = true
+        isBezeled = false
+        isBordered = false
+        drawsBackground = false
+        wantsLayer = true
+        layer?.cornerRadius = Self.radius
+        layer?.borderWidth = 0.5
+        recolor()
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// The box, not its text, lines up with the row's title.
+    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsetsZero }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        recolor()
+    }
+    private func recolor() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.borderColor = Look.fieldBorder.cgColor
+            layer?.backgroundColor = Look.fieldFill.cgColor
+        }
+    }
+
+    override func drawFocusRingMask() {
+        NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius).fill()
+    }
 
     override var intrinsicContentSize: NSSize {
         guard let cell, bounds.width > 1 else { return NSSize(width: NSView.noIntrinsicMetric, height: 24) }
@@ -1144,7 +1198,9 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
         f.cell?.isScrollable = false
         fieldCommits[ObjectIdentifier(f)] = { [weak f] _ in
             let words = (f?.objectValue as? [Any])?.map { "\($0)" } ?? []
-            commit(Self.splitList(words.joined(separator: ",")))
+            let names = Self.siteNames(words.joined(separator: ","))
+            if names != words { f?.objectValue = names }
+            commit(names)
         }
         return f
     }
@@ -1328,7 +1384,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
                                extras: [button("Update Lists Now", small: true) { Blocker.shared.update() }],
                                keywords: "adblock content blocker ublock easylist easyprivacy video") { [weak self] on in
                 self?.mutate(blocking: true) { $0.blockAds = on }
-                BlockerLink.shared.setLevel(on ? BlockerLink.standard : 0)
+                BlockerLink.shared.setLevel(on ? BlockerLink.shared.strength : 0)
             }
             blockerStatus = block.detailLabel ?? blockerStatus
             let strength = choice("Strength", "Aggressive also hides the empty boxes ads leave behind. It can break a site; switch blocking off there if so.",
@@ -1405,10 +1461,11 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
         control(blockerCookies, NSSwitch.self)?.isEnabled = on
         let ready = on && link.isAvailable && link.level != nil
         control(blockerStrength, NSPopUpButton.self)?.isEnabled = ready
-        control(blockerStrength, NSPopUpButton.self)?.selectItem(at: link.level == BlockerLink.aggressive ? 1 : 0)
+        // A choice still on its way stays as the person left it.
+        if !link.isChanging { control(blockerStrength, NSPopUpButton.self)?.selectItem(at: link.strength == BlockerLink.aggressive ? 1 : 0) }
         for (row, ids) in blockerLists {
             control(row, NSSwitch.self)?.isEnabled = ready
-            control(row, NSSwitch.self)?.state = link.lists.isSuperset(of: ids) ? .on : .off
+            if !link.isChanging { control(row, NSSwitch.self)?.state = link.lists.isSuperset(of: ids) ? .on : .off }
         }
         // Not while it is being typed in.
         if let blockerSites, blockerSites.currentEditor() == nil { blockerSites.objectValue = Settings.current.blockingDisabledSites }
@@ -1787,6 +1844,19 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
     private static func splitList(_ text: String) -> [String] {
         text.split(whereSeparator: { $0 == "," || $0 == " " || $0 == "\n" })
             .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
+    }
+
+    /// Sites as typed or pasted, as host names: "https://www.example.com/page" is example.com. Names without a dot
+    /// ("google") stay; what can't be a site is dropped.
+    private static func siteNames(_ text: String) -> [String] {
+        var names: [String] = []
+        for word in splitList(text) {
+            let address = word.contains("://") ? word : "https://" + word
+            guard let host = Site.display(URL(string: address)?.host), !host.isEmpty, !host.contains("*"),
+                  !names.contains(host) else { continue }
+            names.append(host)
+        }
+        return names
     }
 
     // MARK: Updates
@@ -2188,6 +2258,29 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
         pick("Preview links to other sites", 0)
         check("previews-back", previews?.isHidden == false && Settings.current.peekLinksFromAllTabs)
 
+        // A long list of sites is shown whole.
+        if let list = previews?.control as? NSTokenField {
+            let kept = list.objectValue
+            list.objectValue = ["example.org"]; list.invalidateIntrinsicContentSize(); layout()
+            let one = list.frame.height
+            list.objectValue = (0..<24).map { "site-number-\($0).example.com" }; list.invalidateIntrinsicContentSize(); layout()
+            check("long-site-list-wraps", list.frame.height > one * 3 && list.isEditable && list.cell?.wraps == true)
+            list.objectValue = kept; list.invalidateIntrinsicContentSize(); layout()
+        } else { check("long-site-list-wraps", false) }
+        // Typing an address into a list saves its site and shows it.
+        debugSelect("Blocking")
+        layout()
+        let scripts = row("JavaScript is off on")?.control as? NSTokenField
+        w.makeFirstResponder(scripts)
+        scripts?.currentEditor()?.insertText("https://www.typed.example/page")
+        w.makeFirstResponder(nil)
+        check("typed-site-saves", Settings.current.scriptsBlockedSites == ["typed.example"]
+              && (scripts?.objectValue as? [String]) == ["typed.example"])
+        mutate { $0.scriptsBlockedSites = [] }
+        scripts?.objectValue = [String]()
+        check("pasted-addresses-become-sites", Self.siteNames("https://www.Example.com/a?b=1, google mail.example.org:8080 *.bad www.example.com")
+              == ["example.com", "google", "mail.example.org"])
+
         // Shortcuts lists every command; searching for a command finds that page and filters its list.
         debugSelect("Shortcuts")
         check("shortcuts-listed", table.numberOfRows == Commands.shared.all.count && table.numberOfRows > 20)
@@ -2213,6 +2306,12 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
                     layout()
                     let name = pane.id.replacingOccurrences(of: " & ", with: "-").replacingOccurrences(of: " ", with: "-")
                     capture(content, to: dir.appendingPathComponent("settings-\(i)-\(name)-\(look == .aqua ? "light" : "dark").png"))
+                    // A page longer than the window: its lower end too.
+                    let more = pageBody.frame.height - scroll.contentView.bounds.height
+                    guard !pane.fills, more > 1 else { continue }
+                    scroll.contentView.setBoundsOrigin(NSPoint(x: 0, y: more))
+                    layout()
+                    capture(content, to: dir.appendingPathComponent("settings-\(i)-\(name)-end-\(look == .aqua ? "light" : "dark").png"))
                 }
             }
             w.appearance = NSAppearance(named: .aqua)

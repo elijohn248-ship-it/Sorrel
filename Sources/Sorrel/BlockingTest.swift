@@ -79,7 +79,7 @@ extension AppDelegate {
     /// over, then checks that Birch's settings reached it, that every control changes it and reads back, that the site
     /// switch really lets a tracker request through and blocks it again, and that a private window's choice is kept
     /// out of the settings. Logs `shield:` expected/got.
-    /// SORREL_SHIELDPART=sync|site|private runs one part, so the parts can run side by side.
+    /// SORREL_SHIELDPART=sync|site|race|private runs one part, so the parts can run side by side.
     func debugBlockingTest(_ base: String, log: @escaping (String) -> Void) {
         let part = ProcessInfo.processInfo.environment["SORREL_SHIELDPART"]
         func check(_ name: String, _ ok: Bool, _ note: String = "") {
@@ -163,6 +163,45 @@ extension AppDelegate {
             await exchange()
             check("follows the extension", Set(Settings.current.blockingDisabledSites) == ["example.org", "example.net"], "\(Settings.current.blockingDisabledSites)")
 
+            }
+            if part == nil || part == "race" {
+            // A change made while an exchange is still waiting for its answer must win over that answer.
+            func soon(_ what: @escaping (@escaping () -> Void) -> Void) async -> Bool {
+                await withCheckedContinuation { c in
+                    var over = false
+                    func end(_ ok: Bool) { if !over { over = true; c.resume(returning: ok) } }
+                    what { end(true) }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 20) { end(false) }
+                }
+            }
+            link.exchange()
+            Settings.current.blockingDisabledSites = ["example.org", "race.example"]
+            link.sitesEdited(); await exchange()
+            check("a site added during an exchange stays", Settings.current.blockingDisabledSites.contains("race.example"), "\(Settings.current.blockingDisabledSites)")
+            Settings.current.blockingDisabledSites = ["example.org"]
+            link.sitesEdited(); await exchange()
+            link.exchange()
+            Settings.current.blockAds = false
+            link.setLevel(0); await exchange()
+            check("switched off during an exchange stays off", !Settings.current.blockAds && link.level == 0, "\(Settings.current.blockAds) \(link.level ?? -1)")
+            // On again, but the extension never heard: the next exchange tells it.
+            Settings.current.blockAds = true
+            Settings.current.blockingSitesSync = "pending"
+            await exchange()
+            check("on reaches the extension later", link.level == 2, "\(link.level ?? -1)")
+            link.setLevel(BlockerLink.standard); await exchange()
+            // Switched off in the extension's pop-up, then another site from Birch's menu.
+            _ = await ask(["what": "setFilteringMode", "hostname": "example.net", "level": 0])
+            _ = await setBlocking(off: true, page)
+            check("the pop-up's site survives Birch's switch", Set(Settings.current.blockingDisabledSites) == ["example.org", "example.net", "example.com"], "\(Settings.current.blockingDisabledSites)")
+            // The extension's page goes away while it loads: later changes must still get through.
+            for _ in 0..<3 {
+                link.reset()
+                link.exchange()
+                for _ in 0..<60 { await rest(0.01); link.reset() }
+            }
+            let through = await soon { link.exchange(then: $0) }
+            check("changes still get through after a cut-off load", through)
             }
             guard part == nil || part == "private" else { log("shield: finished"); return }
             // Private: its own answer, in memory only.

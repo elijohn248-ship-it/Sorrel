@@ -48,12 +48,15 @@ enum YouTube {
     /// Fixed source, nothing pasted in and nothing sent back to Birch. YouTube notes when it last saw the person
     /// (`_lact`) and pauses after a long quiet spell; a playing video now counts as being there. If the question
     /// comes up anyway, with nobody at the page for a minute, it is answered. A video the person paused stays paused.
+    /// YouTube asks "Delete this?" with the same box, so every way of being there counts: VoiceOver and Voice Control
+    /// press buttons with a click alone (a page script's own clicks aren't trusted and don't count).
     private static let keepPlayingSource = """
     let touched = Date.now(), played = 0;
     const video = () => document.querySelector('#movie_player video, ytmusic-player video');
     for (const kind of ['pointerdown', 'pointermove', 'keydown', 'wheel']) {
         document.addEventListener(kind, () => { touched = Date.now(); }, { capture: true, passive: true });
     }
+    document.addEventListener('click', event => { if (event.isTrusted) touched = Date.now(); }, { capture: true, passive: true });
     setInterval(() => {
         const v = video();
         if (!v || v.paused || v.ended) return;

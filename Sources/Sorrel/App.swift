@@ -627,6 +627,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func toggleBlockingForSite() {
         guard let page = (activeWebView as? SorrelWebView)?.page, let url = page.webView.url,
               url.scheme?.hasPrefix("http") == true, let site = Site.display(url.host) else { return }
+        guard Settings.current.blockAds else { main.showToast("Ad blocking is off in Settings"); return }
         let off = !SiteRules.applies(.blockingOff, to: page)
         BlockerLink.shared.setBlocking(off: off, on: page) { [weak self] ok in
             self?.main.showToast(!ok ? "Couldn’t change blocking on \(site)" : off ? "Ad blocking is off for \(site)" : "Ad blocking is on for \(site)")
