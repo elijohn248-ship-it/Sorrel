@@ -1,6 +1,7 @@
 # Bugs — active ledger
 
 ## Open
+- **Chromium CI: groups failing outside this branch's changes (2026-12-24, [CI 51719690440](https://github.com/elijohn248-ship-it/Sorrel/actions/runs/51719690440)).** Linux: `sidebar` (three clipboard checks read an empty clipboard), `peek` (a blank mini window's address isn't focused), `motion` (lint: `sidebar/sitepanel.css` has its own durations and easing). Windows: `motion` (the same lint, plus checks that expect Reduce Motion off), `sidebar` (one page load timed out), `sidebarlayout` (hover overlay 653 px high, expected 645), `memory` (Linux-only pressure steps). The code they test wasn't changed there; not diagnosed further, and `main` has no CI run of its own to compare with.
 From the branches merged into `cx-baseline` (2026-11-30); full entries and every fixed entry since 50bfb7b: `docs/agent-reference/archive/branches-2026-11-30/BUGS.md`.
 
 - **YouTube ads played in private windows, and Birch's blocking switch and exceptions didn't reach uBlock Origin Lite (fixed 2026-12-24 on `shields`, owner check pending).** Expected: private windows block what normal ones do; "Block ads and trackers" and "Blocking is off on" do what they say. Actual: a 15 s ad in a private window (extensions don't run there, and YouTube's ads can't be stopped by address rules); the switch and list changed only Birch's own lists, which step aside for uBOL. Fix: `YouTube.adScript`, `BlockerLink`. Known: with ads stripped, YouTube sometimes holds a video at 0:00 for up to about 15 s before it starts. Test note: test builds keep data in memory, so uBOL's page scripts never reach test pages unless `SORREL_EXTPAGES=1`. Editions: Mac; Chromium and iOS in PARITY.md.
@@ -26,22 +27,22 @@ From the branches merged into `cx-baseline` (2026-11-30); full entries and every
 - **Repro:** `tools/applink-test.sh` (`SORREL_APPLINKTEST`; opens nothing, no network): a page runs `a.click()` on a `mailto:`, `tel:`, `sms:` or `facetime:` link, itself, into a new tab, or from an embedded frame.
 - **Expected (spec S11):** Birch asks first. **Actual:** 7 of 7 scripted cases went straight to the other app.
 - **Cause and fix:** WebKit reports a script's `a.click()` as `.linkActivated`, the same as a real one, and that alone counted as clicked. WebKit's gesture flag (`Engine.clickOpenedWindow`, already used for pop-ups) must now agree; if a later WebKit drops the flag, Birch asks. Really clicked links still open at once.
-- **Editions:** Mac fixed. Chromium not affected by reading the code (it uses Chromium's user-gesture flag); a scripted click was added to its `asks` test, not run yet. iOS fixed separately.
+- **Editions:** Mac fixed. Chromium not affected: it uses Chromium's user-gesture flag, and the scripted click added to its `asks` test asks on Windows and Linux ([CI 51719690440](https://github.com/elijohn248-ship-it/Sorrel/actions/runs/51719690440)). iOS fixed separately.
 
-### Forget This Site on a numeric address also cleared other addresses (fixed 2026-12-24, branch `claude/agitated-bun-b8a52d`; Chromium not built yet)
+### Forget This Site on a numeric address also cleared other addresses (fixed 2026-12-24, branch `claude/agitated-bun-b8a52d`)
 
 - **Repro:** `tools/forget-test.sh` (`SORREL_FORGETTEST`, scratch profile, no network): history, an archived tab, zoom, icon, a cookie and local storage for two IPv4 addresses, two IPv6 addresses and named sites, then forget one at a time.
 - **Expected:** 10.0.0.1 keeps everything. **Actual:** its history, archived tab, zoom and cookie were gone too, because both addresses shorten to "0.1". Named sites are unchanged: forgetting www.example.com still covers example.com and its subdomains.
 - **Fix:** Mac: `Site.forgetKey` keeps a numeric address whole, used wherever something is forgotten and in the question's wording. Chromium: `core::SiteKeyOf` does the same, which also lists each address by itself under Manage Website Data. `Site.key` / `SiteKey` are unchanged. WebKit names its site-data records by the whole address, so they match exactly.
 - **Known limits:** WebKit keeps local storage for IPv6 addresses without listing it, so forgetting one can't remove it; the question says so, and clearing all site data does remove it (tested in memory only). Chromium: the UI channel now takes an IPv6 address for `site.forget` (owner-approved 2026-12-24, that message only), so the command bar's Forget This Site works on one; removing an IPv6 row in Manage Website Data is still refused by the channel.
-- **Editions:** Mac fixed and tested. Chromium: core code checked on the Mac, needs a CI run. iOS: check (PARITY.md).
+- **Editions:** Mac fixed and tested. Chromium: unit tests and `clear` pass on Windows and Linux ([CI 51719690440](https://github.com/elijohn248-ship-it/Sorrel/actions/runs/51719690440)); numeric and IPv6 addresses are covered by the unit tests only. iOS: check (PARITY.md).
 
-### Chromium: numeric addresses ending in the same two numbers shared pop-up and blocking choices (fixed 2026-12-24, branch `claude/agitated-bun-b8a52d`, not built yet)
+### Chromium: numeric addresses ending in the same two numbers shared pop-up and blocking choices (fixed 2026-12-24, branch `claude/agitated-bun-b8a52d`)
 
 - **Expected:** allowing pop-ups or switching blocking off on 192.168.0.1 covers that address only. **Actual:** the choice was saved as "0.1", which also matches 10.0.0.1.
 - **Fix:** `core::SiteSettingsKey` keeps a numeric address whole, and `SiteHostIsIn` matches one only exactly, so an old saved "0.1" no longer covers anything (choose again; the dead entry can be removed in Settings). `SiteKey` and the spec fixtures are unchanged.
 - **Editions:** Chromium. Mac not affected: it saves the full address (checked in `SORREL_APPLINKTEST`). iOS fixed separately.
-- **Checked:** `core/site.cc` compiled on the Mac and run against the new unit checks and the key, list, display and same-site cases of `site.json`. The app, its full unit tests and `BIRCH_TEST=asks` need a CI run.
+- **Checked:** unit tests, `sitecontrols` and `popup` pass on Windows and Linux ([CI 51719690440](https://github.com/elijohn248-ship-it/Sorrel/actions/runs/51719690440)). Numeric addresses themselves are covered by the unit tests only; the app runs use names.
 
 ### Two downloads with the same name at the same moment: one was lost (fixed 2026-12-24, branch `download-names`)
 
