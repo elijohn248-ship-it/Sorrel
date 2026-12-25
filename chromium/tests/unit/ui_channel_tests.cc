@@ -1145,14 +1145,16 @@ int main() {
       birch::core::History history;
       history.Record("http://192.168.0.1/", "one", 1000);
       history.Record("http://10.0.0.1/", "two", 1000);
+      const size_t pages = history.RemoveSite("192.168.0.1");
       Check("forgetting a numeric address removes its history only", "1|kept",
-            std::to_string(history.RemoveSite("192.168.0.1")) + "|" +
+            std::to_string(pages) + "|" +
                 (history.Find("http://10.0.0.1/") ? "kept" : "gone"));
       std::vector<birch::core::ArchivedTab> tabs(2);
       tabs[0].url = "http://192.168.0.1/";
       tabs[1].url = "http://10.0.0.1/";
+      const size_t archived = birch::core::RemoveArchivedTabs(&tabs, 0, "192.168.0.1");
       Check("and its archived tabs only", "1|http://10.0.0.1/",
-            std::to_string(birch::core::RemoveArchivedTabs(&tabs, 0, "192.168.0.1")) + "|" +
+            std::to_string(archived) + "|" +
                 (tabs.empty() ? std::string() : tabs[0].url));
       Check("names still cover subdomains", "yes", in("a.example.com", "example.com"));
     }
