@@ -1,7 +1,7 @@
 import AppKit
 import WebKit
 
-/// What Birch knows about a page's site this visit, as the site panel shows it. Built from the page each time;
+/// What Aureo knows about a page's site this visit, as the site panel shows it. Built from the page each time;
 /// nothing here is saved (pop-up permission lives in `Settings.popupAllowedSites`, location in nobody's memory).
 struct SiteInfo: Equatable {
     /// The page's own host (what the switch allows or blocks) and how the address box shows it.
@@ -20,7 +20,7 @@ struct SiteInfo: Equatable {
     var blocking: Bool
     var scripts: Bool
 
-    /// Nil for pages without a website behind them (Birch's own pages, blank tabs, files).
+    /// Nil for pages without a website behind them (Aureo's own pages, blank tabs, files).
     static func of(_ page: Page) -> SiteInfo? {
         guard let url = page.webView.url, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
               let host = url.host?.lowercased(), !host.isEmpty else { return nil }
@@ -38,7 +38,7 @@ struct SiteInfo: Equatable {
                         scripts: !SiteRules.applies(.scriptsOff, to: page))
     }
 
-    /// The line under "Location" in the panel. Birch never remembers a location answer, so this only ever
+    /// The line under "Location" in the panel. Aureo never remembers a location answer, so this only ever
     /// describes the page as it is now.
     var locationDetail: String {
         switch location {
@@ -69,8 +69,8 @@ struct SitePanelAnchor {
 }
 
 /// The site panel (Zen's site permissions panel, Arc's feel): a card that drops out of the address box with
-/// what Birch did on this site (pop-ups it blocked, with Open and Always Allow) and this site's permissions
-/// (pop-ups: allow/block switch; location: how this page stands, since Birch asks every time).
+/// what Aureo did on this site (pop-ups it blocked, with Open and Always Allow) and this site's permissions
+/// (pop-ups: allow/block switch; location: how this page stands, since Aureo asks every time).
 ///
 /// It lives in the window's content view above everything, so it works the same in the main window, mini and
 /// private windows. A blocked pop-up opens it by itself (it then leaves after a while unless the pointer is on it);
@@ -144,7 +144,7 @@ final class SitePanel: NSView {
         panel.place()
         panel.animateIn()
         panel.startWatching()
-        // The extension's own pop-up may have changed this site since Birch last asked.
+        // The extension's own pop-up may have changed this site since Aureo last asked.
         if !page.isPrivate { BlockerLink.shared.exchange { [weak panel] in panel?.refresh() } }
         return panel
     }

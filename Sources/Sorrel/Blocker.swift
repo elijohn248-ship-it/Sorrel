@@ -346,7 +346,7 @@ final class Blocker {
         if !Settings.current.blockAds { return "Off" }
         if Extensions.shared.hasActiveBlocker, !lists.isEmpty {
             if BlockerLink.shared.level == 0 { return "Switched off in uBlock Origin Lite’s own settings. Private windows are still covered." }
-            return "On, with uBlock Origin Lite. Birch’s own lists cover private windows and the first moments after launch."
+            return "On, with uBlock Origin Lite. Aureo’s own lists cover private windows and the first moments after launch."
         }
         if isUpdating { return lists.isEmpty ? "Downloading filter lists…" : "Updating filter lists…" }
         if lists.isEmpty { return lastError ?? "Not loaded yet" }
@@ -473,7 +473,7 @@ final class Blocker {
     private var failures = 0
     private var retryAt = Date.distantPast
 
-    /// Called every few minutes: fetches lists that never arrived, and refreshes old ones while Birch stays open.
+    /// Called every few minutes: fetches lists that never arrived, and refreshes old ones while Aureo stays open.
     /// After a failure it waits 4 minutes, then 8, 16, … up to 6 hours.
     func refreshIfDue(now: Date = Date()) {
         guard Settings.current.blockAds, !isUpdating, now >= retryAt else { return }

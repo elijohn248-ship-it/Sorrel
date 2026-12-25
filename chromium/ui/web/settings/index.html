@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Birch Settings</title>
+<title>Aureo Settings</title>
 <link rel="stylesheet" href="shared/base.css">
 <link rel="stylesheet" href="shared/motion.css">
 <link rel="stylesheet" href="settings.css">
@@ -19,7 +19,7 @@
      time (names fixed in core/ui_channel.cc). Pages and rows the Chromium
      edition has no feature for yet are left out, never shown as dead
      controls. -->
-<main id="card" tabindex="-1" hidden role="dialog" aria-modal="true" aria-label="Birch Settings">
+<main id="card" tabindex="-1" hidden role="dialog" aria-modal="true" aria-label="Aureo Settings">
 
   <aside id="side">
     <button id="close" type="button" class="icon" aria-label="Close" title="Close (Esc)">
@@ -45,7 +45,7 @@
       <button type="button" role="tab" class="item" data-section="updates"><span class="tile" data-tint="updates"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#arrow-down-circle"/></svg></span><span class="label">Updates</span></button>
     </div>
     <p id="no-results" hidden>No Results</p>
-    <p id="version">Birch</p>
+    <p id="version">Aureo</p>
   </aside>
 
   <section id="content">
@@ -135,7 +135,7 @@
               <span class="control"><input type="checkbox" class="switch" role="switch" data-setting="httpsFirst"></span>
             </label>
           </div>
-          <p class="footer">Birch never sends analytics, crash reports or usage data.</p>
+          <p class="footer">Aureo never sends analytics, crash reports or usage data.</p>
         </div>
         <div class="section">
           <h3>Exceptions</h3>
@@ -196,7 +196,7 @@
           <div class="card">
             <div class="row" data-layout="stacked" id="popups-row" data-keywords="popup window blocked allow">
               <div class="text"><span class="name">Pop-ups allowed on</span>
-                <span class="detail">These sites may open pop-ups without a click; each opens as a tab. Other sites are blocked, and Birch tells you when one is. A bare name like “google” covers every country version.</span></div>
+                <span class="detail">These sites may open pop-ups without a click; each opens as a tab. Other sites are blocked, and Aureo tells you when one is. A bare name like “google” covers every country version.</span></div>
               <div class="control tokens-field">
                 <ul id="popups-allowed" class="tokens" aria-label="Sites that may open pop-ups"></ul>
                 <input id="popups-add" type="text" class="token-input" maxlength="253" spellcheck="false" autocomplete="off"
@@ -290,7 +290,7 @@
               <div class="control slider"><input type="range" min="0.05" max="0.5" step="0.01" data-setting="sidebarAnimationDuration" aria-label="Slide speed"><output data-for="sidebarAnimationDuration"></output></div>
             </div>
             <label class="row" data-keywords="inactive">
-              <span class="text"><span class="name">Reveal while Birch is in the background</span>
+              <span class="text"><span class="name">Reveal while Aureo is in the background</span>
                 <span class="detail">Hovering the edge shows the sidebar even when another app is in front.</span></span>
               <span class="control"><input type="checkbox" class="switch" role="switch" data-setting="sidebarHoverWhenInactive"></span>
             </label>
@@ -301,7 +301,7 @@
 
       <!-- Memory & Storage -->
       <div class="pane" data-section="memory" role="tabpanel" hidden
-           data-title="Memory &amp; Storage" data-subtitle="What Birch is using, and keeping it tidy"
+           data-title="Memory &amp; Storage" data-subtitle="What Aureo is using, and keeping it tidy"
            data-icon="chip" data-keywords="ram disk space">
         <div class="section">
           <h3>Memory</h3>
@@ -345,7 +345,7 @@
               <div class="control"><select data-setting="removeHistoryAfterDays" aria-label="Remove history"></select></div>
             </div>
             <label class="row">
-              <span class="text"><span class="name">Empty the cache when Birch quits</span>
+              <span class="text"><span class="name">Empty the cache when Aureo quits</span>
                 <span class="detail">Frees disk space each time; pages load a little slower the first time after. Cookies and logins are kept.</span></span>
               <span class="control"><input type="checkbox" class="switch" role="switch" data-setting="emptyCacheOnQuit"></span>
             </label>
@@ -363,14 +363,14 @@
             <div class="row" data-layout="top" id="ubol-row" data-keywords="ublock origin lite content blocker ads trackers" hidden>
               <span class="tile ext" data-tint="extensions"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#shield"/></svg></span>
               <div class="text"><span class="name">uBlock Origin Lite</span>
-                <span class="detail">Included with Birch · on<br>Blocks ads and trackers on the pages you visit.</span>
+                <span class="detail">Included with Aureo · on<br>Blocks ads and trackers on the pages you visit.</span>
                 <div class="extras"><button id="open-ubol" type="button" class="push small">Settings</button></div></div>
             </div>
             <div class="row" id="no-extensions">
               <div class="text"><span class="name">No extensions found</span></div>
             </div>
           </div>
-          <p class="footer">Extensions never run in private windows or in spaces with their own login; Birch’s built-in list blocks there instead.</p>
+          <p class="footer">Extensions never run in private windows or in spaces with their own login; Aureo’s built-in list blocks there instead.</p>
         </div>
       </div>
 
@@ -397,13 +397,13 @@
 
       <!-- Updates -->
       <div class="pane" data-section="updates" role="tabpanel" hidden
-           data-title="Updates" data-subtitle="Which Birch you have, and how it stays current"
+           data-title="Updates" data-subtitle="Which Aureo you have, and how it stays current"
            data-icon="arrow-down-circle" data-keywords="version software update release">
         <div class="section">
           <div class="card">
             <div class="row hero">
               <span class="tile app" data-tint="updates"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#birch"/></svg></span>
-              <div class="text"><span class="name"><span id="update-title">Birch</span><span class="badge" id="update-badge"></span></span>
+              <div class="text"><span class="name"><span id="update-title">Aureo</span><span class="badge" id="update-badge"></span></span>
                 <span class="detail" id="update-message"></span></div>
               <div class="control"><button id="update-check" type="button" class="push" hidden>Check Now</button>
                 <button id="update-install" type="button" class="push" hidden>Install Update</button></div>
@@ -415,7 +415,7 @@
           <div class="card">
             <label class="row">
               <span class="text"><span class="name">Check for updates automatically</span>
-                <span class="detail">Checks when Birch starts and every 30 minutes. Checking by hand works either way.</span></span>
+                <span class="detail">Checks when Aureo starts and every 30 minutes. Checking by hand works either way.</span></span>
               <span class="control"><input id="update-auto" type="checkbox" class="switch" role="switch"></span>
             </label>
           </div>

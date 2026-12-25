@@ -139,7 +139,7 @@ void SplitEditingAndArchive() {
   };
   const Item first = tab("https://first.example/");
   const Item second = tab("https://second.example/");
-  const Item bundled = tab("birch://welcome");
+  const Item bundled = tab("aureo://welcome");
   const Item protected_tab = tab("https://protected.example/");
   Item split;
   split.id = NewUuid();
@@ -202,7 +202,7 @@ void SleepGuards() {
   }
   page.url = "chrome-extension://abc/index.html";
   Check("extension page does not sleep", !sleep(SleepTrigger::kManual, 0, 0));
-  page.url = "birch://welcome";
+  page.url = "aureo://welcome";
   Check("bundled page does not sleep", !sleep(SleepTrigger::kManual, 0, 0));
   page.url = "https://example.test/";
   Check("web page sleeps", sleep(SleepTrigger::kManual, 0, 0));
@@ -266,11 +266,11 @@ void RowMenuStoreHelpers() {
   Check("AddTabAfter on pinned tab inserts at top of today",
         store.FindSpace(home)->today.front().id == dup_pinned);
   Check("SetPinnedUrl updates pinned_url and normalizes bundled url",
-        store.SetPinnedUrl(b, "birch://welcome/") &&
-        store.FindItem(b)->pinned_url == "birch://welcome");
+        store.SetPinnedUrl(b, "aureo://welcome/") &&
+        store.FindItem(b)->pinned_url == "aureo://welcome");
   store.UpdatePage(b, "https://moved.example/", "Moved");
   Check("ResetToPinnedUrl restores pinned_url",
-        store.ResetToPinnedUrl(b) && store.FindItem(b)->url == "birch://welcome");
+        store.ResetToPinnedUrl(b) && store.FindItem(b)->url == "aureo://welcome");
   const auto rows = store.SidebarRows(home);
   const auto pinned_row = std::find_if(rows.begin(), rows.end(),
                                        [&](const SidebarRow& r) { return r.item_id == b; });

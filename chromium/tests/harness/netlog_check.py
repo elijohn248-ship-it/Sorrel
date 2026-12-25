@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Reads a Chromium NetLog and lists every host Birch asked for and every
+"""Reads a Chromium NetLog and lists every host Aureo asked for and every
 address it connected or sent packets to. Anything but the local fixture
 server (*.birch.test, 127.0.0.1, localhost, ::1) fails, with exactly one
 tolerance: the operating system's proxy auto-detection lookup of "wpad"
-(Windows' "Automatically detect settings"; Birch follows the OS's proxy
+(Windows' "Automatically detect settings"; Aureo follows the OS's proxy
 settings by the owner's decision of 2026-11-24). The DNS packets that lookup
 causes are excused only when no other non-fixture host was asked for.
 
@@ -69,7 +69,7 @@ def analyze(path):
             v = p.get(k)
             if isinstance(v, str) and v:
                 if "://" in v and v.split("://")[0] not in ("http", "https", "ws", "wss"):
-                    continue  # birch://, chrome://, data: … never reach the network
+                    continue  # aureo://, chrome://, data: … never reach the network
                 h = host_of(v)
                 if h:
                     requested.setdefault(h, set()).add(t)

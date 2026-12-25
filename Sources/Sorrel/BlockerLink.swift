@@ -1,7 +1,7 @@
 import AppKit
 import WebKit
 
-/// Birch talking to its bundled uBlock Origin Lite, so one set of controls covers both blockers.
+/// Aureo talking to its bundled uBlock Origin Lite, so one set of controls covers both blockers.
 ///
 /// uBlock Origin Lite keeps its own settings and takes changes as messages from its own pages. This loads the
 /// smallest page the extension has, off screen, and sends the messages from there: exactly what its dashboard does.
@@ -21,7 +21,7 @@ final class BlockerLink {
     /// The filter lists it has switched on, by its own ids.
     private(set) var lists: Set<String> = []
 
-    /// Its extra lists Birch offers in Settings ▸ Ad Blocking. They come with the extension; nothing is downloaded.
+    /// Its extra lists Aureo offers in Settings ▸ Ad Blocking. They come with the extension; nothing is downloaded.
     static let cookieList = "annoyances-cookies"
     static let overlayList = "annoyances-overlays"
     static let widgetLists = ["annoyances-social", "annoyances-widgets"]
@@ -31,7 +31,7 @@ final class BlockerLink {
 
     var isAvailable: Bool { Extensions.shared.hasActiveBlocker }
 
-    /// Changes of Birch's still on their way. Until they arrive the extension's answers are out of date, and must
+    /// Changes of Aureo's still on their way. Until they arrive the extension's answers are out of date, and must
     /// not replace what the person just chose.
     private var changesWaiting = 0
     var isChanging: Bool { changesWaiting > 0 }
@@ -69,14 +69,14 @@ final class BlockerLink {
     /// Makes `sites` the extension's switched-off sites, and optionally sets the strength everywhere else. Uses the
     /// messages its own pop-up and dashboard send: they answer once the new rules are in force. Changing the strength
     /// makes the extension forget its switched-off sites, so they go over again afterwards. Names without a dot
-    /// ("google") mean something only to Birch.
+    /// ("google") mean something only to Aureo.
     @MainActor private func write(sites: [String], level newLevel: Int? = nil, over modes: Modes) async throws {
         var modes = modes
         if let newLevel, newLevel != level {
             _ = try await ask(["what": "setDefaultFilteringMode", "level": newLevel])
             modes = try await read()
         }
-        // While it is off everywhere it keeps no separate list of sites; Birch's list goes over when it is back on.
+        // While it is off everywhere it keeps no separate list of sites; Aureo's list goes over when it is back on.
         guard let level, level != 0 else { return }
         let want = Set(sites.map { $0.lowercased() }.filter(Self.isHostname)), have = Set(modes["none"] ?? [])
         for site in have.subtracting(want).sorted() { _ = try await ask(["what": "setFilteringMode", "hostname": site, "level": level]) }
@@ -106,9 +106,9 @@ final class BlockerLink {
         NotificationCenter.default.post(name: .sorrelBlockerStatus, object: nil)
     }
 
-    /// Brings Birch's settings and the extension's in line, once it is running and whenever its settings are shown.
-    /// The first time, what Birch was already told goes to the extension. After that the extension's own pop-up
-    /// and dashboard may have changed things, so its answer wins, unless a change of Birch's is still waiting.
+    /// Brings Aureo's settings and the extension's in line, once it is running and whenever its settings are shown.
+    /// The first time, what Aureo was already told goes to the extension. After that the extension's own pop-up
+    /// and dashboard may have changed things, so its answer wins, unless a change of Aureo's is still waiting.
     func exchange(then done: (() -> Void)? = nil) {
         guard isAvailable, !(isTestProfile && ProcessInfo.processInfo.environment["SORREL_NOSYNC"] != nil) else { done?(); return }
         inTurn { [self] in
@@ -123,7 +123,7 @@ final class BlockerLink {
                     adoptSites(modes)
                     Settings.current.blockCookieNotices = lists.contains(Self.cookieList)
                 } else {
-                    // "new": keep what was switched off in the extension too. "pending": Birch's list as it stands.
+                    // "new": keep what was switched off in the extension too. "pending": Aureo's list as it stands.
                     let own = state == "new" ? (modes["none"] ?? []).filter { $0 != Self.everywhere } : []
                     let sites = Settings.current.blockingDisabledSites
                     Settings.current.blockingDisabledSites = sites + own.filter { !sites.contains($0) }
@@ -139,7 +139,7 @@ final class BlockerLink {
                 // Blocking that is running is never shown as off.
                 if !isChanging, let level, level > 0 { Settings.current.blockAds = true }
                 Settings.current.save()
-                // Birch's own lists (private windows) follow what was changed in the extension.
+                // Aureo's own lists (private windows) follow what was changed in the extension.
                 if Settings.current.blockAds != blockedBefore || Settings.current.blockCookieNotices != cookiesBefore {
                     Blocker.shared.settingsChanged()
                 }
@@ -147,7 +147,7 @@ final class BlockerLink {
         }
     }
 
-    /// Runs a change to the extension. If it can't be reached, Birch's settings go over at the next exchange.
+    /// Runs a change to the extension. If it can't be reached, Aureo's settings go over at the next exchange.
     private func change(_ work: @escaping @MainActor (Modes) async throws -> Void, done: ((Bool) -> Void)? = nil) {
         guard isAvailable else { markPending(); done?(true); return }
         changesWaiting += 1
@@ -203,7 +203,7 @@ final class BlockerLink {
         var before = Settings.current.blockingDisabledSites
         SiteRules.set(.blockingOff, off, for: host)
         change({ [self] modes in
-            // Only this site changes: what was switched off in the extension's pop-up since Birch last asked stays off.
+            // Only this site changes: what was switched off in the extension's pop-up since Aureo last asked stays off.
             if changesWaiting == 1 {
                 adoptSites(modes)
                 before = Settings.current.blockingDisabledSites

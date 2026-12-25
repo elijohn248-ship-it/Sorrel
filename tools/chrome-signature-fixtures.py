@@ -86,7 +86,7 @@ for kind in ['rsa', 'ec']:
         case('crx2-valid', legacy, True)
         case('crx2-tampered', legacy[:-1] + bytes([legacy[-1] ^ 1]))
         case('crx2-wrong-publisher', legacy, requested='a' * 32)
-# As the store packs them: an older 1024-bit publisher key, the store's own EC co-signature, and a field Birch skips.
+# As the store packs them: an older 1024-bit publisher key, the store's own EC co-signature, and a field Aureo skips.
 old = root / 'old.pem'
 run('openssl', 'genrsa', '-out', str(old), '1024')
 def public_of(key):

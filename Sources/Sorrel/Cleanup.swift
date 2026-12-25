@@ -82,7 +82,7 @@ enum Cleanup {
         guard !types.isEmpty else { completion(); return }
         let group = DispatchGroup()
         if kinds.contains(.siteData), since == .distantPast {
-            // Logins of spaces deleted before Birch removed them with the space.
+            // Logins of spaces deleted before Aureo removed them with the space.
             group.enter()
             RetiredLogins.retireLeftovers { group.leave() }
         }
@@ -112,7 +112,7 @@ enum Cleanup {
         History.shared.remove(olderThan: Date().addingTimeInterval(-days * 86400))
     }
 
-    /// Settings ▸ Memory & Storage ▸ "Empty the cache when Birch quits". Calls back on the main thread, at the
+    /// Settings ▸ Memory & Storage ▸ "Empty the cache when Aureo quits". Calls back on the main thread, at the
     /// latest after a few seconds so a stuck WebKit can never hold up quitting. Answers through the run loop, not
     /// the main dispatch queue: while the app waits in "terminate later", AppKit runs a nested run loop where
     /// main-queue blocks don't run (same as Updater.installOnQuit).
@@ -387,7 +387,7 @@ enum RetiredLogins {
 
     static func sweep() {
         for id in waiting where !busy.contains(id) {
-            // Birch stopped before the space's removal was saved: the space is back, and keeps its logins.
+            // Aureo stopped before the space's removal was saved: the space is back, and keeps its logins.
             if inUse(id) { save(waiting.filter { $0 != id }); continue }
             busy.insert(id)
             remove(id) { error in

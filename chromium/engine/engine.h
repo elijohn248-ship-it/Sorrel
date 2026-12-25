@@ -4,7 +4,7 @@
 // (CEF Views is ui/'s widget toolkit), and hears about the page only through
 // PageObserver. Nothing here gives a web page a channel into the app
 // (AGENTS.md rule 4): there is no message router, no JS binding and no
-// script message handler. The one approved exception, for Birch's own UI
+// script message handler. The one approved exception, for Aureo's own UI
 // pages only, is engine/ui_page.h.
 //
 // Owners (CLAUDE.md ▸ Chromium edition ▸ module map): engine/cef/ shared
@@ -36,20 +36,20 @@ class Page;
 struct AppCallbacks {
   // CEF is ready (UI thread): create windows.
   std::function<void()> on_ready;
-  // Someone started Birch again with the same profile: show a window.
+  // Someone started Aureo again with the same profile: show a window.
   std::function<void()> on_relaunch;
 };
 // The CefApp for every process (browser, renderer, GPU, …). Strips any
-// sandbox-disabling switch, applies Birch's privacy switches and registers
-// the birch:// scheme.
+// sandbox-disabling switch, applies Aureo's privacy switches and registers
+// the aureo:// scheme.
 CefRefPtr<CefApp> CreateApp(AppCallbacks callbacks);
 // CEF settings for the browser process: Chromium's data under
 // <profile_dir>/Chromium (in memory for test runs), sandbox on, logging off.
 void FillSettings(const std::string& profile_dir, CefSettings* settings);
 
-// Links other apps hand Birch: the http(s) addresses among this process's own
+// Links other apps hand Aureo: the http(s) addresses among this process's own
 // command-line arguments (a launch with a URL), and the handler for those of
-// later launches, which CEF forwards to the running Birch (UI thread). Other
+// later launches, which CEF forwards to the running Aureo (UI thread). Other
 // arguments are ignored (core::peek::LaunchLink).
 std::vector<std::string> LaunchLinks();
 void SetLinkHandler(std::function<void(const std::vector<std::string>&)> handler);
@@ -120,11 +120,11 @@ class Profile {
 class PageObserver {
  public:
   virtual ~PageObserver() = default;
-  // |is_error_page|: Birch's own birch://error page replaced a failed load.
+  // |is_error_page|: Aureo's own aureo://error page replaced a failed load.
   virtual void OnPageAddress(const std::string& url, bool is_error_page) = 0;
   virtual void OnPageTitle(const std::string& title) = 0;
   // The main frame finished loading a real page (HTTP status > 0, not
-  // Birch's own error or warning page): |url| is the committed address,
+  // Aureo's own error or warning page): |url| is the committed address,
   // |title| the page's title then. This is what history records.
   virtual void OnPageLoadFinished(const std::string& /*url*/,
                                   const std::string& /*title*/) {}
@@ -155,7 +155,7 @@ class PageObserver {
   }
   // The person put the keyboard focus in this page (a click in one pane of
   // a split view): the window makes it the focused pane. Also reported when
-  // Birch itself focuses the page; the window ignores what it already knows.
+  // Aureo itself focuses the page; the window ignores what it already knows.
   virtual void OnPageFocused() {}
   // The question |id| is gone without an answer: the page navigated, closed
   // or was switched away from (the engine already refused it).
@@ -179,7 +179,7 @@ class PageObserver {
   virtual void OnPagePopupsChanged(bool /*blocked_now*/) {}
 };
 
-// A pop-up Birch blocked (no user gesture): |url| is the target as Chromium
+// A pop-up Aureo blocked (no user gesture): |url| is the target as Chromium
 // canonicalised it (real origin, IDN as punycode), only http(s); |id| is an
 // id the app made, which the site panel's Open button names.
 struct BlockedPopup {
@@ -251,7 +251,7 @@ class Page {
   void SeekMedia(bool forward);
   bool HasBrowser() const;
   const std::string& committed_url() const;
-  // What the address box shows: committed_url(), except while Birch's "not
+  // What the address box shows: committed_url(), except while Aureo's "not
   // secure" warning is up, when it is the http address the warning is for.
   const std::string& display_url() const;
   const std::string& title() const;
@@ -299,14 +299,14 @@ class Page {
                        CefRefPtr<CefDictionaryValue> params,
                        DevToolsCallback callback);
   // Clear Browsing Data / Forget This Site (engine/clear_data.h): sends the
-  // fixed DevTools call Storage.clearDataForOrigin with Birch-chosen
-  // parameters (|origin| from Birch's own record of visited origins, never
+  // fixed DevTools call Storage.clearDataForOrigin with Aureo-chosen
+  // parameters (|origin| from Aureo's own record of visited origins, never
   // page-supplied; fixed storage types, cookies and cache excluded).
   // False when the origin is malformed or the page has no browser yet.
   bool ClearOriginStorage(const std::string& origin,
                           std::function<void(bool ok)> done);
   // Manage Website Data (engine/clear_data.h): sends the fixed DevTools call
-  // Storage.getUsageAndQuota for |origin| (from Birch's own visited_origins,
+  // Storage.getUsageAndQuota for |origin| (from Aureo's own visited_origins,
   // never page-supplied) and returns non-zero storageType names.
   bool GetOriginStorageUsage(
       const std::string& origin,
@@ -370,7 +370,7 @@ struct DownloadEvent {
   // (0 = unknown). The test listener never sees these.
   bool started = false, running = false;
   int64_t total = 0;
-  // Windows: the Zone.Identifier text after Birch's handling; Linux: the
+  // Windows: the Zone.Identifier text after Aureo's handling; Linux: the
   // origin attributes. "" when there is none.
   std::string mark;
   bool mark_written_by_chromium = false;
@@ -385,7 +385,7 @@ void SetDownloadObserver(std::function<void(const DownloadEvent&)> observer);
 // when it is not running). The partial file is removed by Chromium.
 bool CancelDownload(uint32_t id);
 
-// Counters for test hooks (what reached Birch's handlers). Read on the UI
+// Counters for test hooks (what reached Aureo's handlers). Read on the UI
 // thread; no addresses are kept.
 // Whether the location question is asked at all (false in shipped builds:
 // allowing it would contact Google's location service, spec S8).
@@ -442,9 +442,9 @@ const EngineStats& Stats();
 //  1. main-frame data: addresses are refused (S12);
 //  2. HTTPS-first: an http:// GET to an upgradable host not allowed this
 //     session is cancelled and tried as https://; if that fails or redirects
-//     straight back to http:// on the same host, Birch's own "not secure"
+//     straight back to http:// on the same host, Aureo's own "not secure"
 //     page shows under the http address. Its Continue allows that host over
-//     http until Birch quits; it works only from that warning, while it is
+//     http until Aureo quits; it works only from that warning, while it is
 //     the page showing (S4, S5);
 //  3. tracking parameters are removed from link/typed/redirect GETs.
 // JavaScript dialogs from pages that aren't on screen are cancelled at once
@@ -457,7 +457,7 @@ struct NavigationPolicy {
 void SetNavigationPolicy(const NavigationPolicy& policy);
 
 // Settings ▸ Websites ▸ Page Display, for every web context and open page
-// (never Birch's own UI pages): Chromium's default zoom level and minimum
+// (never Aureo's own UI pages): Chromium's default zoom level and minimum
 // font size preferences of each context ("partition.default_zoom_level",
 // "webkit.webprefs.minimum_font_size"), then each open page's zoom (its
 // site's own level, or the new default). Set from settings.json at launch
@@ -472,14 +472,14 @@ const PageDisplay& CurrentPageDisplay();
 // Set once, before the first page.
 void SetZoomStore(core::ZoomStore* store);
 // Settings ▸ Websites ▸ Reset All: every remembered site zoom of normal
-// profiles is forgotten (Birch's store and Chromium's own per-host copy);
+// profiles is forgotten (Aureo's store and Chromium's own per-host copy);
 // open pages go back to the default.
 void ResetSiteZooms();
 // Test runs only: Chromium's own per-host zoom list of the normal profile,
 // as JSON ("{}" when empty).
 std::string ChromiumHostZoomsForTest();
 
-// The address of Birch's own error page for a failed load ("cert", "net",
+// The address of Aureo's own error page for a failed load ("cert", "net",
 // "crash"); no part of the failed page goes into it.
 std::string ErrorPageUrl(const std::string& reason, int code);
 bool IsErrorPageUrl(const std::string& url);

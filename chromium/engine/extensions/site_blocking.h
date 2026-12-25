@@ -1,4 +1,4 @@
-// Per-site "blocking off" for Birch's built-in list (spec S7: a broken site
+// Per-site "blocking off" for Aureo's built-in list (spec S7: a broken site
 // gets a per-site toggle, never a global off switch). Two lists of sites, set
 // by app/site_controls.h and read on the IO thread by the built-in handler:
 // one for normal contexts (saved: settings.json blockingDisabledSites) and one
@@ -6,7 +6,7 @@
 // requests are exempt when the page's own top-level host is on the list that
 // matches its context; every other site stays blocked.
 //
-// This covers only Birch's built-in list (private windows and separate-login
+// This covers only Aureo's built-in list (private windows and separate-login
 // spaces). uBlock Origin Lite, which runs in the normal profile, has no way
 // to be told to skip a site from outside its own package and pop-up, so it
 // keeps blocking there (CLAUDE.md ▸ Chromium edition ▸ Navigation policy).

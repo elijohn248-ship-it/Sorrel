@@ -153,7 +153,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         expandButton.toolTip = "Turn this into a full tab in \(targetSpace.name)"
         spaceChooser.isHidden = Store.normal.spaces.count < 2
 
-        window.title = page.webView.title?.nonEmpty ?? "Birch"
+        window.title = page.webView.title?.nonEmpty ?? "Aureo"
         if address.currentEditor() == nil {
             address.stringValue = Site.display(page.webView.url?.host) ?? ""
         }

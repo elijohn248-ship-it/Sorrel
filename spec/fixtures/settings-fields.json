@@ -493,5 +493,5 @@
   "sources" : [
     "Support.swift Settings() and Settings.init(from:) (real)"
   ],
-  "spec_version" : "4.0.0"
+  "spec_version" : "5.0.0"
 }

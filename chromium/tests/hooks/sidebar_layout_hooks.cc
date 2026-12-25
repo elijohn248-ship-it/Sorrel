@@ -340,7 +340,7 @@ void CheckLayout(const std::string& label, bool require_overflow, bool floating 
 BIRCH_TEST_SCENARIO(sidebarlayout) {
   Then("add background tabs without starting extra renderers", [] {
     for (int i = 0; i < kTabCount; ++i) {
-      Main()->NewTab("birch://welcome", false);
+      Main()->NewTab("aureo://welcome", false);
     }
   });
 
@@ -813,7 +813,7 @@ BIRCH_TEST_SCENARIO(sidebarresize) {
   };
 
   Do("open a page beside the pinned sidebar",
-     [] { Main()->NewTab("birch://welcome", true); },
+     [] { Main()->NewTab("aureo://welcome", true); },
      [page_width] { return page_width() > 0; }, 10000);
   Then("report the client origin and size for xdotool", [width_before, page_width] {
     *width_before = page_width();
@@ -885,7 +885,7 @@ BIRCH_TEST_SCENARIO(sidebarresize) {
 
   auto private_window = std::make_shared<CefRefPtr<ui::MainWindow>>();
   Do("open a private window", [private_window] {
-    *private_window = app::Shell::Get().OpenPrivate("birch://welcome");
+    *private_window = app::Shell::Get().OpenPrivate("aureo://welcome");
   }, [private_window] {
     return *private_window && (*private_window)->sidebar_page()->ready();
   }, 10000);

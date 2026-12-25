@@ -35,7 +35,7 @@ def run(mode):
         "SORREL_HOME": str(profile),
         "SORREL_SNAPSHOT": str(scratch / "shot.png"),
         "SORREL_DELAY": "8" if mode == "services" else "3",
-        "SORREL_OPEN": "birch://welcome",
+        "SORREL_OPEN": "aureo://welcome",
         "SORREL_LAUNCHTEST": "direct" if mode == "direct" else "guard",
     }
     if mode == "services":

@@ -8,7 +8,7 @@ namespace birch::engine::privacy {
 
 namespace {
 
-// Switches that turn off (part of) Chromium's sandbox. Birch never runs
+// Switches that turn off (part of) Chromium's sandbox. Aureo never runs
 // without it; CI checks every process.
 const char* const kSandboxDisabling[] = {
     "no-sandbox",          "disable-gpu-sandbox", "disable-setuid-sandbox",
@@ -16,7 +16,7 @@ const char* const kSandboxDisabling[] = {
     "disable-namespace-sandbox", "single-process", "in-process-gpu",
 };
 
-// Remote DevTools would expose every page, Birch's UI pages included
+// Remote DevTools would expose every page, Aureo's UI pages included
 // (CLAUDE.md ▸ Chromium edition ▸ UI host). Tests use in-process DevTools.
 const char* const kRemoteDebugging[] = {
     "remote-debugging-port", "remote-debugging-pipe",
@@ -53,7 +53,7 @@ const char kDisabledFeatures[] =
 
 #if defined(_WIN32)
 // Chromium 158 leaves the network service unsandboxed on Windows by default;
-// Birch turns its LPAC sandbox on (the build grants the app folder to
+// Aureo turns its LPAC sandbox on (the build grants the app folder to
 // restricted app packages, as CEF's CMake does).
 const char kEnabledFeatures[] = "NetworkServiceSandbox";
 #endif
@@ -124,7 +124,7 @@ void ApplySwitches(CefRefPtr<CefCommandLine> cl) {
 #if defined(_WIN32)
   MergeList(cl, "enable-features", kEnabledFeatures);
 #endif
-  // Proxies: Birch follows the operating system's proxy settings, as Chrome
+  // Proxies: Aureo follows the operating system's proxy settings, as Chrome
   // and Edge do, including Windows' "Automatically detect settings" (WPAD:
   // one DNS lookup of "wpad" on the local network). Owner decision
   // 2026-11-24; never add --no-proxy-server here.
@@ -146,31 +146,31 @@ void ApplyProfilePrefs(CefRefPtr<CefRequestContext> context,
       Bool(false));
   Set(context, label, "credentials_enable_service", Bool(false));
   Set(context, label, "omnibox.ai_mode_settings", Int(1));
-  // Chromium's own HTTPS-Upgrades and HTTPS-First modes: Birch's HTTPS-first
+  // Chromium's own HTTPS-Upgrades and HTTPS-First modes: Aureo's HTTPS-first
   // replaces them (engine.h ▸ navigation policy; the Mac's behaviour).
   // Chromium's version retries every plain http load over https by itself,
-  // so after the person chose Continue on Birch's warning it upgraded the
+  // so after the person chose Continue on Aureo's warning it upgraded the
   // load again and blocked it (net error -20; the fixture server never saw
-  // the request). Birch tries https first in the same cases and shows its
+  // the request). Aureo tries https first in the same cases and shows its
   // own warning instead. HSTS and its preload list stay on.
   Set(context, label, "https_upgrades.policy.upgrades_enabled", Bool(false));
   Set(context, label, "https_first_balanced_mode_enabled", Bool(false));
   Set(context, label, "https_only_mode_enabled", Bool(false));
-  // Downloads a page starts without a click: Birch asks once per site
+  // Downloads a page starts without a click: Aureo asks once per site
   // (core/asks.h, engine/cef/page.cc DownloadStarting; S13). Chromium's own
   // limiter stands in front of that question: after one automatic download
-  // per page it raises a "multiple downloads" permission that Birch's
+  // per page it raises a "multiple downloads" permission that Aureo's
   // permission handler refuses, so a person's "Allow" for the same site
   // could never take effect. Setting the content setting to Allow only
-  // lets the download reach Birch's own question; nothing is saved without
+  // lets the download reach Aureo's own question; nothing is saved without
   // the person's yes (or their own click or typed address).
-  // Owner-approved 2026-11-27: Birch's ask replaces Chromium's limiter.
+  // Owner-approved 2026-11-27: Aureo's ask replaces Chromium's limiter.
   Set(context, label, "profile.default_content_setting_values.automatic_downloads",
       Int(1));
   // Pop-ups a page opens without a click: Chromium's own blocker refuses
-  // them before Birch can see where they were going, so the site panel could
+  // them before Aureo can see where they were going, so the site panel could
   // neither list them nor open them (site panel, 2026-12-06). Allowing the
-  // content setting only lets the request reach Birch's OnBeforePopup
+  // content setting only lets the request reach Aureo's OnBeforePopup
   // (engine/cef/page.cc), which still opens nothing as a window and opens a
   // tab only for a click or a site the person allowed; every other pop-up is
   // cancelled there and kept as a blocked target for the site panel.

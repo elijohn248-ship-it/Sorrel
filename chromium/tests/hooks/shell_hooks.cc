@@ -71,10 +71,10 @@ BIRCH_TEST_SCENARIO(shell) {
   Then("fresh profile", [a] {
     ui::MainWindow* w = M();
     *a = w->selected_id().value_or("");
-    Expect("shell", "fresh profile sidebar", "Welcome to Birch",
+    Expect("shell", "fresh profile sidebar", "Welcome to Aureo",
            Join(w->sidebar_titles()));
-    Expect("shell", "welcome page address box", "Birch", w->address_text());
-    Expect("shell", "welcome page committed", "birch://welcome/", Committed(w));
+    Expect("shell", "welcome page address box", "Aureo", w->address_text());
+    Expect("shell", "welcome page committed", "aureo://welcome/", Committed(w));
     Expect("shell", "profile folder is BIRCH_HOME", platform::Env("BIRCH_HOME"),
            app::Shell::Get().profile_dir());
     Expect("shell", "settings.json written", "yes",
@@ -153,12 +153,12 @@ BIRCH_TEST_SCENARIO(shell) {
      [b] {
        return !b->empty() && M()->selected_id() == *b &&
               Settled(SelectedPage(M())) && !M()->sidebar_titles().empty() &&
-              M()->sidebar_titles()[0] == "Birch fixture page 1";
+              M()->sidebar_titles()[0] == "Aureo fixture page 1";
      });
   Then("two tabs", [a, b] {
     ui::MainWindow* w = M();
     Expect("shell", "sidebar lists both tabs, newest first",
-           "Birch fixture page 1|Birch fixture page 2",
+           "Aureo fixture page 1|Aureo fixture page 2",
            Join(w->sidebar_titles()));
     Expect("shell", "address follows the selected tab (b)", "b.birch.test",
            w->address_text());
@@ -195,7 +195,7 @@ BIRCH_TEST_SCENARIO(shell) {
   });
   SidebarMatchesStep("shell", "punycode", M);
 
-  // A crashed renderer shows Birch's error page and the tab recovers.
+  // A crashed renderer shows Aureo's error page and the tab recovers.
   auto crash_start = std::make_shared<int64_t>(0);
   auto killed = std::make_shared<bool>(false);
   DevToolsStep("crash the renderer", M, "crash", "Page.crash");
@@ -208,13 +208,13 @@ BIRCH_TEST_SCENARIO(shell) {
           SelectedPage(M())->Load("chrome://kill");
         }
         return Settled(SelectedPage(M())) &&
-               StartsWith(Committed(M()), "birch://error");
+               StartsWith(Committed(M()), "aureo://error");
       },
       30000);
   EvalStep("error page reason", M, "crashreason",
            "document.body.dataset.birchError");
   Then("crash handled", [] {
-    Expect("shell", "crash shows Birch's error page", "Birch",
+    Expect("shell", "crash shows Aureo's error page", "Aureo",
            M()->address_text());
     Expect("shell", "error page reason", "crash", Value("crashreason"));
   });
@@ -230,20 +230,20 @@ BIRCH_TEST_SCENARIO(shell) {
   // A web page's renderer crash leaves the sidebar working.
   SidebarMatchesStep("shell", "after a web page crash", M);
 
-  // Web pages cannot reach birch:// (display-isolated scheme).
-  EvalStep("page links to birch://", M, "spoof",
-           "(function(){try{location.href='birch://error/?reason=spoof';"
+  // Web pages cannot reach aureo:// (display-isolated scheme).
+  EvalStep("page links to aureo://", M, "spoof",
+           "(function(){try{location.href='aureo://error/?reason=spoof';"
            "return 'tried'}catch(e){return 'threw'}})()");
   Sleep(1500);
   Then("spoof blocked", [] {
-    Expect("shell", "web page cannot open birch://", "blocked",
-           StartsWith(Committed(M()), "birch://") ? "opened" : "blocked");
+    Expect("shell", "web page cannot open aureo://", "blocked",
+           StartsWith(Committed(M()), "aureo://") ? "opened" : "blocked");
   });
-  EvalStep("page fetches birch://", M, "spooffetch",
-           "fetch('birch://welcome/').then(function(){return 'fetched'},"
+  EvalStep("page fetches aureo://", M, "spooffetch",
+           "fetch('aureo://welcome/').then(function(){return 'fetched'},"
            "function(){return 'refused'})");
   Then("fetch refused", [] {
-    Expect("shell", "web page cannot fetch birch://", "refused",
+    Expect("shell", "web page cannot fetch aureo://", "refused",
            Value("spooffetch"));
   });
   EvalStep("pop-up without a click", M, "popup",
@@ -251,9 +251,9 @@ BIRCH_TEST_SCENARIO(shell) {
                "/page1.html');return w?'opened':'blocked'})()");
   Sleep(1000);
   Then("pop-up blocked", [] {
-    // Blocked either by Birch's OnBeforePopup or by Chromium before it.
+    // Blocked either by Aureo's OnBeforePopup or by Chromium before it.
     platform::Log("popup: window.open returned " + Value("popup") +
-                  ", blocked by Birch " +
+                  ", blocked by Aureo " +
                   std::to_string(engine::Stats().popups_blocked));
     Expect("shell", "pop-up without a user gesture blocked", "yes",
            YesNo(engine::Stats().popups_blocked > 0 ||
@@ -405,7 +405,7 @@ BIRCH_TEST_SCENARIO(restore) {
 BIRCH_TEST_SCENARIO(corrupt) {
   Then("seeded", [] {
     ui::MainWindow* w = M();
-    Expect("corrupt", "fresh profile shown", "Welcome to Birch",
+    Expect("corrupt", "fresh profile shown", "Welcome to Aureo",
            Join(w->sidebar_titles()));
     bool backup = false;
     // The harness wrote "not json" as state.json.
@@ -659,16 +659,16 @@ BIRCH_TEST_SCENARIO(download) {
 BIRCH_TEST_SCENARIO(tls) {
   LoadStep("bad certificate", M,
            "https://bad.birch.test:" + HttpsPort() + "/tls/secret.html",
-           [](const std::string& u) { return StartsWith(u, "birch://error"); });
+           [](const std::string& u) { return StartsWith(u, "aureo://error"); });
   EvalStep("error page", M, "tls",
            "document.body.dataset.birchError+'|'+(document.body.innerText"
            ".indexOf('BADCERT-CONTENT')>=0?'content':'no-content')");
   Then("tls", [] {
-    Expect("tls", "certificate error reached Birch", "yes",
+    Expect("tls", "certificate error reached Aureo", "yes",
            YesNo(engine::Stats().certificate_errors > 0));
-    Expect("tls", "Birch's error page, not the site", "cert|no-content",
+    Expect("tls", "Aureo's error page, not the site", "cert|no-content",
            Value("tls"));
-    Expect("tls", "address box", "Birch", M()->address_text());
+    Expect("tls", "address box", "Aureo", M()->address_text());
   });
 }
 
@@ -710,7 +710,7 @@ BIRCH_TEST_SCENARIO(netlog) {
 BIRCH_TEST_SCENARIO(netlogcontrol) {
   LoadStep("non-fixture host", M,
            "http://control.example:" + HttpPort() + "/page1.html",
-           [](const std::string& u) { return StartsWith(u, "birch://error"); },
+           [](const std::string& u) { return StartsWith(u, "aureo://error"); },
            30000);
   Sleep(2000);
 }

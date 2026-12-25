@@ -1,4 +1,4 @@
-# Birch — Claude entry point
+# Aureo — Claude entry point
 
 Read `AGENTS.md` first. It is the shared mandatory instruction set. Do not recursively import the reference library; open only the sections relevant to the task. Existing owner decisions, task-specific branch permissions and stricter safeguards remain binding.
 
@@ -29,7 +29,7 @@ Prefer Sonnet for bounded implementation and integration; escalate genuine archi
 
 ## Mac WebKit downloads
 
-The navigation delegate supplies the tab for the download approval sheet. On a download targeted at a temporary tab, WebKit can report its detached opener on `WKDownload.webView`. The approval rules still use WebKit’s gesture flag and the existing site grant. Hidden tabs and additional requests while a sheet is open cannot ask. Allow supplies a destination to the same download. WebKit’s subsequent failure callback leaves Birch’s block or denial message in place when Birch declined to supply a destination.
+The navigation delegate supplies the tab for the download approval sheet. On a download targeted at a temporary tab, WebKit can report its detached opener on `WKDownload.webView`. The approval rules still use WebKit’s gesture flag and the existing site grant. Hidden tabs and additional requests while a sheet is open cannot ask. Allow supplies a destination to the same download. WebKit’s subsequent failure callback leaves Aureo’s block or denial message in place when Aureo declined to supply a destination.
 
 ## Chromium edition
 

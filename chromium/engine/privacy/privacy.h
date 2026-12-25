@@ -15,7 +15,7 @@
 namespace birch::engine::privacy {
 
 // Browser-process command line: removes every sandbox-disabling switch,
-// adds the privacy switches and merges Birch's feature lists into CEF's own
+// adds the privacy switches and merges Aureo's feature lists into CEF's own
 // --disable-features / --enable-features values (a second switch would
 // replace CEF's list and crash Chrome-style windows).
 void ApplySwitches(CefRefPtr<CefCommandLine> command_line);

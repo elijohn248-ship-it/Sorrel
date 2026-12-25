@@ -1,8 +1,8 @@
-# Birch behaviour spec
+# Aureo behaviour spec
 
-**Spec version: 4.0.0** (2026-12-24). Generated from the Mac (WebKit) edition. 4.0.0: five new settings (`blockingSitesSync`, `scriptsBlockedSites`, `youtubeKeepPlaying`, `youtubeHideShorts`, `youtubeHideSuggested`), so every `settings-decode` result gained five keys. 3.0.0: two new settings, `defaultPageZoom` (1.0) and `minimumFontSize` (0), so every `settings-decode` result gained two keys; regenerating also caught up `popupAllowedSites` in `settings-fields` and the ⌘G / ⇧⌘G find shortcuts in `keybindings`, which earlier changes had not written into the fixtures. 2.0.0: Control+Tab and its switcher take only open tabs (loaded page, or selected); `tab-recency` expected output changed and two cases were added. 1.0.0 (2026-11-23): first version.
+**Spec version: 5.0.0** (2026-12-24). Generated from the Mac (WebKit) edition. 5.0.0: the browser is called Aureo: bundled pages are `aureo://<name>` (`birch://`, `sorrel://` and `drift://` still load them), the welcome tab is titled "Welcome to Aureo", and the address box shows "Aureo" for bundled pages. 4.0.0: five new settings (`blockingSitesSync`, `scriptsBlockedSites`, `youtubeKeepPlaying`, `youtubeHideShorts`, `youtubeHideSuggested`), so every `settings-decode` result gained five keys. 3.0.0: two new settings, `defaultPageZoom` (1.0) and `minimumFontSize` (0), so every `settings-decode` result gained two keys; regenerating also caught up `popupAllowedSites` in `settings-fields` and the ⌘G / ⇧⌘G find shortcuts in `keybindings`, which earlier changes had not written into the fixtures. 2.0.0: Control+Tab and its switcher take only open tabs (loaded page, or selected); `tab-recency` expected output changed and two cases were added. 1.0.0 (2026-11-23): first version.
 
-Birch has two editions: the existing Mac app (Swift, AppKit, WebKit) and a Chromium edition (C++, Windows first, then Linux). They share no code. This folder is the contract between them: plain-language rules plus JSON fixtures (input → expected output) produced by running the Mac app's **real Swift functions**. An edition proves it behaves like Birch by loading every fixture and getting the same answers.
+Aureo has two editions: the existing Mac app (Swift, AppKit, WebKit) and a Chromium edition (C++, Windows first, then Linux). They share no code. This folder is the contract between them: plain-language rules plus JSON fixtures (input → expected output) produced by running the Mac app's **real Swift functions**. An edition proves it behaves like Aureo by loading every fixture and getting the same answers.
 
 ## Files
 
@@ -24,7 +24,7 @@ Every file in `fixtures/` is one JSON object:
 
 ```json
 {
-  "spec_version": "4.0.0",
+  "spec_version": "5.0.0",
   "fixture": "resolver",
   "area": "address-and-search",
   "generated_by": "SORREL_SPECDUMP (Sources/Sorrel/SpecDump.swift)",
@@ -56,7 +56,7 @@ Per case:
    - Floating-point numbers in `theme` and `theme-math`: absolute tolerance **1e-6** per component. Hex colours (`#RRGGBB`) may differ by 1 in a channel only where that channel's float is within 1e-6 of a rounding edge (x·255 ending in .5). `is_dark` may differ only where a luminance is within 1e-6 of 0.55.
    - Other numbers (minutes, hours, widths): exact.
    - Error strings in `*-decode` fixtures are informative; compare only `decodes` (true/false) and, where you report it, the failing field.
-4. CI fails on any mismatch that is not `informative`. Fixtures are never edited by hand to make an edition pass: if Birch's behaviour should change, change the Mac app, regenerate, bump the version, and update both editions.
+4. CI fails on any mismatch that is not `informative`. Fixtures are never edited by hand to make an edition pass: if Aureo's behaviour should change, change the Mac app, regenerate, bump the version, and update both editions.
 5. Behaviour that can't be a fixture (layout, motion, prompts, sandboxing) is stated in the Markdown files as rules with "How to test" lines; editions add their own hooks for those. Look and motion now have their own reference in [visual/](visual/README.md) (view trees per named state, animation logs, screenshots), versioned separately by `visual_version`.
 
 ## Version numbers
@@ -75,6 +75,6 @@ SORREL_HOME="$S/p1" SORREL_SNAPSHOT="$S/shot.png" SORREL_DELAY=12 SORREL_SPECDUM
 cp "$S/out"/*.json spec/fixtures/
 ```
 
-It uses a fresh scratch profile (run it without `SORREL_OPEN`), synthetic inputs only (`*.example` hosts, made-up spaces), and never reads a real profile or the network: test tabs use `birch://spec-<label>`, which names no bundled page, so nothing loads. Two runs give byte-identical files. It also writes `bangs-all.tsv` (every bundled bang resolved, 1.3 MB, not committed; its SHA-256 is in `fixtures/bangs.json` ▸ `table.sha256`).
+It uses a fresh scratch profile (run it without `SORREL_OPEN`), synthetic inputs only (`*.example` hosts, made-up spaces), and never reads a real profile or the network: test tabs use `aureo://spec-<label>`, which names no bundled page, so nothing loads. Two runs give byte-identical files. It also writes `bangs-all.tsv` (every bundled bang resolved, 1.3 MB, not committed; its SHA-256 is in `fixtures/bangs.json` ▸ `table.sha256`).
 
 The Mac results depend on the macOS URL parser (Foundation on macOS 27 at generation time). Where a later macOS changes an answer, regenerate and bump MAJOR.

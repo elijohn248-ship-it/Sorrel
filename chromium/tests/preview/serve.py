@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Standalone preview of Birch's HTML UI pages (test-only, never compiled in).
+"""Standalone preview of Aureo's HTML UI pages (test-only, never compiled in).
 
 Serves /<page>/... from chromium/ui/web/<page>/ and /<page>/shared/... from
 chromium/ui/web/shared/, mirroring birch-ui://. Sends the exact kCsp string read
@@ -72,7 +72,7 @@ class Handler(BaseHTTPRequestHandler):
                 for name in names:
                     for flag in ("", "&dark=1", "&private=1"):
                         links.append(f'<li><a href="/{page}/index.html?state={name}{flag}">{page} / {name}{flag}</a></li>')
-            return self.send(200, "<!doctype html><title>Birch preview</title><ul>" + "".join(links) + "</ul>", "text/html")
+            return self.send(200, "<!doctype html><title>Aureo preview</title><ul>" + "".join(links) + "</ul>", "text/html")
         if "__preview" in parts:
             if parts[-1] == "mock.js":
                 return self.send(200, open(os.path.join(HERE, "mock.js"), encoding="utf-8").read(), "text/javascript")
@@ -111,7 +111,7 @@ def main():
     ap.add_argument("--port", type=int, default=8765)
     args = ap.parse_args()
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-    print(f"Birch UI preview: http://127.0.0.1:{args.port}/", flush=True)
+    print(f"Aureo UI preview: http://127.0.0.1:{args.port}/", flush=True)
     server.serve_forever()
 
 

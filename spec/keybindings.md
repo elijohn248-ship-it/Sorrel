@@ -25,4 +25,4 @@ Every action has a stable id (`tab.new`, `space.next`, `split.add`, …). Menus,
 
 ## Dispatch order
 
-Birch's own bindings first, then shortcuts that extensions declare (manifest `commands`), so Birch wins a clash. Control+Tab details: tab-recency.md.
+Aureo's own bindings first, then shortcuts that extensions declare (manifest `commands`), so Aureo wins a clash. Control+Tab details: tab-recency.md.

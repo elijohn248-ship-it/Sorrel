@@ -19,7 +19,7 @@
 //    separating the split closes it;
 //  * a private window, a mini window and a sign-in pop-up each have a bar;
 //  * the queries are never logged (the harness scans the scratch folder for
-//    them after Birch quit).
+//    them after Aureo quit).
 #include <algorithm>
 #include <cstdlib>
 #include <memory>
@@ -327,7 +327,7 @@ BIRCH_TEST_SCENARIO(find) {
   });
   Then("a screenshot moment (the bar in the right pane of a split)", [] { platform::Log("find: shot split"); });
   Sleep(3500);
-  Sleep(900);  // a pane taking the keyboard within 700 ms of Birch moving it is not a click
+  Sleep(900);  // a pane taking the keyboard within 700 ms of Aureo moving it is not a click
   Do("a click-like focus move back to pane A", [st] { M()->PageFor(st->a)->Focus(); },
      [st] { return M()->selected_id() == st->a; }, 8000);
   LabelStep("the bar followed back to pane A", MainBar, "1 of 3");

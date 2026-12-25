@@ -368,15 +368,15 @@ final class Service: NSObject, SorrelUpdaterXPC {
         do { current = try installedApp() } catch let r as Refused { refuse(r.why); return } catch { refuse("\(error)"); return }
         // Only a translocated copy: macOS keeps it read-only, so what is copied is what Gatekeeper checked and the
         // person approved, never something the sandboxed app could have written (it may write to ~/Downloads).
-        guard isTranslocated else { refuse("Birch isn't running from a download, so there is nothing to move"); return }
+        guard isTranslocated else { refuse("Aureo isn't running from a download, so there is nothing to move"); return }
         let original = originalLocation(of: appURL) ?? (isTestService && !appURL.path.contains("/AppTranslocation/") ? appURL : nil)
         let folder = applicationsFolder()
-        // The app was Sorrel until 0.3.1; a copy is now called Birch.app (code names, the bundle id and the test app kept Sorrel).
-        let dest = folder.appendingPathComponent(isTestService ? "SorrelTest.app" : "Birch.app", isDirectory: true)
+        // The app was Sorrel until 0.3.1 and Birch until 0.7.2; a copy is now called Aureo.app (code names, the bundle id and the test app kept Sorrel).
+        let dest = folder.appendingPathComponent(isTestService ? "SorrelTest.app" : "Aureo.app", isDirectory: true)
         if let there = BundleInfo(appURL: dest) {
             guard there.identifier == current.identifier else { refuse("\(dest.path) is a different app"); return }
             guard there.build <= current.build else {
-                refuse("Applications already has a newer Birch (\(there.version)). Open that one instead."); return
+                refuse("Applications already has a newer Aureo (\(there.version)). Open that one instead."); return
             }
         }
 
@@ -386,10 +386,10 @@ final class Service: NSObject, SorrelUpdaterXPC {
         let stage = URL(fileURLWithPath: String(cString: made), isDirectory: true)
         let staged = stage.appendingPathComponent(dest.lastPathComponent, isDirectory: true)
         let (code, out) = run("/usr/bin/ditto", [appURL.path, staged.path])
-        guard code == 0 else { try? fm.removeItem(at: stage); refuse("Copying Birch failed: \(out)"); return }
+        guard code == 0 else { try? fm.removeItem(at: stage); refuse("Copying Aureo failed: \(out)"); return }
         let (vcode, vout) = run("/usr/bin/codesign", ["--verify", "--deep", "--strict", staged.path])
         guard vcode == 0, BundleInfo(appURL: staged)?.identifier == current.identifier else {
-            try? fm.removeItem(at: stage); refuse("The copy of Birch didn't check out: \(vout)"); return
+            try? fm.removeItem(at: stage); refuse("The copy of Aureo didn't check out: \(vout)"); return
         }
         // Without this the copy would be translocated again on every launch (and still couldn't update).
         stripQuarantine(staged)

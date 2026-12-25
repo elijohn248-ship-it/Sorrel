@@ -111,7 +111,7 @@ std::vector<CaseOut> RunSplitView(const Json& doc) {
   Lab lab(space);
   // Eight unpinned tabs a..h, in sidebar order (each new tab goes on top).
   for (const char* label : {"h", "g", "f", "e", "d", "c", "b", "a"}) {
-    const std::string id = lab.store.AddTab(lab.space_id, std::string("birch://spec-") + label, label);
+    const std::string id = lab.store.AddTab(lab.space_id, std::string("aureo://spec-") + label, label);
     lab.store.UpdatePage(id, std::nullopt, label);
     lab.ids[label] = id;
   }

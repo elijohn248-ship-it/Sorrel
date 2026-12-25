@@ -1,10 +1,10 @@
 import AppKit
 import WebKit
 
-/// What Birch does on YouTube beyond the filter lists.
+/// What Aureo does on YouTube beyond the filter lists.
 ///
 /// Ads: they arrive inside the player's own data, so address rules can't stop them. uBlock Origin Lite strips them
-/// with a script, but extensions don't run in private windows; there Birch runs the same unmodified script itself.
+/// with a script, but extensions don't run in private windows; there Aureo runs the same unmodified script itself.
 /// Playing on: a video that plays in a background tab isn't stopped to ask "Continue watching?".
 /// Tidying: Shorts and suggested videos can be hidden, with ordinary WebKit hiding rules.
 enum YouTube {
@@ -45,7 +45,7 @@ enum YouTube {
 
     // MARK: Playing on in the background
 
-    /// Fixed source, nothing pasted in and nothing sent back to Birch. YouTube notes when it last saw the person
+    /// Fixed source, nothing pasted in and nothing sent back to Aureo. YouTube notes when it last saw the person
     /// (`_lact`) and pauses after a long quiet spell; a playing video now counts as being there. If the question
     /// comes up anyway, with nobody at the page for a minute, it is answered. A video the person paused stays paused.
     /// YouTube asks "Delete this?" with the same box, so every way of being there counts: VoiceOver and Voice Control

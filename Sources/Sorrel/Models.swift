@@ -306,7 +306,7 @@ final class Store {
     /// people add their own spaces (the + by the space icons) or bring them over with Import.
     private static func seed() -> AppState {
         let home = Space(name: "Home", icon: "🏠", theme: Theme.presets[0])
-        let welcome = Item(url: "birch://welcome", title: "Welcome to Birch")
+        let welcome = Item(url: "aureo://welcome", title: "Welcome to Aureo")
         home.today = [welcome]
         home.selectedID = welcome.id
         return AppState(spaces: [home], favorites: [], currentSpaceID: home.id)

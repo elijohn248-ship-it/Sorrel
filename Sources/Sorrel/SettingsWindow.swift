@@ -722,7 +722,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 600),
                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                          backing: .buffered, defer: false)
-        w.title = "Birch Settings"
+        w.title = "Aureo Settings"
         w.titleVisibility = .hidden
         w.titlebarAppearsTransparent = true
         w.backgroundColor = Look.background
@@ -802,7 +802,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
         noResults.isHidden = true
 
         let info = Updater.shared.current
-        let version = NSTextField(labelWithString: "Birch \(info?.version ?? "")")
+        let version = NSTextField(labelWithString: "Aureo \(info?.version ?? "")")
         version.font = .systemFont(ofSize: 11)
         version.textColor = .tertiaryLabelColor
 
@@ -984,7 +984,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
         pane.onShow()
         applyQuery(to: pane, animated: false)
         if animated { animateIn(pane) }
-        window?.setAccessibilityTitle("Birch Settings – \(pane.title)")
+        window?.setAccessibilityTitle("Aureo Settings – \(pane.title)")
     }
 
     private func animateIn(_ pane: Pane) {
@@ -1355,10 +1355,10 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
                            s.httpsFirst, keywords: "secure connection encryption ssl tls") { [weak self] on in
                         self?.mutate { $0.httpsFirst = on }
                     },
-                ], footer: "Birch never sends analytics, crash reports or usage data."),
+                ], footer: "Aureo never sends analytics, crash reports or usage data."),
                 section("Exceptions", [
                     row("Pop-ups allowed on",
-                        "Pages on these sites may open new tabs a moment after your click (for example after loading). Elsewhere Birch blocks those and offers to open them.",
+                        "Pages on these sites may open new tabs a moment after your click (for example after loading). Elsewhere Aureo blocks those and offers to open them.",
                         sites(s.popupAllowedSites, placeholder: "example.com") { [weak self] list in
                             self?.mutate { $0.popupAllowedSites = list }
                         }, layout: .stacked, keywords: "popup windows"),
@@ -1375,7 +1375,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
 
     // MARK: Ad blocking
 
-    /// One page for both blockers: Birch's own lists (Blocker.swift) and uBlock Origin Lite (BlockerLink.swift).
+    /// One page for both blockers: Aureo's own lists (Blocker.swift) and uBlock Origin Lite (BlockerLink.swift).
     private func blockingPane() -> Pane {
         makePane("Blocking", "Ad Blocking", "Ads, trackers and other clutter, on every site and on YouTube",
                  symbol: "shield.lefthalf.filled", tint: .systemGreen, keywords: "shields adblock ublock") {
@@ -1597,7 +1597,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
                         slider(s.sidebarAnimationDuration, 0.05, 0.5, unit: " s", digits: 2) { [weak self] v in
                             self?.mutate { $0.sidebarAnimationDuration = (v * 100).rounded() / 100 }
                         }, keywords: "animation duration"),
-                    toggle("Reveal while Birch is in the background",
+                    toggle("Reveal while Aureo is in the background",
                            "Hovering the edge shows the sidebar even when another app is in front.",
                            s.sidebarHoverWhenInactive, keywords: "inactive") { [weak self] on in
                         self?.mutate { $0.sidebarHoverWhenInactive = on }
@@ -1610,7 +1610,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
     // MARK: Memory & Storage
 
     private func storagePane() -> Pane {
-        let pane = makePane("Memory & Storage", "Memory & Storage", "What Birch is using, and keeping it tidy",
+        let pane = makePane("Memory & Storage", "Memory & Storage", "What Aureo is using, and keeping it tidy",
                             symbol: "memorychip.fill", tint: NSColor(srgbRed: 0.86, green: 0.6, blue: 0.1, alpha: 1),
                             keywords: "ram disk space") {
             let s = Settings.current
@@ -1658,7 +1658,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
                         Cleanup.applyAutomaticRules()
                         self?.refreshStorage()
                     },
-                    toggle("Empty the cache when Birch quits",
+                    toggle("Empty the cache when Aureo quits",
                            "Frees disk space each time; pages load a little slower the first time after. Cookies and logins are kept.",
                            s.emptyCacheOnQuit) { [weak self] on in self?.mutate { $0.emptyCacheOnQuit = on } },
                 ]),
@@ -1705,7 +1705,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
                 section("Installed", card: extensionCard,
                         footer: "Safari extensions already on this Mac are listed switched off until you turn them on. Many Chrome extensions work; ones that lean on Chrome-only features may not. Extensions never run in private windows."),
                 section("Maintenance", [
-                    action("Updates", "Web Store extensions and uBlock Origin Lite update themselves; an update is used the next time Birch opens.",
+                    action("Updates", "Web Store extensions and uBlock Origin Lite update themselves; an update is used the next time Aureo opens.",
                            button: "Check Now") { Commands.shared.run("extensions.update") },
                     action("Extensions folder", "Where added extensions are kept.", button: "Show in Finder") {
                         NSWorkspace.shared.open(Extensions.shared.folder)
@@ -1726,8 +1726,8 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
             var detail = entry.sourceText
             if entry.isLoading { detail += " · starting…" } else if entry.isLoaded { detail += " · on" }
             if !entry.summary.isEmpty, entry.isLoaded { detail += "\n" + entry.summary }
-            if ext.hasPendingUpdate(entry) { detail += "\nAn update is ready and will be used the next time Birch opens." }
-            // Its keyboard shortcuts, so they can be discovered (and clashes with Birch's own noticed).
+            if ext.hasPendingUpdate(entry) { detail += "\nAn update is ready and will be used the next time Aureo opens." }
+            // Its keyboard shortcuts, so they can be discovered (and clashes with Aureo's own noticed).
             let shortcuts = ext.commands(for: entry).compactMap { c in Extensions.shortcutText(for: c).map { "\(c.title) \($0)" } }
             if !shortcuts.isEmpty { detail += "\nShortcuts: " + shortcuts.joined(separator: " · ") }
 
@@ -1862,18 +1862,18 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
     // MARK: Updates
 
     private func updatesPane() -> Pane {
-        makePane("Updates", "Updates", "Which Birch you have, and how it stays current",
+        makePane("Updates", "Updates", "Which Aureo you have, and how it stays current",
                  symbol: "arrow.down.circle.fill", tint: NSColor(srgbRed: 0.16, green: 0.5, blue: 0.36, alpha: 1),
                  keywords: "version software update release") {
             let s = Settings.current
             let info = Updater.shared.current
             let check = button("Check Now") { Updater.shared.checkOrRelaunch() }
             updateButton = check
-            let hero = row("Birch \(info?.version ?? "?")", Updater.shared.statusText, check, icon: NSApp.applicationIconImage,
+            let hero = row("Aureo \(info?.version ?? "?")", Updater.shared.statusText, check, icon: NSApp.applicationIconImage,
                            iconSize: 44, badge: "build \(info?.build ?? 0)")
             updateStatus = hero.detailLabel ?? updateStatus
             let autoRow = toggle("Install updates automatically",
-                                 "A downloaded update installs quietly the next time you quit Birch, instead of showing a card at the bottom of the sidebar.",
+                                 "A downloaded update installs quietly the next time you quit Aureo, instead of showing a card at the bottom of the sidebar.",
                                  s.installUpdatesAutomatically) { on in Updater.shared.setInstallAutomatically(on) }
             autoInstallSwitch = autoRow.control as? NSSwitch
             refreshUpdateStatus()
@@ -1883,7 +1883,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
                     toggle("Check for updates automatically", "Looks every few hours. Checking by hand works either way.",
                            s.checkForUpdates) { [weak self] on in self?.mutate { $0.checkForUpdates = on } },
                     autoRow,
-                ], footer: "Updates come from Birch’s GitHub releases and are signed; one that fails the check is never installed."),
+                ], footer: "Updates come from Aureo’s GitHub releases and are signed; one that fails the check is never installed."),
             ]
         }
     }
@@ -1904,7 +1904,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
         let handler = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!)
         let isDefault = handler.flatMap { Bundle(url: $0)?.bundleIdentifier } == Bundle.main.bundleIdentifier
         let name = handler?.deletingPathExtension().lastPathComponent ?? "another app"
-        defaultBrowserStatus.stringValue = isDefault ? "Birch is your default browser." : "Links currently open in \(name)."
+        defaultBrowserStatus.stringValue = isDefault ? "Aureo is your default browser." : "Links currently open in \(name)."
         defaultSeal.isHidden = !isDefault
         makeDefaultButton?.isHidden = isDefault
     }

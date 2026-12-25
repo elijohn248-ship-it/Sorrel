@@ -2348,10 +2348,10 @@
   "fixture" : "settings-decode",
   "generated_by" : "SORREL_SPECDUMP (Sources/Sorrel/SpecDump.swift)",
   "notes" : [
-    "loaded is what Birch runs with; file_after_load is settings.json afterwards (Settings.load rewrites it when it migrates or cannot read it)."
+    "loaded is what Aureo runs with; file_after_load is settings.json afterwards (Settings.load rewrites it when it migrates or cannot read it)."
   ],
   "sources" : [
     "Support.swift Settings.init(from:) and Settings.load() against the scratch profile's settings.json (real)"
   ],
-  "spec_version" : "4.0.0"
+  "spec_version" : "5.0.0"
 }

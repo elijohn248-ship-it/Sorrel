@@ -1,7 +1,7 @@
 import AppKit
 import WebKit
 
-/// Synthetic sidebar content for the visual reference: made-up titles on `birch://spec-*` tabs (which load
+/// Synthetic sidebar content for the visual reference: made-up titles on `aureo://spec-*` tabs (which load
 /// nothing), three spaces, shared favorites, pinned folders and today's tabs. Never touches the network.
 final class VisualFixture {
     let spaces: [Space]
@@ -18,7 +18,7 @@ final class VisualFixture {
         let before = store.spaces
         for f in store.favorites { store.closeAndUnpin(f) }
         func tab(_ label: String, _ title: String, in space: Space) -> Item {
-            store.newTab(url: "birch://spec-\(label)", title: title, in: space, select: false)
+            store.newTab(url: "aureo://spec-\(label)", title: title, in: space, select: false)
         }
         let a = store.addSpace(name: "Studying", icon: "📚", theme: Theme.presets[0])
         let b = store.addSpace(name: "Personal", icon: "🌿", theme: Theme.presets[1])
@@ -310,7 +310,7 @@ enum LookDump {
             m.tabSwitcher.show([fx.selected, fx.other] + fx.pinned + [fx.today[4]], selected: fx.other)
         }, teardown: { m.tabSwitcher.show([], selected: nil) })
         add("overlay/peek", wait: 1.2, setup: {
-            m.showPeek(URL(string: "birch://spec-peek")!, profileID: nil)
+            m.showPeek(URL(string: "aureo://spec-peek")!, profileID: nil)
         }, teardown: { m.dismissPeek(refocus: false, animated: false) })
         add("overlay/find-bar", setup: {
             if let wv = fx.selected.page?.webView { m.card.findBar.open(for: wv) }
@@ -394,7 +394,7 @@ enum LookDump {
 
         var privateWindow: MainWindowController?
         add("window/private", windows: { privateWindow?.window.map { [$0] } ?? [] }, setup: {
-            privateWindow = AppDelegate.shared.newPrivateWindow(url: URL(string: "birch://spec-private"), present: false)
+            privateWindow = AppDelegate.shared.newPrivateWindow(url: URL(string: "aureo://spec-private"), present: false)
             privateWindow?.window?.setContentSize(size)
             privateWindow?.window?.orderBack(nil)
         }, teardown: { privateWindow?.close(); privateWindow = nil })

@@ -47,7 +47,7 @@ final class ExtensionEntry {
 
     var sourceText: String {
         switch source {
-        case .bundled: return "Included with Birch"
+        case .bundled: return "Included with Aureo"
         case .safariApp(_, let app): return "From \(app)"
         case .folder(let url):
             return url.lastPathComponent.hasPrefix("chrome-") ? "From the Chrome Web Store" : "Added by you"
@@ -330,14 +330,14 @@ final class Extensions: NSObject {
             }
             // Fetched earlier, and waiting for the next launch.
             if Self.manifestVersion(at: self.blockerHome.appendingPathComponent("ubol-\(tag)", isDirectory: true)) == tag {
-                finish("uBlock Origin Lite \(tag) is ready and will be used the next time Birch opens")
+                finish("uBlock Origin Lite \(tag) is ready and will be used the next time Aureo opens")
                 return
             }
             // Only the official release location is accepted.
             let prefix = "https://github.com/uBlockOrigin/uBOL-home/releases/download/"
             guard let link = assets.compactMap({ $0["browser_download_url"] as? String })
                     .first(where: { $0.hasPrefix(prefix) && $0.hasSuffix(".safari.zip") }), let url = URL(string: link) else {
-                finish("The new uBlock Origin Lite release has no build Birch can use yet")
+                finish("The new uBlock Origin Lite release has no build Aureo can use yet")
                 return
             }
             session.downloadTask(with: url) { file, response, error in
@@ -366,7 +366,7 @@ final class Extensions: NSObject {
                 try? fm.removeItem(at: final)
                 do {
                     try fm.moveItem(at: partial, to: final)
-                    finish("uBlock Origin Lite \(tag) is ready and will be used the next time Birch opens")
+                    finish("uBlock Origin Lite \(tag) is ready and will be used the next time Aureo opens")
                 } catch {
                     try? fm.removeItem(at: partial)
                     finish("Couldn’t save the uBlock Origin Lite update")
@@ -559,7 +559,7 @@ final class Extensions: NSObject {
                     results.append("\(entry.name): \(error.localizedDescription)")
                 case .success(let got):
                     if Self.version(got, isNewerThan: newest) {
-                        results.append("\(entry.name) \(got) is ready and will be used the next time Birch opens")
+                        results.append("\(entry.name) \(got) is ready and will be used the next time Aureo opens")
                         self.changed()
                     } else {
                         if got == have { try? FileManager.default.removeItem(at: pending) }
@@ -664,7 +664,7 @@ final class Extensions: NSObject {
                 context.isInspectable = true
                 // Testing: test pages keep their data in memory, which WebKit treats as private, so extensions' page
                 // scripts never reach them. SORREL_EXTPAGES=1 lets them in, as on the persistent store of the real app.
-                // Birch's own private windows have no extension controller at all, with or without this.
+                // Aureo's own private windows have no extension controller at all, with or without this.
                 if isTestProfile, ProcessInfo.processInfo.environment["SORREL_EXTPAGES"] != nil { context.hasAccessToPrivateData = true }
 
                 // Switching an extension on grants what its manifest requires; the person agreed to that then, and
@@ -871,7 +871,7 @@ final class Extensions: NSObject {
         }
         return await withCheckedContinuation { done in
             ask("\(name) was updated and now wants more access",
-                "The new version asks for: \(Self.describe(added)).\n\nIf you don’t allow it, Birch switches the extension off. You can switch it back on in Settings ▸ Extensions to see this again.",
+                "The new version asks for: \(Self.describe(added)).\n\nIf you don’t allow it, Aureo switches the extension off. You can switch it back on in Settings ▸ Extensions to see this again.",
                 completion: { done.resume(returning: $0) })
         }
     }
@@ -1273,6 +1273,6 @@ extension Extensions: WKWebExtensionControllerDelegate {
         }
         // Messages to a companion Mac app are not available outside Safari.
         replyHandler(nil, NSError(domain: "Sorrel", code: 10, userInfo: [NSLocalizedDescriptionKey:
-            "Birch can’t pass messages to the extension’s companion app."]))
+            "Aureo can’t pass messages to the extension’s companion app."]))
     }
 }

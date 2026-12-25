@@ -35,7 +35,7 @@ Outcome Decide(const Input& input);
 // "peek", "navigate", "background tab", "ask to open another app".
 const char* OutcomeName(Outcome outcome);
 
-// A command-line argument another app handed Birch (a link opened from
+// A command-line argument another app handed Aureo (a link opened from
 // another app): the address when it is a plain http:// or https:// address of
 // at most 4096 bytes with a host and no control characters or spaces; else
 // nothing (every other argument, scheme and file path is ignored).

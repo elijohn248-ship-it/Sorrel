@@ -1,7 +1,7 @@
 // One web page (an Alloy-style CEF browser in a BrowserView) and every
 // per-page CEF callback: committed address, title, loading, errors, crashes,
 // pop-ups, downloads, permissions and the navigation policy (engine.h ▸
-// navigation policy: data: refused, HTTPS-first with Birch's own warning,
+// navigation policy: data: refused, HTTPS-first with Aureo's own warning,
 // tracking parameters removed, hidden pages' dialogs cancelled). Permissions
 // are always refused; certificate errors are never overridden; pop-ups
 // without a user gesture are blocked; another app is never launched (CEF's
@@ -66,7 +66,7 @@ std::vector<std::weak_ptr<Profile>>& PrivateProfiles() {
 PopupHandler g_popup_handler;
 
 // What the person said yes to (other apps, page-started downloads) until
-// Birch quits; memory only, UI thread. Private pages never read or write it.
+// Aureo quits; memory only, UI thread. Private pages never read or write it.
 core::asks::Grants g_grants;
 
 int64_t NowMs() {
@@ -86,8 +86,8 @@ struct OpenPermit {
 std::mutex g_permit_mutex;
 OpenPermit g_permit;
 
-// Hosts the person chose "Continue" for on Birch's warning: allowed over
-// http until Birch quits. Memory only, never saved.
+// Hosts the person chose "Continue" for on Aureo's warning: allowed over
+// http until Aureo quits. Memory only, never saved.
 std::set<std::string>& AllowedHttpHosts() {
   static std::set<std::string> hosts;
   return hosts;
@@ -237,7 +237,7 @@ bool OpensNewTab(cef_window_open_disposition_t d) {
 }
 
 // A pop-up opens only to a real web address (or an empty one, which a script
-// fills in later): never data:, javascript:, an extension or Birch's pages.
+// fills in later): never data:, javascript:, an extension or Aureo's pages.
 bool PopupUrlAllowed(const std::string& url) {
   if (url.empty() || url == "about:blank") return true;
   const std::string scheme = SchemeOf(url);
@@ -306,7 +306,7 @@ void ApplyDisplayPrefs(CefRefPtr<CefRequestContext> context, bool ui) {
   SetPref(context, "webkit.webprefs.minimum_font_size", font, label);
   // Chromium's default zoom for the default storage partition (the key
   // Chromium 158 files it under is "x", as its own per-host list shows). It
-  // takes effect from the next launch only; Birch sets each page's zoom
+  // takes effect from the next launch only; Aureo sets each page's zoom
   // itself meanwhile (Client::ApplyZoom).
   CefRefPtr<CefDictionaryValue> partitions = CefDictionaryValue::Create();
   partitions->SetDouble("x", ui ? 0.0 : core::ZoomStore::CefLevel(g_display.default_zoom));
@@ -562,9 +562,9 @@ class Page::Client : public CefClient,
     // CEF's zoom is Chromium's per-host zoom, which Chromium also writes to
     // its own preferences, and a preference cannot move Chromium's live
     // default (checked: "partition.default_zoom_level" changes nothing until
-    // a relaunch). So every site Birch shows at a default other than 100 %
+    // a relaunch). So every site Aureo shows at a default other than 100 %
     // would land in that list, a record of visited sites Clear Browsing Data
-    // would not reach. Birch's store is the only record: Chromium's list is
+    // would not reach. Aureo's store is the only record: Chromium's list is
     // emptied after each change (private contexts keep theirs in memory).
     if (!private_) ClearChromiumHostZooms(browser_->GetHost()->GetRequestContext());
   }
@@ -596,7 +596,7 @@ class Page::Client : public CefClient,
     ApplyZoom();
     if (IsShowingWarning()) {
       display_url_ = warning_http_url_;
-      // Birch's "not secure" page shows under the http address (spec S5):
+      // Aureo's "not secure" page shows under the http address (spec S5):
       // that is the tab's address, and what a relaunch tries again.
       warning_committed_ = true;
       if (observer_) {
@@ -641,7 +641,7 @@ class Page::Client : public CefClient,
                    ErrorCode error_code, const CefString&,
                    const CefString& failed_url) override {
     // ERR_ABORTED: a navigation replaced by another (or a download).
-    // ERR_UNKNOWN_URL_SCHEME: another app's link, which Birch doesn't open.
+    // ERR_UNKNOWN_URL_SCHEME: another app's link, which Aureo doesn't open.
     if (!frame->IsMain() || error_code == ERR_ABORTED ||
         error_code == ERR_UNKNOWN_URL_SCHEME) {
       return;
@@ -667,7 +667,7 @@ class Page::Client : public CefClient,
       ShowInsecureWarning(frame, failed);
       return;
     }
-    // Certificate errors are -200 … -299. Birch's own page; the failed
+    // Certificate errors are -200 … -299. Aureo's own page; the failed
     // address is not put into it.
     bool cert = code <= -200 && code > -300;
     frame->LoadURL(ErrorPageUrl(cert ? "cert" : "net", code));
@@ -865,7 +865,7 @@ class Page::Client : public CefClient,
     return this;
   }
   // The pop-up exists: hand it to the app as a Page (the app puts its view
-  // in a small window). Returning true says Birch hosts the view.
+  // in a small window). Returning true says Aureo hosts the view.
   bool OnPopupBrowserViewCreated(CefRefPtr<CefBrowserView>,
                                  CefRefPtr<CefBrowserView> popup_view,
                                  bool is_devtools) override {
@@ -963,15 +963,15 @@ class Page::Client : public CefClient,
     const bool get = request->GetMethod().ToString() == "GET";
     NoteNavigation(url, user_gesture, source, is_redirect);
 
-    // 0. Birch's warning page's own two actions. Web pages can't navigate to
-    //    birch:// at all (display-isolated); these are honoured only while
+    // 0. Aureo's warning page's own two actions. Web pages can't navigate to
+    //    aureo:// at all (display-isolated); these are honoured only while
     //    that exact warning is the page showing.
-    if (scheme == "birch" && HostOf(url) == "insecure" &&
+    if (scheme == "aureo" && HostOf(url) == "insecure" &&
         PathOf(url) != "/" && !PathOf(url).empty()) {
       InsecureAction(PathOf(url), QueryParam(url, "n"));
       return true;
     }
-    // An extension's own page (uBOL's settings) is opened by Birch only: a
+    // An extension's own page (uBOL's settings) is opened by Aureo only: a
     // web page's link, script or redirect to chrome-extension:// is refused.
     {
       const bool browser_initiated = back_forward || source == TT_EXPLICIT ||
@@ -1049,7 +1049,7 @@ class Page::Client : public CefClient,
     }
     return false;
   }
-  // Private and separate-login pages: Birch's built-in block list (uBOL
+  // Private and separate-login pages: Aureo's built-in block list (uBOL
   // runs only in the normal profile).
   CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(
       CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest>, bool,
@@ -1082,7 +1082,7 @@ class Page::Client : public CefClient,
                           const CefString& request_url, CefRefPtr<CefSSLInfo>,
                           CefRefPtr<CefCallback>) override {
     // Never continue past a bad certificate: returning false cancels the
-    // request, and OnLoadError shows Birch's error page.
+    // request, and OnLoadError shows Aureo's error page.
     g_stats.certificate_errors++;
     platform::Log("tls: certificate error " + std::to_string(cert_error) +
                   " origin=" + Origin(request_url.ToString()) +
@@ -1238,7 +1238,7 @@ class Page::Client : public CefClient,
 
   // CefJSDialogHandler: a page that isn't on screen gets Cancel at once
   // (alert returns, confirm false, prompt null), never a dialog (S14). On
-  // screen, alert/confirm/prompt are Birch's own card in the sidebar (CEF's
+  // screen, alert/confirm/prompt are Aureo's own card in the sidebar (CEF's
   // dialogs can't carry "Don't let this page show more dialogs", which the
   // card offers from a page's second dialog on, until it navigates, as on
   // the Mac). A silenced page's dialogs return Cancel at once too.
@@ -1349,7 +1349,7 @@ class Page::Client : public CefClient,
   void NoteMediaMuted() { if (observer_) observer_->OnPageMedia(); }
   // Production calls: the fixed media subscriptions above, the identity
   // override (privacy::ApplyIdentity) and Page::ClearOriginStorage
-  // (Birch-chosen origin, clearing data).
+  // (Aureo-chosen origin, clearing data).
   // Arbitrary protocol calls below remain restricted to scratch-profile tests.
   void OnDevToolsMethodResult(CefRefPtr<CefBrowser>, int message_id,
                               bool success, const void* result,
@@ -1389,7 +1389,7 @@ class Page::Client : public CefClient,
   }
   void OnBrowserCreated(CefRefPtr<CefBrowserView> view,
                         CefRefPtr<CefBrowser>) override {
-    // Birch's shortcuts (Ctrl+T, Ctrl+W, Ctrl+L, …) win over the page's.
+    // Aureo's shortcuts (Ctrl+T, Ctrl+W, Ctrl+L, …) win over the page's.
     view->SetPreferAccelerators(true);
   }
 
@@ -1511,7 +1511,7 @@ class Page::Client : public CefClient,
         break;
       case core::asks::Kind::kPermission:
         if (!private_ && !a.media_key.empty()) {
-          g_grants.RememberMedia(a.media_key, allow);  // until Birch quits
+          g_grants.RememberMedia(a.media_key, allow);  // until Aureo quits
         }
         ResolvePermission(a, allow);
         break;
@@ -1620,17 +1620,17 @@ class Page::Client : public CefClient,
   }
 
   // A navigation the person made (a link click, a typed or loaded address,
-  // Birch's own Load): downloads it starts and quiet schemes rely on it.
+  // Aureo's own Load): downloads it starts and quiet schemes rely on it.
   void NoteNavigation(const std::string& url, bool gesture, int source,
                       bool redirect) {
     if (!replay_url_.empty() && url == replay_url_) {
-      replay_url_.clear();  // Birch re-issuing an approved navigation
+      replay_url_.clear();  // Aureo re-issuing an approved navigation
       return;
     }
     // A page that navigates may show dialogs again. An attempt to open
     // another app isn't a navigation: it must not undo "silenced".
     const std::string scheme = SchemeOf(url);
-    if (scheme == "http" || scheme == "https" || scheme == "birch") {
+    if (scheme == "http" || scheme == "https" || scheme == "aureo") {
       dialog_count_ = 0;
       silenced_ = false;
     }
@@ -1667,7 +1667,7 @@ class Page::Client : public CefClient,
     return false;
   }
 
-  // CEF has no "was this download clicked" flag. The signal Birch has: the
+  // CEF has no "was this download clicked" flag. The signal Aureo has: the
   // download is the very navigation the person made (a link click with a
   // user gesture, or an address they typed or opened) within 15 s. A click
   // on <a download> or a blob: link starts no navigation, so it counts as
@@ -1812,7 +1812,7 @@ class Page::Client : public CefClient,
 
  private:
   // HTTPS-first state for this page. An attempt: an http address was
-  // replaced by its https form and is loading. A warning: Birch's page for
+  // replaced by its https form and is loading. A warning: Aureo's page for
   // |warning_host_| with a fresh |warning_nonce_|; its actions count only
   // while the committed address is that warning.
   bool attempt_ = false;
@@ -1822,7 +1822,7 @@ class Page::Client : public CefClient,
   bool warning_committed_ = false;
 
   bool IsShowingWarning() const {
-    return !warning_nonce_.empty() && SchemeOf(committed_url_) == "birch" &&
+    return !warning_nonce_.empty() && SchemeOf(committed_url_) == "aureo" &&
            HostOf(committed_url_) == "insecure" &&
            QueryParam(committed_url_, "n") == warning_nonce_;
   }
@@ -1923,7 +1923,7 @@ class Page::Client : public CefClient,
   std::optional<PendingAsk> ask_;
   std::deque<PendingAsk> queued_;  // permission questions waiting behind ask_
   // The latest main-frame navigation's addresses (a redirect chain), whether
-  // a person made it, and when; the address Birch is re-issuing after a yes.
+  // a person made it, and when; the address Aureo is re-issuing after a yes.
   std::vector<std::string> nav_urls_;
   bool nav_person_ = false;
   int64_t nav_ms_ = 0;
@@ -2032,7 +2032,7 @@ class FaviconGuard : public CefResourceRequestHandler {
   IMPLEMENT_REFCOUNTING(FaviconGuard);
 };
 
-// Per-request handler: Birch's built-in blocking (private and separate-login
+// Per-request handler: Aureo's built-in blocking (private and separate-login
 // pages) and the unknown-scheme hook (OnProtocolExecution, IO thread).
 class PageRequestHandler : public CefResourceRequestHandler {
  public:
@@ -2074,7 +2074,7 @@ class PageRequestHandler : public CefResourceRequestHandler {
       return;
     }
     // Approved by the person. Test runs never launch anything: they record
-    // that Birch would have.
+    // that Aureo would have.
     const bool launch = !platform::IsTestRun();
     allow_os_execution = launch;
     const std::string scheme = SchemeOf(url);
@@ -2109,7 +2109,7 @@ CefRefPtr<CefResourceRequestHandler> Page::Client::GetResourceRequestHandler(
   const std::string scheme = SchemeOf(request->GetURL().ToString());
   for (const char* known :
        {"http", "https", "ws", "wss", "ftp", "file", "data", "blob",
-        "filesystem", "about", "javascript", "birch", "birch-ui",
+        "filesystem", "about", "javascript", "aureo", "birch-ui",
         "chrome-extension", "chrome", "view-source", "devtools"}) {
     if (scheme == known) {
       return inner;
@@ -2400,7 +2400,7 @@ bool ValidHttpOrigin(const std::string& origin) {
 // Production DevTools calls beyond the fixed media subscriptions and identity
 // override (owner-approved: Storage.clearDataForOrigin 2026-11-27,
 // Storage.getUsageAndQuota 2026-12-06; never widen to other methods or page
-// input): fixed method names, Birch-chosen parameters, never page-supplied text.
+// input): fixed method names, Aureo-chosen parameters, never page-supplied text.
 // There is no CEF API to inspect or clear an origin's site storage.
 bool Page::ClearOriginStorage(const std::string& origin,
                               std::function<void(bool ok)> done) {

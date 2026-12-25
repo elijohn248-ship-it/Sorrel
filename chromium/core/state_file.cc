@@ -399,7 +399,7 @@ AppState SeedState() {
   home.name = "Home";
   home.icon = "\xF0\x9F\x8F\xA0";  // 🏠
   home.theme = Theme::Presets()[0];
-  Item welcome = Item::NewTab("birch://welcome", "Welcome to Birch");
+  Item welcome = Item::NewTab("aureo://welcome", "Welcome to Aureo");
   home.selected_id = welcome.id;
   home.today.push_back(welcome);
   AppState s;

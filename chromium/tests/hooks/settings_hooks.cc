@@ -13,7 +13,7 @@
 //    longer carries the old Sidebar Settings dialog;
 //  * HTTPS-first off: an upgradable http address (the privacy scenario's
 //    mapped host) loads directly; on again: it is tried over https first and
-//    Birch's warning shows; tracking parameters switch;
+//    Aureo's warning shows; tracking parameters switch;
 //  * search engine: a new name and template change what typed text resolves
 //    to; an http, %s-less or hostile template is refused (page message and
 //    channel);
@@ -310,10 +310,10 @@ BIRCH_TEST_SCENARIO(settings) {
   Click("turn HTTPS-first on", "input[data-setting=httpsFirst]");
   WaitSettings("https-first is on", [](const core::Settings& s) { return s.httpsFirst; });
   LoadStep("upgradable http with https-first on", M, NoHttps("/page1.html"),
-           [](const std::string& u) { return StartsWith(u, "birch://insecure/"); });
+           [](const std::string& u) { return StartsWith(u, "aureo://insecure/"); });
   Then("upgraded", [] {
-    Expect("settings", "with https-first on it is tried over https and Birch's warning shows", "yes",
-           YesNo(StartsWith(Committed(), "birch://insecure/")));
+    Expect("settings", "with https-first on it is tried over https and Aureo's warning shows", "yes",
+           YesNo(StartsWith(Committed(), "aureo://insecure/")));
     Expect("settings", "...and the file says on again", "yes", YesNo(OnDisk().httpsFirst));
   });
   Click("turn tracking parameters off", "input[data-setting=stripTrackingParameters]");

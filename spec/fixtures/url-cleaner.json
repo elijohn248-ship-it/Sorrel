@@ -230,10 +230,10 @@
   "fixture" : "url-cleaner",
   "generated_by" : "SORREL_SPECDUMP (Sources/Sorrel/SpecDump.swift)",
   "notes" : [
-    "cleaned null = nothing to remove (Birch then loads the address unchanged)."
+    "cleaned null = nothing to remove (Aureo then loads the address unchanged)."
   ],
   "sources" : [
     "Data.swift URLCleaner.clean (real)"
   ],
-  "spec_version" : "4.0.0"
+  "spec_version" : "5.0.0"
 }

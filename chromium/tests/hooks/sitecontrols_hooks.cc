@@ -174,7 +174,7 @@ BIRCH_TEST_SCENARIO(sitecontrols) {
     Expect("sitecontrols", "private: ad blocked before the toggle", "blocked", Value("p_ad0"));
     Expect("sitecontrols", "private: toggle reads off", off_label, Value("p_off").substr(0, off_label.size()));
     Expect("sitecontrols", "private: note says until you quit, not saved", "yes",
-           YesNo(Has(Value("p_off"), "until you quit Birch. Not saved.")));
+           YesNo(Has(Value("p_off"), "until you quit Aureo. Not saved.")));
     Expect("sitecontrols", "private: ad request loads with blocking off", "loaded", Value("p_ad1"));
     Expect("sitecontrols", "private: another site stays blocked", "blocked", Value("p_ad2"));
     Expect("sitecontrols", "private: another site's toggle says on", "yes",
@@ -307,7 +307,7 @@ BIRCH_TEST_SCENARIO(sitecontrols) {
   });
 }
 
-// The saved setting works where Birch's built-in list runs in a normal window:
+// The saved setting works where Aureo's built-in list runs in a normal window:
 // a separate-login space. No BIRCH_PERSIST (as the sidebar scenario: space
 // contexts are in memory); BIRCH_HOSTMAP=ad.doubleclick.net,siteb.example.
 BIRCH_TEST_SCENARIO(sitecontrols_lab) {

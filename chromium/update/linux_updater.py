@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Birch's Linux test-channel updater. No browser cookies or arbitrary URLs.
+"""Aureo's Linux test-channel updater. No browser cookies or arbitrary URLs.
 
 The signed manifest binds edition, channel, monotonic build, size and SHA-256.
 The package is streamed into a sealed memfd; dpkg reads those immutable bytes
@@ -99,7 +99,7 @@ def proxy_handler():
         if mode == "none":
             return urllib.request.ProxyHandler()  # honors explicit environment proxies
         if mode != "manual":
-            raise UpdateError("This test updater cannot use automatic desktop proxies; download the .deb in Birch")
+            raise UpdateError("This test updater cannot use automatic desktop proxies; download the .deb in Aureo")
         host = ast.literal_eval(proxy_value("org.gnome.system.proxy.https", "host"))
         port = int(proxy_value("org.gnome.system.proxy.https", "port").split()[-1])
         if not isinstance(host, str):
@@ -111,7 +111,7 @@ def proxy_handler():
             return urllib.request.ProxyHandler({"https": f"http://{authority}:{port}"})
         socks = ast.literal_eval(proxy_value("org.gnome.system.proxy.socks", "host"))
         if socks:
-            raise UpdateError("This test updater cannot use a SOCKS desktop proxy; download the .deb in Birch")
+            raise UpdateError("This test updater cannot use a SOCKS desktop proxy; download the .deb in Aureo")
         return urllib.request.ProxyHandler({})  # OS explicitly has no HTTPS proxy
     except (OSError, ValueError, SyntaxError, subprocess.SubprocessError) as error:
         raise UpdateError("Could not safely use desktop proxy settings; no update connection was made") from error
@@ -317,7 +317,7 @@ def perform(operation, config):
     finally:
         os.close(fd)
     if result == 0:
-        return state("installed", "Update installed. Quit and reopen Birch to use it.", data)
+        return state("installed", "Update installed. Quit and reopen Aureo to use it.", data)
     if result in (126, 127):
         return state("available", "Installation was not approved. You can try again.", data, True)
     return state("error", "The system package installer reported a failure. Your browser remains open.", data, True)

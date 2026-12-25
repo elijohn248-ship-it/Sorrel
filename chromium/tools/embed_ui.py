@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds Birch's own UI pages (chromium/ui/web/) into the app.
+"""Builds Aureo's own UI pages (chromium/ui/web/) into the app.
 
   python3 -I embed_ui.py <ui/web folder> <out .cc>
 

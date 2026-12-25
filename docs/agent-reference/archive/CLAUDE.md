@@ -1,8 +1,18 @@
-# Birch (formerly Sorrel)
+# Aureo (formerly Birch, and Sorrel before that)
 
 Birch (formerly Sorrel, and Drift before that; most code still says Sorrel, see Name) is the owner's daily macOS browser: Arc-style Spaces and sidebar, Safari's engine (WebKit), Helium-style privacy, bangs, and Safari-style extensions with uBlock Origin Lite built in. It is a single-person project; there are no other users yet.
 
-## Name: Birch (formerly Sorrel, before that Drift)
+## Name: Aureo (since 2026-12-24; formerly Birch, Sorrel, Drift)
+
+**The app is called Aureo since 2026-12-24**, at the owner's request (branch `aureo-name`). Every later "Birch" in this archive means the same browser. No conflict or trademark search was done as part of the rename.
+
+**Changed (what a person sees, both desktop editions):** `build/Aureo.app` (`build.sh` removes a leftover `build/Birch.app`; `./build.sh install` replaces `/Applications/Birch.app` and `Sorrel.app` with `Aureo.app`), `CFBundleName`/`CFBundleDisplayName` (test app: "Aureo Test"), menus, windows, Settings, alerts, update card, welcome page, README, release zip, disk image and notes, the quarantine agent, Windows' and Linux's displayed app names, and bundled pages `aureo://<name>` (`birch://`, `sorrel://` and `drift://` still load and are saved back as `aureo://`). Spec 5.0.0. Comments and live docs say Aureo too.
+
+**Kept on purpose:** everything listed as kept for Birch below (bundle id `app.sorrel.browser`, the container and profile, signing, the updater chain, Sorrel code names, the GitHub repository). In the Chromium edition: profile folders `%LOCALAPPDATA%\Birch` and `~/.local/share/birch`, registry keys and the `BirchHTML` ProgId, `birch.exe`/`birch`, the `birch-chromium-test` package and the `Birch-Chromium-Test-*.deb` feed names (installed updaters check them), the `birch-ui://` channel, the `birch::` namespace, `BIRCH_*` variables and the pages' `Birch*` objects.
+
+**Existing installs** update in place and keep their file name (`Birch.app`) until renamed in Finder; everything shown inside says Aureo.
+
+### Earlier: the rename from Sorrel to Birch
 
 **The app is called Birch ("Birch Browser") since 2026-11-17**, at the owner's request. Before that it was Sorrel (2026-11-14 to 17) and Drift. A web search on 2026-11-17 found no browser called Birch (only an unrelated Chrome notes extension and a company at birch.com); the US trademark search is the owner's to do.
 

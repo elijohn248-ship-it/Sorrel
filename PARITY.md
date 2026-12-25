@@ -1,6 +1,6 @@
 # Parity: changes another edition still needs
 
-Owner rule (2026-11-25): **every change goes to every edition of Birch**, unless it is specific to one platform. The rule itself is in `AGENTS.md` ▸ Parity and `docs/agent-reference/archive/CLAUDE.md` ▸ Every change goes to every edition. This file is the list of changes made in this repository (Mac WebKit edition, Chromium edition for Windows and Linux) that another edition has not received yet.
+Owner rule (2026-11-25): **every change goes to every edition of Aureo**, unless it is specific to one platform. The rule itself is in `AGENTS.md` ▸ Parity and `docs/agent-reference/archive/CLAUDE.md` ▸ Every change goes to every edition. This file is the list of changes made in this repository (Mac WebKit edition, Chromium edition for Windows and Linux) that another edition has not received yet.
 
 The iPhone/iPad app keeps the same list for its own changes in `~/birch-mobile/docs/PARITY.md`. **A catch-up session reads both files for rows that name its edition.**
 
@@ -16,6 +16,7 @@ The iPhone/iPad app keeps the same list for its own changes in `~/birch-mobile/d
 
 | Date | Change (branch / commit) | Still needed by | Why not done yet / what's left |
 |---|---|---|---|
+| 2026-12-24 | The browser is called Aureo (`aureo-name`): visible name, `aureo://` pages with `birch://` still accepted, spec 5.0.0 | iOS; Chromium (verify) | iOS (`~/birch-mobile`) untouched. Chromium: code changed, not yet built or run on Linux/Windows; its spec runner still expects major 3 (owed since 4.0.0). |
 | 2026-12-24 | Ad Blocking settings page and site panel switches (`shields`): one set of controls drives Birch's lists and uBlock Origin Lite (`BlockerLink`), extra lists, per-site JavaScript, YouTube ads blocked in private windows, keep playing in the background, hide Shorts / suggested videos; five new settings, spec 4.0.0 | Chromium, iOS | Chromium: its spec test needs 4.0.0; check whether YouTube ads show in its private windows. iOS: has no uBlock Origin Lite, so only the YouTube, JavaScript and settings parts apply. Port it with the `shields-audit` fixes (BUGS.md): pasted addresses become site names, and a plain click counts as someone being at the page. |
 | 2026-12-24 | Downloads that start together under one name each get their own (`download-names`: `Engine.chooseDestination`) | iOS, Chromium (check) | iOS: `DownloadStore.uniqueDestination` only looks at the disk, as the Mac did. Chromium: check that its download handler reserves the name; fix only if it doesn't. |
 | 2026-12-23 | A deleted space's separate logins are deleted (`audit-fixes`: `RetiredLogins`) | Chromium (verify), iOS (check) | Chromium: written (`core/retired_logins`, `Shell::RetireLogins`: folder deleted at the next launch), needs its first CI build and a run. iOS deletes the store right after closing the space, which WebKit may refuse as "in use"; check, and empty it first if so. |

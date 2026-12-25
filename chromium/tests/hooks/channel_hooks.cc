@@ -117,7 +117,7 @@ BIRCH_TEST_SCENARIO(channel) {
   Sleep(1000);
   Then("extension cannot reach the app", [base, rows] {
     Expect("channel", "real extension page: identity/channel/send",
-           "ejgidlejobddkhgokcbhbffhaamdmomk|Birch channel isolation fixture|"
+           "ejgidlejobddkhgokcbhbffhaamdmomk|Aureo channel isolation fixture|"
            "undefined/undefined|false", Value("extension"));
     Expect("channel", "forged messages from extension renderer refused (>=3)",
            "yes", YesNo(S().refused_sender - base->refused_sender >= 3));
@@ -180,8 +180,8 @@ BIRCH_TEST_SCENARIO(channel) {
     Expect("channel", "web navigation leaves sidebar on its own page",
            "birch-ui://sidebar/index.html", SidebarUrl());
   });
-  SidebarEvalStep("sidebar navigates to birch://welcome", M, "uinav2",
-                  "(function(){location.href='birch://welcome/';return 'tried'})()");
+  SidebarEvalStep("sidebar navigates to aureo://welcome", M, "uinav2",
+                  "(function(){location.href='aureo://welcome/';return 'tried'})()");
   Sleep(1000);
   Then("bundled-page navigation stayed blocked", [] {
     Expect("channel", "bundled-page navigation leaves sidebar on its own page",
@@ -248,7 +248,7 @@ BIRCH_TEST_SCENARIO(channel) {
     Expect("channel", "well-formed select of an unknown tab and unoffered site.forget: accepted, ignored",
            "2", std::to_string(S().accepted - base->accepted));
     Expect("channel", "site.forget unoffered site did not forget", "no",
-           YesNo(M()->last_toast() == "Birch forgot never-offered.example"));
+           YesNo(M()->last_toast() == "Aureo forgot never-offered.example"));
     Expect("channel", "tabs unchanged", std::to_string(*rows),
            std::to_string(M()->sidebar_titles().size()));
     Expect("channel", "page unchanged", "yes",
@@ -273,7 +273,7 @@ BIRCH_TEST_SCENARIO(channel) {
                   "document.querySelectorAll('#tabs img,#tabs script').length+"
                   "'/'+document.title");
   Then("no injection", [] {
-    Expect("channel", "hostile title injected nothing", "0/Birch sidebar",
+    Expect("channel", "hostile title injected nothing", "0/Aureo sidebar",
            Value("inject"));
   });
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Birch's icon for the Chromium edition, made at build time from
+"""Aureo's icon for the Chromium edition, made at build time from
 the Mac app's Resources/AppIcon.icns (read only; never modified).
 
   python3 -I make_icons.py <AppIcon.icns> <out dir>

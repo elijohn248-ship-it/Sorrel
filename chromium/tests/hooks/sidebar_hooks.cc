@@ -125,7 +125,7 @@ std::string ReadClipboardSync() {
 }
 
 // Reads the OS clipboard on a worker thread so the CEF UI thread stays free to
-// answer X11 SelectionRequest events while Birch owns the CLIPBOARD selection.
+// answer X11 SelectionRequest events while Aureo owns the CLIPBOARD selection.
 void ReadClipboardStep(const std::string& name, const std::shared_ptr<std::string>& out) {
   auto done = std::make_shared<std::atomic<bool>>(false);
   auto mu = std::make_shared<std::mutex>();

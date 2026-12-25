@@ -76,7 +76,7 @@ extension AppDelegate {
 extension AppDelegate {
     /// SORREL_SHIELDTEST=<http base url serving js.html> (SORREL_EXTPAGES=1, SORREL_DELAY=75, a settings.json that lists
     /// example.org under blockingDisabledSites and has blockCookieNotices on): waits for uBlock Origin Lite to take
-    /// over, then checks that Birch's settings reached it, that every control changes it and reads back, that the site
+    /// over, then checks that Aureo's settings reached it, that every control changes it and reads back, that the site
     /// switch really lets a tracker request through and blocks it again, and that a private window's choice is kept
     /// out of the settings. Logs `shield:` expected/got.
     /// SORREL_SHIELDPART=sync|site|race|private runs one part, so the parts can run side by side.
@@ -158,7 +158,7 @@ extension AppDelegate {
             check("site switch on blocks it again", onOK && after == "blocked", after)
             check("other exceptions untouched", Settings.current.blockingDisabledSites == ["example.org"], "\(Settings.current.blockingDisabledSites)")
 
-            // Changed in the extension's own pop-up: Birch follows.
+            // Changed in the extension's own pop-up: Aureo follows.
             _ = await ask(["what": "setFilteringMode", "hostname": "example.net", "level": 0])
             await exchange()
             check("follows the extension", Set(Settings.current.blockingDisabledSites) == ["example.org", "example.net"], "\(Settings.current.blockingDisabledSites)")
@@ -190,10 +190,10 @@ extension AppDelegate {
             await exchange()
             check("on reaches the extension later", link.level == 2, "\(link.level ?? -1)")
             link.setLevel(BlockerLink.standard); await exchange()
-            // Switched off in the extension's pop-up, then another site from Birch's menu.
+            // Switched off in the extension's pop-up, then another site from Aureo's menu.
             _ = await ask(["what": "setFilteringMode", "hostname": "example.net", "level": 0])
             _ = await setBlocking(off: true, page)
-            check("the pop-up's site survives Birch's switch", Set(Settings.current.blockingDisabledSites) == ["example.org", "example.net", "example.com"], "\(Settings.current.blockingDisabledSites)")
+            check("the pop-up's site survives Aureo's switch", Set(Settings.current.blockingDisabledSites) == ["example.org", "example.net", "example.com"], "\(Settings.current.blockingDisabledSites)")
             // The extension's page goes away while it loads: later changes must still get through.
             for _ in 0..<3 {
                 link.reset()
@@ -277,7 +277,7 @@ extension AppDelegate {
             let page = Engine.shared.ensurePage(for: item)
             await rest(20)
             _ = await js(page, "const v = document.querySelector('video'); await v.play(); return 1;")
-            Store.normal.newTab(url: "birch://welcome")
+            Store.normal.newTab(url: "aureo://welcome")
             await rest(2)
             let t1 = await js(page, time)
             check("tab left", Store.normal.selected !== item && page.webView.superview == nil)

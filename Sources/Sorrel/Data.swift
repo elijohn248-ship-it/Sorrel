@@ -497,7 +497,7 @@ enum Resolver {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !text.contains(" ") else { return nil }
         let lower = text.lowercased()
-        for scheme in ["http://", "https://", "file://", "birch://", "sorrel://", "about:"] where lower.hasPrefix(scheme) {
+        for scheme in ["http://", "https://", "file://", "aureo://", "birch://", "sorrel://", "about:"] where lower.hasPrefix(scheme) {
             return URL(string: text)
         }
         if lower.hasPrefix("localhost") || lower.range(of: #"^\d{1,3}(\.\d{1,3}){3}(:\d+)?(/.*)?$"#, options: .regularExpression) != nil {

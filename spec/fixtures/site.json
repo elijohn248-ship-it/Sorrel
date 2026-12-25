@@ -1013,12 +1013,12 @@
         "can_copy" : false,
         "host" : "welcome",
         "not_secure_lock" : false,
-        "text" : "Birch"
+        "text" : "Aureo"
       },
       "input" : {
-        "url" : "birch://welcome"
+        "url" : "aureo://welcome"
       },
-      "name" : "address box for birch://welcome",
+      "name" : "address box for aureo://welcome",
       "source" : "transcribed: Sidebar.refreshNavigation; real Item.host, Site.display, BundledPage.isBundled"
     },
     {
@@ -1026,7 +1026,7 @@
         "can_copy" : false,
         "host" : "welcome",
         "not_secure_lock" : false,
-        "text" : "Birch"
+        "text" : "Aureo"
       },
       "input" : {
         "url" : "sorrel://welcome"
@@ -1135,5 +1135,5 @@
     "Peek.swift Site.key/host(_:isIn:)/display/same (real)",
     "Models.swift Item.host (real Foundation URL parsing)"
   ],
-  "spec_version" : "4.0.0"
+  "spec_version" : "5.0.0"
 }

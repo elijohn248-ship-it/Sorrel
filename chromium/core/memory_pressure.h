@@ -10,7 +10,7 @@
 //   full avg10=0.00 avg60=0.00 avg300=0.00 total=1602391
 // "some" = share of the last 10 s in which at least one task waited for
 // memory; "full" = in which every non-idle task did. Thresholds below are
-// Birch's own choice (documented in CLAUDE.md), not a kernel recommendation.
+// Aureo's own choice (documented in CLAUDE.md), not a kernel recommendation.
 #ifndef BIRCH_CORE_MEMORY_PRESSURE_H_
 #define BIRCH_CORE_MEMORY_PRESSURE_H_
 

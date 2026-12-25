@@ -187,7 +187,7 @@ CefSize MiniWindow::GetPreferredSize(CefRefPtr<CefView>) {
 
 void MiniWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window_ = window;
-  window_->SetTitle("Birch");
+  window_->SetTitle("Aureo");
   std::string png;
   if (core::ReadFileUtf8Path(core::JoinPath(platform::ExecutableDir(), "birch.png"), &png) &&
       !png.empty()) {

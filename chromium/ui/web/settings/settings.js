@@ -355,10 +355,10 @@
     const u = update || {};
     const supported = Boolean(u.supported);
     const version = u.version ? " " + String(u.version) : "";
-    $("version").textContent = "Birch" + version;
-    $("update-title").textContent = "Birch" + version;
+    $("version").textContent = "Aureo" + version;
+    $("update-title").textContent = "Aureo" + version;
     $("update-badge").textContent = u.build ? "build " + String(u.build) : supported ? "Linux test build" : "";
-    $("update-message").textContent = !supported ? "This copy of Birch doesn’t update itself."
+    $("update-message").textContent = !supported ? "This copy of Aureo doesn’t update itself."
       : u.status === "idle" ? "Not checked yet." : String(u.message || "");
     $("update-group").hidden = !supported;
     $("update-auto").checked = Boolean(u.automatic);
@@ -401,11 +401,11 @@
     }
     row.hidden = false;
     if (info.isDefault) {
-      status.textContent = "Birch is your default browser.";
+      status.textContent = "Aureo is your default browser.";
       badge.hidden = false;
       btn.hidden = true;
     } else {
-      status.textContent = info.current ? "Links currently open in " + String(info.current) + "." : "Birch is not your default browser.";
+      status.textContent = info.current ? "Links currently open in " + String(info.current) + "." : "Aureo is not your default browser.";
       badge.hidden = true;
       btn.hidden = false;
     }

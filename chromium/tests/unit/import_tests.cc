@@ -125,7 +125,7 @@ int main(int argc, char** argv) {
   Check("http address", "http://a.example/", imp::CleanUrl(" http://a.example/ ").value_or("-"));
   Check("https address, upper-case scheme", "HTTPS://A.example/x?y=1#z", imp::CleanUrl("HTTPS://A.example/x?y=1#z").value_or("-"));
   for (const char* bad : {"ftp://a.example/", "file:///etc/passwd", "javascript:alert(1)", "data:text/html,x",
-                          "about:blank", "arc://x", "chrome://settings", "birch://welcome", "mailto:a@b.c",
+                          "about:blank", "arc://x", "chrome://settings", "aureo://welcome", "mailto:a@b.c",
                           "http://", "https:///path", "http:// a.example/", "https://a.example/\n", "",
                           "//a.example/", "a.example", "https://a b.example/", "http://a\x01.example/"}) {
     std::string label = bad[0] ? bad : "(empty)";

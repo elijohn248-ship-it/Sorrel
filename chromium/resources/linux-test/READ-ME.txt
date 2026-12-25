@@ -1,4 +1,4 @@
-Birch Chromium Test — Zorin OS 18.1 / Ubuntu 24.04, Intel/AMD 64-bit
+Aureo Chromium Test — Zorin OS 18.1 / Ubuntu 24.04, Intel/AMD 64-bit
 
 This is an early interface test, not the finished private browser. It has
 basic tabs, the HTML sidebar, navigation and private windows. Ad/tracker blocking, production extensions and permission prompts
@@ -8,7 +8,7 @@ INSTALL
 1. Extract the downloaded GitHub artifact ZIP.
 2. Double-click Birch-Chromium-Test-amd64.deb.
 3. Choose Install in Software (enter your Zorin password if asked).
-4. Open Birch Chromium Test from the Zorin app menu.
+4. Open Aureo Chromium Test from the Zorin app menu.
 
 Official Zorin instructions:
 https://help.zorin.com/docs/apps-games/install-apps/#apps-in-deb-files
@@ -36,15 +36,15 @@ AppArmor, change system-wide namespace restrictions, ship a setuid sandbox helpe
 or disable Chromium's sandbox.
 
 REMOVE
-Remove Birch Chromium Test through Software. The separate test profile is
+Remove Aureo Chromium Test through Software. The separate test profile is
 left in place so you do not lose test tabs/downloads by uninstalling.
 UPDATES (UPDATER-ENABLED BUILDS)
 Open the sidebar actions menu (…) and choose Linux Test Updates to check the
-signed test channel. Birch can check automatically 30 seconds after launch and
+signed test channel. Aureo can check automatically 30 seconds after launch and
 every 30 minutes. Turn off "Check automatically" to use manual checks only.
 Click Install update to
 download and verify the package, then approve the system authentication
-prompt. Nothing is installed without that approval. Quit and reopen Birch
+prompt. Nothing is installed without that approval. Quit and reopen Aureo
 after a successful install. Canceling authentication leaves this build in place.
 Your saved tabs/settings and test downloads stay in the separate test profile.
 A failed signature, checksum, edition or downgrade check prevents installation.

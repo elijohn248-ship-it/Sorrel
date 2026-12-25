@@ -1,4 +1,4 @@
-// A Birch window (CEF Views, Alloy style): the HTML sidebar (UI host page
+// An Aureo window (CEF Views, Alloy style): the HTML sidebar (UI host page
 // "sidebar": nav buttons, address box, the current space's tabs) beside the
 // page card, inset in the space's colour. It keeps the live pages of
 // its tabs by item id, creates them when a tab is first selected, and turns
@@ -192,7 +192,7 @@ class MainWindow : public CefWindowDelegate,
 
   // A new tab with |url| at the top of the current space. Returns its id.
   std::string NewTab(const std::string& url, bool foreground);
-  // A live page (a preview expanding, a mini window's "Open in Birch")
+  // A live page (a preview expanding, a mini window's "Open in Aureo")
   // becomes a new selected tab at the top of the current space; the page
   // keeps running. Returns the tab's id ("" when the window is closing).
   std::string AdoptPage(std::unique_ptr<engine::Page> page, const std::string& url,

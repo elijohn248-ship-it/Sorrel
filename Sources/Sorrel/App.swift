@@ -192,7 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.archiveStaleTabs()
             Cleanup.sleepIdleTabs(olderThanMinutes: Settings.current.sleepTabsAfterMinutes)
             Cleanup.applyAutomaticRules()
-            // Birch can stay open for weeks: each of these decides for itself whether it is due.
+            // Aureo can stay open for weeks: each of these decides for itself whether it is due.
             Blocker.shared.refreshIfDue()
             Extensions.shared.updateBlockerIfNeeded()
             Extensions.shared.updateChromeExtensionsIfNeeded()
@@ -226,7 +226,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         isTerminating = true
-        // Settings ▸ Memory & Storage ▸ "Empty the cache when Birch quits" (Cleanup.swift), then the update.
+        // Settings ▸ Memory & Storage ▸ "Empty the cache when Aureo quits" (Cleanup.swift), then the update.
         if Settings.current.emptyCacheOnQuit, !cacheEmptiedForQuit {
             cacheEmptiedForQuit = true
             Cleanup.emptyCacheBeforeQuitting { [weak self] in
@@ -353,7 +353,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return (main.card.findBar, wv)
     }
 
-    /// Spaces, folders, pinned tabs and favorites are all things Birch keeps, and a private window keeps nothing.
+    /// Spaces, folders, pinned tabs and favorites are all things Aureo keeps, and a private window keeps nothing.
     private func refusedInPrivate(_ what: String) -> Bool {
         guard main?.store.isPrivate == true else { return false }
         main.showToast("\(what) in a private window")
@@ -734,8 +734,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return m
         }
 
-        _ = add("Birch", [
-            std("About Birch", "orderFrontStandardAboutPanel:", ""),
+        _ = add("Aureo", [
+            std("About Aureo", "orderFrontStandardAboutPanel:", ""),
             {
                 let mi = item("updates.check", title: Updater.shared.menuTitle)
                 updateMenuItem = mi
@@ -749,11 +749,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item("history.clear"),
             item("data.clear"),
             .separator(),
-            std("Hide Birch", "hide:", "h"),
+            std("Hide Aureo", "hide:", "h"),
             std("Hide Others", "hideOtherApplications:", "h", [.command, .option]),
             std("Show All", "unhideAllApplications:", ""),
             .separator(),
-            std("Quit Birch", "terminate:", "q"),
+            std("Quit Aureo", "terminate:", "q"),
         ])
         _ = add("File", [
             item("window.new"), item("private.new"), item("tab.new"), item("mini.new"), item("folder.new"), item("space.new"),
@@ -1868,7 +1868,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             log("retire: nothing left waiting expected=true got=\(RetiredLogins.waiting.isEmpty)")
         }
         if let dir = env["SORREL_LIST_DIR"], env["SORREL_LISTTEST"] != nil {
-            // Filter lists while Birch stays open: SORREL_LIST_DIR starts empty; <dir>-ready holds the files.
+            // Filter lists while Aureo stays open: SORREL_LIST_DIR starts empty; <dir>-ready holds the files.
             let b = Blocker.shared
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                 log("lists: first download failed expected=true got=\(b.lists.isEmpty && !b.isUpdating)")
@@ -2325,7 +2325,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if env["SORREL_GEOPROVIDERTEST"] != nil {
             // Website location end to end, without macOS's own prompt: the tab is made to count as on screen (test
-            // windows are otherwise hidden, and WebKit holds a hidden page's question), Birch's question is answered
+            // windows are otherwise hidden, and WebKit holds a hidden page's question), Aureo's question is answered
             // by the test, and positions come from SORREL_FAKE_LOCATION=<lat>,<lon> instead of CoreLocation. Quiet
             // test runs never start CoreLocation. Logs `geoprov:` expected/got.
             var failures = 0
@@ -2362,7 +2362,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                 let fake = env["SORREL_FAKE_LOCATION"] ?? ""
                 let want = fake.split(separator: ",").compactMap { Double($0) }
-                // SORREL_FAKE_MACOS_LOCATION: macOS's own answer about Birch. Refused = the page is told no (error 1).
+                // SORREL_FAKE_MACOS_LOCATION: macOS's own answer about Aureo. Refused = the page is told no (error 1).
                 let mac = env["SORREL_FAKE_MACOS_LOCATION"] ?? ""
                 let macRefuses = mac == "off" || mac.hasSuffix(":no")
                 let wantText = macRefuses ? "error 1"
@@ -2546,7 +2546,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                             let kind = r.isPrivate ? "private" : "normal"
                             check("\(kind) finished", r.state == .done)
                             check("\(kind) flags 0083 (got \(Engine.quarantineFlags(r.file)))", Engine.quarantineFlags(r.file) == "0083")
-                            // Under the sandbox macOS doesn't hand the address back (or keep it) even when Birch sets
+                            // Under the sandbox macOS doesn't hand the address back (or keep it) even when Aureo sets
                             // it, so for normal downloads this is information only; private ones must never have it.
                             if r.isPrivate { check("private source address left out", !hasURL) } else { log("qtn: normal source address recorded=\(hasURL) (info)") }
                         }
@@ -2560,7 +2560,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if let base = env["SORREL_CTXDOWNLOADTEST"].flatMap(URL.init(string:)), let dir = env["SORREL_DOWNLOADS"] {
             // Right-click ▸ Download Image / Download Linked File through WebKit's real page menu (a search results
-            // page's images), then a downloaded .html opened in Birch (the Library's Open, or Finder) must show its
+            // page's images), then a downloaded .html opened in Aureo (the Library's Open, or Finder) must show its
             // page, not a blank tab, reaching nothing outside its folder. Serve SORREL_CTXDOWNLOADTEST's folder
             // (page.html with #img and #link) from 127.0.0.1; SORREL_CTXOTHER = a folder under /private/tmp holding
             // pic.png, which the opened file must not load. Logs `ctxdl:` expected/got booleans.
@@ -2594,7 +2594,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         check("link menu offered Download Linked File", SorrelWebView.testMenuSeen.contains("WKMenuItemIdentifierDownloadLinkedFile"))
                         check("linked file saved", files().contains("notes.txt"))
                         SorrelWebView.testMenuPick = nil
-                        // A downloaded page, opened the way the Library's Open / Finder hands it to Birch.
+                        // A downloaded page, opened the way the Library's Open / Finder hands it to Aureo.
                         let html = folder.appendingPathComponent("saved page.html")
                         let other = "/private/tmp/" + (ProcessInfo.processInfo.environment["SORREL_CTXOTHER"] ?? "x") + "/pic.png"
                         try? (#"<html><body><p id=t>local-page-ok</p><img id=s src="sibling.png"><img id=o src="file://"# + other + #""></body></html>"#).write(to: html, atomically: true, encoding: .utf8)
@@ -3364,9 +3364,9 @@ extension AppDelegate {
                 }
                 check("title hides the page", window.title == "Private Window")
                 // Links and Peek stay in the window.
-                Engine.shared.onOpenInBackground?(URL(string: "birch://welcome")!, pageA)
+                Engine.shared.onOpenInBackground?(URL(string: "aureo://welcome")!, pageA)
                 check("cmd-click opens a tab here", store.allTabs.count == 3 && store.selected === b && store.allTabs.allSatisfy { $0.item.isPrivate && $0.item.page?.isPrivate == true })
-                Engine.shared.onPeek?(URL(string: "birch://welcome")!, pageB)
+                Engine.shared.onPeek?(URL(string: "aureo://welcome")!, pageB)
                 check("peek is private", priv.peek?.page.isPrivate == true && priv.peek?.page.webView.configuration.websiteDataStore === shared && normal.peek == nil)
                 priv.expandPeek()
                 check("peek becomes a private tab", store.allTabs.count == 4 && store.selected?.isPrivate == true)
@@ -3384,7 +3384,7 @@ extension AppDelegate {
                 a.lastActive = .distantPast
                 check("never archived", store.archiveStaleTabs(olderThanHours: 1) == 0)
                 // Another private window is another session.
-                let other = self.newPrivateWindow(url: URL(string: "birch://welcome"), present: false)
+                let other = self.newPrivateWindow(url: URL(string: "aureo://welcome"), present: false)
                 check("second window is separate", other.store.selected?.page?.webView.configuration.websiteDataStore !== shared && self.privateWindows.count == 2)
                 other.close()
                 // What extensions, saving and links from other apps use while it is in front.

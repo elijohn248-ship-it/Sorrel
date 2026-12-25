@@ -133,8 +133,8 @@ BIRCH_TEST_SCENARIO(perm) {
   Then("camera card", [] {
     Expect("perm", "card names the real origin and the camera", "yes",
            YesNo(Has(Value("card1"), "Allow 127.0.0.1 to use your camera?")));
-    Expect("perm", "card says Birch remembers until quit", "yes",
-           YesNo(Has(Value("card1"), "Birch remembers this choice until you quit.")));
+    Expect("perm", "card says Aureo remembers until quit", "yes",
+           YesNo(Has(Value("card1"), "Aureo remembers this choice until you quit.")));
     Expect("perm", "card offers Allow and Don't Allow", "yes",
            YesNo(Has(Value("card1"), "Allow/Don\xE2\x80\x99t Allow")));
     Expect("perm", "a top-level page adds no 'part of' sentence", "no", YesNo(Has(Value("card1"), "part of")));
@@ -214,7 +214,7 @@ BIRCH_TEST_SCENARIO(perm) {
     Expect("perm", "card names the origin and the location", "yes",
            YesNo(Has(Value("card6"), "Allow 127.0.0.1 to use your location?")));
     Expect("perm", "card says until you leave or reload, asks again", "yes",
-           YesNo(Has(Value("card6"), "It can use your location until you leave or reload the page. Birch will ask again next time.")));
+           YesNo(Has(Value("card6"), "It can use your location until you leave or reload the page. Aureo will ask again next time.")));
     Expect("perm", "card never claims to remember", "no", YesNo(Has(Value("card6"), "remembers")));
   });
   SidebarClickStep("Don't Allow location", M, "k6", "#ask-deny");
@@ -259,7 +259,7 @@ BIRCH_TEST_SCENARIO(perm) {
   // Switching away from the page ends its location access and empties what
   // Chromium stored, so no other tab of the site can use it unasked.
   Then("switch tab", [] {
-    g_second = M()->NewTab("birch://welcome", true);
+    g_second = M()->NewTab("aureo://welcome", true);
   });
   Do("second tab shows", [] {}, [] { return Settled(M()->PageFor(g_second)); }, 20000);
   Sleep(500);
@@ -302,7 +302,7 @@ BIRCH_TEST_SCENARIO(perm) {
     Expect("perm", "clipboard read is not granted", "yes", YesNo(Value("n3") != "granted"));
     Expect("perm", "none of them asked", "none", Value("card10"));
     Expect("perm", "no question was raised", "0", std::to_string(Delta(engine::Stats().asks_raised, g_base.asks_raised)));
-    Expect("perm", "the notification request reached Birch", "yes", YesNo(engine::Stats().notification_requests > 0));
+    Expect("perm", "the notification request reached Aureo", "yes", YesNo(engine::Stats().notification_requests > 0));
     Expect("perm", "nothing is shown as granted for notifications or location", "yes",
            YesNo(!Has(Value("states"), "notifications=granted") && !Has(Value("states"), "geolocation=granted")));
   });
@@ -315,7 +315,7 @@ BIRCH_TEST_SCENARIO(perm) {
   Then("frame camera card", [] {
     Expect("perm", "the card names the frame's origin", "yes",
            YesNo(Has(Value("card11"), "Allow localhost to use your camera?")));
-    Expect("perm", "and the page it is part of", "yes", YesNo(Has(Value("card11"), "It is part of 127.0.0.1. Birch remembers this choice until you quit.")));
+    Expect("perm", "and the page it is part of", "yes", YesNo(Has(Value("card11"), "It is part of 127.0.0.1. Aureo remembers this choice until you quit.")));
   });
   SidebarClickStep("Allow the frame", M, "k11", "#ask-allow");
   EvalStep("frame camera result", M, "r11", Read("fc"));
@@ -350,7 +350,7 @@ BIRCH_TEST_SCENARIO(perm) {
   Then("count and switch tab", [] {
     Snap();
     g_first = M()->selected_id().value_or("");
-    g_second = M()->NewTab("birch://welcome", true);
+    g_second = M()->NewTab("aureo://welcome", true);
   });
   Do("second tab shows", [] {}, [] { return Settled(M()->PageFor(g_second)); }, 20000);
   Sleep(500);
@@ -367,7 +367,7 @@ BIRCH_TEST_SCENARIO(perm) {
     M()->SelectTab(g_first);
   });
   // Chromium itself holds a hidden tab's location request until the tab is
-  // shown (nothing is granted meanwhile); only then Birch decides: it asks
+  // shown (nothing is granted meanwhile); only then Aureo decides: it asks
   // (when location is asked at all) or refuses.
   if (loc) {
     WaitCard("the held location request asks once the tab is shown", M, "card14b");
@@ -408,8 +408,8 @@ BIRCH_TEST_SCENARIO(perm) {
   EvalStep("and the microphone at once", P, "p1b", Media("pm1", "{audio:true}"));
   WaitCard("private card", P, "pcard1");
   Then("private card", [] {
-    Expect("perm", "the private card says Birch asks every time", "yes",
-           YesNo(Has(Value("pcard1"), "In a private window Birch asks every time.") && !Has(Value("pcard1"), "remembers")));
+    Expect("perm", "the private card says Aureo asks every time", "yes",
+           YesNo(Has(Value("pcard1"), "In a private window Aureo asks every time.") && !Has(Value("pcard1"), "remembers")));
   });
   SidebarClickStep("Allow in private", P, "pk1", "#ask-allow");
   EvalStep("private camera result", P, "pr1", Read("pc1"));
@@ -436,9 +436,9 @@ BIRCH_TEST_SCENARIO(perm) {
   // ---- end: nothing stored -----------------------------------------------------
   Then("final counts", [] {
     const engine::EngineStats& s = engine::Stats();
-    Expect("perm", "camera requests reached Birch", "yes", YesNo(s.camera_requests > 0));
-    Expect("perm", "microphone requests reached Birch", "yes", YesNo(s.microphone_requests > 0));
-    Expect("perm", "location requests reached Birch", "yes", YesNo(s.location_requests > 0));
+    Expect("perm", "camera requests reached Aureo", "yes", YesNo(s.camera_requests > 0));
+    Expect("perm", "microphone requests reached Aureo", "yes", YesNo(s.microphone_requests > 0));
+    Expect("perm", "location requests reached Aureo", "yes", YesNo(s.location_requests > 0));
     Expect("perm", "no location rule stored at the end", "{}", engine::StoredLocationRulesForTest());
   });
 }

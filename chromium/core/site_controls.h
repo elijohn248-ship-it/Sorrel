@@ -14,10 +14,10 @@ struct State {
   std::string site;       // its site key, e.g. "example.com"; "" if none
   bool can_toggle = false;  // an http(s) page is selected
   bool off = false;         // blocking is off for this site in this window
-  bool built_in = false;    // this window's blocking is Birch's built-in list
+  bool built_in = false;    // this window's blocking is Aureo's built-in list
                             // (private window, separate-login space); false =
                             // uBlock Origin Lite, which the toggle can't reach
-  bool is_private = false;  // the "off" lasts only until Birch quits
+  bool is_private = false;  // the "off" lasts only until Aureo quits
   bool can_clear = false;   // Clear Browsing Data / Forget (not in private)
   bool can_open_ubol = false;  // uBlock Origin Lite runs here and has a settings page
 };

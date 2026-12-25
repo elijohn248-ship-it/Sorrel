@@ -313,7 +313,17 @@
     },
     {
       "expected" : {
-        "current" : "birch://welcome",
+        "current" : "aureo://welcome",
+        "isBundled" : true
+      },
+      "input" : {
+        "address" : "aureo://welcome"
+      },
+      "name" : "BundledPage aureo://welcome"
+    },
+    {
+      "expected" : {
+        "current" : "aureo://welcome",
         "isBundled" : true
       },
       "input" : {
@@ -323,7 +333,7 @@
     },
     {
       "expected" : {
-        "current" : "birch://welcome",
+        "current" : "aureo://welcome",
         "isBundled" : true
       },
       "input" : {
@@ -333,7 +343,7 @@
     },
     {
       "expected" : {
-        "current" : "birch://welcome",
+        "current" : "aureo://welcome",
         "isBundled" : true
       },
       "input" : {
@@ -343,23 +353,23 @@
     },
     {
       "expected" : {
-        "current" : "birch://",
+        "current" : "aureo://",
         "isBundled" : true
       },
       "input" : {
-        "address" : "birch://"
+        "address" : "aureo://"
       },
-      "name" : "BundledPage birch://"
+      "name" : "BundledPage aureo://"
     },
     {
       "expected" : {
-        "current" : "Birch://welcome",
+        "current" : "Aureo://welcome",
         "isBundled" : false
       },
       "input" : {
-        "address" : "Birch://welcome"
+        "address" : "Aureo://welcome"
       },
-      "name" : "BundledPage Birch://welcome"
+      "name" : "BundledPage Aureo://welcome"
     },
     {
       "expected" : {
@@ -481,8 +491,8 @@
         },
         "today" : [
           {
-            "title" : "Welcome to Birch",
-            "url" : "birch://welcome"
+            "title" : "Welcome to Aureo",
+            "url" : "aureo://welcome"
           }
         ]
       },
@@ -502,5 +512,5 @@
     "Item.displayTitle, SplitLayout.normalized, BundledPage (real)",
     "Store.seed via a fresh profile (real)"
   ],
-  "spec_version" : "4.0.0"
+  "spec_version" : "5.0.0"
 }

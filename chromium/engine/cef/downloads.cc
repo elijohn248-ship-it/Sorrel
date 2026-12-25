@@ -1,7 +1,7 @@
 // Downloads: saved straight into the Downloads folder (no dialog), under a
 // free, safe file name. Chromium itself writes Windows' Mark of the Web
 // (Zone.Identifier, ZoneId=3) and Linux's origin attributes; for a private
-// window's download Birch then removes the source and referrer addresses and
+// window's download Aureo then removes the source and referrer addresses and
 // keeps only "from the Internet", so nothing on disk records where a private
 // download came from. Owner: wave-3 agent 8 (downloads list and Library).
 #include "include/cef_download_handler.h"

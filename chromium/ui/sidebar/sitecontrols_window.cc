@@ -2,7 +2,7 @@
 // toggle, Clear Browsing Data and Forget This Site (app/site_controls.h,
 // app/clear_data.h). A message counts only when it names the tab the sidebar
 // was last shown the controls for and that is still the selected one; the
-// address and the site come from Birch's own record of that tab, never from
+// address and the site come from Aureo's own record of that tab, never from
 // the message. Clearing is not available in private windows (their storage
 // is in memory and leaves with the window).
 #include "ui/main_window.h"
@@ -155,7 +155,7 @@ void MainWindow::SiteControl(const core::ui_channel::Message& m) {
               return;
             }
             self->sidebar_->site_controls().set_busy(false);
-            self->Toast("Birch forgot " + key);
+            self->Toast("Aureo forgot " + key);
             self->RefreshHistory();
             if (self->settings_) {
               self->settings_->Refresh();

@@ -12,7 +12,7 @@
 //  * Clear Browsing Data and Forget This Site clear both through the
 //    clearers registered with app/clear_data.h (SetHistoryClearer,
 //    SetDownloadsClearer).
-//  * Opening or showing a downloaded file goes only to a file Birch recorded
+//  * Opening or showing a downloaded file goes only to a file Aureo recorded
 //    for a download id, directly inside the Downloads folder (CLAUDE.md ▸
 //    History, downloads and Library).
 //
@@ -57,7 +57,7 @@ bool RemoveDownload(const std::string& id);
 enum class OpenResult { kOpened, kShownInFolder, kMissing, kRefused };
 // Open the file / show it in the file manager. A program, script or
 // shortcut is shown in its folder instead of being opened. Refused unless
-// |id| is a finished download Birch recorded whose file is directly inside
+// |id| is a finished download Aureo recorded whose file is directly inside
 // the Downloads folder. Test runs launch nothing (LastActionForTest).
 OpenResult OpenDownload(const std::string& id);
 OpenResult ShowDownload(const std::string& id);

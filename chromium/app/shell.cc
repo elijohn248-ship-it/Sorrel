@@ -108,7 +108,7 @@ void Shell::OnEngineReady() {
   platform::RegisterUrlHandler();
   engine::extensions::SetCookieNoticeBlocking(settings_.blockCookieNotices,
                                               /*startup=*/true);
-  // The engine is up, so this is the only Birch on the profile, and no Space
+  // The engine is up, so this is the only Aureo on the profile, and no Space
   // has opened its storage yet.
   std::set<std::string> logins_in_use;
   for (const auto& space : store_->state().spaces) {
@@ -123,7 +123,7 @@ void Shell::OnEngineReady() {
     CefRefPtr<ui::MainWindow> w = new ui::MainWindow(ctx);
     windows_.push_back(w); w->Open();
   }
-  // Links other apps hand Birch: this launch's address arguments, and those
+  // Links other apps hand Aureo: this launch's address arguments, and those
   // of later launches (forwarded here by CEF).
   engine::SetLinkHandler([this](const std::vector<std::string>& links) { OpenLinks(links); });
   OpenLinks(engine::LaunchLinks());
@@ -288,7 +288,7 @@ void Shell::WindowDestroyed(ui::MainWindow* window) {
                 (was_private ? "yes" : "no") +
                 " open=" + std::to_string(windows_.size()));
   if (!main_window() && !quitting_) {
-    // The last normal window closed: Birch quits (private windows too).
+    // The last normal window closed: Aureo quits (private windows too).
     Quit("last window closed");
   }
   MaybeQuit();
@@ -300,7 +300,7 @@ void Shell::Quit(const std::string& why) {
   }
   if(UpdateInstalling()) return;
   if (settings_.emptyCacheOnQuit && !cache_emptied_) {
-    // Settings ▸ Empty the cache when Birch quits: the HTTP cache of every
+    // Settings ▸ Empty the cache when Aureo quits: the HTTP cache of every
     // storage context is emptied first (the whole cache: CEF cannot do less),
     // then the quit goes on. Never waits longer than 3 s.
     if (quit_cache_pending_) return;
@@ -609,7 +609,7 @@ void Shell::MiniOpenInBirch(ui::MiniWindow* window) {
   const std::string url = window->CurrentUrl();
   std::unique_ptr<engine::Page> page = window->ReleasePage();
   if (!page) return;
-  platform::Log("mini: Open in Birch");
+  platform::Log("mini: Open in Aureo");
   main->AdoptPage(std::move(page), url);
   main->Activate();
   window->Close();

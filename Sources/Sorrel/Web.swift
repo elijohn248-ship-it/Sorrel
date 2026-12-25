@@ -100,11 +100,12 @@ extension Notification.Name {
 
 // MARK: - Bundled pages
 
-/// Pages bundled with the app (the welcome page) are addressed birch://<name>. The app was Sorrel until
-/// 2026-11-17 and Drift before that, so tabs saved earlier still say sorrel:// or drift://: they load the same page.
+/// Pages bundled with the app (the welcome page) are addressed aureo://<name>. The app was Birch until
+/// 2026-12-24, Sorrel until 2026-11-17 and Drift before that, so tabs saved earlier still say birch://, sorrel:// or
+/// drift://: they load the same page.
 enum BundledPage {
-    static let prefix = "birch://"
-    static let oldPrefixes = ["sorrel://", "drift://"]
+    static let prefix = "aureo://"
+    static let oldPrefixes = ["birch://", "sorrel://", "drift://"]
     static func isBundled(_ address: String) -> Bool {
         address.hasPrefix(prefix) || oldPrefixes.contains { address.hasPrefix($0) }
     }
@@ -133,7 +134,7 @@ final class Page: NSObject {
     /// When something last played here. Between two videos nothing plays for a moment; that is not the moment to sleep.
     private(set) var lastPlayed: Date?
     var favicon: NSImage?
-    /// Pop-ups this page asked for and Birch blocked (no recent click), newest last; the address box offers to
+    /// Pop-ups this page asked for and Aureo blocked (no recent click), newest last; the address box offers to
     /// open them or allow the site. Memory only; cleared when the page navigates.
     var blockedPopups: [(request: URLRequest, host: String)] = []
     /// Sites (the page or a frame on it) that asked for a blank window it meant to fill in itself, blocked the same
@@ -141,7 +142,7 @@ final class Page: NSObject {
     var blockedBlankHosts: [String] = []
     /// How this page's last location question was answered (`Engine.askForLocation`). Only what WebKit itself
     /// still holds: a yes lasts until the page reloads or navigates, when this goes back to `.none`. Never saved,
-    /// never used to answer: Birch asks every time.
+    /// never used to answer: Aureo asks every time.
     enum LocationStatus: Equatable { case none, allowed, denied }
     var locationStatus: LocationStatus = .none
     private var observations: [NSKeyValueObservation] = []
@@ -160,7 +161,7 @@ final class Page: NSObject {
         ]
     }
 
-    /// The address to show and save. Bundled pages keep their birch:// name.
+    /// The address to show and save. Bundled pages keep their aureo:// name.
     var displayURL: String? {
         guard let u = webView.url else { return nil }
         if u.isFileURL, let res = Bundle.main.resourceURL, u.path.hasPrefix(res.path) {
@@ -499,7 +500,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         c.preferences.isElementFullscreenEnabled = true
         c.preferences.minimumFontSize = CGFloat(Settings.current.minimumFontSize)   // Settings ▸ Websites
         c.preferences.setValue(true, forKey: "developerExtrasEnabled")
-        // WebKit drops a window a page opens long after the click without telling anyone. When Birch can tell clicked
+        // WebKit drops a window a page opens long after the click without telling anyone. When Aureo can tell clicked
         // windows apart (`clickOpenedWindow`), it gets every request and blocks those itself, with a notice.
         c.preferences.javaScriptCanOpenWindowsAutomatically = Self.decidesPopups
         c.upgradeKnownHostsToHTTPS = true
@@ -565,7 +566,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     }
 
     func load(_ urlString: String, in page: Page) {
-        // Tabs saved before the renames still say sorrel:// or drift://.
+        // Tabs saved before the renames still say birch://, sorrel:// or drift://.
         let urlString = BundledPage.current(urlString)
         if urlString.hasPrefix(BundledPage.prefix) {
             let name = String(urlString.dropFirst(BundledPage.prefix.count))
@@ -1041,7 +1042,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         } else {
             crashTimes[id] = nil
             showError(NSError(domain: NSURLErrorDomain, code: NSURLErrorUnknown, userInfo: [
-                NSLocalizedDescriptionKey: "This page stopped working several times in a row, so Birch stopped reloading it."]),
+                NSLocalizedDescriptionKey: "This page stopped working several times in a row, so Aureo stopped reloading it."]),
                 in: webView)
         }
     }
@@ -1072,7 +1073,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         return newPage.webView
     }
 
-    /// Whether WebKit's `_isUserInitiated` can be read. If a later WebKit drops it, Birch leaves pop-up blocking
+    /// Whether WebKit's `_isUserInitiated` can be read. If a later WebKit drops it, Aureo leaves pop-up blocking
     /// to WebKit as before (silent), rather than guessing.
     static let decidesPopups = WKNavigationAction.instancesRespond(to: NSSelectorFromString("_isUserInitiated"))
 
@@ -1105,7 +1106,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         request.url.map { !["", "about"].contains(($0.scheme ?? "").lowercased()) } ?? false
     }
 
-    /// Opens a pop-up Birch blocked, as a tab beside its source with a copy of the source's configuration (same
+    /// Opens a pop-up Aureo blocked, as a tab beside its source with a copy of the source's configuration (same
     /// logins; a private page's stays private). Taken off the source's blocked list.
     func openBlockedPopup(_ request: URLRequest, from source: Page) {
         if let i = source.blockedPopups.firstIndex(where: { $0.request == request }) {
@@ -1257,7 +1258,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         let top = webView.url?.host ?? origin.host
         alert.messageText = "Allow \(origin.host) to use your \(what)?"
         alert.informativeText = (top == origin.host ? "" : "It is part of \(top). ")
-            + (isPrivate ? "In a private window Birch asks every time." : "Birch remembers this choice until you quit.")
+            + (isPrivate ? "In a private window Aureo asks every time." : "Aureo remembers this choice until you quit.")
         alert.addButton(withTitle: "Allow")
         alert.addButton(withTitle: "Don’t Allow")
         sheet(alert, for: webView) { [weak self] response in
@@ -1315,7 +1316,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         let alert = NSAlert()
         alert.messageText = message
         alert.informativeText = (top == asker || top.isEmpty ? "" : "It is part of \(top). ")
-            + "It can use your location until you leave or reload the page. Birch will ask again next time."
+            + "It can use your location until you leave or reload the page. Aureo will ask again next time."
         alert.addButton(withTitle: "Don’t Allow")   // first button = Return key: the safe answer
         alert.addButton(withTitle: "Allow")
         locationAsks[id] = [decisionHandler]
@@ -1325,7 +1326,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
                 waiting.forEach { $0(granted) }
                 self?.noteLocationAnswer(granted, in: webView)
             }
-            // A yes waits for macOS's own one-time question about Birch first: the page's timeout starts the
+            // A yes waits for macOS's own one-time question about Aureo first: the page's timeout starts the
             // moment WebKit hears yes (GeolocationProvider.prepare).
             if response == .alertSecondButtonReturn { GeolocationProvider.shared.prepare(finish) } else { finish(false) }
         }
@@ -1339,10 +1340,10 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         p.changed()
     }
 
-    /// A yes in Birch does nothing if macOS itself keeps Location Services from Birch; say where to change it.
+    /// A yes in Aureo does nothing if macOS itself keeps Location Services from Aureo; say where to change it.
     /// Told by `GeolocationProvider` when a page that was allowed starts asking for positions.
     func warnMacLocationOff() {
-        onToast?("Location is off for Birch in System Settings ▸ Privacy & Security ▸ Location Services")
+        onToast?("Location is off for Aureo in System Settings ▸ Privacy & Security ▸ Location Services")
     }
 
     // MARK: Context-menu downloads
@@ -1411,7 +1412,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         }
     }
 
-    /// WebKit reports a nil destination as a failure. Keep Birch's reason for refusing it on screen.
+    /// WebKit reports a nil destination as a failure. Keep Aureo's reason for refusing it on screen.
     private func rejectDownload(_ download: WKDownload, message: String, completionHandler: (URL?) -> Void) {
         rejectedDownloads.add(download)
         onToast?(message)
@@ -1523,7 +1524,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     ///
     /// Under the App Sandbox, the file WebKit writes arrives with macOS's "hard" quarantine (flags 0087: the 0x0004
     /// bit, which Safari's 0081/0083 never carry), which stops downloaded apps opening, and the sandbox refuses to
-    /// change that marking (EPERM). So Birch writes the bytes into a fresh file (which the sandbox marks 0082), gives
+    /// change that marking (EPERM). So Aureo writes the bytes into a fresh file (which the sandbox marks 0082), gives
     /// it the download marking (result 0083, as Safari's) and swaps it into place. If anything fails, the original
     /// file stays as it was: still quarantined, only more strictly.
     private static func requarantine(_ file: URL, source: URL?, origin: URL?, isPrivate: Bool) {
@@ -1549,7 +1550,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             try? fm.setAttributes([.posixPermissions: perms], ofItemAtPath: temp.path)
         }
         var props: [String: Any] = (try? temp.resourceValues(forKeys: [.quarantinePropertiesKey]))?.quarantineProperties ?? [:]
-        props[kLSQuarantineAgentNameKey as String] = "Birch"
+        props[kLSQuarantineAgentNameKey as String] = "Aureo"
         props[kLSQuarantineTypeKey as String] = kLSQuarantineTypeWebDownload as String
         props[kLSQuarantineDataURLKey as String] = nil
         props[kLSQuarantineOriginURLKey as String] = nil

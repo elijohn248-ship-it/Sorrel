@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Puts Birch's icon into birch.exe (CEF's prebuilt bootstrap executable,
+"""Puts Aureo's icon into birch.exe (CEF's prebuilt bootstrap executable,
 renamed) on Windows, using Windows' own resource API through ctypes: every
 existing icon group and icon is removed, then birch.ico's images are added as
 icon group 1. Run after the copy, before anything is signed.

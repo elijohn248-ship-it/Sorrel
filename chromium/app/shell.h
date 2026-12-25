@@ -28,9 +28,9 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   void Load(const std::string& profile_dir);
   // CEF is ready (UI thread): restore windows, start test hooks.
   void OnEngineReady();
-  // Birch was started again with this profile.
+  // Aureo was started again with this profile.
   void OnRelaunch();
-  // Links other apps handed Birch (a launch with an address, or a second
+  // Links other apps handed Aureo (a launch with an address, or a second
   // launch forwarded here): each opens a small mini window (http/https only).
   void OpenLinks(const std::vector<std::string>& links);
   ui::MiniWindow* OpenMini(const std::string& url);

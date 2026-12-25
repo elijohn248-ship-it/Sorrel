@@ -25,7 +25,7 @@ class FnTask : public CefTask {
 
 constexpr int kLeaveMs = 160;  // how long the card's "leave" runs before the overlay hides
 // The Mac's Settings window: 820 x 600 pt, never smaller than 720 x 480
-// (spec/visual look-settings.*); a smaller Birch window gets a smaller card.
+// (spec/visual look-settings.*); a smaller Aureo window gets a smaller card.
 constexpr int kCardWidth = 820;
 constexpr int kCardMaxHeight = 600;
 

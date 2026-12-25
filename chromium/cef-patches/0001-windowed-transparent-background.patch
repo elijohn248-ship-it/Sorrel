@@ -6,7 +6,7 @@ index b6833a7..00aef5e 100644
                                    ? false
                                    : !!settings_.windowless_rendering_enabled);
  
-+  // Birch patch (chromium/cef-patches/0001): a windowed browser opts in to a
++  // Aureo patch (chromium/cef-patches/0001): a windowed browser opts in to a
 +  // transparent background with a fully transparent color that has a
 +  // non-zero RGB part in its own CefBrowserSettings. Zero (the default) and
 +  // every other value behave exactly as before, and CefSettings never opts
