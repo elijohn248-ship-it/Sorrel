@@ -132,6 +132,15 @@ enum Site {
         return labels.suffix(take).joined(separator: ".")
     }
 
+    /// The key Forget This Site goes by: `key`, except that a numeric address stays whole. `key` turns 192.168.0.1
+    /// and 10.0.0.1 both into "0.1", so forgetting one would clear the other's data too.
+    static func forgetKey(_ host: String?) -> String? {
+        guard let host else { return nil }
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        let numeric = parts.count == 4 && parts.allSatisfy { (1...3).contains($0.count) && $0.allSatisfy { ("0"..."9").contains($0) } }
+        return numeric ? host : key(host)
+    }
+
     /// Whether a host is on a list of sites. "google" matches google.com, google.co.uk, scholar.google.com;
     /// "kagi.com" matches kagi.com and its subdomains.
     static func host(_ host: String?, isIn list: [String]) -> Bool {

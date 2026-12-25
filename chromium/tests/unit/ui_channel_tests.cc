@@ -11,6 +11,7 @@
 #include "core/clear_data.h"
 #include "core/extension_id.h"
 #include "core/favicon_store.h"
+#include "core/history.h"
 #include "core/json.h"
 #include "core/keybindings.h"
 #include "core/settings_edit.h"
@@ -1118,6 +1119,22 @@ int main() {
       Check("a numeric address matches itself", "yes", in("192.168.0.1", "192.168.0.1"));
       Check("another numeric address doesn't", "no", in("10.0.0.1", "192.168.0.1"));
       Check("an old shortened entry matches no address", "no|no", in("10.0.0.1", "0.1") + "|" + in("192.168.0.1", "0.1"));
+      // Forget This Site: one numeric address leaves another alone.
+      Check("forget key of a numeric address", "192.168.0.1|192.168.0.1",
+            birch::core::SiteKeyOf("http://192.168.0.1:8080/x") + "|" + birch::core::SiteKeyOf("192.168.0.1"));
+      Check("forget key of a name", "example.com", birch::core::SiteKeyOf("https://www.a.example.com/x"));
+      birch::core::History history;
+      history.Record("http://192.168.0.1/", "one", 1000);
+      history.Record("http://10.0.0.1/", "two", 1000);
+      Check("forgetting a numeric address removes its history only", "1|kept",
+            std::to_string(history.RemoveSite("192.168.0.1")) + "|" +
+                (history.Find("http://10.0.0.1/") ? "kept" : "gone"));
+      std::vector<birch::core::ArchivedTab> tabs(2);
+      tabs[0].url = "http://192.168.0.1/";
+      tabs[1].url = "http://10.0.0.1/";
+      Check("and its archived tabs only", "1|http://10.0.0.1/",
+            std::to_string(birch::core::RemoveArchivedTabs(&tabs, 0, "192.168.0.1")) + "|" +
+                (tabs.empty() ? std::string() : tabs[0].url));
       Check("names still cover subdomains", "yes", in("a.example.com", "example.com"));
     }
     // The facts the app sends.

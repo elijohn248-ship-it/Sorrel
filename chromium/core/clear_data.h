@@ -25,7 +25,7 @@ bool ParseClearRange(const std::string& name, ClearRange* out);
 
 // Removes from |list| every archived tab dated at or after |since| (0 = all
 // dates) and, when |site_key| is not empty, on that site (core/site.h
-// SiteKey: example.com covers www.example.com and every subdomain).
+// SiteSettingsKey: example.com covers www.example.com and every subdomain).
 // Returns how many were removed.
 size_t RemoveArchivedTabs(std::vector<ArchivedTab>* list, int64_t since,
                           const std::string& site_key);
@@ -37,7 +37,8 @@ bool ClearArchiveFile(const std::string& profile_dir, int64_t since,
                       const std::string& site_key, size_t* removed);
 
 // The site key of an address or a bare host ("https://www.a.example.com/x",
-// "a.example.com" -> "example.com"); "" when it has none.
+// "a.example.com" -> "example.com"); "" when it has none. A numeric address
+// stays whole, so forgetting 192.168.0.1 leaves 10.0.0.1 alone.
 std::string SiteKeyOf(const std::string& address_or_host);
 
 // Summarizes Chromium storage kinds ("cookies", "local_storage", "indexeddb",

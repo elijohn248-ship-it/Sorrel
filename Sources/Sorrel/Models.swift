@@ -849,10 +849,15 @@ final class Store {
         if archive.count != before { saveArchive() }
     }
 
+    /// Quiet tests only: an archived tab that was never open.
+    func testArchive(url: String) {
+        if isQuietTest { archive.append(ArchivedTab(url: url, title: url, spaceID: UUID(), date: Date())) }
+    }
+
     /// Forgets archived tabs from one website (Forget This Site).
     func clearArchive(site: String) {
         let before = archive.count
-        archive.removeAll { Site.key(URL(string: $0.url)?.host) == site }
+        archive.removeAll { Site.forgetKey(URL(string: $0.url)?.host) == site }
         if archive.count != before { saveArchive() }
     }
 

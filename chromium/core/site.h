@@ -28,7 +28,8 @@ std::string PunycodeHost(const std::string& host);
 // when the last is 2 characters and the second-last is co/com/org/net/ac/
 // gov/edu, otherwise the last 2. Empty or missing host -> nullopt.
 std::optional<std::string> SiteKey(const std::optional<std::string>& host);
-// The key a per-site choice (pop-ups, blocking) is saved under: SiteKey, except
+// The key a per-site choice (pop-ups, blocking) is saved under and Forget This
+// Site goes by: SiteKey, except
 // that a numeric address stays whole. SiteKey turns 192.168.0.1 and 10.0.0.1
 // both into "0.1", which would make different machines share one answer.
 std::optional<std::string> SiteSettingsKey(const std::optional<std::string>& host);

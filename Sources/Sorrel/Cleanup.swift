@@ -101,7 +101,7 @@ enum Cleanup {
         FaviconStore.shared.forget(site: site)
         ZoomStore.shared.forget(site: site)
         fetchSites { all in
-            remove(all.filter { Site.key($0.name) == site }, completion: completion)
+            remove(all.filter { Site.forgetKey($0.name) == site }, completion: completion)
         }
     }
 

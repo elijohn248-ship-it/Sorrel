@@ -28,6 +28,13 @@ From the branches merged into `cx-baseline` (2026-11-30); full entries and every
 - **Cause and fix:** WebKit reports a script's `a.click()` as `.linkActivated`, the same as a real one, and that alone counted as clicked. WebKit's gesture flag (`Engine.clickOpenedWindow`, already used for pop-ups) must now agree; if a later WebKit drops the flag, Birch asks. Really clicked links still open at once.
 - **Editions:** Mac fixed. Chromium not affected by reading the code (it uses Chromium's user-gesture flag); a scripted click was added to its `asks` test, not run yet. iOS fixed separately.
 
+### Forget This Site on a numeric address also cleared other addresses (fixed 2026-12-24, branch `claude/agitated-bun-b8a52d`; Chromium not built yet)
+
+- **Repro:** `tools/applink-test.sh`: history, an archived tab, zoom and a cookie for 192.168.0.1 and 10.0.0.1, then forget 192.168.0.1.
+- **Expected:** 10.0.0.1 keeps everything. **Actual:** all four were gone, because both addresses shorten to "0.1".
+- **Fix:** Mac: `Site.forgetKey` keeps a numeric address whole, used wherever something is forgotten and in the question's wording. Chromium: `core::SiteKeyOf` does the same, which also lists each address by itself under Manage Website Data. `Site.key` / `SiteKey` are unchanged.
+- **Editions:** Mac fixed and tested. Chromium: core code checked on the Mac, needs a CI run. iOS: check (PARITY.md).
+
 ### Chromium: numeric addresses ending in the same two numbers shared pop-up and blocking choices (fixed 2026-12-24, branch `claude/agitated-bun-b8a52d`, not built yet)
 
 - **Expected:** allowing pop-ups or switching blocking off on 192.168.0.1 covers that address only. **Actual:** the choice was saved as "0.1", which also matches 10.0.0.1.

@@ -265,7 +265,7 @@ final class LibraryView: NSView {
                     self?.onClose?()
                 }
                 row.onRemove = { History.shared.remove(url: e.url) }
-                if let site = Site.key(URL(string: e.url)?.host) {
+                if let site = Site.forgetKey(URL(string: e.url)?.host) {
                     row.extraMenuItems = [ActionMenuItem("Forget \(site)…") { LibraryView.confirmForget(site: site) }]
                 }
                 add(row)

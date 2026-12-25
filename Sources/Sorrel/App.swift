@@ -550,7 +550,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         c.register("data.clearRecent", "Clear Browsing Data…") { ClearDataPanel.present() }
         c.register("data.manage", "Manage Website Data…") { WebsiteDataPanel.present() }
         c.register("site.forget", "Forget This Site…") { [unowned self] in
-            guard let site = Site.key(self.activeWebView?.url?.host) else { self.main.showToast("Open a website first"); return }
+            guard let site = Site.forgetKey(self.activeWebView?.url?.host) else { self.main.showToast("Open a website first"); return }
             LibraryView.confirmForget(site: site)
         }
         c.register("cache.empty", "Empty Cache") { [unowned self] in
@@ -2569,8 +2569,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     let other = SiteRules.applies(.scriptsOff, to: "10.0.0.1") || Engine.shared.popupsAllowed(on: "10.0.0.1")
                     log("applink: numeric address keeps its own choice expected=true got=\(own)")
                     log("applink: another numeric address shares it expected=false got=\(other)")
-                    log("applink: done")
-                    NSApp.terminate(nil)
+                    // Forget This Site on one numeric address leaves another alone: history, archive, zoom, cookies.
+                    let hosts = ["192.168.0.1", "10.0.0.1"]
+                    let cookies = Engine.store(for: nil).httpCookieStore
+                    let group = DispatchGroup()
+                    for h in hosts {
+                        History.shared.record(url: URL(string: "http://\(h)/")!, title: h)
+                        Store.normal.testArchive(url: "http://\(h)/")
+                        ZoomStore.shared.set(1.5, forHost: h)
+                        if let c = HTTPCookie(properties: [.domain: h, .path: "/", .name: "a", .value: "1", .expires: Date().addingTimeInterval(3600)]) {
+                            group.enter()
+                            cookies.setCookie(c) { group.leave() }
+                        }
+                    }
+                    func state(_ h: String, _ jar: [HTTPCookie]) -> String {
+                        [History.shared.list(limit: 50).contains { $0.url.contains("//\(h)/") } ? "history" : "",
+                         Store.normal.archive.contains { $0.url.contains("//\(h)/") } ? "archive" : "",
+                         ZoomStore.shared.level(forHost: h) == 1.5 ? "zoom" : "",
+                         jar.contains { $0.domain == h } ? "cookie" : ""].filter { !$0.isEmpty }.joined(separator: "+").nonEmpty ?? "nothing"
+                    }
+                    let all = "history+archive+zoom+cookie"
+                    group.notify(queue: .main) {
+                        cookies.getAllCookies { before in
+                            for h in hosts { log("applink: before forgetting, \(h) has expected=\(all) got=\(state(h, before))") }
+                            Cleanup.forget(site: Site.forgetKey("192.168.0.1") ?? "") {
+                                cookies.getAllCookies { after in
+                                    log("applink: forgotten 192.168.0.1 has expected=nothing got=\(state(hosts[0], after))")
+                                    log("applink: 10.0.0.1 still has expected=\(all) got=\(state(hosts[1], after))")
+                                    log("applink: done")
+                                    NSApp.terminate(nil)
+                                }
+                            }
+                        }
+                    }
                     return
                 }
                 let (name, html, click, expected) = cases[i]

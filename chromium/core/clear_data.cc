@@ -38,7 +38,7 @@ std::string SiteKeyOf(const std::string& address_or_host) {
     // A bare host has no scheme authority; give it one.
     host = UrlHost("https://" + address_or_host + "/");
   }
-  std::optional<std::string> key = SiteKey(host);
+  std::optional<std::string> key = SiteSettingsKey(host);
   return key ? *key : std::string();
 }
 

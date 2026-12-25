@@ -35,7 +35,7 @@ class History {
   // Each returns how many pages were forgotten.
   size_t RemoveSince(int64_t since);          // last >= since (0 = every page)
   size_t RemoveOlderThan(int64_t cutoff);     // last < cutoff
-  size_t RemoveSite(const std::string& site_key);  // core::SiteKey of the host
+  size_t RemoveSite(const std::string& site_key);  // core::SiteKeyOf the address
   bool RemoveUrl(const std::string& url);
   // Clear Browsing Data / Forget This Site: pages last visited at or after
   // |since| (0 = any date) on |site_key| ("" = any site).

@@ -49,10 +49,10 @@ final class FaviconStore {
         let fm = FileManager.default
         for f in (try? fm.contentsOfDirectory(at: Paths.favicons, includingPropertiesForKeys: nil)) ?? [] {
             let host = f.deletingPathExtension().lastPathComponent
-            if Site.key(host) == site { try? fm.removeItem(at: f) }
+            if Site.forgetKey(host) == site { try? fm.removeItem(at: f) }
         }
-        memory = memory.filter { Site.key($0.key) != site }
-        missing = missing.filter { Site.key($0) != site }
+        memory = memory.filter { Site.forgetKey($0.key) != site }
+        missing = missing.filter { Site.forgetKey($0) != site }
     }
 
     func image(for item: Item) -> NSImage? {
@@ -213,7 +213,7 @@ final class History {
     @discardableResult
     func remove(site: String) -> Int {
         let before = entries.count
-        entries = entries.filter { Site.key(URL(string: $0.key)?.host) != site }
+        entries = entries.filter { Site.forgetKey(URL(string: $0.key)?.host) != site }
         forgetUnreadableCopies()
         return finishRemoving(before)
     }
@@ -335,7 +335,7 @@ final class ZoomStore {
     /// Forgets the zoom of every host on a website (Forget This Site).
     func forget(site: String) {
         let before = levels.count
-        levels = levels.filter { Site.key($0.key) != site }
+        levels = levels.filter { Site.forgetKey($0.key) != site }
         if levels.count != before { save() }
     }
 
