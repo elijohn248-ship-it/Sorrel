@@ -118,6 +118,40 @@ def new_home():
     return scratch, home
 
 
+class ClientAnimations:
+    """Windows' own animation switch, on while a test runs and put back after.
+    Windows Server ships with it off, which Chromium reports to every page as
+    prefers-reduced-motion. Nothing is written to the user's settings (no
+    SPIF_UPDATEINIFILE). |note| is the evidence line."""
+    GET, SET = 0x1042, 0x1043  # SPI_GET/SETCLIENTAREAANIMATION
+
+    def __init__(self):
+        self.restore, self.note = False, "system animations: not changed"
+
+    def _get(self):
+        import ctypes
+        on = ctypes.c_int(1)
+        ok = ctypes.windll.user32.SystemParametersInfoW(self.GET, 0, ctypes.byref(on), 0)
+        return bool(on.value) if ok else None
+
+    def _set(self, on):
+        import ctypes
+        ctypes.windll.user32.SystemParametersInfoW(self.SET, 0, ctypes.c_void_p(int(on)), 0)
+
+    def __enter__(self):
+        if os.name == "nt":
+            before = self._get()
+            if before is False:
+                self._set(True)
+                self.restore = True
+            self.note = f"system animations: before={before} during={self._get()}"
+        return self
+
+    def __exit__(self, *_):
+        if self.restore:
+            self._set(False)
+
+
 def run_app(name, env_extra, timeout, marker=None, during=None, app=None,
             args=(), home=None, scratch=None):
     """One launch with a fresh scratch profile (or |home| prepared by the
@@ -1293,14 +1327,18 @@ def test_motion():
 
     import threading
     threading.Thread(target=take_shots, daemon=True).start()
-    run = run_app("motion", {"BIRCH_TEST": "motion", "BIRCH_PERSIST": "1",
-                             "BIRCH_HOSTMAP": "motiona.example,motionb.example"}, 360,
-                  home=home, scratch=scratch)
+    # The first checks are for motion switched on; Reduce Motion is emulated
+    # by the scenario itself for its own checks.
+    with ClientAnimations() as animations:
+        run = run_app("motion", {"BIRCH_TEST": "motion", "BIRCH_PERSIST": "1",
+                                 "BIRCH_HOSTMAP": "motiona.example,motionb.example"}, 360,
+                      home=home, scratch=scratch)
     problems, files = motion_lint()
     design, design_files = ui_lint()
     problems += design
     ev = check_lines(run) + grep(run, "motion:", 14)
-    ev.append(f"lint: {files} motion + {design_files} design UI files, {len(problems)} problems {problems[:6]}")
+    ev.append(f"lint: {files} motion + {design_files} design UI files, {len(problems)} problems {problems[:20]}")
+    ev.append(animations.note)
     ev.append(f"screenshots: {[os.path.basename(p) for p in shots.values() if os.path.exists(p)]}")
     ev.append(f"exit={run['exit']} clean={run['clean_exit']}")
     record("motion (shared curves and durations, Reduce Motion, command bar spring, typing during animation, "
@@ -1322,7 +1360,8 @@ def test_memory():
                   home=home, scratch=scratch)
     record("Free Up Memory (background tabs sleep, visible/media/Peek stay, toast) and Linux memory pressure",
            "PASS" if passed(run) else "FAIL",
-           check_lines(run) + grep(run, "memory:", 12) + [f"exit={run['exit']} clean={run['clean_exit']}"])
+           check_lines(run) + grep(run, "memory:", 12) + grep(run, "memory: pressure steps") +
+           [f"exit={run['exit']} clean={run['clean_exit']}"])
 
 
 def test_split():

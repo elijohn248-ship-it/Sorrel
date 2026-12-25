@@ -13,7 +13,7 @@
 //  * memory pressure (the kernel's pressure-stall text, here a file the test
 //    writes): normal does nothing; warning sleeps tabs idle more than 5
 //    minutes; critical those idle more than 1 minute; media and visible
-//    tabs always stay.
+//    tabs always stay. Linux only: Windows has no pressure source (app/shell.cc).
 #include <chrono>
 #include <fstream>
 #include <memory>
@@ -41,12 +41,14 @@ struct State {
 bool Alive(const std::string& id) { return M()->PageFor(id) != nullptr; }
 bool Asleep(const std::string& id) { return M()->store().FindItem(id) && !M()->PageFor(id); }
 
+#if defined(__linux__)
 void WritePressure(const std::string& some, const std::string& full) {
   const std::string path = platform::Env("BIRCH_PRESSURE_FILE");
   std::ofstream out(path, std::ios::binary | std::ios::trunc);
   out << "some avg10=" << some << " avg60=1.00 avg300=1.00 total=100\n"
       << "full avg10=" << full << " avg60=0.00 avg300=0.00 total=90\n";
 }
+#endif
 
 // A tab in the background with a settled page that Free Up Memory may sleep.
 bool Ready(const std::string& id) {
@@ -148,6 +150,7 @@ BIRCH_TEST_SCENARIO(memory) {
     Expect("memory", "a sleeping tab loads again when selected", b + "/page1.html", M()->PageFor(st->b1)->committed_url());
   });
 
+#if defined(__linux__)
   // ---- Linux memory pressure ------------------------------------------------------------------------------------------------------
   Do("wake B2 and B3", [st] { M()->SelectTab(st->b2); },
      [st] { return M()->PageFor(st->b2) && Settled(M()->PageFor(st->b2)); }, 30000);
@@ -194,6 +197,9 @@ BIRCH_TEST_SCENARIO(memory) {
     WritePressure("0.00", "0.00");
   });
   Do("pressure eases", [] {}, [] { return app::Shell::Get().pressure_level() == core::MemoryPressure::kNormal; }, 10000);
+#else
+  Then("note the Linux-only part", [] { platform::Log("memory: pressure steps not run (Linux only)"); });
+#endif
 }
 
 }  // namespace birch::tests

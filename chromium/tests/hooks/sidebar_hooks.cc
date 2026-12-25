@@ -111,7 +111,8 @@ std::string ReadClipboardSync() {
       "xclip -selection clipboard -o 2>/dev/null; "
       "else GDK_BACKEND=x11 python3 -c \"import gi; gi.require_version('Gtk','3.0'); "
       "from gi.repository import Gtk, Gdk; "
-      "print(Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text() or '', end='')\" 2>/dev/null; fi";
+      "print(Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text() or '', end='')\" 2>/dev/null "
+      "|| printf '(no clipboard reader: install xclip)'; fi";
   FILE* pipe = popen(cmd, "r");
   if (!pipe) return {};
   std::string out;

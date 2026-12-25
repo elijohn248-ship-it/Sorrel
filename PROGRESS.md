@@ -79,6 +79,7 @@ Snapshot from supplied documentation (latest recorded publication 2026-11-26). V
 - Linux test package: https://github.com/elijohn248-ship-it/Sorrel/releases/tag/linux-test-45760158451 .
 
 ## Remaining Chromium work
+- CI test groups (2026-12-24, branch `claude/funny-cannon-3add03` from `claude/agitated-bun-b8a52d` 8e83dc0, local, not pushed or merged): fixes for the groups that failed in CI 51719690440 (BUGS.md ▸ Open). Checked here: both UI lints clean, the harness compiles, the peek race and site button in a browser. Not built or run: needs a Windows and Linux CI run.
 Consult current `docs/chromium-agents.md` and verify actual branch contents for remaining command bar, bangs, keybindings, Control+Tab, Peek, split, Library/history/downloads, blocking/extensions, HTTPS-first, settings and production packaging/updating. Do not infer completion from a green early shell test.
 
 ## Outstanding verification and limitations

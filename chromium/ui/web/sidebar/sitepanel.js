@@ -63,8 +63,12 @@
     button.title = tip;
     button.setAttribute("aria-label", tip || "Site settings");
     if (alert && !wasAlert && !reduced()) {
-      button.animate([{ transform: "scale(0.6)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }],
-        { duration: 300, easing: "cubic-bezier(0.2, 0.9, 0.3, 1.2)" });
+      // The Mac's popIn: scale 0.6, 300 ms, settle. Let go of the end state,
+      // or it would keep a quiet button visible.
+      const pop = window.BirchMotion?.animate(button,
+        [{ transform: "scale(0.6)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }],
+        "settle", BirchMotion.timings.siteAlert);
+      pop?.finished.then(() => pop.cancel?.(), () => {});
     }
     if (current.state === "none" && panelOpen) hidePanel();
   }

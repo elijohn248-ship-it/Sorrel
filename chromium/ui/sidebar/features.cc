@@ -100,6 +100,12 @@ void MainWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect&) {
   if (import_) import_->Place();
   if (settings_) settings_->Place();
 }
+CefSize MainWindow::ClientSize() const {
+  const CefRect client = window_->GetClientAreaBoundsInScreen();
+  if (!client.IsEmpty()) return CefSize(client.width, client.height);
+  const CefRect window = window_->GetBounds();  // minimized: no client area
+  return CefSize(window.width, window.height);
+}
 void MainWindow::LayoutSidebar() {
   if (!window_ || !sidebar_spacer_ || !sidebar_overlay_) return;
   int width = SidebarWidth();
@@ -118,7 +124,7 @@ void MainWindow::LayoutSidebar() {
   // Floating: the Mac's inset from the window's left, top and bottom edges;
   // its own gradient, line and shadow. At rest hidden or pinned: flush.
   const bool floating = sidebar_sliding_ || sidebar_mode_ == "peeking";
-  const int window_height = window_->GetBounds().height;
+  const int window_height = ClientSize().height;
   const int y = floating ? std::max(top, FloatInset()) : top;
   const int height = std::max(1, window_height - y - (floating ? FloatInset() : 0));
   const CefRect bounds(floating ? FloatInset() : 0, y, visible, height);
@@ -327,7 +333,7 @@ void MainWindow::CreateFloatShadow() {
 // sidebar or off the window), redrawn only when the sidebar's place changes.
 void MainWindow::PlaceFloatShadow(const CefRect& sidebar, bool show) {
   if (!float_shadow_overlay_ || !float_shadow_overlay_->IsValid() || !window_) return;
-  const int window_height = window_->GetBounds().height;
+  const int window_height = ClientSize().height;
   const CefRect band(sidebar.x + sidebar.width, sidebar.y, kShadowBand,
                      std::max(1, std::min(window_height - sidebar.y, sidebar.height + kShadowBand / 2)));
   show = show && sidebar.width > 0 && sidebar.height > 0;

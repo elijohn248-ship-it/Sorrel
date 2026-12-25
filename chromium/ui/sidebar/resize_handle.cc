@@ -131,7 +131,7 @@ void MainWindow::CreateSidebarResizeHandle() {
 
 void MainWindow::PlaceSidebarResizeHandle(const CefRect& sidebar) {
   if (!sidebar_resize_handle_) return;
-  const CefRect client = window_->GetBounds();
+  const CefSize client = ClientSize();
   // Keep the handle reachable if a narrow window clips a wide sidebar.
   // Leave the non-client resize zone available at each window edge.
   const int right = std::min(sidebar.x + sidebar.width, client.width - kLinuxBorder);

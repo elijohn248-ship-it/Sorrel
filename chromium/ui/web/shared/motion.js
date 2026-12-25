@@ -22,6 +22,7 @@
   const durations = { settle: 220, leave: 140, glide: 180, spring: 560 };
   // The Mac's own timings for some interactions (motion.css, spec/visual/motion.md).
   const timings = { space: 300, library: 280, toast: 300, row: 200, switcher: 220,
+    siteAlert: 300, // the site button when a pop-up is blocked (MiniWindow.swift popIn)
     // The Settings window (motion.css --*-settings-*).
     settingsRise: 340, settingsTitle: 300, settingsPill: 300, settingsRow: 260,
     settingsHeader: 180, settingsMatch: 220, settingsStagger: 40 };

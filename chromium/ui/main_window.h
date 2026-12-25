@@ -552,6 +552,9 @@ class MainWindow : public CefWindowDelegate,
   void PushSidebar();
   void ApplySurroundColor();
   void LayoutSidebar();
+  // The area overlays are placed in. On Windows the window's own bounds also
+  // hold the title bar and borders.
+  CefSize ClientSize() const;
   int SidebarWidth() const;
   class SidebarResizeHandle : public engine::UiPageObserver {
    public:

@@ -13,7 +13,7 @@
 .site-button .ic { width: 13px; height: 13px; }
 .site-button:hover { background: var(--hover); color: var(--text); }
 /* quiet: only while the pointer is on the address box (or the button has focus) */
-.site-button[data-state="quiet"] { opacity: 0; pointer-events: none; transition: opacity 0.15s ease; }
+.site-button[data-state="quiet"] { opacity: 0; pointer-events: none; }
 #address-pill:hover .site-button[data-state="quiet"],
 #address-pill:focus-within .site-button[data-state="quiet"],
 .site-button[data-state="quiet"][aria-expanded="true"] { opacity: 1; pointer-events: auto; }
@@ -67,9 +67,9 @@
   position: relative;
   width: 30px;
   height: 18px;
-  border-radius: 9px;
+  border-radius: var(--radius-pill);
   background: var(--selected);
-  transition: background 0.15s ease;
+  transition: background-color var(--fade-glide) var(--ease-glide);
 }
 .sp-switch[aria-checked="true"] { background: var(--accent); }
 .sp-knob {
@@ -79,11 +79,8 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-  transition: transform 0.15s ease;
+  background: var(--knob);
+  box-shadow: var(--knob-shadow);
+  transition: transform var(--move-glide) var(--ease-glide);
 }
 .sp-switch[aria-checked="true"] .sp-knob { transform: translateX(12px); }
-@media (prefers-reduced-motion: reduce) {
-  .sp-switch, .sp-knob, .site-button[data-state="quiet"] { transition: none; }
-}
