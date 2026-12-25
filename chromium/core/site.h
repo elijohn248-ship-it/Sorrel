@@ -33,6 +33,9 @@ std::optional<std::string> SiteKey(const std::optional<std::string>& host);
 // that a numeric address stays whole. SiteKey turns 192.168.0.1 and 10.0.0.1
 // both into "0.1", which would make different machines share one answer.
 std::optional<std::string> SiteSettingsKey(const std::optional<std::string>& host);
+// Whether |key| is an IPv6 address as SiteSettingsKey gives it for a page:
+// no brackets, lowercase, groups of 1-4 hex digits, at most one "::".
+bool IsIpv6Key(const std::string& key);
 // Site.host(_:isIn:) (Peek exclusions, pop-ups, blocking). A numeric address
 // matches only itself, so an old saved "0.1" covers no address any more.
 bool SiteHostIsIn(const std::optional<std::string>& host,

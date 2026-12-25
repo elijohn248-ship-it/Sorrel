@@ -248,6 +248,29 @@ std::optional<std::string> SiteSettingsKey(const std::optional<std::string>& hos
   return host && IsNumericAddress(*host) ? host : SiteKey(host);
 }
 
+bool IsIpv6Key(const std::string& key) {
+  const size_t gap = key.find("::");
+  if (key.size() < 2 || (gap != std::string::npos && key.find("::", gap + 1) != std::string::npos)) {
+    return false;
+  }
+  // A colon may start or end the address only as part of "::".
+  if ((key.front() == ':' && gap != 0) || (key.back() == ':' && gap != key.size() - 2)) {
+    return false;
+  }
+  int groups = 0, digits = 0;
+  for (char c : key) {
+    if (c == ':') {
+      digits = 0;
+    } else if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+      if (++digits == 1) ++groups;
+      if (digits > 4) return false;
+    } else {
+      return false;
+    }
+  }
+  return gap == std::string::npos ? groups == 8 : groups <= 7;
+}
+
 bool SiteHostIsIn(const std::optional<std::string>& host,
                   const std::vector<std::string>& list) {
   if (!host || host->empty()) {

@@ -11,13 +11,14 @@
 #include "core/json.h"
 #include "core/keybindings.h"
 #include "core/settings_edit.h"
+#include "core/site.h"
 
 namespace birch::core::ui_channel {
 
 namespace {
 
 enum class Type { kUuid, kText, kBool, kShortText, kSection, kNumber, kPhase, kImportSource,
-                  kSettingBool, kSettingNumber, kSearchName, kSearchTemplate, kSite, kCommand, kStroke,
+                  kSettingBool, kSettingNumber, kSearchName, kSearchTemplate, kSite, kForgetSite, kCommand, kStroke,
                   kSettingsSection, kSettingList };
 
 struct Field {
@@ -51,7 +52,7 @@ const std::vector<Schema>& Schemas() {
       {"siteblock.set", Kind::kSiteBlockSet, {{"id", Type::kUuid}, {"enabled", Type::kBool}}},
       {"clear.run", Kind::kClearRun, {{"range", Type::kText}, {"history", Type::kBool}, {"siteData", Type::kBool}, {"cache", Type::kBool}}},
       {"clear.forget", Kind::kClearForget, {{"id", Type::kUuid}}},
-      {"site.forget", Kind::kSiteForget, {{"site", Type::kSite}}},
+      {"site.forget", Kind::kSiteForget, {{"site", Type::kForgetSite}}},
       {"websitedata.list", Kind::kWebsiteDataList, {}},
       {"websitedata.remove", Kind::kWebsiteDataRemove, {{"site", Type::kSite}}},
       {"sitepanel.open", Kind::kSitePanelOpen, {}},
@@ -394,6 +395,12 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
         break;
       case Type::kSearchTemplate:
         if (!settings_edit::ValidSearchTemplate(v)) return Refuse("bad search engine address");
+        m.text = v;
+        break;
+      case Type::kForgetSite:
+        // Also an IPv6 address (owner-approved 2026-12-24, this message only). The
+        // window acts only on the exact site its own dialog is asking about.
+        if (!settings_edit::ValidSite(v) && !IsIpv6Key(v)) return Refuse("not a site");
         m.text = v;
         break;
       case Type::kSite:

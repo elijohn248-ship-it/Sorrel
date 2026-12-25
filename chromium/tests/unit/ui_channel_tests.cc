@@ -389,6 +389,12 @@ int main() {
     Check("websitedata.remove without site", "refused",
           Verdict("websitedata.remove", "{}"));
     Check("site.forget", "accepted", Verdict("site.forget", "{\"site\":\"example.com\"}"));
+    Check("site.forget with an IPv6 address", "accepted", Verdict("site.forget", "{\"site\":\"2001:db8::1\"}"));
+    Check("site.forget with a host and port", "refused", Verdict("site.forget", "{\"site\":\"example.com:80\"}"));
+    Check("site.forget with an address", "refused", Verdict("site.forget", "{\"site\":\"http://[::1]/\"}"));
+    Check("IPv6 is for site.forget only", "refused|refused",
+          Verdict("websitedata.remove", "{\"site\":\"::1\"}") + "|" +
+              Verdict("popup.allowsite", "{\"site\":\"::1\"}"));
     Check("site.forget with traversal", "refused",
           Verdict("site.forget", "{\"site\":\"../etc/passwd\"}"));
     Check("site.forget with extra field", "refused",
@@ -1127,6 +1133,13 @@ int main() {
                 birch::core::SiteKeyOf("2001:db8::1"));
       Check("forget key of an IPv6 address ending in an IPv4 one", "::ffff:192.168.0.1",
             birch::core::SiteKeyOf("http://[::ffff:192.168.0.1]/"));
+      for (const char* good : {"::1", "::", "2001:db8::1", "fe80::", "1:2:3:4:5:6:7:8", "::ffff:c0a8:1"}) {
+        Check(std::string("IPv6 key ") + good, "yes", birch::core::IsIpv6Key(good) ? "yes" : "no");
+      }
+      for (const char* bad : {"", ":", "1", "a:b", ":::", "1::2::3", ":1:2:3:4:5:6:7", "1:2:3:4:5:6:7:", "1:2:3:4:5:6:7:8:9",
+                              "1:2:3:4::5:6:7:8", "12345::", "[::1]", "::G", "::FF", "::1/x", "::1%en0", "example.com:80"}) {
+        Check(std::string("not an IPv6 key: ") + bad, "no", birch::core::IsIpv6Key(bad) ? "yes" : "no");
+      }
       Check("a host with a port is not IPv6", "example.com", birch::core::SiteKeyOf("a.example.com:8080"));
       Check("forget key of a name", "example.com", birch::core::SiteKeyOf("https://www.a.example.com/x"));
       birch::core::History history;
