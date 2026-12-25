@@ -4,6 +4,8 @@ Snapshot from supplied documentation (latest recorded publication 2026-11-26). V
 
 ## Mac WebKit
 
+- **New icon, Aureo doorways (2026-12-24, branch `aureo-icon` from `main` edcb248, worktree `~/sorrel-aureo-icon`, local, not pushed or merged):** `Resources/AppIcon.icns` is now rendered from `Resources/logo.svg` and `logo-small.svg`. Icon only: name, bundle ids, profile and the disk image's pastel background are unchanged. Mac build checked; the Windows/Linux icon conversion ran, but those editions were not built. Owner check pending.
+
 - **Audit of ad blocking and YouTube (2026-12-24, branch `shields-audit` from `main` d26c7a4, worktree `~/sorrel-shields-audit`, local, not pushed or merged):** eight fixes and rounded site-list fields in Settings (BUGS.md). `spec/visual/` still not regenerated for Settings. Owner check pending.
 
 - **Ad blocking controls and YouTube (2026-12-24, branch `shields` from `main` 58b637b, worktree `~/sorrel-shields`, local, not pushed or merged):** Settings ▸ Ad Blocking and two site panel switches (Block ads and trackers, JavaScript). `BlockerLink` sends uBlock Origin Lite the messages its own dashboard sends, so Birch's switch, strength, extra lists and exceptions now reach it (before, they only changed Birch's own lists). `YouTube.swift`: uBOL's unmodified page script runs on YouTube in private windows, where extensions can't; background videos aren't stopped by "Continue watching?"; Shorts and suggestions can be hidden. `SiteRules`: a private window's per-site choices stay in memory. Verified: `SORREL_SHIELDTEST`, `SORREL_YOUTUBETEST`, settings 33, popup 65, private 26, memory 17, media, SECTEST same as `main`. Not done: `spec/visual/` not regenerated for the new Settings page; owner check pending.

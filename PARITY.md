@@ -79,3 +79,5 @@ The Mac reference pass on `cx-macos-ui-match` ports existing desktop interaction
 Space management (`cx-space-menu`, 2026-12-05) brings existing Mac actions to the Chromium sidebar. Waiting for a disk-backed Space request context before opening its first tab is specific to CEF.
 
 The temporary-tab download fix (`codex/download-cancellation`, 2026-12-08) is specific to how Mac WebKit reports the opener and how Birch routes the AppKit approval sheet. The refusal message is preserved across this delegate's follow-up failure callback. No parity debt.
+
+The Aureo icon (`aureo-icon`, 2026-12-24) reaches the Mac and Chromium editions through the shared `Resources/AppIcon.icns`. Owed: iOS (`~/birch-mobile`) still has its own copy of the icon to update.

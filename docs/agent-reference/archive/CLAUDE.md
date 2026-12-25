@@ -12,7 +12,7 @@ Birch (formerly Sorrel, and Drift before that; most code still says Sorrel, see 
 
 **Existing installs:** a Sorrel 0.3.x copy updates itself to Birch normally: the installer installs whatever `.app` is in the zip over the bundle that contains it, so the file keeps its old name (`Sorrel.app`) until the person renames it in Finder (safe: permissions follow the signature, the profile follows the bundle id). Verified 2026-11-17 with a `SorrelTest.app` copy updated from a zip holding `BirchTest.app`.
 
-**The icon (2026-11-17)** is one solid deep-green birch leaf, leaning right: triangular-oval blade with a long tip and broad wedge base, eight forward-pointing teeth a side, the midrib and three pairs of straight side veins cut through (veins left out below 64 px), on the same quiet lavender -> sky -> mint tile as before. `tools/make-icon.swift` holds the design constants and also writes `Resources/logo.svg`.
+**The icon (2026-12-24, Aureo)** is four doorways one behind another on a plum wall, golden light falling through them all and across the floor. The masters are `Resources/logo.svg` (64 px and up) and `Resources/logo-small.svg` (below 64 px, three doorways); `tools/make-icon.swift` renders them. Only the icon changed: the app's name, bundle ids and profile stay as they were. (2026-11-17 to 2026-12-24 it was a green birch leaf on a pastel tile.)
 
 ### Earlier: the rename from Drift to Sorrel
 
@@ -127,10 +127,10 @@ Sources/Sorrel/
   UpdateCard.swift    Arc's "update ready" card at the bottom of the sidebar (shows `Updater.card`)
 Sources/SorrelUpdateCore/UpdateCore.swift  shared by app and service: UpdateConfig (repo, feed URL, public key), UpdateManifest, Ed25519 verify, XPC protocol
 Sources/SorrelUpdater/main.swift  the unsandboxed XPC service + detached installer that swaps the app bundle
-Resources/            Info.plist, SorrelUpdater.plist (the XPC service's Info.plist), welcome.html (birch://welcome), bangs.json (slimmed Kagi list), emoji.tsv, AppIcon.icns, logo.svg (generated; not bundled)
+Resources/            Info.plist, SorrelUpdater.plist (the XPC service's Info.plist), welcome.html (birch://welcome), bangs.json (slimmed Kagi list), emoji.tsv, AppIcon.icns (generated), logo.svg and logo-small.svg (the icon's masters; not bundled)
 vendor/ubol/ext       uBlock Origin Lite (Safari build, unmodified, GPL-3.0); build.sh bundles it
 vendor/kagi-bangs     bang source list (MIT)
-tools/make-icon.swift app icon generator (Birch leaf; `swift tools/make-icon.swift X.iconset Resources/logo.svg && iconutil -c icns X.iconset -o Resources/AppIcon.icns`)
+tools/make-icon.swift app icon renderer (`swift tools/make-icon.swift X.iconset && iconutil -c icns X.iconset -o Resources/AppIcon.icns`)
 tools/make-emoji-list.py  Resources/emoji.tsv from Unicode's emoji-test.txt (rerun when a new Emoji version ships; emoji the Mac's font can't draw are hidden at runtime)
 tools/release.sh      cut a release (version bump, build, signed zip, dist/, commit + tag) and `publish` it to GitHub
 tools/update-sign.swift  Ed25519 keygen / sign / verify for update archives
