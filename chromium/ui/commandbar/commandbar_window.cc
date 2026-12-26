@@ -154,7 +154,13 @@ const std::set<std::string>& Supported() {
                                "split.focusNext", "split.focusPrevious", "split.rotate", "split.swap", "split.peek", "library.archive", "library.open", "library.downloads", "downloads.show", "history.show", "archive.now", "tabs.sleepNow", "tabs.sleepSpace", "config.reload",
                                "find.show", "find.next", "find.previous", "import.browser",
                                "settings.open", "settings.storage", "data.clearRecent", "data.manage", "site.forget",
-                               "mini.new", "space.new"};
+                               "mini.new", "space.new",
+                               "tab.print", "window.show", "config.open", "cache.empty", "blocking.toggleSite",
+                               "extensions.manage", "data.clear", "history.clear", "tab.openInFallback",
+                               "video.pictureInPicture"};
+#if defined(__linux__)
+    s.insert("updates.check");  // the Linux test updater; Windows has none
+#endif
     for (int i = 1; i <= 9; ++i) {
       s.insert("tab.select." + std::to_string(i));
       s.insert("space." + std::to_string(i));
@@ -416,11 +422,13 @@ core::SuggestInput MainWindow::BarSuggestInput(const std::string& text) {
                             id == "import.browser" || id == "settings.open" ||
                             id == "settings.storage" || id == "data.clearRecent" ||
                             id == "data.manage" || id == "site.forget" ||
+                            id == "tab.openInFallback" || id == "config.open" || id == "cache.empty" || id == "extensions.manage" ||
+                            id == "updates.check" || id == "data.clear" || id == "history.clear" ||
                             id == "mini.new" || id == "space.new" ||
                             id == "tab.togglePin" || id == "tab.toggleFavorite"))) continue;
     std::string hint = Keys().DisplayAll(c.id, core::StrokeStyle::kPc);
     size_t gap = hint.find("   ");
-    in.commands.push_back({c.id, c.title, gap == std::string::npos ? hint : hint.substr(0, gap)});
+    in.commands.push_back({c.id, id == "tab.openInFallback" ? "Open Page in " + ctx_.settings->fallbackBrowser : std::string(c.title), gap == std::string::npos ? hint : hint.substr(0, gap)});
   }
   return in;
 }

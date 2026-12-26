@@ -518,6 +518,10 @@ ui::MainWindow* Shell::OpenNormal() {
   CefRefPtr<ui::MainWindow> window=new ui::MainWindow(ctx);
   windows_.push_back(window);window->Open();return window.get();
 }
+void Shell::ShowMainWindow() {
+  if (ui::MainWindow* w = main_window()) w->Activate();
+  else OpenNormal();
+}
 void Shell::UpdateSidebarSettings(double edge,double overshoot,double delay,double speed) {
   settings_.sidebarHoverEdgeWidth=edge;settings_.sidebarOvershootReach=overshoot;
   settings_.sidebarHideDelay=delay;settings_.sidebarAnimationDuration=speed;
@@ -732,6 +736,18 @@ std::string Shell::ChangeSearchEngine(const std::string& name, const std::string
   settings_.searchEngineURL = tmpl;
   const std::string error = SaveSettingsChange();
   platform::Log("settings: search engine changed");
+  NotifySettingsChanged();
+  return error;
+}
+
+std::string Shell::ChangeFallbackBrowser(const std::string& name) {
+  std::string trimmed = name;
+  trimmed.erase(0, trimmed.find_first_not_of(' '));
+  trimmed.erase(trimmed.find_last_not_of(' ') + 1);
+  if (!core::settings_edit::ValidBrowserName(trimmed)) return "That is not a browser name.";
+  settings_.fallbackBrowser = trimmed;
+  const std::string error = SaveSettingsChange();
+  platform::Log("settings: backup browser changed");
   NotifySettingsChanged();
   return error;
 }
