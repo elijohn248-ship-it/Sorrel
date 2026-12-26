@@ -37,7 +37,7 @@ Snapshot from supplied documentation (latest recorded publication 2026-11-26). V
 ## Chromium: animations match the Mac's (2026-12-26, `cx-animation-parity`)
 
 - Thirteen motion differences the owner listed (BUGS.md). New channel message `motion.frame {run, at}` from the sidebar page (a frame count and a time, nothing else). `ui/web/sidebar/sitepanel.*` moved to the shared motion tokens, which had kept the `motion` group's lint failing. Merge into `main` and push asked for by the owner the same day.
-- Verified on Zorin with `main` @ 23bf2a4 merged in, private Xvfb + Openbox: see the merge commit. The `motion` and `downloadfx` groups check each fix. Patched CEF: `motion`, `sidebarlayout`, `commandbar`, `downloadfx`, `peek`, `sidebar`.
+- Verified on Zorin with `main` @ ccb250b merged in, private Xvfb + Openbox: see the merge commit. The `motion` and `downloadfx` groups check each fix. Patched CEF: `motion`, `sidebarlayout`, `commandbar`, `downloadfx`, `peek`, `sidebar`.
 - Not run here: Windows. Owner check pending: how it feels at the real display's refresh rate, above all Ctrl+S on a heavy page (the page lays out at each step, as when dragging the sidebar's edge).
 
 ## Chromium: nine audit fixes (2026-12-26, `cx-nine-fixes`)

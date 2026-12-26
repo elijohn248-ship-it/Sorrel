@@ -69,7 +69,8 @@ void MainWindow::SidebarResizeHandle::PushStyle(bool force) {
   painted_scale_ = scale;
   std::string json = std::string("{\"sidebar\":true,\"glass\":") +
       (page_->transparent() ? "true" : "false") + ",\"background\":" +
-      core::ui_channel::JsonQuote(color_);
+      core::ui_channel::JsonQuote(color_) + ",\"value\":" + std::to_string(window_->SidebarWidth()) +
+      ",\"min\":" + std::to_string(kMacMinWidth) + ",\"max\":" + std::to_string(kMacMaxWidth);
   // Stock CEF's overlay is opaque. Fill its narrow surface with the same
   // window-relative backdrop as the surrounding native pieces.
   if (!page_->transparent() && !strip.IsEmpty()) {
@@ -96,7 +97,16 @@ void MainWindow::SidebarResizeHandle::OnUiMessage(const core::ui_channel::Messag
   } else if (message.kind == core::ui_channel::Kind::kSplitDrag &&
              (message.text != "start" || !bounds().IsEmpty())) {
     window_->ResizeSidebar(message.text, message.value);
+  } else if (message.kind == core::ui_channel::Kind::kAddressCancel) {
+    window_->SplitResizeDone();
   }
+}
+
+bool MainWindow::SidebarResizeHandle::Focus() {
+  if (bounds().IsEmpty() || !page_->ready()) return false;
+  page_->Focus();
+  page_->Send("split.focus", "{}");
+  return true;
 }
 
 void MainWindow::SidebarResizeHandle::OnUiCrashed() {
@@ -169,6 +179,7 @@ void MainWindow::ResizeSidebar(const std::string& phase, double delta) {
     sidebar_resize_start_.reset();
     sidebar_resize_width_.reset();
     if (changed) {
+      sidebar_resize_handle_->PushStyle(true);  // the width it reports
       ScheduleSidebarRebuild();
       ctx_.host->StoreChanged(this);
     }

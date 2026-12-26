@@ -9,7 +9,8 @@
 //  * a long file name keeps its type (.tar.gz) when it is cut;
 //  * the zoom keys: Ctrl with = + - 0, the number pad's too, and Ctrl+Shift+=;
 //  * Return and Esc answer a page's own dialog and the page gets the keyboard
-//    back; a question about another app never takes the keyboard;
+//    back; a question about another app takes it without Return ever
+//    answering it;
 //  * Ctrl+N in a private window opens a normal window.
 #include <cstdlib>
 #include <memory>
@@ -262,10 +263,10 @@ BIRCH_TEST_SCENARIO(everyday) {
     Expect("everyday", "the page has the keyboard back", "yes", YesNo(SelectedPage(M())->HasFocus()));
   });
   EvalStep("the page opens another app", M, "app-ask", "(location.href='zoommtg://join/1','sent')");
-  SidebarEvalStep("its card", M, "app-card", When(kCardShown, "document.hasFocus()"));
-  Then("Return is the page's", [] {
-    Expect("everyday", "a question about another app leaves the keyboard with the page", "false|yes",
-           Value("app-card") + "|" + YesNo(SelectedPage(M())->HasFocus()));
+  SidebarEvalStep("its card", M, "app-card", When(kCardShown, "document.hasFocus()+'|'+document.activeElement.id"));
+  Then("Return is nobody's", [] {
+    Expect("everyday", "a question about another app focuses its card, not a button", "true|ask-card",
+           Value("app-card"));
     Press(M(), kReturn);
   });
   Sleep(600);

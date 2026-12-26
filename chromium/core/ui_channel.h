@@ -244,6 +244,9 @@ std::string SwitcherShowJson(const std::vector<SwitcherTab>& tabs,
 struct SplitState {
   bool stacked = false, is_private = false;
   std::string background;
+  // For assistive technology: the first pane's share of the two panes beside
+  // this divider, and its limits, in percent.
+  double value = 50, min = 0, max = 100;
 };
 std::string SplitStateJson(const SplitState& state);
 

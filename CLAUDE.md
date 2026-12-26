@@ -38,4 +38,13 @@ Sidebar resizing on `cx-sidebar-resize` reuses the bundled split separator and i
 Release updates `sidebarWidth` through the existing Store save path. A private window keeps
 its width in its own in-memory Store. The floating and hidden sidebar have no resize handle.
 
+Accessibility (`cx-accessibility`): `--text-soft` / `--text-faint` hold 4.5:1 on the overlay surfaces; the sidebar
+replaces them with `--side-soft` / `--side-faint`, which hold it on every preset theme, and a warning on a space's
+colour carries its own fill (`--warning-fill`). `contrast_lint` (harness group `motion`) checks them. The question card
+takes the keyboard only from the page that asks. A page's own dialog focuses OK (or its field); every other question
+focuses the card itself, never a button, so a key already on its way cannot answer; closing gives the keyboard back (`address.cancel`). The resize separators take arrow keys (10 px, Shift
+50), Home and End, sent as whole `split.drag` drags; Escape or Return goes back to the page. The command bar's
+`sidebar.resize` and `split.resize` put the keyboard there: they live in `core::ChromiumCommands`, not in the shared
+command list, which must equal the spec's fixture.
+
 Permissions (`cx-permission-prompts`, spec S3): camera and microphone are asked in the sidebar card (`core/asks.h` `kPermission`, `engine/cef/page.cc` `OnRequestMediaAccessPermission`) with the Mac's wording; a yes or no is remembered per asking origin + page host + kind until quit in normal windows (`Grants::Media`), never in private ones. Location is refused without a question: allowing it makes Chromium contact Google's location service (S8), so it is asked only when `BIRCH_TEST_LOCATION=1` in a test run (`engine::LocationAsksEnabled`). That path never keeps a grant: Chromium stores Accept/Deny per site, so the stored rules are emptied after a no, when the page reloads, leaves, is switched away from or closes, and at every browser creation (`ForgetStoredLocation`). Notifications, screen capture and every other type stay refused. `BIRCH_TEST=perm` (`tests/hooks/perm_hooks.cc`) covers it.

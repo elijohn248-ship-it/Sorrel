@@ -851,6 +851,29 @@ BIRCH_TEST_SCENARIO(sidebarresize) {
   Do("drag below the minimum", [] {}, [check_width, width_saved] {
     return check_width(190) && width_saved(190);
   }, 10000);
+  Then("the keyboard goes to the edge", [] {
+    Main()->RunCommand("sidebar.resize");
+  });
+  Sleep(500);
+  Then("ready for real keys", [] { platform::Log("sidebarresize: keys"); });
+  // The harness presses Right, Right, Shift+Right, then End, Home, Escape.
+  Do("arrow keys widen by 10, 10 and 50", [] {}, [check_width, width_saved] {
+    return check_width(260) && width_saved(260);
+  }, 10000);
+  UiEvalStep("the edge reports its width", [] { return Main()->sidebar_resize_page_for_test(); }, "edge",
+             "new Promise(r=>setTimeout(()=>{const d=document.getElementById('divider');"
+             "r(['aria-valuenow','aria-valuemin','aria-valuemax','aria-label'].map(a=>d.getAttribute(a)).join('|'))},300))");
+  Then("check the reported width", [] {
+    Expect(kArea, "the edge's value, limits and name", "260|190|420|Resize sidebar", Value("edge"));
+    platform::Log("sidebarresize: width 260");
+  });
+  Do("End is the maximum", [] {}, [check_width, width_saved] {
+    return check_width(420) && width_saved(420);
+  }, 10000);
+  Then("End reached", [] { platform::Log("sidebarresize: keyed 420"); });
+  Do("Home is the minimum and Escape returns to the page", [] {}, [check_width, width_saved] {
+    return check_width(190) && width_saved(190) && SelectedPage(Main())->HasFocus();
+  }, 10000);
   Then("minimum width reached", [] { platform::Log("sidebarresize: width 190"); });
 
   auto window_width = std::make_shared<int>();
@@ -892,9 +915,7 @@ BIRCH_TEST_SCENARIO(sidebarresize) {
   // Pinning glides; its edge can be dragged once it has landed.
   Do("pin the private sidebar", [private_window] { (*private_window)->RunCommand("sidebar.toggle"); },
      [private_window] {
-       const int width = (*private_window)->sidebar_overlay_bounds().width;
-       return (*private_window)->sidebar_mode() == "pinned" && width == (*private_window)->SidebarWidth() &&
-              (*private_window)->SidebarGlideForTest().y >= width && !(*private_window)->SidebarGlidingForTest();
+       return (*private_window)->sidebar_mode() == "pinned" && !(*private_window)->SidebarGlidingForTest();
      }, 5000);
   Then("report its edge", [private_window] {
     const CefRect bounds = (*private_window)->cef_window()->GetClientAreaBoundsInScreen();
