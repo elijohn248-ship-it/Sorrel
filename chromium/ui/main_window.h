@@ -125,6 +125,14 @@ class WindowHost {
   virtual void FreeUpMemory(MainWindow* origin) = 0;
   // |id| is on screen in another normal window (a split refuses such tabs).
   virtual bool TabShownElsewhere(MainWindow* window, const std::string& id) const = 0;
+  // How many running downloads closing |window| would end: all of them when
+  // it is the last normal window (Aureo quits), the private ones when it is
+  // the last private window, else none.
+  virtual int DownloadsLostByClosing(MainWindow* window) const = 0;
+  // Which of these tabs' pages (in any window) have unsaved changes; nobody
+  // is asked (automatic archiving keeps those tabs).
+  virtual void FindUnsavedTabs(const std::vector<std::string>& ids,
+                               std::function<void(std::set<std::string>)> done) = 0;
   // The window starts closing (its session is still readable).
   virtual void WindowClosing(MainWindow* window) = 0;
   // The window is gone; the host releases it.
@@ -219,6 +227,7 @@ class MainWindow : public CefWindowDelegate,
   bool PeekLinkClicked(const std::string& tab_id, const std::string& url, bool shift);
   void OpenPeek(const std::string& url);
   void ClosePeek();
+  void DismissPeek();  // the person closes it: unsaved changes are asked about
   void ExpandPeek();
   bool peek_open() const { return peek_ && peek_->is_open(); }
   engine::Page* peek_page() const { return peek_ ? peek_->page() : nullptr; }
@@ -385,7 +394,25 @@ class MainWindow : public CefWindowDelegate,
   void FreeUpMemoryDone(size_t slept);
   void MaintainTabs(bool manual_archive = false, bool manual_sleep = false, bool include_sleep = true);
   std::set<std::string> VisibleTabs() const;
-  void SleepPage(const std::string& id, bool force = false);
+  // The page closes, its tab stays (asleep). Whether it may is asked before.
+  void SleepPage(const std::string& id);
+  // The same for tabs nobody chose one by one: a page with unsaved changes
+  // stays awake, without a question.
+  void SleepPageIfSaved(const std::string& id);
+  // Asks every page of these tabs (and a preview over one of them) whether it
+  // may go; |then| runs once all said yes, at once when none has a say. One
+  // Cancel and nothing happens to any of them.
+  void ConfirmTabs(const std::vector<std::string>& ids, std::function<void()> then);
+  // May the whole window close? Running downloads it would end are asked
+  // about first (|ask_downloads|), then every page. Nothing is taken apart
+  // before the answer is yes, so Cancel leaves the window as it was.
+  void ConfirmClose(std::function<void(bool ok)> done, bool ask_downloads);
+  // Closes without asking anything (Aureo is quitting and has asked).
+  void CloseNow();
+  bool confirming_close() const { return confirming_close_; }
+  // A page filling the screen (the Fullscreen API); "" when none.
+  const std::string& fullscreen_tab() const { return fullscreen_tab_; }
+  bool sidebar_on_screen() const { return sidebar_overlay_ && sidebar_overlay_->IsVisible(); }
   bool TabCanSleepNow(const std::string& id) const;
   bool CanMoveAcrossProfiles(const std::string& item_id,
                              const std::optional<std::string>& target_profile) const;
@@ -393,6 +420,7 @@ class MainWindow : public CefWindowDelegate,
   bool ToggleFavoriteItem(const std::string& item_id);
   bool DuplicateTab(const std::string& item_id);
   bool CopyTabUrl(const std::string& item_id);
+  bool CopyLinkText(const std::string& url);
   bool MoveItemToSpace(const std::string& item_id, const std::string& space_id);
   void SleepItem(const std::string& item_id);
   void SleepOtherTabs(const std::string& item_id);
@@ -408,7 +436,7 @@ class MainWindow : public CefWindowDelegate,
   void CopyClipboardReady() override;
 
   // PeekActions
-  void PeekClose() override { ClosePeek(); }
+  void PeekClose() override { DismissPeek(); }
   void PeekExpand() override { ExpandPeek(); }
   void PeekNewTab(const std::string& url, bool foreground) override;
   void PeekPieceClosed() override { if (closing_window_ && window_ && !destroyed_) window_->Close(); }
@@ -497,6 +525,7 @@ class MainWindow : public CefWindowDelegate,
   // CefWindowDelegate
   void OnWindowCreated(CefRefPtr<CefWindow> window) override;
   void OnWindowDestroyed(CefRefPtr<CefWindow> window) override;
+  void OnWindowFullscreenTransition(CefRefPtr<CefWindow> window, bool is_completed) override;
   bool CanClose(CefRefPtr<CefWindow> window) override;
 #if defined(__linux__)
   bool GetLinuxWindowProperties(CefRefPtr<CefWindow>,
@@ -572,6 +601,19 @@ class MainWindow : public CefWindowDelegate,
   void LayoutPanes();
   void NoteFocusRequest(const std::string& item_id);
   void RetirePage(const std::string& item_id);
+  // ui/leave_window.cc
+  void CloseTabNow(const std::string& item_id);
+  void CloseAndUnpinNow(const std::string& item_id);
+  void SleepItemNow(const std::string& item_id);
+  void ArchiveDueTabs(double hours, const std::set<std::string>& unsaved);
+  void StepClose();
+  void FinishConfirmClose(bool ok);
+  bool AskInWindow(core::asks::Request request, std::function<void(bool)> done);
+  void ShowAskCard(const core::asks::Request& request);
+  // ui/fullscreen_window.cc
+  void PageFullscreen(const std::string& tab_id, bool on);
+  void LeaveFullscreen();
+  void ApplyFullscreen();
   void ClosePaneTab(const std::string& item_id);
   void CloseSplitItem(const std::string& split_id);
   void CloseAndUnpinItem(const std::string& item_id);
@@ -815,6 +857,17 @@ class MainWindow : public CefWindowDelegate,
   std::vector<Live> closing_;
   bool rebuild_pending_ = false;
   bool closing_window_ = false;
+  // ConfirmClose: who waits, the pages that said yes, whether the downloads
+  // were asked about; and the answer CanClose acts on.
+  bool confirming_close_ = false, close_ok_ = false, close_ask_downloads_ = false;
+  std::vector<std::function<void(bool)>> close_waiters_;
+  std::set<engine::Page*> close_asked_;
+  std::function<void(bool)> window_ask_;  // the card's question is the window's own
+  // The tab whose page fills the screen; the backdrop strips it hides; the
+  // window was fullscreen already.
+  std::string fullscreen_tab_;
+  std::vector<CefRefPtr<CefView>> strips_;
+  bool fullscreen_before_ = false, fullscreen_changing_ = false;
   bool corner_pending_ = false;
   bool destroyed_ = false;
   IMPLEMENT_REFCOUNTING(MainWindow);

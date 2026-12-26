@@ -183,6 +183,18 @@ class PageObserver {
   // blocked_popups()): |blocked_now| a pop-up was blocked just now (the site
   // panel opens by itself); false when the list was cleared or emptied.
   virtual void OnPagePopupsChanged(bool /*blocked_now*/) {}
+  // The page entered or left fullscreen (the Fullscreen API: a video's
+  // button). The window makes it fill the screen; it ends it with
+  // Page::ExitFullscreen.
+  virtual void OnPageFullscreen(bool /*on*/) {}
+  // The page's right-click menu. |PageSearchName|: the search engine's name
+  // for "Search … for", "" for no such row. The other two are the person's
+  // choice of a row: |text| is what they selected, |url| an http(s), mailto
+  // or tel address Chromium reported for the link or image under the pointer.
+  virtual std::string PageSearchName() { return std::string(); }
+  virtual void OnPageSearch(const std::string& /*text*/) {}
+  virtual bool PageCanCopy() { return false; }
+  virtual void OnPageCopyLink(const std::string& /*url*/) {}
 };
 
 // A pop-up Aureo blocked (no user gesture): |url| is the target as Chromium
@@ -296,20 +308,33 @@ class Page {
   // it survives SetObserver.
   void SetFindListener(std::function<void(const FindResult&)> listener);
 
+  // Asks the page whether it may go, without closing it: |done(true)| when it
+  // has nothing unsaved, or the person chose Leave; |done(false)| when they
+  // chose Cancel (the page stays as it was). Called back at once for a page
+  // that has no say, else on a later turn. |quiet|: never ask the person; a
+  // page that would need the question answers false (automatic sleep). A
+  // second call replaces the first, which is told false.
+  void ConfirmLeave(std::function<void(bool ok)> done, bool quiet = false);
   // Close this page alone: its view leaves the window, then OnPageClosed.
+  // Callers ask first (ConfirmLeave) and then close with |force|.
   void Close(bool force = false);
   // While its window closes: true when the browser may go (Views closes it
   // with the window).
   bool TryCloseForWindow();
   bool closed() const;
 
+  // The page is in fullscreen (its own request); leave it (Esc, a tab switch).
+  bool IsFullscreen() const;
+  void ExitFullscreen();
+
   // The person's answer to a question OnPageAsk showed. Acts only when |id|
   // is the question this page is waiting on (else refused and counted); the
   // action itself (which app, which file) was kept by the engine, never
   // taken from the answer. |silence|: "Don't let this page show more
-  // dialogs"; |text|: a prompt()'s answer.
+  // dialogs"; |text|: a prompt()'s answer, or the name of a sign-in, whose
+  // |password| goes straight to Chromium and is never kept or logged.
   bool AnswerAsk(const std::string& id, bool allow, bool silence,
-                 const std::string& text);
+                 const std::string& text, const std::string& password = "");
   // Refuses and forgets the question this page is waiting on (tab switch).
   void ExpireAsks();
   // Test runs only (BIRCH_HOME set; refused otherwise): one DevTools
@@ -317,6 +342,11 @@ class Page {
   // Page.crash). The JSON result arrives on the UI thread. This is the
   // test harness reading the page from outside; it is not a page bridge.
   using DevToolsCallback = std::function<void(bool ok, const std::string& json)>;
+  // Test runs only: the labels of the last right-click menu, "|" between
+  // them, and choosing one of its rows by label (false = not there).
+  std::string MenuForTest() const;
+  void ForgetMenuForTest();
+  bool ChooseMenuForTest(const std::string& label);
   bool DevToolsForTest(const std::string& method,
                        CefRefPtr<CefDictionaryValue> params,
                        DevToolsCallback callback);
@@ -455,6 +485,13 @@ struct EngineStats {
   int downloads_blocked = 0;
   int dialogs_shown = 0;
   int dialogs_silenced = 0;
+  // "Leave site?" questions raised; website sign-ins asked and refused
+  // without a question; the error page's Try Again (honoured, refused).
+  int leave_asked = 0;
+  int signins_asked = 0;
+  int signins_refused = 0;
+  int error_retries = 0;
+  int error_actions_refused = 0;
 };
 const EngineStats& Stats();
 
@@ -502,8 +539,10 @@ void ResetSiteZooms();
 std::string ChromiumHostZoomsForTest();
 
 // The address of Aureo's own error page for a failed load ("cert", "net",
-// "crash"); no part of the failed page goes into it.
-std::string ErrorPageUrl(const std::string& reason, int code);
+// "crash"). Of the failed address only its host goes into it ([a-z0-9.-]);
+// |nonce| ties its Try Again link to the one error a page is showing.
+std::string ErrorPageUrl(const std::string& reason, int code,
+                         const std::string& host, const std::string& nonce);
 bool IsErrorPageUrl(const std::string& url);
 // HTTPS-first's warning for |host| ([a-z0-9.-] only); |nonce| ties its
 // Continue and Go Back links to the one warning a page is showing.

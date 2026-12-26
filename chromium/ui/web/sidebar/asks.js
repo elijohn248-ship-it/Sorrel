@@ -34,6 +34,21 @@
   input.spellcheck = false;
   input.hidden = true;
   input.setAttribute("aria-labelledby", "ask-title ask-body");
+  // A website's sign-in: the password leaves this page once, in ask.signin.
+  const field = (id, type, label) => {
+    const node = el("input", "ask-input");
+    node.id = id;
+    node.type = type;
+    node.placeholder = label;
+    node.setAttribute("aria-label", label);
+    node.autocomplete = "off";
+    node.spellcheck = false;
+    node.maxLength = 256;
+    node.hidden = true;
+    return node;
+  };
+  const user = field("ask-user", "text", "Name");
+  const password = field("ask-password", "password", "Password");
   const silenceRow = el("label", "ask-silence");
   silenceRow.id = "ask-silence-row";
   const silence = el("input");
@@ -51,7 +66,7 @@
   allow.type = "button";
   const actions = el("div", "ask-actions");
   actions.append(deny, allow);
-  card.append(title, body, input, silenceRow, note, actions);
+  card.append(title, body, input, user, password, silenceRow, note, actions);
 
   let current = null; // the question showing: {id, kind, dialog, ...}
 
@@ -85,6 +100,32 @@
         note: "",
       };
     }
+    if (q.kind === "signin") {
+      const again = q.dialog === "again" ? "That name or password was not accepted. " : "";
+      return {
+        title: `Sign in to ${site}`,
+        body: again + (q.message ? `The site says: “${q.message}”` : again ? "" : "This site needs a name and password."),
+        allow: "Sign In", deny: "Cancel",
+        note: q.what === "plain" ? "Your password will be sent over an unencrypted connection." : "",
+      };
+    }
+    if (q.kind === "close") {
+      const many = q.count > 1;
+      return {
+        title: many ? `${q.count} downloads are still running` : "A download is still running",
+        body: `Closing this window ${q.what === "private" ? "ends private browsing" : "quits Aureo"} and stops ${many ? "them" : "it"}.`,
+        allow: "Close Anyway", deny: "Keep Downloading",
+        note: "",
+      };
+    }
+    if (q.dialog === "leave" || q.dialog === "reload") {
+      return {
+        title: q.dialog === "leave" ? "Leave site?" : "Reload site?",
+        body: "Changes you made may not be saved.",
+        allow: q.dialog === "leave" ? "Leave" : "Reload", deny: "Cancel",
+        note: "",
+      };
+    }
     return {
       title: `${site} says`,
       body: q.message || "",
@@ -107,13 +148,20 @@
     deny.hidden = !d.deny;
     input.hidden = !(q.kind === "dialog" && q.dialog === "prompt");
     input.value = input.hidden ? "" : String(q.default || "");
+    const signIn = q.kind === "signin";
+    user.hidden = password.hidden = !signIn;
+    user.value = password.value = "";
     silenceRow.hidden = !(q.kind === "dialog" && q.canSilence);
     silence.checked = false;
     card.hidden = false;
     BirchMotion.enter(card); // also cancels a leave still playing
-    // The sidebar already has the keyboard (its Reload was just clicked):
-    // the card takes it from there, unless a name or address is being typed.
-    if (document.hasFocus() && !document.activeElement?.matches("input, textarea")) takeKeyboard();
+    if (signIn) {
+      user.focus();
+    } else if (document.hasFocus() && !document.activeElement?.matches("input, textarea")) {
+      // The sidebar already has the keyboard (its Reload was just clicked):
+      // the card takes it from there, unless a name or address is being typed.
+      takeKeyboard();
+    }
   }
 
   // The keyboard goes back to the page if the card had it (not if the person
@@ -127,6 +175,7 @@
 
   function hide() {
     current = null;
+    password.value = "";
     giveKeyboardBack();
     if (card.hidden) return;
     BirchMotion.leave(card, () => {
@@ -140,6 +189,13 @@
     const silenced = q.kind === "dialog" && q.canSilence && silence.checked;
     const text = q.kind === "dialog" && q.dialog === "prompt" && yes ? input.value : "";
     current = null;
+    if (q.kind === "signin" && yes) {
+      const secret = password.value;
+      password.value = "";
+      Birch.send("ask.signin", { id: q.id, text: user.value, password: secret });
+      hide();
+      return;
+    }
     Birch.send("ask.answer", { id: q.id, allow: yes, silence: silenced, text });
     hide();
   }
@@ -167,7 +223,10 @@
     if (event.isComposing) return;
     if (event.key === "Enter" && event.repeat) {
       event.preventDefault(); // a Return still held from the page is no answer
-    } else if (event.key === "Enter" && (event.target === input || event.target === silence)) {
+    } else if (event.key === "Enter" && event.target === user) {
+      event.preventDefault();
+      password.focus();
+    } else if (event.key === "Enter" && [input, silence, password].includes(event.target)) {
       event.preventDefault();
       answer(true);
     } else if (event.key === "Escape") {

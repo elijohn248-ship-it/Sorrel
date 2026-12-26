@@ -237,7 +237,7 @@ BIRCH_TEST_SCENARIO(clientcert) {
            "https://card.birch.test:" + platform::Env("BIRCH_CARD_PORT") + "/page1.html",
            [](const std::string& u) { return StartsWith(u, "aureo://error"); });
   EvalStep("the page", M, "card", "document.body.dataset.birchError+'|'+document.querySelector('h1').textContent+'|'+"
-           "/Error -\\d+$/.test(document.body.innerText.trim())");
+           "/\\(-\\d+\\)$/.test(document.body.innerText.trim())");
   Then("clientcert", [] {
     Expect("clientcert", "the page names the reason", "clientcert|This site needs a smartcard or certificate|true",
            Value("card"));

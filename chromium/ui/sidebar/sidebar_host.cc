@@ -227,6 +227,7 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
       new_tab_mode_ = false;
       break;
     case uc::Kind::kAskAnswer:
+    case uc::Kind::kAskSignIn:
       actions_->AskAnswer(m);
       break;
     case uc::Kind::kSiteBlockSet:

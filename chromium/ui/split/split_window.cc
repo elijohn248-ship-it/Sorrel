@@ -94,6 +94,11 @@ void MainWindow::LayoutPanes() {
     }
     views.push_back(it->second.page->view());
   }
+  const bool filling = !fullscreen_tab_.empty() && sel && *sel == fullscreen_tab_;
+  if (filling) {  // one page fills the screen, a pane of a split too
+    panes = {*sel};
+    all = false;
+  }
   const std::set<std::string> shown(panes.begin(), panes.end());
   const CefSize area_size = area_->GetSize();
   for (auto& kv : pages_) {
@@ -137,6 +142,7 @@ void MainWindow::LayoutPanes() {
     return;
   }
   split_->Hide();
+  if (rounded_card_) rounded_card_->SetEnabled(!filling);
   if (sel) {
     auto it = pages_.find(*sel);
     if (it != pages_.end()) {
@@ -381,11 +387,17 @@ void MainWindow::CloseSplitItem(const std::string& split_id) {
   if (!split) return;
   std::vector<std::string> panes;
   for (const core::Item& pane : split->children) panes.push_back(pane.id);
-  for (const std::string& id : panes) CloseTab(id);
+  ConfirmTabs(panes, [this, panes] {
+    for (const std::string& id : panes) CloseTabNow(id);
+  });
 }
 
 // x on a pinned tab or split: it leaves the sidebar (spec: closeAndUnpin).
 void MainWindow::CloseAndUnpinItem(const std::string& item_id) {
+  ConfirmTabs(ctx_.store->PanesOf(item_id), [this, item_id] { CloseAndUnpinNow(item_id); });
+}
+
+void MainWindow::CloseAndUnpinNow(const std::string& item_id) {
   const std::vector<std::string> gone = ctx_.store->PanesOf(item_id);
   const auto has_page = [this](const std::string& id) { return pages_.count(id) > 0; };
   const core::Store::SplitOutcome outcome =

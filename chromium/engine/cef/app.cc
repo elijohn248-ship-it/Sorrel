@@ -58,6 +58,10 @@ class BirchApp : public CefApp, public CefBrowserProcessHandler {
       return;  // sub-processes get their switches from the browser process
     }
     privacy::ApplySwitches(command_line);
+    // A website's sign-in goes to the page's client (Page::Client::
+    // GetAuthCredentials) instead of Chrome's own prompt, which has no place
+    // in Aureo's windows and only ended in an error.
+    command_line->AppendSwitch("disable-chrome-login-prompt");
     if (platform::IsTestRun()) {
       AddTestSwitches(command_line);
     }

@@ -18,7 +18,9 @@
 
 namespace birch::core::asks {
 
-enum class Kind { kOpenApp, kDownload, kDialog, kPermission };
+// kSignIn: a website's own sign-in (HTTP Basic, Digest, NTLM). kClose: the
+// window's question before it closes with downloads still running.
+enum class Kind { kOpenApp, kDownload, kDialog, kPermission, kSignIn, kClose };
 
 // One question for the sidebar card. |id| is an Aureo-made UUID; the card's
 // answer must carry it back, and only the id the host showed is accepted.
@@ -28,16 +30,22 @@ struct Request {
   std::string site;         // the page's real host (punycode), "" if none
   std::string scheme;       // kOpenApp: "zoommtg"
   std::string file_name;    // kDownload: the name it is saved as, shortened
-  std::string dialog;       // kDialog: "alert", "confirm" or "prompt"
-  std::string message;      // kDialog: the page's text (shown as text only)
+  std::string dialog;       // kDialog: "alert", "confirm", "prompt", "leave" or
+                            // "reload" (unsaved changes); kSignIn: "again"
+                            // after a name or password the site refused
+  std::string message;      // kDialog: the page's text (shown as text only);
+                            // kSignIn: the site's realm
   std::string default_text; // kDialog prompt: the field's starting text
   bool can_silence = false; // kDialog, second dialog on
   bool remembers = true;    // false in private windows: asks every time
   // kPermission: |site| is the host that asks (the frame's origin), |top| the
   // page's host when that is a different one ("" if the same), |what| one of
   // "camera", "microphone", "camera and microphone", "location".
+  // kSignIn: "plain" when the password would travel unencrypted, "secure"
+  // otherwise. kClose: "private" for a private window's downloads.
   std::string what;
   std::string top;
+  int count = 0;  // kClose: how many downloads are running
 };
 
 // The three wordings of the Mac's media question, in order of the bits.

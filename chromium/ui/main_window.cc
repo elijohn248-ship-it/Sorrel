@@ -88,7 +88,20 @@ class MainWindow::TabObserver : public engine::PageObserver {
   void OnPageLoadFinished(const std::string& url, const std::string& title) override {
     window_->PageLoadFinished(url, title);
   }
-  void OnPageCrashed() override { window_->PageLoading(id_); }
+  void OnPageCrashed() override {
+    window_->PageFullscreen(id_, false);
+    window_->PageLoading(id_);
+  }
+  void OnPageFullscreen(bool on) override { window_->PageFullscreen(id_, on); }
+  std::string PageSearchName() override { return window_->ctx_.settings->searchEngineName; }
+  void OnPageSearch(const std::string& text) override {
+    window_->LeaveFullscreen();
+    window_->NewTab(core::SearchUrl(window_->ctx_.settings->searchEngineURL, text), true);
+  }
+  bool PageCanCopy() override {
+    return window_->sidebar_ && window_->sidebar_->page()->ready();
+  }
+  void OnPageCopyLink(const std::string& url) override { window_->CopyLinkText(url); }
   void OnPageClosed() override { window_->PageClosed(this); }
   void OnPageWantsNewTab(const std::string& url, bool foreground) override {
     window_->OpenLinkInNewTab(url, foreground);
@@ -175,7 +188,11 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   CefBoxLayoutSettings column;
   column.horizontal = false;
   CefRefPtr<CefBoxLayout> frame_layout = frame_->SetToBoxLayout(column);
-  frame_->AddChildView(backdrop_->NewPiece(CefSize(1, kCardInset)));
+  const auto strip = [this](const CefRefPtr<CefPanel>& parent, CefSize size) {
+    strips_.push_back(backdrop_->NewPiece(size));
+    parent->AddChildView(strips_.back());
+  };
+  strip(frame_, CefSize(1, kCardInset));
   card_row_ = CefPanel::CreatePanel(nullptr);
   CefBoxLayoutSettings row_settings;
   row_settings.horizontal = true;
@@ -189,10 +206,10 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   split_ = std::make_unique<SplitView>(this, ctx_.is_private);
   card_row_->AddChildView(content_);
   row_layout->SetFlexForView(content_, 1);
-  card_row_->AddChildView(backdrop_->NewPiece(CefSize(kCardInset, 1)));
+  strip(card_row_, CefSize(kCardInset, 1));
   frame_->AddChildView(card_row_);
   frame_layout->SetFlexForView(card_row_, 1);
-  frame_->AddChildView(backdrop_->NewPiece(CefSize(1, kCardInset)));
+  strip(frame_, CefSize(1, kCardInset));
   // Under the sidebar: the strip a hidden sidebar leaves, and what shows
   // around a sidebar sliding over it.
   sidebar_spacer_ = CefPanel::CreatePanel(this);
@@ -343,6 +360,14 @@ bool MainWindow::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
 bool MainWindow::RunCommand(const std::string& id, bool physical) {
   platform::Log("command: " + id);
   last_command_ = id;
+  // A page filling the screen has no sidebar or cards: a command that needs
+  // the window brings it back first.
+  const bool page_filled = !fullscreen_tab_.empty();
+  if (id != "tab.reload" && id != "tab.hardReload" && id != "tab.copyURL" &&
+      id.rfind("view.zoom", 0) != 0) {
+    LeaveFullscreen();
+  }
+  if (id == "window.fullscreen" && page_filled) return true;  // leaving was the point
   if (id != "tab.new" && id != "tab.editURL" && id != "tab.cycleNext" &&
       id != "tab.cyclePrevious") {
     CloseCommandBar(false);  // any other command puts the bar away
@@ -539,8 +564,24 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
 
 bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
   if(!ctx_.is_private && ctx_.host->UpdateInstalling()) return false;
+  if (!closing_window_ && !close_ok_) {
+    // Ask first; the window is taken apart only once the answer is yes.
+    if (confirming_close_) return false;  // the question is on screen
+    auto now = std::make_shared<bool>(true);
+    ConfirmClose([self = CefRefPtr<MainWindow>(this), now](bool ok) {
+      if (!ok) return;
+      self->close_ok_ = true;
+      if (!*now && self->window_) self->window_->Close();
+    }, /*ask_downloads=*/true);
+    *now = false;
+    if (!close_ok_) return false;
+  }
   if (!closing_window_) {
     closing_window_ = true;
+    confirming_close_ = false;
+    close_waiters_.clear();
+    close_asked_.clear();
+    window_ask_ = nullptr;
     // An overlay hosting a browser view must be gone before the window
     // closes, or its browser never finishes closing.
     if (sidebar_overlay_) {
@@ -641,6 +682,7 @@ void MainWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
   area_ = nullptr;
   content_ = nullptr;
   frame_ = nullptr;
+  strips_.clear();
   CefRefPtr<MainWindow> self(this);
   PostUi([self] { self->ctx_.host->WindowDestroyed(self.get()); });
 }
@@ -751,6 +793,7 @@ void MainWindow::ShowPage(const std::string& item_id) {
   if (!content_) {
     return;
   }
+  if (fullscreen_tab_ != item_id) LeaveFullscreen();
   if (!ask_id_.empty() && ask_tab_ != item_id) {
     // A question is for the page on screen: switching tabs refuses it.
     if (engine::Page* asking = PageFor(ask_tab_)) asking->ExpireAsks();
@@ -787,21 +830,24 @@ void MainWindow::ShowPage(const std::string& item_id) {
 }
 
 void MainWindow::CloseTab(const std::string& item_id) {
-  if (destroyed_) {
+  if (destroyed_ || closing_window_) {
     return;
   }
-  // A split closes pane by pane (an unpinned one) or leaves the sidebar (a
-  // pinned one); a pane closes alone (spec/split-view.md).
-  if (const core::Item* item = ctx_.store->FindItem(item_id)) {
-    if (item->IsSplit()) {
-      CloseSplitItem(item_id);
-      return;
-    }
-    if (ctx_.store->SplitOf(item_id)) {
-      ClosePaneTab(item_id);
-      return;
-    }
+  if (const core::Item* item = ctx_.store->FindItem(item_id); item && item->IsSplit()) {
+    CloseSplitItem(item_id);
+    return;
   }
+  // The page is asked while its tab is still there, so Cancel keeps both.
+  ConfirmTabs({item_id}, [this, item_id] { CloseTabNow(item_id); });
+}
+
+void MainWindow::CloseTabNow(const std::string& item_id) {
+  // A pane of a split closes alone (spec/split-view.md).
+  if (ctx_.store->SplitOf(item_id)) {
+    ClosePaneTab(item_id);
+    return;
+  }
+  if (fullscreen_tab_ == item_id) LeaveFullscreen();
   FindTabLeaving(item_id);
   if (ask_tab_ == item_id) {
     ClearAsk();
@@ -819,14 +865,25 @@ void MainWindow::CloseTab(const std::string& item_id) {
     if (CefRefPtr<CefView> v = live->second.page->view()) {
       v->SetVisible(false);
     }
-    live->second.page->Close();
+    live->second.page->Close(/*force=*/true);
     closing_.push_back(std::move(live->second));
     pages_.erase(live);
   }
-  if (result == core::Store::CloseResult::kRemoved && was_selected) {
+  if (was_selected && result != core::Store::CloseResult::kNotFound) {
+    // A pinned tab stays in the sidebar asleep, so the window goes to the
+    // open tab used last; the same when a closed tab had no neighbour. With
+    // no open tab left nothing is selected (spec/sidebar-store.md, the Mac).
+    if (result == core::Store::CloseResult::kKeptPinned) next.reset();
+    if (!next) {
+      next = ctx_.store->MostRecentLoaded(ctx_.session, {item_id}, [this](const std::string& id) {
+        return pages_.count(id) > 0;
+      });
+    }
     ctx_.session.SetSelected(space, std::nullopt);
     if (next) {
       SelectTab(*next);
+    } else {
+      LayoutPanes();
     }
   }
   ctx_.host->StoreChanged(this);
@@ -888,6 +945,7 @@ void MainWindow::PageClosed(TabObserver* observer) {
   if (live != pages_.end() && live->second.observer.get() == observer) {
     FindTabLeaving(observer->id());
     if (observer->id() == ask_tab_) ClearAsk();
+    if (observer->id() == fullscreen_tab_) LeaveFullscreen();
   }
   CefRefPtr<MainWindow> self(this);
   PostUi([self, observer] {
@@ -1217,13 +1275,14 @@ void MainWindow::CopyClipboardReady() {
 }  // namespace birch::ui
 
 namespace birch::ui {
-void MainWindow::SleepPage(const std::string& id, bool force) {
+void MainWindow::SleepPage(const std::string& id) {
   auto it=pages_.find(id);
   if(it==pages_.end()) return;
+  if(fullscreen_tab_==id) LeaveFullscreen();
   FindTabLeaving(id);
   if(ask_tab_==id) ClearAsk();
   if(auto view=it->second.page->view()) view->SetVisible(false);
-  it->second.page->Close(force);
+  it->second.page->Close(/*force=*/true);
   closing_.push_back(std::move(it->second));pages_.erase(it);
 }
 }
@@ -1287,9 +1346,10 @@ namespace birch::ui {
 void MainWindow::RetirePage(const std::string& item_id) {
   auto live = pages_.find(item_id);
   if (live == pages_.end()) return;
+  if (fullscreen_tab_ == item_id) LeaveFullscreen();
   FindTabLeaving(item_id);
   if (CefRefPtr<CefView> view = live->second.page->view()) view->SetVisible(false);
-  live->second.page->Close();
+  live->second.page->Close(/*force=*/true);
   closing_.push_back(std::move(live->second));
   pages_.erase(live);
 }

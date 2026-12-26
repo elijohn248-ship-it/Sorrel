@@ -60,7 +60,7 @@ size_t MainWindow::SleepTabs(core::SleepTrigger trigger, const std::string& spac
     if(core::ShouldSleep(state,item->last_active,core::NowSeconds(),
                          ctx_.settings->sleepTabsAfterMinutes,trigger)) sleep.push_back(kv.first);
   }
-  for(const auto& id:sleep) SleepPage(id);
+  for(const auto& id:sleep) SleepPageIfSaved(id);
   Refresh();
   return sleep.size();
 }
@@ -82,6 +82,18 @@ void MainWindow::MaintainTabs(bool manual_archive,bool manual_sleep,bool include
   if(ctx_.is_private) return;
   double hours=ctx_.settings->archiveAfterHours;
   if(manual_archive && hours<=0) hours=24;
+  // The tabs that are due, worked out on a copy: one whose page has unsaved
+  // changes stays.
+  std::vector<std::string> due;
+  core::Store(ctx_.store->state()).ArchiveStale(core::NowSeconds(), hours, ctx_.host->ProtectedTabs(), &due, nullptr);
+  if (due.empty()) return;
+  ctx_.host->FindUnsavedTabs(due, [self = CefRefPtr<MainWindow>(this), hours](std::set<std::string> unsaved) {
+    if (!self->destroyed_ && !self->closing_window_) self->ArchiveDueTabs(hours, unsaved);
+  });
+}
+void MainWindow::ArchiveDueTabs(double hours, const std::set<std::string>& unsaved) {
+  std::set<std::string> keep = ctx_.host->ProtectedTabs();
+  keep.insert(unsaved.begin(), unsaved.end());
   std::vector<std::string> removed;
   const auto persist = [](const std::vector<core::ArchivedTab>& records) {
     const auto path = core::JoinPath(platform::ProfileDir(), "archive.json");
@@ -93,7 +105,7 @@ void MainWindow::MaintainTabs(bool manual_archive,bool manual_sleep,bool include
     if (archive.size() > 500) archive.resize(500);
     return core::WriteFileAtomic(path, core::EncodeArchive(archive));
   };
-  ctx_.store->ArchiveStale(core::NowSeconds(), hours, ctx_.host->ProtectedTabs(), &removed, persist);
+  ctx_.store->ArchiveStale(core::NowSeconds(), hours, keep, &removed, persist);
   for (const auto& id : removed) ctx_.host->EvictTab(id);
   if(!removed.empty()) {ctx_.host->StoreChanged(this);Refresh();}
 }

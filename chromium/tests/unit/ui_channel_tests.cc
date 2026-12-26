@@ -253,7 +253,7 @@ int main() {
     Check("downloads state JSON", "yes",
           ok && j["running"] == 1 && j["rows"].size() == 1 ? "yes" : "no");
   }
-  Check("names listed", "84", std::to_string(uc::Names().size()));
+  Check("names listed", "85", std::to_string(uc::Names().size()));
   {
     uc::ParseResult r =
         Parse("tab.select", "{\"id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}");
@@ -340,6 +340,25 @@ int main() {
           Verdict("ask.answer", "{\"id\":" + id + ",\"allow\":true,\"silence\":false,\"text\":\"a\\nb\"}"));
     Check("ask.answer text too long", "refused",
           Verdict("ask.answer", "{\"id\":" + id + ",\"allow\":true,\"silence\":false,\"text\":\"" + std::string(5000, 'a') + "\"}"));
+  }
+  // A website's sign-in: an id Aureo made, a name and a password.
+  {
+    const std::string ok = "{\"id\":" + id + ",\"text\":\"wren\",\"password\":\"p w\"}";
+    uc::ParseResult r = Parse("ask.signin", ok);
+    Check("ask.signin fields", "wren|p w|0F8FAD5B-D9CB-469F-A165-70867728950E",
+          r.message ? r.message->text + "|" + r.message->extra + "|" + r.message->id : "refused");
+    Check("ask.signin without a password", "refused",
+          Verdict("ask.signin", "{\"id\":" + id + ",\"text\":\"wren\"}"));
+    Check("ask.signin id not a UUID", "refused",
+          Verdict("ask.signin", "{\"id\":\"x\",\"text\":\"wren\",\"password\":\"p\"}"));
+    Check("ask.signin with a site", "refused",
+          Verdict("ask.signin", "{\"id\":" + id + ",\"text\":\"wren\",\"password\":\"p\",\"site\":\"evil.example\"}"));
+    uc::ParseResult bad = Parse("ask.signin", "{\"id\":" + id + ",\"text\":\"wren\",\"password\":\"se\\ncret\"}");
+    Check("ask.signin refusal never repeats the password", "refused|clean",
+          std::string(bad.message ? "accepted" : "refused") + "|" +
+              (bad.error.find("cret") == std::string::npos ? "clean" : "leaked"));
+    Check("ask.signin password too long", "refused",
+          Verdict("ask.signin", "{\"id\":" + id + ",\"text\":\"wren\",\"password\":\"" + std::string(300, 'a') + "\"}"));
   }
   // Site controls: per-site blocking toggle, Clear Browsing Data, Forget This Site.
   {
