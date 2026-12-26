@@ -41,6 +41,12 @@ const char* OutcomeName(Outcome outcome);
 // nothing (every other argument, scheme and file path is ignored).
 std::optional<std::string> LaunchLink(const std::string& argument);
 
+// The same, or a web page on this computer that the file manager opened with
+// Aureo: file:///<path> ending in .html, .htm or .xhtml, never one on another
+// computer. Only for what the system hands over: a website's own links to
+// files are refused by Chromium and never come here.
+std::optional<std::string> LaunchTarget(const std::string& argument);
+
 }  // namespace birch::core::peek
 
 #endif  // BIRCH_CORE_PEEK_H_

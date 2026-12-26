@@ -659,7 +659,7 @@ namespace birch::app {
 void Shell::OpenLinks(const std::vector<std::string>& links) {
   if (quitting_) return;
   for (const std::string& raw : links) {
-    std::optional<std::string> valid = core::peek::LaunchLink(raw);
+    std::optional<std::string> valid = core::peek::LaunchTarget(raw);
     if (!valid) continue;
     if (settings_.externalLinksOpenInMiniWindow) {
       OpenMini(*valid);
@@ -681,7 +681,7 @@ void Shell::OpenLinks(const std::vector<std::string>& links) {
 }
 
 ui::MiniWindow* Shell::OpenMini(const std::string& url) {
-  if (quitting_ || !core::peek::LaunchLink(url)) return nullptr;
+  if (quitting_ || !core::peek::LaunchTarget(url)) return nullptr;
   return CreateMini(main_window(), url);
 }
 

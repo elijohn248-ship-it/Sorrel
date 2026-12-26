@@ -33,7 +33,7 @@ std::vector<std::string> LinksIn(CefRefPtr<CefCommandLine> command_line) {
   std::vector<CefString> arguments;
   command_line->GetArguments(arguments);
   for (const CefString& argument : arguments) {
-    if (auto link = core::peek::LaunchLink(argument.ToString())) links.push_back(*link);
+    if (auto link = core::peek::LaunchTarget(argument.ToString())) links.push_back(*link);
   }
   return links;
 }

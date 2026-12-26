@@ -51,7 +51,7 @@ void FillSettings(const std::string& profile_dir, CefSettings* settings);
 // Links other apps hand Aureo: the http(s) addresses among this process's own
 // command-line arguments (a launch with a URL), and the handler for those of
 // later launches, which CEF forwards to the running Aureo (UI thread). Other
-// arguments are ignored (core::peek::LaunchLink).
+// arguments are ignored (core::peek::LaunchTarget).
 std::vector<std::string> LaunchLinks();
 void SetLinkHandler(std::function<void(const std::vector<std::string>&)> handler);
 

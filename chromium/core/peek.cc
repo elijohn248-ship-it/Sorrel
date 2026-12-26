@@ -99,4 +99,28 @@ std::optional<std::string> LaunchLink(const std::string& argument) {
   return argument;
 }
 
+std::optional<std::string> LaunchTarget(const std::string& argument) {
+  if (auto link = LaunchLink(argument)) return link;
+  if (argument.size() > 4096 || SchemeOf(argument) != "file") return std::nullopt;
+  for (unsigned char c : argument) {
+    if (c <= 0x20 || c == 0x7F || c == '\\') return std::nullopt;
+  }
+  // No host, and no second one hidden in the path (file:////server/...).
+  std::string rest = argument.substr(5);
+  if (rest.rfind("//localhost/", 0) == 0) rest.erase(2, 9);
+  if (rest.rfind("///", 0) != 0 || rest.rfind("////", 0) == 0) return std::nullopt;
+  std::string path = rest.substr(2, rest.find_first_of("?#") - 2);
+  if (path.find("%00") != std::string::npos) return std::nullopt;
+  for (char& c : path) {
+    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+  }
+  for (const std::string end : {".html", ".htm", ".xhtml"}) {
+    if (path.size() > end.size() + 1 && path.ends_with(end) &&
+        path[path.size() - end.size() - 1] != '/') {
+      return "file:" + rest;
+    }
+  }
+  return std::nullopt;
+}
+
 }  // namespace birch::core::peek

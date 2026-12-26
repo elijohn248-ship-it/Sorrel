@@ -97,6 +97,25 @@ std::vector<CaseOut> RunPeek(const Json& doc) {
                           "https://a.example/ x", "https://a.example/\n", "--flag", "about:blank"}) {
     Add(&out, std::string("extra: launch argument ignored: ") + bad, "<ignored>", launch(bad));
   }
+  // Local web pages from the file manager.
+  auto target = [](const std::string& a) {
+    auto link = peek::LaunchTarget(a);
+    return link ? *link : std::string("<ignored>");
+  };
+  for (const char* good : {"file:///home/x/my%20page.html", "file:///home/x/a.HTM",
+                           "file:///home/x/a.xhtml", "file:///home/x/a.html?b#c", "https://b.example/"}) {
+    Add(&out, std::string("extra: opened from outside: ") + good, good, target(good));
+  }
+  Add(&out, "extra: this computer by name", "file:///home/x/a.html",
+      target("file://localhost/home/x/a.html"));
+  for (const char* bad : {"file:///etc/passwd", "file:///etc/passwd?.html", "file:///etc/passwd#a.html",
+                          "file:///etc/passwd%00.html", "file://server/share/a.html",
+                          "file:////server/share/a.html", "file:///home/x/a.html/", "file:///home/x/.html",
+                          "file:///home/x/a.txt", "file:a.html", "file:///home/x/a b.html",
+                          "file:///\\server\\a.html", "/home/x/a.html", "javascript:a.html",
+                          "chrome-extension://a/b.html"}) {
+    Add(&out, std::string("extra: ignored from outside: ") + bad, "<ignored>", target(bad));
+  }
   Add(&out, "extra: over-long argument ignored", "<ignored>",
       launch("https://a.example/" + std::string(5000, 'a')));
   return out;

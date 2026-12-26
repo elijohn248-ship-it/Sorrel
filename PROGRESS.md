@@ -4,7 +4,7 @@ Snapshot from supplied documentation (latest recorded publication 2026-11-26). V
 
 ## Chromium: page tools, Ad Blocking, private window
 
-- **`cx-bug-fixes` (2026-12-26, from `main` f3574ab, local, not pushed or merged):** fifteen of the sixteen bugs of the 2026-12-26 bug check (BUGS.md); HTML files from the file manager wait for the owner's decision. New app test groups `windows`, `newpage`, `sitestorage`. All app test groups, unit and spec tests run on Linux. Windows not built. Owner check pending.
+- **`cx-bug-fixes` (2026-12-26, from `main` f3574ab, local, not pushed or merged):** the sixteen bugs of the 2026-12-26 bug check (BUGS.md); local HTML files open from the file manager (owner approved 2026-12-26). New app test groups `windows`, `newpage`, `sitestorage`. All app test groups, unit and spec tests run on Linux. Windows not built. Owner check pending.
 
 - **`cx-missing-features` (2026-12-26):** F11, F12 / Ctrl+Shift+I, New Folder and Edit Space Theme by command, link address on hover, Translate Page (opens Google Translate only when chosen; owner approved 2026-12-26; not in private windows), spell check with a shipped dictionary (owner approved), smartcard message, Settings ▸ Ad Blocking, the full private window. Passwords and form filling are a design only: `docs/chromium-passwords-design.md`, waiting for the owner's decisions. Tests: `run_tests.py --only pagetools,clientcert` and the updated groups. Windows not built. Owner check pending.
 

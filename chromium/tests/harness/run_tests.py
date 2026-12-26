@@ -19,6 +19,7 @@ import argparse
 import json
 import math
 import os
+import pathlib
 import re
 import secrets
 import shutil
@@ -2029,9 +2030,21 @@ def test_handoff():
         rc3 = None
         if wait_marker(proc, proc.birch_log, "handoff: ready for tab launch", timeout=60):
             rc3 = launch_url(third, "third")
+        if wait_marker(proc, proc.birch_log, "handoff: ready for file launch", timeout=60):
+            launch_url(pathlib.Path(folder, "secret.txt").as_uri(), "text")
+            launch_url(page, "file")
         return {"second": rc2, "third": rc3}
 
-    run = run_app("handoff", {"BIRCH_TEST": "handoff"}, 180,
+    # A name with a space, as the file manager passes it (%20).
+    folder = os.path.join(scratch, "my files")
+    os.makedirs(folder)
+    with open(os.path.join(folder, "secret.txt"), "w") as f:
+        f.write("secret")
+    with open(os.path.join(folder, "local page.html"), "w") as f:
+        f.write("<!doctype html><title>local page</title><script>document.title += ' ran'</script>")
+    page = pathlib.Path(folder, "local page.html").as_uri()
+
+    run = run_app("handoff", {"BIRCH_TEST": "handoff", "BIRCH_FILE": page}, 240,
                   marker="handoff: ready for second launch", during=drive_handoffs,
                   args=[first], home=home, scratch=scratch)
     exits = run.get("during") or {}
