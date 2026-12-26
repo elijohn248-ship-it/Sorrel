@@ -137,9 +137,12 @@ BIRCH_TEST_SCENARIO(pagefull) {
   LoadStep("leaving the page", M, Site("a") + "/page2.html",
            [](const std::string& u) { return EndsWith(u, "/page2.html"); });
   Restored("navigation");
+  EnterFull("fullF11");
+  Then("F11", [] { M()->RunCommand("window.fullscreen"); });
+  Restored("F11");
   Then("entered each time", [] {
-    Expect("pagefull", "it filled the screen every time", "whole screen on|whole screen on|whole screen on",
-           Value("full2") + "|" + Value("full3") + "|" + Value("full4"));
+    Expect("pagefull", "it filled the screen every time", "whole screen on|whole screen on|whole screen on|whole screen on",
+           Value("fullF11") + "|" + Value("full2") + "|" + Value("full3") + "|" + Value("full4"));
     M()->RunCommand("sidebar.toggle");
   });
   Sleep(900);

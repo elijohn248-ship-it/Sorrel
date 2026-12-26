@@ -19,6 +19,49 @@ namespace {
 
 const char kArea[] = "pagetools";
 ui::MainWindow* M() { return Main(); }
+bool Has(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
+
+// Asks for a page's text box, then for the harness's real keys in it (Chromium
+// only checks what a person types).
+void TypeHere(std::function<ui::MainWindow*()> w, const std::string& key) {
+  EvalStep("a text box", w, key,
+           "(function(){var t=document.createElement('textarea');t.id='t';t.lang='en-US';t.style.cssText="
+           "'position:fixed;left:40px;top:120px;width:600px;height:120px;font:28px sans-serif';"
+           "document.body.appendChild(t);t.focus();t.oninput=function(){if(/it\\. $/.test(t.value))document.title='typed'};"
+           "return document.activeElement.id})()", true);
+  Then("type", [w, key] {
+    const CefRect c = w()->cef_window()->GetClientAreaBoundsInScreen();
+    CefPoint at(0, 0);
+    SelectedPage(w())->view()->ConvertPointToWindow(at);
+    platform::Log("pagetools: type " + key + " at " + std::to_string(c.x + at.x + 60) + "," +
+                  std::to_string(c.y + at.y + 200));
+  });
+  Do("the harness typed", [] {}, [w] { return SelectedPage(w())->title() == "typed"; }, 20000);
+  Sleep(1500);
+}
+
+// The rows of the right-click menu over the misspelt "speling" of TypeHere.
+void SpellingMenu(std::function<ui::MainWindow*()> w, std::function<void(const std::string&)> check) {
+  Do("right-click the wrong word",
+     [w] {
+       SelectedPage(w())->ForgetMenuForTest();
+       for (const char* type : {"mousePressed", "mouseReleased"}) {
+         CefRefPtr<CefDictionaryValue> p = CefDictionaryValue::Create();
+         p->SetString("type", type);
+         p->SetInt("x", 340);
+         p->SetInt("y", 140);
+         p->SetString("button", "right");
+         p->SetInt("clickCount", 1);
+         SelectedPage(w())->DevToolsForTest("Input.dispatchMouseEvent", p, [](bool, const std::string&) {});
+       }
+     },
+     [w] { return !SelectedPage(w())->MenuForTest().empty(); }, 8000);
+  Then("its rows", [w, check] {
+    platform::Log("pagetools: menu " + SelectedPage(w())->MenuForTest());
+    check("|" + SelectedPage(w())->MenuForTest() + "|");
+    SelectedPage(w())->ChooseMenuForTest("");
+  });
+}
 
 std::string At(const std::string& host, const std::string& path) {
   return "http://" + host + ":" + HttpPort() + path;
@@ -121,26 +164,17 @@ BIRCH_TEST_SCENARIO(pagetools) {
 
   // ---- spell check ----
   Visit("a page to write in", M, Site("a") + "/page1.html");
-  EvalStep("a text box", M, "box",
-           "(function(){var t=document.createElement('textarea');t.id='t';t.lang='en-US';t.style.cssText="
-           "'position:fixed;left:40px;top:120px;width:600px;height:120px;font:28px sans-serif';"
-           "document.body.appendChild(t);t.focus();t.oninput=function(){if(/it\\. $/.test(t.value))document.title='typed'};"
-           "return document.activeElement.id})()", true);
-  // The harness types with real keys here (Chromium checks what a person
-  // types), then a right-click asks for suggestions.
-  Then("type", [] {
-    const CefRect c = M()->cef_window()->GetClientAreaBoundsInScreen();
-    CefPoint at(0, 0);
-    SelectedPage(M())->view()->ConvertPointToWindow(at);
-    platform::Log("pagetools: type at " + std::to_string(c.x + at.x + 60) + "," + std::to_string(c.y + at.y + 200));
-  });
-  Do("the harness typed", [] {}, [] { return SelectedPage(M())->title() == "typed"; }, 20000);
-  Sleep(1500);
+  TypeHere(M, "box");
   Then("spelling", [] {
     Expect(kArea, "the shipped dictionary is in place", "yes", YesNo(engine::SpellingReady()));
     platform::Log("pagetools: shot spelling");
   });
   Sleep(3000);
+
+  SpellingMenu(M, [](const std::string& rows) {
+    Expect(kArea, "right-click offers the right spelling and the dictionary", "yes yes",
+           YesNo(Has(rows, "|spelling|")) + " " + YesNo(Has(rows, "ictionary")));
+  });
 
   // ---- sites with JavaScript off ----
   Visit("before: a script site", M, Site("js") + Storage("jsa"));
@@ -162,6 +196,14 @@ BIRCH_TEST_SCENARIO(pagetools) {
      [P] { return Settled(SelectedPage(P())); });
   Sleep(500);
   EvalStep("private", P, "js4", kRan);
+  Do("a private page to write in", [P] { P()->NewTab(Site("other") + "/page1.html", true); },
+     [P] { return Settled(SelectedPage(P())); });
+  Sleep(500);
+  TypeHere(P, "private box");
+  SpellingMenu(P, [](const std::string& rows) {
+    Expect(kArea, "a private window offers the spelling, never the dictionary", "yes no",
+           YesNo(Has(rows, "|spelling|")) + " " + YesNo(Has(rows, "ictionary")));
+  });
   Then("private refusals", [P] {
     Expect(kArea, "no folder in a private window", "no", YesNo(P()->RunCommand("folder.new")));
     Expect(kArea, "no theme in a private window", "no", YesNo(P()->RunCommand("theme.edit")));

@@ -674,15 +674,23 @@ def test_pagetools():
     window's address is nowhere on disk; the shipped dictionary is in place."""
     shots = {}
 
+    def write(proc, box):
+        """Real keys into the page's text box, once the app says where it is."""
+        if not wait_marker(proc, proc.birch_log, f"pagetools: type {box} at", timeout=60):
+            return
+        time.sleep(0.3)
+        with open(proc.birch_log, encoding="utf-8") as f:
+            x, y = re.search(rf"pagetools: type {box} at (\d+),(\d+)", f.read()).groups()
+        for args in (["mousemove", x, y, "click", "1"],
+                     ["type", "--delay", "40", "This sentence has a speling mistaek in it. "]):
+            subprocess.run(["xdotool", *args], check=True, timeout=15)
+
     def capture(proc):
         for name in ("link", "spelling", "devtools"):
-            if name == "spelling" and wait_marker(proc, proc.birch_log, "pagetools: type at", timeout=60):
-                time.sleep(0.3)
-                with open(proc.birch_log, encoding="utf-8") as f:
-                    x, y = re.search(r"pagetools: type at (\d+),(\d+)", f.read()).groups()
-                for args in (["mousemove", x, y, "click", "1"],
-                             ["type", "--delay", "40", "This sentence has a speling mistaek in it. "]):
-                    subprocess.run(["xdotool", *args], check=True, timeout=15)
+            if name == "spelling":
+                write(proc, "box")
+            elif name == "devtools":
+                write(proc, "private box")
             if wait_marker(proc, proc.birch_log, f"pagetools: shot {name}", timeout=120):
                 time.sleep(0.5)
                 shots[name] = screenshot(os.path.abspath(os.path.join(A.out, f"pagetools-{name}-{A.platform}.png")))
