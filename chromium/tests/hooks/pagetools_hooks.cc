@@ -258,15 +258,19 @@ BIRCH_TEST_SCENARIO(pagetools) {
   });
 
   // ---- developer tools, left open for the quit ----
+  EvalStep("a session cookie", M, "login0",
+           "(document.cookie='birchLogin=1; Path=/; SameSite=Lax',document.cookie.includes('birchLogin=1'))");
   Do("press F12", [] { M()->HandleStroke("f12"); },
      [] { return SelectedPage(M()) && SelectedPage(M())->HasDevTools(); }, 10000);
   Sleep(1500);  // its window is up
   Do("press F12 again", [] { M()->HandleStroke("f12"); },
      [] { return SelectedPage(M()) && !SelectedPage(M())->HasDevTools(); }, 10000);
   Sleep(1500);  // ...and gone
+  EvalStep("the session cookie afterwards", M, "login1", "document.cookie.includes('birchLogin=1')");
   Do("Ctrl+Shift+I", [] { M()->HandleStroke("ctrl+shift+i"); },
      [] { return SelectedPage(M()) && SelectedPage(M())->HasDevTools(); }, 10000);
   Then("developer tools", [] {
+    Expect(kArea, "closing them keeps session cookies", "true|true", Value("login0") + "|" + Value("login1"));
     Expect(kArea, "F12 opens and closes them; Ctrl+Shift+I opens them", "yes",
            YesNo(SelectedPage(M())->HasDevTools()));
     platform::Log("pagetools: shot devtools");

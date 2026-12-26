@@ -78,6 +78,8 @@ class SettingsHost {
       ShortcutOp op, const std::string& command, const std::string& stroke) = 0;
   virtual platform::DefaultBrowserInfo SettingsDefaultBrowser() = 0;
   virtual std::string SettingsMakeDefaultBrowser() = 0;
+  virtual void SettingsDrmStatus(bool* enabled, bool* restart_required, std::string* status) = 0;
+  virtual std::string SettingsSetDrm(bool enabled) = 0;
   // The page starts/stops recording a key press: accelerators off/on.
   virtual void SettingsRecording(bool on) = 0;
   // The card closed from the keyboard: give the keyboard back to the page.

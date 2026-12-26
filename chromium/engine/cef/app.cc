@@ -8,6 +8,7 @@
 #include "engine/cef/internal.h"
 #include "engine/engine.h"
 #include "engine/extensions/bundled.h"
+#include "engine/media/media.h"
 #include "engine/privacy/privacy.h"
 #include "engine/spelling.h"
 #include "platform/platform.h"
@@ -58,6 +59,7 @@ class BirchApp : public CefApp, public CefBrowserProcessHandler {
       return;  // sub-processes get their switches from the browser process
     }
     privacy::ApplySwitches(command_line);
+    media::ApplyMediaSwitches(command_line);
     // A website's sign-in goes to the page's client (Page::Client::
     // GetAuthCredentials) instead of Chrome's own prompt, which has no place
     // in Aureo's windows and only ended in an error.
@@ -186,6 +188,7 @@ void FillSettings(const std::string& profile_dir, CefSettings* settings) {
   core::MakeDirectories(root);
   CefString(&settings->root_cache_path) = root;
   InstallSpellingDictionary(root);
+  media::PrepareBeforeCefInit(profile_dir, root);
   // Test runs keep site data in memory unless a test needs the on-disk
   // profile as a positive control (BIRCH_PERSIST=1). Everything stays inside
   // BIRCH_HOME either way.

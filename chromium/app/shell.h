@@ -75,6 +75,7 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   void SetAutomaticUpdateChecks(bool enabled) override;
   // The Settings window (ui/settings/): saved to settings.json and applied now.
   std::string ChangeSettingBool(const std::string& name, bool value) override;
+  std::string ChangeSettingDrm(bool enabled) override;
   std::string ChangeSettingNumber(const std::string& name, double value) override;
   std::string ChangeSearchEngine(const std::string& name, const std::string& tmpl) override;
   std::string ChangeFallbackBrowser(const std::string& name) override;

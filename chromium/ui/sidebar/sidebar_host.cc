@@ -307,6 +307,7 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kSettingsHistory:
     case uc::Kind::kSettingsEmptyCache:
     case uc::Kind::kSettingsDefaultBrowser:
+    case uc::Kind::kSettingsDrm:
     case uc::Kind::kWebsiteDataList:
     case uc::Kind::kWebsiteDataRemove:
     case uc::Kind::kShortcutSet:

@@ -173,6 +173,12 @@ class SyncSession : public CefClient,
       window_->Close();
     }
   }
+  // Alloy, as every other browser of Aureo's. In Chrome style this would be the
+  // normal profile's only Chrome window, and Chromium deletes a profile's
+  // session cookies when its last one closes (SessionDataService): people were
+  // signed out of sites whenever a sync finished.
+  cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_ALLOY; }
+  cef_runtime_style_t GetWindowRuntimeStyle() override { return CEF_RUNTIME_STYLE_ALLOY; }
   void OnWindowDestroyed(CefRefPtr<CefWindow>) override { window_ = nullptr; }
   bool IsFrameless(CefRefPtr<CefWindow>) override { return true; }
   bool CanResize(CefRefPtr<CefWindow>) override { return false; }

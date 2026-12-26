@@ -203,6 +203,10 @@ BIRCH_TEST_SCENARIO(sitecontrols) {
   Visit("normal: fixture page", M, Site("a") + "/page1.html");
   SidebarEvalStep("normal: toggle shows blocking on", M, "n_on", BlockUi(on_label));
   EvalStep("normal: ad blocked (uBlock Origin Lite)", M, "n_ad0", FetchExpr(kAd, kAdPath));
+  // Telling uBlock Origin Lite uses a hidden window. Closing it must not end
+  // the sign-ins that last until quit (session cookies).
+  EvalStep("normal: a session cookie", M, "n_login0",
+           "(document.cookie='birchLogin=1; Path=/; SameSite=Lax',document.cookie.includes('birchLogin=1'))");
   SidebarClickStep("normal: turn blocking off from the sidebar", M, "n_click", "#site-block");
   Do("uBlock Origin Lite answered", [] {}, [] {
     return app::Shell::Get().settings().blockingSitesSync == "done" &&
@@ -233,7 +237,11 @@ BIRCH_TEST_SCENARIO(sitecontrols) {
   Reloaded(M);
   SidebarEvalStep("normal: toggle shows on again", M, "n_on2", BlockUi(on_label));
   EvalStep("normal: ad blocked again", M, "n_ad2", FetchExpr(kAd, kAdPath));
+  Sleep(1500);  // Chromium's clean-up would follow the window's closing
+  EvalStep("normal: the session cookie afterwards", M, "n_login1", "document.cookie.includes('birchLogin=1')");
   Then("normal back on", [] {
+    Expect("sitecontrols", "normal: session cookies survive uBlock Origin Lite's sync", "true|true",
+           Value("n_login0") + "|" + Value("n_login1"));
     Expect("sitecontrols", "normal: toggle reads on again", on_label, Value("n_on2").substr(0, on_label.size()));
     Expect("sitecontrols", "normal: uBlock Origin Lite blocks again", "blocked", Value("n_ad2"));
     Expect("sitecontrols", "normal: removed from settings.json", "none", SavedOff());

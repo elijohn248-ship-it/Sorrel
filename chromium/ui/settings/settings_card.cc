@@ -160,6 +160,7 @@ void SettingsCard::Send() {
   view.default_browser_supported = def.supported;
   view.is_default_browser = def.is_default;
   view.default_browser_name = def.current;
+  host_->SettingsDrmStatus(&view.drm_enabled, &view.drm_restart_required, &view.drm_status);
   Deliver("settings.state", se::SettingsStateJson(view));
 }
 
@@ -321,6 +322,12 @@ void SettingsCard::OnUiMessage(const uc::Message& m) {
       host_->SettingsUpdateAutomatic(m.enabled);
       Send();
       break;
+    case uc::Kind::kSettingsDrm: {
+      const std::string error = host_->SettingsSetDrm(m.enabled);
+      Say("drm", error, false);
+      Send();
+      break;
+    }
     case uc::Kind::kShortcutRecord:
       if (m.enabled != recording_) {
         recording_ = m.enabled;

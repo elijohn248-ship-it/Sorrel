@@ -702,11 +702,19 @@ def test_pagetools():
         240, marker="pagetools: shot link", during=capture)
     hits, files = scan(run["home"], ["jspriv.example"])
     seen = [r for r in server_requests() if r["host"] == "jspriv.example"]
-    ok = passed(run) and not hits and seen and len(shots) == 3
+    # Quit with developer tools open: the setting that spares session cookies
+    # while they are (page.cc DevToolsOpened) must not outlive them.
+    startup = []
+    for d, _, names in os.walk(run["home"]):
+        if "Preferences" in names:
+            with open(os.path.join(d, "Preferences"), encoding="utf-8") as f:
+                startup.append(json.load(f).get("session", {}).get("restore_on_startup"))
+    ok = passed(run) and not hits and seen and len(shots) == 3 and startup and 1 not in startup
     record("page tools: full screen, developer tools, link address, folder and theme, translation, "
            "spell check, scripts off, YouTube", "PASS" if ok else "FAIL",
            check_lines(run) + [f"profile files: {files}; naming the private page: {hits}",
-                               f"private page requests seen by the server: {len(seen)}", f"screenshots: {shots}"])
+                               f"private page requests seen by the server: {len(seen)}", f"screenshots: {shots}",
+                               f"saved start-up setting, 1 would keep session cookies after a quit: {startup}"])
 
 
 def test_privacy():
