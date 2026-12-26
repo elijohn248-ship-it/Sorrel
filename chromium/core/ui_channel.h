@@ -135,6 +135,7 @@ enum class Kind {
   kSettingsHistory,     // settings.history {}       open the history (Library)
   kSettingsEmptyCache,  // settings.cache.empty {}   empty the HTTP cache
   kSettingsDefaultBrowser,  // settings.defaultbrowser {} open OS default-browser setting
+  kSettingsDrm,             // settings.drm    {enabled}  Play DRM-controlled content (Widevine)
   kShortcutSet,       // shortcut.set    {command, stroke}    (::target = command id, ::text = one stroke or "")
   kShortcutReset,     // shortcut.reset  {command}            (::target)
   kShortcutResetAll,  // shortcut.resetall {}

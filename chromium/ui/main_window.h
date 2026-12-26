@@ -89,6 +89,7 @@ class WindowHost {
   // The Settings window (ui/settings/): each returns "" once the change is
   // saved (settings.json) and applied everywhere, else a sentence saying why not.
   virtual std::string ChangeSettingBool(const std::string& name, bool value) = 0;
+  virtual std::string ChangeSettingDrm(bool enabled) = 0;
   virtual std::string ChangeSettingNumber(const std::string& name, double value) = 0;
   virtual std::string ChangeSearchEngine(const std::string& name, const std::string& tmpl) = 0;
   virtual std::string ChangeFallbackBrowser(const std::string& name) = 0;
@@ -502,6 +503,8 @@ class MainWindow : public CefWindowDelegate,
                                                             const std::string& stroke) override;
   platform::DefaultBrowserInfo SettingsDefaultBrowser() override;
   std::string SettingsMakeDefaultBrowser() override;
+  void SettingsDrmStatus(bool* enabled, bool* restart_required, std::string* status) override;
+  std::string SettingsSetDrm(bool enabled) override;
   void SettingsRecording(bool on) override;
   void SettingsGiveBack() override { CancelAddress(); }
   void SettingsPieceClosed() override { if (closing_window_ && window_ && !destroyed_) window_->Close(); }

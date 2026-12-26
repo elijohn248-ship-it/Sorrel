@@ -403,6 +403,14 @@
     $("blocking-more").hidden = !msg.ubol;
   }
 
+  function renderDrm(info) {
+    const toggle = $("drm-toggle");
+    const status = $("drm-status");
+    if (!toggle || !status) return;
+    toggle.checked = Boolean(info && info.enabled);
+    status.textContent = info && info.status ? String(info.status) : "";
+  }
+
   function renderDefaultBrowser(info) {
     const row = $("default-browser-row");
     const status = $("default-browser-status");
@@ -609,6 +617,7 @@
     renderScripts(msg.scriptsBlocked || []);
     renderUpdate(msg.update);
     renderDefaultBrowser(msg.defaultBrowser);
+    renderDrm(msg.drm);
     renderStorage(msg);
     renderStatus(msg.message);
     renderShortcuts(msg.shortcuts || []);
@@ -965,6 +974,7 @@
   tokenField("scripts-add", "scriptsBlockedSites", "scriptsBlocked");
 
   $("zoom-reset").addEventListener("click", () => Birch.send("settings.zoom.resetall", {}));
+  $("drm-toggle").addEventListener("change", (e) => Birch.send("settings.drm", { enabled: e.target.checked }));
   $("update-auto").addEventListener("change", (e) => Birch.send("update.automatic", { enabled: e.target.checked }));
   $("update-check").addEventListener("click", () => Birch.send("update.check", {}));
   $("update-install").addEventListener("click", () => Birch.send("update.install", {}));

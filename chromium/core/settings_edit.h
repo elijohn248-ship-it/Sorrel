@@ -101,6 +101,9 @@ struct SettingsView {
   bool default_browser_supported = true;
   bool is_default_browser = false;
   std::string default_browser_name;
+  bool drm_enabled = false;
+  bool drm_restart_required = false;
+  std::string drm_status;
 };
 std::string SettingsStateJson(const SettingsView& view);
 std::string WebsiteDataStateJson(bool loading, bool removing,
