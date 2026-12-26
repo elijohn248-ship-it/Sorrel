@@ -883,6 +883,24 @@ def test_library():
            "PASS" if ok else "FAIL", ev)
 
 
+def test_everyday():
+    """Background tabs, the row menu, the download ring, notices, long file
+    names, zoom keys, a page's dialogs by keyboard and Ctrl+N in a private
+    window (everyday_hooks.cc), with real key presses. The saved file is also
+    looked at from outside."""
+    scratch, home = new_home()
+    downloads = os.path.join(scratch, "Downloads")
+    run = run_app("everyday", {"BIRCH_TEST": "everyday", "BIRCH_DOWNLOADS": downloads},
+                  200, home=home, scratch=scratch, marker="everyday: press ctrl+KP_0",
+                  during=lambda _p: subprocess.run(["xdotool", "key", "ctrl+KP_0"], timeout=5).returncode)
+    files = sorted(os.listdir(downloads)) if os.path.isdir(downloads) else []
+    ok = passed(run) and len(files) == 1 and files[0].endswith(".tar.gz") and len(files[0]) == 200
+    record("everyday: background tabs, menus, notices, file names, zoom and dialog keys, Ctrl+N",
+           "PASS" if ok else "FAIL",
+           check_lines(run) + [f"files in the scratch Downloads folder: {[(f[:8], f[-10:], len(f)) for f in files]}",
+                               f"exit={run['exit']} clean={run['clean_exit']}"])
+
+
 def test_downloadfx():
     """The Mac's download feedback (downloadfx_hooks.cc): the file icon's
     flight to the Library button, the strip and ring waiting for it, Reduce
@@ -1224,7 +1242,7 @@ def test_settings():
     ev.append(f"page screenshots: {len(shots)}/{len(wanted)}")
     ok = (passed(run) and passed(run2) and values_ok and same_fields and keys_ok and zooms_ok and plain == ["/page2.html"]
           and cache1 and cache2 and run["clean_exit"] and run2["clean_exit"])
-    record("Settings window (the Mac's nine pages and search driven through the page; default zoom, Ctrl+0, "
+    record("Settings window (the Mac's ten pages and search driven through the page; default zoom, Ctrl+0, "
            "Reset All, minimum font size; remap, conflicts, reset; invalid values; private window; saved and "
            "applied again after a relaunch)", "PASS" if ok else "FAIL", ev)
 
@@ -1761,6 +1779,39 @@ def test_zip():
            "PASS" if ok else "FAIL", ev)
 
 
+def test_suspects():
+    """Open suspicions (suspects_hooks.cc, BUGS.md): every check states the
+    wanted behaviour, so this fails while a bug is open. Runs only when named."""
+    scratch, home = new_home()
+    downloads = os.path.join(scratch, "Downloads")
+    run = run_app("suspects", {"BIRCH_TEST": "suspects", "BIRCH_DOWNLOADS": downloads},
+                  240, home=home, scratch=scratch)
+    files = {f: os.path.getsize(os.path.join(downloads, f))
+             for f in (sorted(os.listdir(downloads)) if os.path.isdir(downloads) else [])}
+    saved = [n for n in files if n.startswith(("same", "slow"))]
+    record("suspects: media sleep, crash reload, last tab, focused window, same-name downloads",
+           "PASS" if passed(run) and len(saved) == 4 else "FAIL",
+           check_lines(run) + grep(run, "suspects: note") + grep(run, "download:") + grep(run, "asks:")
+           + [f"files: {files}", f"exit={run['exit']} clean={run['clean_exit']}"])
+    os.remove(os.path.join(scratch, "app.log"))  # the next launch appends to it
+    again = run_app("suspectsrestore", {"BIRCH_TEST": "suspectsrestore"}, 90, home=home, scratch=scratch)
+    record("suspects: relaunch gives the focus back to the window that had it",
+           "PASS" if passed(again) else "FAIL", check_lines(again))
+
+    scratch, home = new_home()
+    with open(os.path.join(home, "history.json"), "w") as f:
+        f.write('{"broken history": ')
+    run = run_app("suspectsprivate", {"BIRCH_TEST": "suspectsprivate"}, 90, home=home, scratch=scratch)
+    with open(os.path.join(home, "history.json")) as f:
+        now = f.read(200)
+    kept = [f for f in os.listdir(home) if f.startswith("history.") and f != "history.json"]
+    record("suspects: an unreadable history.json is kept aside", "PASS" if kept else "FAIL",
+           grep(run, "library:") + [f"history.json now: {now!r}", f"copies: {kept}"])
+    record("suspects: closing the last normal window leaves private windows open",
+           "FAIL" if any(line.startswith("app: shutdown (last window closed)") for line in run["lines"]) else "PASS",
+           grep(run, "suspects:") + grep(run, "app:"))
+
+
 def main():
     global A, WORK
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -1824,6 +1875,8 @@ def main():
             test_clear()
         if want("library"):
             test_library()
+        if want("everyday"):
+            test_everyday()
         if want("downloadfx"):
             test_downloadfx()
         if want("peek"):
@@ -1858,6 +1911,8 @@ def main():
             test_sandbox()
         if want("zip"):
             test_zip()
+        if "suspects" in only:
+            test_suspects()
     finally:
         server.terminate()
     with open(os.path.join(A.out, "results.json"), "w") as f:

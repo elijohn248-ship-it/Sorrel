@@ -37,7 +37,9 @@ class FnTask : public CefTask {
 
 void MainWindow::OpenLinkInNewTab(const std::string& url, bool foreground) {
   // From a private window: a tab of that same window, never a normal one.
-  NewTab(url, foreground);
+  const std::string id = NewTab(url, foreground);
+  // As the Mac's: the page is on its way before the tab is ever selected.
+  if (!foreground && !id.empty()) LoadInBackground(id);
 }
 
 void MainWindow::PeekNewTab(const std::string& url, bool foreground) {

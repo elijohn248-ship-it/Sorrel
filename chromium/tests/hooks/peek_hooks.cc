@@ -16,10 +16,9 @@
 //  * expanding (strip button, Ctrl+O as a command and as a stroke) makes a tab
 //    holding the very same live page;
 //  * target=_blank links to another site preview, to the same site open a tab;
-//  * a private window never previews (the link just navigates, its page
-//    stays private: cookie and storage markers the harness looks for on
-//    disk), and Ctrl-click opens another private window, never a tab of
-//    the normal store; in a normal window Ctrl-click is a background tab;
+//  * a private window previews in its own storage (cookie and storage markers
+//    the harness looks for on disk), and Ctrl-click there adds a background
+//    tab to that same window, never to the normal store; in a normal window Ctrl-click is a background tab;
 //  * a click on a History row opens that page in a new tab;
 //  * the link the harness launched Aureo with is a mini window (small, no
 //    sidebar, its own page), "Open in Aureo" moves the live page into a tab;

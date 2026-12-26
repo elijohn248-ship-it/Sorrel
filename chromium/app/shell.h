@@ -58,8 +58,7 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   core::Store& store() { return *store_; }
   // The first normal window (nullptr when none is open).
   ui::MainWindow* main_window() const;
-  // |url|: a private window opened by a Ctrl/middle-click in another one
-  // (empty: the usual empty window that asks for an address).
+  // |url|: its first tab (empty: the usual empty window that asks for an address).
   ui::MainWindow* OpenPrivate(const std::string& url = std::string());
   ui::MainWindow* OpenNormal();
   std::vector<ui::MainWindow*> windows() const;

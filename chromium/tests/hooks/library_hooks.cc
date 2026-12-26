@@ -195,7 +195,7 @@ BIRCH_TEST_SCENARIO(library) {
            YesNo(p1 && core::NowSeconds() - p1->last < 120));
   });
   LoadStep("an error page", M, "http://127.0.0.1:1/refused",
-           [](const std::string& u) { return StartsWith(u, "aureo:"); });
+           [](const std::string& u) { return StartsWith(u, "aureo://error"); });
   Sleep(500);
   Then("error page not recorded", [] {
     Expect("library", "a failed load leaves no history entry", "2",

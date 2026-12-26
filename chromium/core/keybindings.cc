@@ -101,8 +101,11 @@ const Keybindings::Defaults& Keybindings::MacDefaults() {
 //   space.1..9          Alt+1..9     (the Mac's Ctrl+1..9)
 //   tab.select.1..9     Ctrl+1..9    (the Mac's Cmd+1..9)
 //   split.*             Alt+= Alt+- Alt+] Alt+[, and also the Mac's Control+Shift
-//                       strokes as Ctrl+Shift+= - ] [ (prompt 8: the owner's
+//                       strokes as Ctrl+Shift+- ] [ (prompt 8: the owner's
 //                       mapping; both work, neither is taken by a web page)
+//   view.zoom*          Ctrl+= - 0, and the number pad's + - 0. Ctrl+Shift+=
+//                       zooms in too (it types Ctrl and + on most keyboards),
+//                       so split.add has Alt+= alone (owner, 2026-12-26)
 //   find.*              Ctrl+F / Ctrl+G / Ctrl+Shift+G, and F3 / Shift+F3 as in other PC browsers
 //   folder.new          Ctrl+Shift+F, downloads Ctrl+J, history Ctrl+H
 //   window.fullscreen   F11; page.devTools F12 and Ctrl+Shift+I, as in every PC browser
@@ -124,7 +127,8 @@ const Keybindings::Defaults& Keybindings::PcDefaults() {
         {"ctrl+s", "sidebar.toggle"}, {"ctrl+f", "find.show"},
         {"ctrl+g", "find.next"}, {"ctrl+shift+g", "find.previous"},
         {"f3", "find.next"}, {"shift+f3", "find.previous"},
-        {"ctrl+=", "view.zoomIn"}, {"ctrl+-", "view.zoomOut"},
+        {"ctrl+=", "view.zoomIn"}, {"ctrl+shift+=", "view.zoomIn"},
+        {"ctrl++", "view.zoomIn"}, {"ctrl+-", "view.zoomOut"},
         {"ctrl+0", "view.zoomReset"}, {"alt+pagedown", "space.next"},
         {"alt+pageup", "space.previous"}, {"ctrl+o", "mini.expand"},
         {"ctrl+n", "window.new"}, {"ctrl+shift+w", "window.close"},
@@ -133,8 +137,8 @@ const Keybindings::Defaults& Keybindings::PcDefaults() {
         {"ctrl+h", "history.show"}, {"ctrl+shift+delete", "data.clearRecent"},
         {"ctrl+,", "settings.open"}, {"alt+=", "split.add"},
         {"alt+-", "split.separate"}, {"alt+]", "split.focusNext"},
-        {"alt+[", "split.focusPrevious"}, {"ctrl+shift+=", "split.add"},
-        {"ctrl+shift+-", "split.separate"}, {"ctrl+shift+]", "split.focusNext"},
+        {"alt+[", "split.focusPrevious"}, {"ctrl+shift+-", "split.separate"},
+        {"ctrl+shift+]", "split.focusNext"},
         {"ctrl+shift+[", "split.focusPrevious"},
         {"f11", "window.fullscreen"}, {"f12", "page.devTools"},
         {"ctrl+shift+i", "page.devTools"}});

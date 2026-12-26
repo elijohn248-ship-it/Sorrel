@@ -4,7 +4,7 @@
 // the UI channel; results are read from the app's live settings, the files on
 // disk, the pages' DOM and Chromium's own zoom.
 //
-//  * the Mac's nine pages in its order and names; arrow keys move through
+//  * the Mac's ten pages in its order and names; arrow keys move through
 //    them; searching filters the pages as the Mac's does (every word,
 //    ignoring case and accents), marks matching rows, shows "No Results",
 //    and Esc in the field clears it;
@@ -251,20 +251,20 @@ BIRCH_TEST_SCENARIO(settings) {
       "document.getElementById('website-permissions').children.length+'|'+document.getElementById('website-permissions').dataset.reserved})()");
   Then("check the first look", [] {
     Expect("settings", "Ctrl+, opens the card", "yes", YesNo(Card() && Card()->is_open()));
-    Expect("settings", "a dialog on General; the Mac's nine pages in its order and names; an empty reserved permissions place",
-           "dialog|General|General,Privacy & Security,Websites,Tabs,Sidebar,Memory & Storage,Extensions,Keyboard Shortcuts,Updates|General|0|website-permissions",
+    Expect("settings", "a dialog on General; the Mac's ten pages in its order and names; an empty reserved permissions place",
+           "dialog|General|General,Ad Blocking,Privacy & Security,Websites,Tabs,Sidebar,Memory & Storage,Extensions,Keyboard Shortcuts,Updates|General|0|website-permissions",
            Value("look"));
   });
   // Arrow keys move through the pages (the Mac's sidebar list).
   Dom("arrow down from General", "arrow",
       "(function(){document.getElementById('card').focus();document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));"
       "return document.querySelector('#list .item[aria-selected=true]').dataset.section+'|'+(document.activeElement.dataset.section||'none')+'|'+document.getElementById('title').textContent})()");
-  Wait("the app heard the page change", [] { return Card() && Card()->section() == "privacy"; });
+  Wait("the app heard the page change", [] { return Card() && Card()->section() == "blocking"; });
   Dom("arrow up again", "arrowup",
       "(function(){document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true,cancelable:true}));"
       "return document.querySelector('#list .item[aria-selected=true]').dataset.section})()");
   Then("check the arrow keys", [] {
-    Expect("settings", "ArrowDown selects and focuses Privacy & Security, and the header follows", "privacy|privacy|Privacy & Security", Value("arrow"));
+    Expect("settings", "ArrowDown selects and focuses Ad Blocking, and the header follows", "blocking|blocking|Ad Blocking", Value("arrow"));
     Expect("settings", "ArrowUp goes back to General", "general", Value("arrowup"));
   });
   // Search: the Mac's matching (every word, ignoring case and accents).
@@ -280,7 +280,7 @@ BIRCH_TEST_SCENARIO(settings) {
     Expect("settings", "every word must match, ignoring case and accents",
            "Privacy & Security|privacy|Remove tracking codes from links|Privacy & Security|false", Value("words"));
     Expect("settings", "no page matches: none listed, the page stays, No Results shows", "|privacy||Privacy & Security|true", Value("nothing"));
-    Expect("settings", "Esc empties the field and every page is back; the card stays open", "|9|true", Value("escsearch"));
+    Expect("settings", "Esc empties the field and every page is back; the card stays open", "|10|true", Value("escsearch"));
     Expect("settings", "...still open", "yes", YesNo(Card() && Card()->is_open()));
   });
   Page("general");
@@ -577,7 +577,7 @@ BIRCH_TEST_SCENARIO(settings) {
     g_refused = engine::UiStats().refused_message;
   });
   Dom("forged list messages", "forgedlist",
-      "new Promise(function(done){Birch.send('settings.list.add',{list:'blockingDisabledSites',site:'a.example'});"
+      "new Promise(function(done){Birch.send('settings.list.add',{list:'searchEngineURL',site:'a.example'});"
       "Birch.send('settings.list.add',{list:'peekExcludedSites',site:'https://a.example/'});"
       "Birch.send('settings.list.remove',{list:'peekExcludedSites',site:'../x'});"
       "Birch.send('settings.zoom.resetall',{site:'a.example'});setTimeout(function(){done('sent')},700)})");

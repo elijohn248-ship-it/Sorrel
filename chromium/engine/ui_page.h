@@ -85,6 +85,7 @@ class UiPage {
   // while the page isn't ready; the observer re-sends state on ui.ready.
   void Send(const std::string& name, const std::string& json);
   void Focus();
+  bool HasFocus() const;
   // Browser-initiated copy of this page's current DOM selection (used with an
   // off-screen readonly field so JS clipboard access stays disabled).
   void Copy();

@@ -847,7 +847,7 @@ int main() {
     Check("shortcut Ctrl+Tab for the cycle command", "ok", verdict("tab.cycleNext", "ctrl+tab"));
     Check("shortcut a chord", "bad", verdict("tab.new", "ctrl+k ctrl+t"));
     Check("shortcut unknown key", "bad", verdict("tab.new", "ctrl+f13"));
-    Check("shortcut the plus key", "bad", verdict("tab.new", "ctrl++"));
+    Check("shortcut the plus key", "inuse:view.zoomIn", verdict("tab.new", "ctrl++"));
     Check("shortcut unknown command", "unknown", verdict("tab.explode", "ctrl+j"));
     // Editing keybindings.json: set, reset, customized, strokes.
     const std::string set = keys.SetShortcut(std::string("ctrl+shift+j"), "tab.new", birch::core::Keybindings::kEmptyUserFile);

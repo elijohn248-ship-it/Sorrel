@@ -210,8 +210,8 @@ class MainWindow : public CefWindowDelegate,
   }
 
   // A link opened in a new tab by the person (Ctrl/middle-click, target=_blank,
-  // a user-gesture window.open). A private window opens a background link in
-  // another private window, never a normal tab (spec S2).
+  // a user-gesture window.open). From a private window it is a tab of that
+  // same window, never a normal one (spec S2).
   void OpenLinkInNewTab(const std::string& url, bool foreground);
 
   // Peek (ui/peek/peek_window.cc). A clicked link the engine reports: true
@@ -250,7 +250,7 @@ class MainWindow : public CefWindowDelegate,
   // (with a toast saying why) when refused.
   bool MakeSplitOf(const std::string& base, const std::string& other,
                    bool other_first = false, std::optional<bool> stacked = std::nullopt);
-  // Ctrl+Shift+=: the command bar picks a tab (or an address) to open beside
+  // Alt+=: the command bar picks a tab (or an address) to open beside
   // the selected tab.
   void OpenSplitPick();
   void SplitBesideNewTab(const std::string& url);
@@ -548,6 +548,8 @@ class MainWindow : public CefWindowDelegate,
   void ShowPage(const std::string& item_id);
   // Split view (ui/split/split_window.cc).
   void EnsurePage(const std::string& item_id);
+  // Starts a tab's page without showing it (a link opened in the background).
+  void LoadInBackground(const std::string& item_id);
   void LayoutPanes();
   void NoteFocusRequest(const std::string& item_id);
   void RetirePage(const std::string& item_id);
@@ -771,6 +773,7 @@ class MainWindow : public CefWindowDelegate,
  private:
   std::string ask_tab_, ask_id_;  // the tab asking, the question showing
   bool ask_open_ = false;         // keeps a hidden sidebar out while it shows
+  bool ask_has_keyboard_ = false; // the card took it from the page; give it back
   std::string pending_forget_site_;  // site offered in the Forget This Site dialog
   int64_t sidebar_outside_since_ = 0;
   std::map<std::string, Live> pages_;

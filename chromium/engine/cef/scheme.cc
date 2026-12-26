@@ -39,7 +39,9 @@ std::string WelcomePage() {
 }
 
 // The site wanted a certificate and got none it accepts (the Mac's words).
+// |code|: "117", or "m117" for Chromium's negative codes.
 std::string ClientCertificatePage(const std::string& code) {
+  const std::string shown = !code.empty() && code[0] == 'm' ? "-" + code.substr(1) : code;
   return std::string("<!doctype html><meta charset=utf-8>"
                      "<title>Smartcard or certificate needed</title>") +
          kStyle + "<body data-birch-error='clientcert' data-code='" + code +
@@ -51,7 +53,7 @@ std::string ClientCertificatePage(const std::string& code) {
          "<p>If you have a smartcard, connect it and reload this page, or open "
          "it in a browser that is set up for the card. If you don&rsquo;t, look "
          "for another way to sign in on the site.</p>"
-         "<p>Error " + code + "</p></main>";
+         "<p>Error " + shown + "</p></main>";
 }
 
 std::string ErrorPage(const std::string& reason, const std::string& code) {

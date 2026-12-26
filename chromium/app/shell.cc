@@ -193,7 +193,6 @@ ui::MainWindow* Shell::OpenPrivate(const std::string& url) {
   ctx.session.id = core::NewUuid();
   ctx.session.current_space_id = space.id;
   if (!url.empty()) {
-    // A link from another private window: its page is the new window's tab.
     ctx.session.SetSelected(space.id, private_stores_.back()->AddTab(space.id, url, ""));
   }
   ctx.profile = engine::Profile::NewPrivate();

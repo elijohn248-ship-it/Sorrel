@@ -1,4 +1,4 @@
-// Linux desktop identity for every Birch top-level window: the Wayland app_id
+// Linux desktop identity for every Aureo top-level window: the Wayland app_id
 // and X11 WM_CLASS that the desktop uses to match a window to birch.desktop
 // (its icon in the dock, grouping, "pinned" state). Without it CEF leaves
 // app_id empty on Wayland and GNOME shows a generic icon.

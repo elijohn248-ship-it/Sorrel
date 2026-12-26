@@ -68,7 +68,7 @@ bool MainWindow::RunBrowserCommand(const std::string& id) {
     return true;
   }
   if (id == "tab.print") {
-    // The selected page (or focused split pane); never one of Birch's own
+    // The selected page (or focused split pane); never one of Aureo's own
     // pages and never a preview.
     engine::Page* page = peek_open() ? nullptr : FindPage();
     const std::string& url = page ? page->committed_url() : std::string();
@@ -77,7 +77,7 @@ bool MainWindow::RunBrowserCommand(const std::string& id) {
   }
   if (id == "tab.openInFallback") {
     // The Backup browser (Settings ▸ General) gets the page's address as its
-    // one argument; never from a private window (its pages stay in Birch).
+    // one argument; never from a private window (its pages stay in Aureo).
     if (ctx_.is_private || peek_open()) return false;
     engine::Page* page = FindPage();
     const std::string url = page ? page->committed_url() : std::string();
