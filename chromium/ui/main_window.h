@@ -45,6 +45,7 @@
 #include "ui/rounded_card.h"
 #include "ui/settings/settings_card.h"
 #include "ui/window_actions.h"
+#include "ui/window_identity.h"
 
 namespace birch::ui {
 
@@ -81,6 +82,9 @@ class WindowHost {
   virtual bool UpdateInstalling() const = 0;
   virtual std::string UpdateStatus() const = 0;
   virtual void OpenNormalWindow() = 0;
+  // window.show: the first normal window comes forward, or one opens when
+  // only private windows remain.
+  virtual void ShowMainWindow() = 0;
   virtual void OpenBlankMiniWindow(MainWindow* source) = 0;
   // Site icons (core::FaviconStore) for normal windows; nullptr = none.
   virtual core::FaviconStore* Favicons() { return nullptr; }
@@ -91,6 +95,7 @@ class WindowHost {
   virtual std::string ChangeSettingBool(const std::string& name, bool value) = 0;
   virtual std::string ChangeSettingNumber(const std::string& name, double value) = 0;
   virtual std::string ChangeSearchEngine(const std::string& name, const std::string& tmpl) = 0;
+  virtual std::string ChangeFallbackBrowser(const std::string& name) = 0;
   virtual void UnblockSite(const std::string& site) = 0;
   // A site list (core::settings_edit::IsListSetting) gains or loses |site|.
   virtual std::string ChangeSettingList(const std::string& list, const std::string& site, bool add) = 0;
@@ -257,6 +262,8 @@ class MainWindow : public CefWindowDelegate,
   // A short message in the sidebar ("Favorites can’t go in a split view").
   void Toast(const std::string& text);
   const std::string& last_toast() const { return last_toast_; }
+  // Test runs: the last system action a command took ("folder" for config.open).
+  const std::string& last_action() const { return last_action_; }
   // Find on page (ui/find/find_window.cc): Ctrl+F, Ctrl+G, F3 ...
   FindBar* find_bar() const { return find_.get(); }
   bool find_open() const { return find_ && find_->is_open(); }
@@ -424,6 +431,7 @@ class MainWindow : public CefWindowDelegate,
   std::string SettingsSetBool(const std::string& name, bool value) override;
   std::string SettingsSetNumber(const std::string& name, double value) override;
   std::string SettingsSetSearch(const std::string& name, const std::string& tmpl) override;
+  std::string SettingsSetFallback(const std::string& name) override;
   void SettingsUnblock(const std::string& site) override;
   void SettingsUpdateCheck() override { CheckForUpdates(); }
   void SettingsUpdateInstall() override { InstallUpdate(); }
@@ -472,6 +480,12 @@ class MainWindow : public CefWindowDelegate,
   void OnWindowCreated(CefRefPtr<CefWindow> window) override;
   void OnWindowDestroyed(CefRefPtr<CefWindow> window) override;
   bool CanClose(CefRefPtr<CefWindow> window) override;
+#if defined(__linux__)
+  bool GetLinuxWindowProperties(CefRefPtr<CefWindow>,
+                                CefLinuxWindowProperties& properties) override {
+    return FillLinuxWindowIdentity(properties);
+  }
+#endif
 #if defined(__linux__)
   bool IsFrameless(CefRefPtr<CefWindow>) override { return true; }
 #endif
@@ -522,6 +536,7 @@ class MainWindow : public CefWindowDelegate,
   void PushSitePanel(bool by_itself);
   bool PopupsAllowedFor(const std::string& page_url) const;
   void AttachPopupCheck(engine::Page* page);
+  bool RunBrowserCommand(const std::string& id);
 
   void ShowPage(const std::string& item_id);
   // Split view (ui/split/split_window.cc).
@@ -674,7 +689,7 @@ class MainWindow : public CefWindowDelegate,
   CefRefPtr<CefPanel> area_;     // inside it: every page view, placed by LayoutPanes
   std::unique_ptr<SplitView> split_;
   std::vector<double> drag_base_;
-  std::string last_toast_;
+  std::string last_toast_, last_action_;
   bool bar_split_ = false, prepare_pending_ = false;
   bool pending_copy_ = false;
   // The pane the app last asked to take the keyboard, and when: a pane that
@@ -735,6 +750,8 @@ class MainWindow : public CefWindowDelegate,
   CefRefPtr<CefButton> page_sensor_;
   CefRefPtr<CefOverlayController> page_sensor_overlay_;
   std::shared_ptr<bool> sensor_alive_;
+  // False once the window is destroyed: a Picture in Picture result may arrive later.
+  std::shared_ptr<bool> pip_alive_ = std::make_shared<bool>(true);
   bool sensor_hovered_ = false, sensor_at_edge_ = false, sidebar_pointer_in_ = false;
   int64_t sensor_placed_ms_ = 0;
   int hide_generation_ = 0;

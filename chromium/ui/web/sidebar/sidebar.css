@@ -213,7 +213,10 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
   z-index: 1;
   min-width: 0;
 }
+/* The heading's Sidebar Actions menu opens over the rows below it. Every row
+   is its own stacking context (its swipe `translate`), so lift this one. */
 .tabs li.heading-row {
+  z-index: 2;
   height: 28px;
   margin: 2px 0 0;
   padding: 0;
@@ -265,8 +268,10 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
   z-index: 1;
   padding: 4px;
   min-width: max-content;
-  background: color-mix(in srgb, var(--surround) 84%, var(--text) 16%);
-  border: 1px solid var(--selected);
+  /* The Mac's menus are opaque NSMenus: the popover surface, never the
+     space colour or rows underneath showing through. */
+  background: var(--surface);
+  border: 1px solid var(--surface-line);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
 }
@@ -840,8 +845,6 @@ input.wide { display: block; width: 100%; margin: 0; }
   right: auto;
   z-index: 20;
   max-width: calc(100vw - 8px);
-  background: var(--surface);
-  border: 1px solid var(--surface-line);
 }
 .row-menu:focus { outline: none; }
 .row-submenu {
