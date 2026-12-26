@@ -162,6 +162,10 @@ class PageObserver {
   // The question |id| is gone without an answer: the page navigated, closed
   // or was switched away from (the engine already refused it).
   virtual void OnPageAskEnded(const std::string&) {}
+  // The address of the link under the pointer (or focused with the keyboard),
+  // as Chromium wrote it, "" when there is none: shown to the person, never
+  // kept, logged or acted on.
+  virtual void OnPageLinkHover(const std::string& /*url*/) {}
   // The site's icon for |host|, as PNG bytes (at most 32 x 32): fetched after
   // a normal page finishes loading, never for a private page (Page::Client
   // RequestIcon has the rules).
@@ -262,6 +266,11 @@ class Page {
   // as if the person had clicked (Runtime.evaluate, userGesture); no page value
   // is put into it. |done(false)| when the page has no video it can use.
   void TogglePictureInPicture(std::function<void(bool opened_or_closed)> done);
+  // F12: Chromium's own developer tools for this page, in their own window;
+  // again closes them. Only ever a tab's web page: Aureo's UI pages are not a
+  // Page. False when the page has no browser yet.
+  bool ToggleDevTools();
+  bool HasDevTools() const;
   bool HasBrowser() const;
   const std::string& committed_url() const;
   // What the address box shows: committed_url(), except while Aureo's "not

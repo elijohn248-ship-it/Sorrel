@@ -6,8 +6,10 @@
 #include <string>
 
 #include "core/bangs.h"
+#include "core/client_certificate.h"
 #include "core/commands.h"
 #include "core/keybindings.h"
+#include "core/link_label.h"
 #include "core/suggest.h"
 #include "core/ui_channel.h"
 
@@ -33,7 +35,7 @@ int main() {
   // ---- the Windows/Linux defaults -------------------------------------------------
   {
     std::set<std::string> ids;
-    for (const CommandInfo& c : AllCommands()) ids.insert(c.id);
+    for (const CommandInfo& c : EditionCommands()) ids.insert(c.id);
     size_t unnormalized = 0, unknown = 0, clashes = 0;
     std::set<std::string> seen;
     for (const auto& d : Keybindings::PcDefaults()) {
@@ -181,6 +183,42 @@ int main() {
     int bang_sugs = 0;
     for (const auto& x : sr) if (x.subtitle == "Suggestion") ++bang_sugs;
     Check("bang input shows no search suggestions", "0", N(bang_sugs));
+  }
+
+  // ---- page tools ------------------------------------------------------------------
+  {
+    Keybindings kb(Keybindings::PcDefaults());
+    Check("F11, F12 and Ctrl+Shift+I", "window.fullscreen page.devTools page.devTools",
+          kb.CommandOnStroke("f11").value_or("-") + " " + kb.CommandOnStroke("f12").value_or("-") + " " +
+              kb.CommandOnStroke("ctrl+shift+i").value_or("-"));
+    Check("Chromium's own commands stay out of the shared list", N(AllCommands().size() + 3),
+          N(EditionCommands().size()));
+    Check("a link", "https://example.org/a?b=1", LinkLabel("https://example.org/a?b=1", 90));
+    Check("a bare site has no slash", "https://example.org", LinkLabel("https://example.org/", 90));
+    Check("a sign-in name can't pose as the site", "https://evil.example/x",
+          LinkLabel("https://bank.example%2Flogin@evil.example/x", 90));
+    Check("a script link says only that", "javascript:", LinkLabel("javascript:alert(1)", 90));
+    Check("a data link says only that", "data:", LinkLabel("data:text/html,hello", 90));
+    Check("a control character shows nothing", "", LinkLabel("https://a.example/\nb", 90));
+    Check("a long address is cut at its end", "https://example.org/aaaaaaaaa\xE2\x80\xA6",
+          LinkLabel("https://example.org/" + std::string(200, 'a'), 30));
+    const std::string deep = LinkLabel("https://" + std::string(60, 'x') + ".evil.example/", 40);
+    Check("a very long host keeps its real end", ".evil.example",
+          deep.size() > 13 ? deep.substr(deep.size() - 13) : deep);
+    Check("translate a public page, without its fragment",
+          "https://translate.google.com/translate?sl=auto&tl=en&u=https%3A%2F%2Fexample.org%2Fa%3Fb%3D1%262",
+          TranslateUrl("https://example.org/a?b=1&2#part", "en"));
+    for (const char* no : {"https://user:pw@example.org/", "http://localhost/", "http://192.168.1.1/x",
+                           "http://printer/", "http://nas.local/", "http://[::1]/", "file:///etc/passwd",
+                           "aureo://welcome", "about:blank", ""}) {
+      Check(std::string("never translated: ") + no, "", TranslateUrl(no, "en"));
+    }
+    std::string needs;
+    for (int code : {-110, -117, -15, -100, -101, -102, -105, -202}) {
+      needs += NeedsClientCertificate(code, false) ? "1" : "0";
+      needs += NeedsClientCertificate(code, true) ? "1 " : "0 ";
+    }
+    Check("a certificate from the visitor was wanted (not asked, asked)", "11 11 01 01 01 00 00 00 ", needs);
   }
 
   std::printf("commandbar: summary checks=%d failed=%d\n", g_checks, g_failed);

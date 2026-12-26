@@ -113,6 +113,7 @@ class MainWindow::TabObserver : public engine::PageObserver {
   void OnPageDownloadStarted(uint32_t id, const std::string& name) override {
     window_->PageDownloadStarted(id_, id, name);
   }
+  void OnPageLinkHover(const std::string& url) override { window_->PageLinkHover(id_, url); }
 
  private:
   MainWindow* window_;
@@ -164,9 +165,7 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   CefBoxLayoutSettings column;
   column.horizontal = false;
   CefRefPtr<CefBoxLayout> frame_layout = frame_->SetToBoxLayout(column);
-  // A private window keeps a strip along its top for the address and its
-  // Private badge (ui/private/private_strip.h), as the Mac's does.
-  frame_->AddChildView(backdrop_->NewPiece(CefSize(1, ctx_.is_private ? kPrivateStripHeight : kCardInset)));
+  frame_->AddChildView(backdrop_->NewPiece(CefSize(1, kCardInset)));
   card_row_ = CefPanel::CreatePanel(nullptr);
   CefBoxLayoutSettings row_settings;
   row_settings.horizontal = true;
@@ -210,10 +209,6 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   find_->Attach(window_);
   fx_ = std::make_unique<DownloadFx>(this, ctx_.is_private);
   fx_->Attach(window_);
-  if (ctx_.is_private) {
-    private_strip_ = std::make_unique<PrivateStrip>(this);
-    private_strip_->Attach(window_);
-  }
   if (!ctx_.is_private) {
     import_ = std::make_unique<ImportCard>(this);
     import_->Attach(window_);
@@ -256,8 +251,8 @@ void MainWindow::SetIcon() {
 }
 
 CefRect MainWindow::GetInitialBounds(CefRefPtr<CefWindow>) {
-  // A private window opens compact, as the Mac's private window does.
-  if (ctx_.is_private) return CefRect(160, 90, 560, 720);
+  // A private window is a full window, a step away from the one behind it.
+  if (ctx_.is_private) return CefRect(112, 92, 1280, 840);
   return CefRect(80, 60, 1280, 840);
 }
 
@@ -308,28 +303,6 @@ void MainWindow::SendIcons(engine::UiPage* page, const std::vector<std::string>&
   page->Send("icons", core::ui_channel::IconsJson(true, icons));
 }
 
-void MainWindow::PlacePrivateStrip() {
-  if (!private_strip_ || !window_ || !frame_) return;
-  const CefRect frame = frame_->GetBounds();
-  private_strip_->Place(CefRect(frame.x, frame.y, frame.width, kPrivateStripHeight));
-  ApplyDragRegions();
-}
-
-void MainWindow::PushPrivateStrip() {
-  if (!private_strip_) return;
-  std::optional<std::string> sel = selected_id();
-  engine::Page* page = sel ? PageFor(*sel) : nullptr;
-  std::optional<std::string> url = sel ? UrlOf(*sel) : std::nullopt;
-  const core::AddressBox box = core::AddressBoxFor(url);
-  core::ui_channel::PeekState st;
-  st.host = box.text.value_or(std::string());
-  st.title = page ? page->title() : std::string();
-  st.secure = !box.not_secure_lock;
-  st.loading = page && page->IsLoading();
-  st.background = ThemeSurround();
-  private_strip_->Update(std::move(st));
-}
-
 cef_show_state_t MainWindow::GetInitialShowState(CefRefPtr<CefWindow>) {
   if (platform::IsTestRun() && !platform::EnvOn("BIRCH_SHOW")) {
     return CEF_SHOW_STATE_MINIMIZED;  // never take focus on someone's desktop
@@ -374,6 +347,9 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     core::ui_channel::Message new_space;
     new_space.action = "space.create";
     SidebarAction(new_space);
+  } else if (id == "folder.new" || id == "theme.edit" || id == "window.fullscreen" ||
+             id == "page.devTools" || id == "page.translate") {
+    return RunPageTool(id);
   } else if (id == "space.next" || id == "space.previous") {
     const auto& spaces=ctx_.store->state().spaces;
     for(size_t i=0;i<spaces.size();++i) if(spaces[i].id==ctx_.session.current_space_id) {
@@ -527,9 +503,7 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     std::optional<std::string> sel = selected_id();
     return sel && DuplicateTab(*sel);
   } else if (id == "tab.editURL") {
-    // A private window edits its address in its own strip, where it shows.
-    if (private_strip_ && private_strip_->ready() && HasSelectedTab()) private_strip_->FocusAddress(AddressForEditing());
-    else OpenCommandBar(true);
+    OpenCommandBar(true);
   } else if (id == "tab.reload" || id == "tab.hardReload") {
     Reload(id == "tab.hardReload");
   } else if (id == "nav.back") {
@@ -568,6 +542,7 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
       }
     }
     if (sensor_alive_) *sensor_alive_ = false;
+    CloseLinkPill();
     sidebar_->page()->CloseDetached();
     sidebar_resize_handle_->BeginClose();
     if (bar_overlay_) {
@@ -577,7 +552,6 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
     if (bar_) bar_->page()->CloseDetached();
     if (find_) find_->BeginWindowClose();
     if (fx_) fx_->BeginWindowClose();
-    if (private_strip_) private_strip_->BeginWindowClose();
     if (import_) import_->BeginWindowClose();
     if (settings_) settings_->BeginWindowClose();
     if (peek_) peek_->DestroyOverlays();
@@ -609,10 +583,6 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
     bool r = fx_->closed();
     ready = r && ready;
   }
-  if (private_strip_) {
-    bool r = private_strip_->closed();
-    ready = r && ready;
-  }
   if (import_) {
     bool r = import_->closed();
     ready = r && ready;
@@ -639,12 +609,12 @@ void MainWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
   page_sensor_overlay_ = nullptr; page_sensor_ = nullptr;
   if (sensor_alive_) *sensor_alive_ = false;
   *pip_alive_ = false;
+  CloseLinkPill();
   sidebar_resize_handle_.reset();
   split_.reset();
   rounded_card_.reset();
   find_.reset();
   fx_.reset();
-  private_strip_.reset();
   import_.reset();
   settings_.reset();
   peek_.reset();
@@ -756,6 +726,7 @@ void MainWindow::ShowPage(const std::string& item_id) {
     if (engine::Page* asking = PageFor(ask_tab_)) asking->ExpireAsks();
     ClearAsk();
   }
+  HideLinkPill();
   // Chromium keeps a location yes per site, so a page that is no longer on
   // screen loses it: no other tab of the same site can pick it up unasked.
   for (auto& [id, live] : pages_) {
@@ -1041,7 +1012,6 @@ void MainWindow::PushSidebar() {
   sidebar_->Update(std::move(st));
   PushIcons(rows);
   PushMedia();
-  PushPrivateStrip();
   PushSiteControls();
   PushSiteButton();
   ApplySurroundColor();

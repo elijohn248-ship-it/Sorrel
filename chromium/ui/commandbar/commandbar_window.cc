@@ -157,7 +157,8 @@ const std::set<std::string>& Supported() {
                                "mini.new", "space.new",
                                "tab.print", "window.show", "config.open", "cache.empty", "blocking.toggleSite",
                                "extensions.manage", "data.clear", "history.clear", "tab.openInFallback",
-                               "video.pictureInPicture"};
+                               "video.pictureInPicture", "folder.new", "theme.edit",
+                               "window.fullscreen", "page.devTools", "page.translate"};
 #if defined(__linux__)
     s.insert("updates.check");  // the Linux test updater; Windows has none
 #endif
@@ -415,7 +416,7 @@ core::SuggestInput MainWindow::BarSuggestInput(const std::string& text) {
     return (x ? x->last_active : 0) > (y ? y->last_active : 0);
   });
   in.recent = recent;
-  for (const core::CommandInfo& c : core::AllCommands()) {
+  for (const core::CommandInfo& c : core::EditionCommands()) {
     const std::string_view id = c.id;
     if (!Supported().count(c.id) ||
         (ctx_.is_private && (id == "library.archive" || id == "history.show" ||
@@ -425,6 +426,7 @@ core::SuggestInput MainWindow::BarSuggestInput(const std::string& text) {
                             id == "tab.openInFallback" || id == "config.open" || id == "cache.empty" || id == "extensions.manage" ||
                             id == "updates.check" || id == "data.clear" || id == "history.clear" ||
                             id == "mini.new" || id == "space.new" ||
+                            id == "folder.new" || id == "theme.edit" || id == "page.translate" ||
                             id == "tab.togglePin" || id == "tab.toggleFavorite"))) continue;
     std::string hint = Keys().DisplayAll(c.id, core::StrokeStyle::kPc);
     size_t gap = hint.find("   ");

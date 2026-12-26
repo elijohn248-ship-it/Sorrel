@@ -26,6 +26,7 @@
 
 #include "core/json.h"
 #include "core/asks.h"
+#include "core/client_certificate.h"
 #include "core/codec.h"
 #include "core/extension_id.h"
 #include "core/https_first.h"
@@ -34,6 +35,7 @@
 #include "engine/extensions/bundled.h"
 #include "engine/privacy/identity.h"
 #include "engine/privacy/privacy.h"
+#include "engine/site_tweaks.h"
 #include "platform/platform.h"
 
 namespace birch::engine {
@@ -253,6 +255,7 @@ class PrivateContextHandler : public CefRequestContextHandler {
     RegisterBirchSchemeHandler(context);
     privacy::ApplyProfilePrefs(context, "private");
     ApplyDisplayPrefs(context, false);
+    ApplyScriptRules(context);
     if (ready_) std::exchange(ready_, {})();
   }
 
@@ -313,6 +316,11 @@ void ApplyDisplayPrefs(CefRefPtr<CefRequestContext> context, bool ui) {
   CefRefPtr<CefValue> zoom = CefValue::Create();
   zoom->SetDictionary(partitions);
   SetPref(context, "partition.default_zoom_level", zoom, label);
+}
+
+void ApplyScriptRulesEverywhere();
+void ApplyScriptRulesEverywhere() {
+  for (const auto& profile : WebProfiles()) ApplyScriptRules(profile->context());
 }
 
 void SetPageDisplay(const PageDisplay& display) {
@@ -510,6 +518,7 @@ class Page::Client : public CefClient,
   // Page is going away: no more observer calls.
   void Detach() { observer_ = nullptr; find_listener_ = nullptr; }
   void SetObserver(PageObserver* observer) { observer_ = observer; }
+  PageObserver* observer() const { return observer_; }
 
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
@@ -626,6 +635,12 @@ class Page::Client : public CefClient,
     }
   }
 
+  // The link under the pointer. (Chromium reports the canonical address:
+  // punycode host, percent-encoded path.)
+  void OnStatusMessage(CefRefPtr<CefBrowser>, const CefString& value) override {
+    if (observer_) observer_->OnPageLinkHover(value.ToString());
+  }
+
   // CefLoadHandler
   void OnLoadingStateChange(CefRefPtr<CefBrowser>, bool loading, bool back,
                             bool forward) override {
@@ -670,6 +685,12 @@ class Page::Client : public CefClient,
     // Certificate errors are -200 … -299. Aureo's own page; the failed
     // address is not put into it.
     bool cert = code <= -200 && code > -300;
+    const bool asked = !certificate_host_.empty() && certificate_host_ == HostOf(failed);
+    certificate_host_.clear();
+    if (core::NeedsClientCertificate(code, asked)) {
+      frame->LoadURL(ErrorPageUrl("clientcert", code));
+      return;
+    }
     frame->LoadURL(ErrorPageUrl(cert ? "cert" : "net", code));
   }
 
@@ -845,6 +866,7 @@ class Page::Client : public CefClient,
                    TransitionType) override {
     // A reload or a new document: the location question starts over.
     if (frame->IsMain()) EndLocation();
+    ApplyYouTubeTweaks(frame);
   }
   void OnBeforePopupAborted(CefRefPtr<CefBrowser>, int) override {
     pending_popups_.clear();
@@ -939,7 +961,7 @@ class Page::Client : public CefClient,
 
   // CefRequestHandler: the navigation policy (engine.h). Returning true
   // cancels the navigation; a replacement is loaded on the next UI turn.
-  bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
+  bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                       CefRefPtr<CefRequest> request, bool user_gesture,
                       bool is_redirect) override {
     if (!frame->IsMain()) {
@@ -962,6 +984,7 @@ class Page::Client : public CefClient,
     const int source = transition & TT_SOURCE_MASK;
     const bool get = request->GetMethod().ToString() == "GET";
     NoteNavigation(url, user_gesture, source, is_redirect);
+    PrepareScriptRule(browser->GetHost()->GetRequestContext(), HostOf(url));
 
     // 0. Aureo's warning page's own two actions. Web pages can't navigate to
     //    aureo:// at all (display-isolated); these are honoured only while
@@ -1087,6 +1110,16 @@ class Page::Client : public CefClient,
     platform::Log("tls: certificate error " + std::to_string(cert_error) +
                   " origin=" + Origin(request_url.ToString()) +
                   " decision=cancel");
+    return false;
+  }
+  // The site asks who this is (often answered by a smartcard). Chromium still
+  // answers as before; this only lets OnLoadError explain a refusal.
+  bool OnSelectClientCertificate(CefRefPtr<CefBrowser>, bool is_proxy, const CefString& host, int,
+                                 const X509CertificateList& certificates,
+                                 CefRefPtr<CefSelectClientCertificateCallback>) override {
+    if (!is_proxy) certificate_host_ = host.ToString();
+    platform::Log("tls: a site asked for a client certificate; choices=" +
+                  std::to_string(certificates.size()));
     return false;
   }
   void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser,
@@ -1818,6 +1851,7 @@ class Page::Client : public CefClient,
   bool attempt_ = false;
   std::string attempt_host_, attempt_http_url_;
   std::string warning_nonce_, warning_host_, warning_http_url_;
+  std::string certificate_host_;  // asked who this is during this load
   std::string warning_url_, warning_failed_url_, skip_failed_;
   bool warning_committed_ = false;
 
@@ -2227,6 +2261,57 @@ bool Page::Print() {
   client_->browser_->GetHost()->Print();
   return true;
 }
+namespace {
+// The developer tools' own browser: counted like every browser (quitting waits
+// for it) and never given the page's handlers. A link followed in the tools
+// opens as a tab.
+class DevToolsClient : public CefClient,
+                       public CefLifeSpanHandler {
+ public:
+  explicit DevToolsClient(std::function<void(const std::string&)> open) : open_(std::move(open)) {}
+  CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+  void OnAfterCreated(CefRefPtr<CefBrowser>) override { NoteBrowserCreated(); }
+  void OnBeforeClose(CefRefPtr<CefBrowser>) override {
+    open_ = nullptr;
+    NoteBrowserClosed();
+  }
+  bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int, const CefString& target_url,
+                     const CefString&, cef_window_open_disposition_t, bool user_gesture,
+                     const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&,
+                     CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&, bool*) override {
+    const std::string url = target_url.ToString();
+    const std::string scheme = SchemeOf(url);
+    if (user_gesture && open_ && (scheme == "http" || scheme == "https")) open_(url);
+    return true;
+  }
+
+ private:
+  std::function<void(const std::string&)> open_;
+  IMPLEMENT_REFCOUNTING(DevToolsClient);
+};
+}  // namespace
+
+bool Page::HasDevTools() const {
+  return client_ && client_->browser_ && client_->browser_->GetHost()->HasDevTools();
+}
+
+bool Page::ToggleDevTools() {
+  if (!client_ || !client_->browser_) return false;
+  CefRefPtr<CefBrowserHost> host = client_->browser_->GetHost();
+  if (host->HasDevTools()) {
+    host->CloseDevTools();
+    return true;
+  }
+  CefRefPtr<Client> client = client_;
+  CefWindowInfo info;
+  CefString(&info.window_name) = "Developer Tools";
+  host->ShowDevTools(info, new DevToolsClient([client](const std::string& url) {
+                       if (client->observer()) client->observer()->OnPageWantsNewTab(url, true);
+                     }),
+                     CefBrowserSettings(), CefPoint());
+  return true;
+}
+
 bool Page::Zoom(int direction) {
   if (!client_ || !client_->browser_ || !profile_) return false;
   const double now = zoom_factor();

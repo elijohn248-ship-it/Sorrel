@@ -1743,8 +1743,8 @@
     else emoji.append(BirchIcons.icon("birch"));
     const name = document.createElement("span");
     name.className = "space-name";
-    name.textContent = current?.name || next.space?.title || "";
-    $("space-title").replaceChildren(...(next.space?.private ? [name] : [emoji, name]));
+    name.textContent = next.space?.private ? "Private  ·  nothing saved" : current?.name || next.space?.title || "";
+    $("space-title").replaceChildren(emoji, name);
     $("space-title").disabled = !next.currentSpace;
     const addLabel = next.space?.private ? "New Tab" : "New space or folder";
     $("new-space").title = addLabel;

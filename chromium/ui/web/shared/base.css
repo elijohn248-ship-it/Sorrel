@@ -115,6 +115,7 @@
   --tile-glyph: #ffffff;
   --clear-x: #ffffff;
   --tile-general: #85868a;
+  --tile-blocking: #cf4a4a;
   --tile-privacy: #3170ed;
   --tile-websites: #58a6bb;
   --tile-tabs: #e79338;
@@ -212,6 +213,7 @@
   --set-input: rgba(0, 0, 0, 0.18);
   --clear-x: #2b2b2d;
   --tile-general: #a5a5aa;
+  --tile-blocking: #df5f5c;
   --tile-privacy: #448ef8;
   --tile-websites: #73d2ea;
   --tile-tabs: #f1ad43;

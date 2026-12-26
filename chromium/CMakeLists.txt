@@ -224,6 +224,15 @@ add_custom_command(TARGET birch POST_BUILD
           "${CEF_TARGET_OUT_DIR}/extensions/ubol"
   VERBATIM)
 COPY_SINGLE_FILE(birch "${BIRCH_DEPS}/ubol/LICENSE.txt" "${CEF_TARGET_OUT_DIR}/licenses/uBlock-Origin-Lite-LICENSE.txt")
+# Chromium's US English spelling dictionary: copied into the profile at start
+# (engine/spelling.cc), so Chromium never downloads one.
+if(NOT EXISTS "${BIRCH_DEPS}/spelling/en-US-10-2.bdic")
+  message(FATAL_ERROR "Spelling dictionary missing: run tools/fetch_deps.py")
+endif()
+add_custom_command(TARGET birch POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E make_directory "${CEF_TARGET_OUT_DIR}/spelling" VERBATIM)
+COPY_SINGLE_FILE(birch "${BIRCH_DEPS}/spelling/en-US-10-2.bdic" "${CEF_TARGET_OUT_DIR}/spelling/en-US-10-2.bdic")
+COPY_SINGLE_FILE(birch "${BIRCH_DEPS}/spelling/README_en_US.txt" "${CEF_TARGET_OUT_DIR}/licenses/en-US-dictionary-LICENSE.txt")
 foreach(_lic LICENSE.txt CREDITS.html)
   if(EXISTS "${CEF_ROOT}/${_lic}")
     COPY_SINGLE_FILE(birch "${CEF_ROOT}/${_lic}" "${CEF_TARGET_OUT_DIR}/licenses/CEF-${_lic}")

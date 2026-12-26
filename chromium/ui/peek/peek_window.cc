@@ -36,11 +36,7 @@ class FnTask : public CefTask {
 }  // namespace
 
 void MainWindow::OpenLinkInNewTab(const std::string& url, bool foreground) {
-  if (ctx_.is_private && !foreground) {
-    platform::Log("private: a Ctrl/middle-click opens another private window");
-    ctx_.host->OpenPrivateWindowWith(url);
-    return;
-  }
+  // From a private window: a tab of that same window, never a normal one.
   NewTab(url, foreground);
 }
 
@@ -60,9 +56,9 @@ bool MainWindow::PeekLinkClicked(const std::string& tab_id, const std::string& u
   in.link = url;
   in.navigation = core::peek::Navigation::kLinkClick;
   in.modifier = shift ? core::peek::Modifier::kShift : core::peek::Modifier::kNone;
-  // Private windows, mini windows and Peek pages are not sidebar tabs of a
-  // normal window: their links just navigate (spec/peek.md rule 4).
-  in.page_is_a_tab = !ctx_.is_private;
+  // A private window's tabs count (spec/peek.md rule 4); its previews stay in
+  // its own storage. Mini windows and Peek pages never come here.
+  in.page_is_a_tab = true;
   if (!page->display_url().empty() && !engine::IsErrorPageUrl(page->display_url())) {
     in.page_url = page->display_url();
   }

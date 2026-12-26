@@ -493,14 +493,9 @@ int main() {
     ps.mode = "popup";
     ok = birch::core::ParseJson(uc::PeekStateJson(ps), &parsed);
     Check("a sign-in pop-up's strip has its own mode", "popup", ok ? parsed["mode"].get<std::string>() : "x");
-    ps.window_controls = true;
-    ok = birch::core::ParseJson(uc::PeekStateJson(ps), &parsed);
-    Check("caption buttons belong to a private window's strip only", "no",
-          ok && parsed["windowControls"] == true ? "yes" : "no");
     ps.mode = "private";
     ok = birch::core::ParseJson(uc::PeekStateJson(ps), &parsed);
-    Check("a private window's strip has its own mode", "private|yes",
-          ok ? parsed["mode"].get<std::string>() + "|" + (parsed["windowControls"] == true ? "yes" : "no") : "x");
+    Check("a private window has no strip of its own", "peek", ok ? parsed["mode"].get<std::string>() : "x");
   }
   {
     // Site icons: only valid hosts and real PNG bytes reach the sidebar.
@@ -711,7 +706,10 @@ int main() {
       const std::string n = name;
       Check(n + " a site", "accepted", accepted(name, "{\"list\":\"peekExcludedSites\",\"site\":\"example.org\"}"));
       Check(n + " a bare name", "accepted", accepted(name, "{\"list\":\"peekExcludedSites\",\"site\":\"google\"}"));
-      Check(n + " another list", "refused", accepted(name, "{\"list\":\"blockingDisabledSites\",\"site\":\"example.org\"}"));
+      for (const char* list : {"blockingDisabledSites", "scriptsBlockedSites"}) {
+        Check(n + " " + list, "accepted", accepted(name, std::string("{\"list\":\"") + list + "\",\"site\":\"example.org\"}"));
+      }
+      Check(n + " another list", "refused", accepted(name, "{\"list\":\"searchEngineURL\",\"site\":\"example.org\"}"));
       Check(n + " a list that does not exist", "refused", accepted(name, "{\"list\":\"../x\",\"site\":\"example.org\"}"));
       Check(n + " an address", "refused", accepted(name, "{\"list\":\"peekExcludedSites\",\"site\":\"https://example.org/\"}"));
       Check(n + " a path", "refused", accepted(name, "{\"list\":\"peekExcludedSites\",\"site\":\"/etc/passwd\"}"));
@@ -809,7 +807,7 @@ int main() {
       Check("list add twice keeps one", "yes", se::ListAdd(&l, "peekExcludedSites", "example.org") && l.peekExcludedSites.size() == n + 1 ? "yes" : "no");
       Check("list remove", "yes", se::ListRemove(&l, "peekExcludedSites", "google") && l.peekExcludedSites.size() == n ? "yes" : "no");
       Check("list remove a site not there", "no", se::ListRemove(&l, "peekExcludedSites", "google") ? "yes" : "no");
-      Check("list add to another list", "no", se::ListAdd(&l, "blockingDisabledSites", "a.org") ? "yes" : "no");
+      Check("list add to another list", "no", se::ListAdd(&l, "blockingSitesSync", "a.org") ? "yes" : "no");
       Check("list add an address", "no", se::ListAdd(&l, "peekExcludedSites", "https://a.org/") ? "yes" : "no");
     }
     Check("site valid", "yes", se::ValidSite("sub.example-site.co.uk") ? "yes" : "no");

@@ -8,7 +8,9 @@
 #ifndef BIRCH_ENGINE_EXTENSIONS_BUNDLED_H_
 #define BIRCH_ENGINE_EXTENSIONS_BUNDLED_H_
 
+#include <functional>
 #include <string>
+#include <vector>
 
 #include "include/cef_command_line.h"
 #include "include/cef_resource_request_handler.h"
@@ -42,6 +44,20 @@ int BuiltInBlockedCount();
 // |startup|: true at launch (skips launching uBOL helper when already off).
 void SetCookieNoticeBlocking(bool enabled, bool startup = false);
 bool CookieNoticeSyncBusy();
+
+// uBOL's own list of sites with filtering off (ubol_rulesets.cc). One change
+// at a time, in the order asked. Not available where uBOL doesn't run.
+struct UbolSiteChange {
+  std::vector<std::string> off, on;  // plain host names; others are skipped
+  bool exact = false;                // |off| becomes the whole list
+};
+struct UbolSiteAnswer {
+  bool ok = false;
+  bool has_list = false;  // false while uBOL is switched off everywhere
+  std::vector<std::string> off;
+};
+bool UbolSitesAvailable();
+void ChangeUbolSites(UbolSiteChange change, std::function<void(const UbolSiteAnswer&)> done);
 void ShutdownUbolSync();
 
 }  // namespace birch::engine::extensions

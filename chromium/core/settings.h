@@ -59,7 +59,12 @@ using StringListMap = std::map<std::string, StringList>;
   X(Bool, sidebarHoverWhenInactive, true)                                     \
   X(StringList, popupAllowedSites, {})                                        \
   X(Double, defaultPageZoom, 1)                                               \
-  X(Double, minimumFontSize, 0)
+  X(Double, minimumFontSize, 0)                                                \
+  X(String, blockingSitesSync, "new")                                          \
+  X(StringList, scriptsBlockedSites, {})                                       \
+  X(Bool, youtubeKeepPlaying, true)                                            \
+  X(Bool, youtubeHideShorts, false)                                            \
+  X(Bool, youtubeHideSuggested, false)
 
 namespace settings_types {
 using String = std::string;

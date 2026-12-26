@@ -456,6 +456,18 @@ BIRCH_TEST_SCENARIO(private) {
     Expect("private", "private window title shows Private", "Private",
            P()->space_title());
   });
+  Sleep(600);
+  SidebarEvalStep("the private sidebar", P, "phead",
+                  "document.getElementById('space-title').textContent.trim()+'|'+innerWidth");
+  Then("a full window with its sidebar", [P] {
+    const CefRect b = P()->cef_window()->GetBounds();
+    Expect("private", "the private window is full size", "yes", YesNo(b.width >= 1000 && b.height >= 700));
+    Expect("private", "its sidebar is pinned and says nothing is saved", "yes|250",
+           YesNo(Value("phead").find("Private  ·  nothing saved") != std::string::npos) + "|" +
+               Value("phead").substr(Value("phead").rfind('|') + 1));
+    platform::Log("private: shot window");
+  });
+  Sleep(2500);
   EvalStep("private cookie", P, "pcookie",
            "document.cookie.indexOf('birchprivate_" + nonce +
                "')>=0?'yes':'no'");

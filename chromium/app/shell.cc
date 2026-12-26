@@ -18,6 +18,7 @@
 #include "core/state_file.h"
 #include "engine/engine.h"
 #include "engine/extensions/bundled.h"
+#include "engine/site_tweaks.h"
 #include "platform/platform.h"
 #ifdef BIRCH_TEST_HOOKS
 #include "tests/hooks/hooks.h"
@@ -108,6 +109,9 @@ void Shell::OnEngineReady() {
   platform::RegisterUrlHandler();
   engine::extensions::SetCookieNoticeBlocking(settings_.blockCookieNotices,
                                               /*startup=*/true);
+  ApplySiteTweaks();
+  site_controls::SetChangeListener([this] { NotifySettingsChanged(); });
+  site_controls::Exchange(/*delay_ms=*/4000);  // uBlock Origin Lite starts first
   // The engine is up, so this is the only Aureo on the profile, and no Space
   // has opened its storage yet.
   std::set<std::string> logins_in_use;
@@ -179,12 +183,10 @@ ui::MainWindow* Shell::OpenPrivate(const std::string& url) {
   core::Space space;
   space.id = core::NewUuid();
   space.name = "Private";
+  space.icon = "\U0001F575\uFE0F";  // the Mac's detective
   core::AppState state;
   state.current_space_id = space.id;
   state.spaces.push_back(space);
-  // Like the Mac's private window, the page fills the window under its strip;
-  // the sidebar (its tabs and site controls) still reveals from the edge.
-  state.sidebar_collapsed = true;
   private_stores_.push_back(std::make_unique<core::Store>(state));
   ui::WindowContext ctx;
   ctx.store = private_stores_.back().get();
@@ -688,6 +690,15 @@ std::string Shell::SaveSettingsChange() {
   return std::string();
 }
 
+void Shell::ApplySiteTweaks() {
+  engine::SiteTweaks tweaks;
+  tweaks.youtube_keep_playing = settings_.youtubeKeepPlaying;
+  tweaks.youtube_hide_shorts = settings_.youtubeHideShorts;
+  tweaks.youtube_hide_suggested = settings_.youtubeHideSuggested;
+  tweaks.scripts_off = settings_.scriptsBlockedSites;
+  engine::SetSiteTweaks(tweaks);
+}
+
 std::string Shell::ChangeSettingBool(const std::string& name, bool value) {
   if (!core::settings_edit::ApplyBool(&settings_, name, value)) return "That setting cannot be changed.";
   const std::string error = SaveSettingsChange();
@@ -700,6 +711,7 @@ std::string Shell::ChangeSettingBool(const std::string& name, bool value) {
     engine::extensions::SetCookieNoticeBlocking(settings_.blockCookieNotices,
                                                 /*startup=*/false);
   }
+  if (name.rfind("youtube", 0) == 0) ApplySiteTweaks();
   platform::Log("settings: " + name + (value ? " on" : " off"));
   NotifySettingsChanged();
   return error;
@@ -759,10 +771,18 @@ void Shell::UnblockSite(const std::string& site) {
 }
 
 std::string Shell::ChangeSettingList(const std::string& list, const std::string& site, bool add) {
+  if (list == "blockingDisabledSites") {
+    // The exact name typed, as the Mac's Exceptions field (not its site).
+    if (!core::settings_edit::ValidSite(site)) return "That is not a site name.";
+    site_controls::EditSite(site, add);
+    NotifySettingsChanged();
+    return std::string();
+  }
   const bool changed = add ? core::settings_edit::ListAdd(&settings_, list, site)
                            : core::settings_edit::ListRemove(&settings_, list, site);
   if (!changed) return add ? "That is not a site name." : std::string();
   const std::string error = SaveSettingsChange();
+  if (list == "scriptsBlockedSites") ApplySiteTweaks();
   platform::Log("settings: " + list + (add ? " gained a site" : " lost a site"));
   NotifySettingsChanged();
   return error;

@@ -32,7 +32,6 @@
 #include "core/archive_history.h"
 #include "core/bangs.h"
 #include "core/tab_recency.h"
-#include "ui/private/private_strip.h"
 #include "ui/commandbar/commandbar_host.h"
 #include "ui/downloads/download_fx.h"
 #include "ui/find/find_bar.h"
@@ -73,9 +72,6 @@ class WindowHost {
   virtual bool SaveNow() = 0;
   virtual void StoreChanged(MainWindow* window) = 0;
   virtual void OpenPrivateWindow() = 0;
-  // A link opened from a private window with Ctrl/middle-click: another
-  // private window with |url|, never a normal tab (spec S2).
-  virtual void OpenPrivateWindowWith(const std::string& url) = 0;
   virtual void SetAutomaticUpdateChecks(bool enabled) = 0;
   virtual void CheckForUpdates() = 0;
   virtual void InstallUpdate() = 0;
@@ -227,6 +223,8 @@ class MainWindow : public CefWindowDelegate,
   bool peek_open() const { return peek_ && peek_->is_open(); }
   engine::Page* peek_page() const { return peek_ ? peek_->page() : nullptr; }
   engine::UiPage* peek_strip() const { return peek_ ? peek_->strip() : nullptr; }
+  // "<text>|<x>,<y>", or "" while no link address shows.
+  std::string link_pill_for_test() const;
   std::string peek_card_for_test() const { return peek_ ? peek_->CardBoundsForTest() : std::string(); }
   // The tab the open preview belongs to ("" = none).
   const std::string& peek_source() const { return peek_source_; }
@@ -436,6 +434,7 @@ class MainWindow : public CefWindowDelegate,
   void SettingsUpdateCheck() override { CheckForUpdates(); }
   void SettingsUpdateInstall() override { InstallUpdate(); }
   void SettingsUpdateAutomatic(bool enabled) override { SetAutomaticUpdateChecks(enabled); }
+  void SettingsBlockingShown() override;
   void SettingsOpenClear() override;
   void SettingsOpenImport() override;
   void SettingsOpenUbol() override;
@@ -537,6 +536,14 @@ class MainWindow : public CefWindowDelegate,
   bool PopupsAllowedFor(const std::string& page_url) const;
   void AttachPopupCheck(engine::Page* page);
   bool RunBrowserCommand(const std::string& id);
+  bool SetSiteBlocking(const std::string& tab_id, const std::string& url, bool off, std::string* site);
+  // ui/page_tools.cc: New Folder, Edit Space Theme, full screen, developer
+  // tools, Translate Page, and the link address pill.
+  bool RunPageTool(const std::string& id);
+  void PageLinkHover(const std::string& item_id, const std::string& url);
+  void HideLinkPill();
+  void CloseLinkPill();
+  std::shared_ptr<class LinkPill> link_pill_;
 
   void ShowPage(const std::string& item_id);
   // Split view (ui/split/split_window.cc).
@@ -637,8 +644,6 @@ class MainWindow : public CefWindowDelegate,
   bool fx_click_test_set_ = false;
   CefPoint LibraryButtonPoint() const;
   bool CardRect(CefRect* out) const;
-  // Private windows only: the Mac private window's top strip.
-  std::unique_ptr<PrivateStrip> private_strip_;
   // Site icons: a page reported one; the hosts already sent to the sidebar
   // page and the store generation they came from.
   void PageIcon(const std::string& host, const std::string& png);
@@ -655,8 +660,6 @@ class MainWindow : public CefWindowDelegate,
   std::string media_source_;
   std::set<std::string> media_playing_;
   std::string media_sent_;
-  void PlacePrivateStrip();
-  void PushPrivateStrip();
   std::string find_split_;  // the split (or "") the bar opened in
   std::unique_ptr<ImportCard> import_;  // normal windows only
   bool site_panel_open_ = false;        // the site panel is showing

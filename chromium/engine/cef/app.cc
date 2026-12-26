@@ -9,6 +9,7 @@
 #include "engine/engine.h"
 #include "engine/extensions/bundled.h"
 #include "engine/privacy/privacy.h"
+#include "engine/spelling.h"
 #include "platform/platform.h"
 
 namespace birch::engine {
@@ -180,6 +181,7 @@ void FillSettings(const std::string& profile_dir, CefSettings* settings) {
   std::string root = core::JoinPath(profile_dir, "Chromium");
   core::MakeDirectories(root);
   CefString(&settings->root_cache_path) = root;
+  InstallSpellingDictionary(root);
   // Test runs keep site data in memory unless a test needs the on-disk
   // profile as a positive control (BIRCH_PERSIST=1). Everything stays inside
   // BIRCH_HOME either way.

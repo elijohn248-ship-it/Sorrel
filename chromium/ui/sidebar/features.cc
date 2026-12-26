@@ -93,7 +93,6 @@ void MainWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect&) {
     if (backdrop_) backdrop_->Refresh();
     if (rounded_card_) rounded_card_->BackdropChanged();
   }
-  if (private_strip_ && ((window_ && view->IsSame(window_)) || (frame_ && view->IsSame(frame_)))) PlacePrivateStrip();
   if (peek_open() && window_ && (view->IsSame(window_) || (frame_ && view->IsSame(frame_)))) PlacePeek();
   if (find_) find_->Place();
   UpdateDownloadsFx();
@@ -180,9 +179,6 @@ void MainWindow::ApplyDragRegions() {
       moved.bounds.width = right - left;
       if (moved.bounds.width > 0) out.push_back(moved);
     }
-  }
-  if (private_strip_) {
-    for (const CefDraggableRegion& r : private_strip_->DragRegions()) out.push_back(r);
   }
   if (sidebar_resize_handle_) {
     const CefRect handle = sidebar_resize_handle_->bounds();

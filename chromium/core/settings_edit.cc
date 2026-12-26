@@ -28,6 +28,10 @@ const BoolSetting kBools[] = {
     {"httpsFirst", &Settings::httpsFirst},
     {"stripTrackingParameters", &Settings::stripTrackingParameters},
     {"blockCookieNotices", &Settings::blockCookieNotices},
+    // Ad Blocking ▸ YouTube (engine/site_tweaks.h).
+    {"youtubeKeepPlaying", &Settings::youtubeKeepPlaying},
+    {"youtubeHideShorts", &Settings::youtubeHideShorts},
+    {"youtubeHideSuggested", &Settings::youtubeHideSuggested},
     {"searchSuggestions", &Settings::searchSuggestions},
     {"externalLinksOpenInMiniWindow", &Settings::externalLinksOpenInMiniWindow},
     {"controlTabUsesRecency", &Settings::controlTabUsesRecency},
@@ -61,6 +65,10 @@ struct ListSetting {
 const ListSetting kLists[] = {
     {"peekExcludedSites", &Settings::peekExcludedSites},
     {"popupAllowedSites", &Settings::popupAllowedSites},
+    // Ad Blocking ▸ Exceptions. The first is changed through
+    // app/site_controls.h, which also tells the blockers.
+    {"blockingDisabledSites", &Settings::blockingDisabledSites},
+    {"scriptsBlockedSites", &Settings::scriptsBlockedSites},
 };
 const ListSetting* FindList(const std::string& name) {
   for (const ListSetting& l : kLists) {
@@ -236,14 +244,14 @@ bool ValidSite(const std::string& site) {
 }
 
 std::string CommandTitle(const std::string& command) {
-  for (const CommandInfo& c : AllCommands()) {
+  for (const CommandInfo& c : EditionCommands()) {
     if (command == c.id) return c.title;
   }
   return std::string();
 }
 
 bool IsCommand(const std::string& command) {
-  for (const CommandInfo& c : AllCommands()) {
+  for (const CommandInfo& c : EditionCommands()) {
     if (command == c.id) return true;
   }
   return false;
@@ -313,6 +321,8 @@ std::string SettingsStateJson(const SettingsView& v) {
   for (const std::string& site : v.settings.peekExcludedSites) excluded.push_back(site);
   Json popup_allowed = Json::array();
   for (const std::string& site : v.settings.popupAllowedSites) popup_allowed.push_back(site);
+  Json scripts_blocked = Json::array();
+  for (const std::string& site : v.settings.scriptsBlockedSites) scripts_blocked.push_back(site);
   Json out = {{"private", v.is_private},
               {"colors", colors},
               {"background", v.background},
@@ -327,6 +337,7 @@ std::string SettingsStateJson(const SettingsView& v) {
               {"shortcuts", rows},
               {"peekExcluded", excluded},
               {"popupAllowed", popup_allowed},
+              {"scriptsBlocked", scripts_blocked},
               {"zoomSites", v.zoom_sites},
               {"historyPages", v.history_pages},
               {"siteCount", v.site_count ? Json(*v.site_count) : Json(nullptr)},

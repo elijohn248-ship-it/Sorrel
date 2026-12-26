@@ -38,7 +38,24 @@ std::string WelcomePage() {
          "</main>";
 }
 
+// The site wanted a certificate and got none it accepts (the Mac's words).
+std::string ClientCertificatePage(const std::string& code) {
+  return std::string("<!doctype html><meta charset=utf-8>"
+                     "<title>Smartcard or certificate needed</title>") +
+         kStyle + "<body data-birch-error='clientcert' data-code='" + code +
+         "'><main><h1>This site needs a smartcard or certificate</h1>"
+         "<p>It asked for a certificate to prove who you are, usually from a "
+         "smartcard such as a government ID badge, and closed the connection "
+         "because it didn&rsquo;t get one it accepts. Your internet connection "
+         "is working.</p>"
+         "<p>If you have a smartcard, connect it and reload this page, or open "
+         "it in a browser that is set up for the card. If you don&rsquo;t, look "
+         "for another way to sign in on the site.</p>"
+         "<p>Error " + code + "</p></main>";
+}
+
 std::string ErrorPage(const std::string& reason, const std::string& code) {
+  if (reason == "clientcert") return ClientCertificatePage(code);
   std::string what = "Aureo couldn't open this page.";
   if (reason == "cert") {
     what = "This site's security certificate isn't valid, so Aureo didn't "

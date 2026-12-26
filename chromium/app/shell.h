@@ -104,7 +104,6 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   void IconsChanged() override;
   void OpenBlankMiniWindow(ui::MainWindow* source) override;
   std::string MiniDestination(const std::string& text) const override;
-  void OpenPrivateWindowWith(const std::string& url) override { OpenPrivate(url); }
   std::set<std::string> ProtectedTabs(bool archive = true) const override;
   bool FocusExistingTab(ui::MainWindow* source,const std::string& id) override;
   void EvictTab(const std::string& id) override;
@@ -129,6 +128,7 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   ui::MiniWindow* CreateMini(ui::MainWindow* source, const std::string& url);
   void ScheduleUpdateCheck(int64_t delay_ms);
   void SchedulePrune(int64_t delay_ms);
+  void ApplySiteTweaks();  // engine/site_tweaks.h, from settings_
   std::string SaveSettingsChange();
   void NotifySettingsChanged();
   void SchedulePressureCheck(int64_t delay_ms);

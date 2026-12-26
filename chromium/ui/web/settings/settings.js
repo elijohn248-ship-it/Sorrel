@@ -2,7 +2,7 @@
 // Talks to the app only through Birch.send / Birch.on:
 //   settings.bool {setting, enabled}, settings.number {setting, value},
 //   settings.search {name, template}, settings.blocked.remove {site},
-//   settings.list.add / .remove {list, site}, settings.zoom.resetall {},
+//   settings.list.add / .remove {list, site} (the site lists of Ad Blocking and Privacy), settings.zoom.resetall {},
 //   settings.close / .clear / .import / .ubol / .freememory / .history /
 //   .cache.empty / .defaultbrowser {}, settings.section {section},
 //   shortcut.set {command, stroke}, shortcut.reset {command}, shortcut.resetall {},
@@ -21,7 +21,7 @@
   const $ = (id) => document.getElementById(id);
   const card = $("card");
   const T = BirchMotion.timings;
-  const SECTIONS = ["general", "privacy", "websites", "tabs", "sidebar", "memory", "extensions", "shortcuts", "updates"];
+  const SECTIONS = ["general", "blocking", "privacy", "websites", "tabs", "sidebar", "memory", "extensions", "shortcuts", "updates"];
 
   let state = null;
   let section = "";
@@ -32,6 +32,7 @@
   let blockedKey = "";
   let excludedKey = "";
   let popupsKey = "";
+  let scriptsKey = "";
   let query = "";
 
   // The Mac's menus (spec/saved-data.md ▸ Settings UI choices).
@@ -329,12 +330,19 @@
   }
 
   function renderBlocked(sites) {
-    $("blocked-empty").hidden = sites.length > 0;
     const key = JSON.stringify(sites);
     if (key === blockedKey) return;
     blockedKey = key;
     $("blocked").replaceChildren(...sites.map((s) => token(s, "Turn blocking back on for",
       (site) => Birch.send("settings.blocked.remove", { site }))));
+  }
+
+  function renderScripts(sites) {
+    const key = JSON.stringify(sites);
+    if (key === scriptsKey) return;
+    scriptsKey = key;
+    $("scripts-blocked").replaceChildren(...sites.map((s) => token(s, "Allow JavaScript again on",
+      (site) => Birch.send("settings.list.remove", { list: "scriptsBlockedSites", site }))));
   }
 
   function renderExcluded(sites) {
@@ -390,6 +398,7 @@
     if (msg.freed) $("freed").textContent = String(msg.freed);
     $("ubol-row").hidden = !msg.ubol;
     $("no-extensions").hidden = Boolean(msg.ubol);
+    $("blocking-more").hidden = !msg.ubol;
   }
 
   function renderDefaultBrowser(info) {
@@ -595,6 +604,7 @@
     renderBlocked(msg.blocked || []);
     renderExcluded(msg.peekExcluded || []);
     renderPopups(msg.popupAllowed || []);
+    renderScripts(msg.scriptsBlocked || []);
     renderUpdate(msg.update);
     renderDefaultBrowser(msg.defaultBrowser);
     renderStorage(msg);
@@ -923,29 +933,35 @@
   });
   $("excluded-add").addEventListener("change", addExcluded);
 
-  // Pop-ups allowed on: the same token field, the same list messages.
-  function addPopupSite() {
-    const input = $("popups-add");
-    const sites = input.value.split(/[\s,]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
-    input.value = "";
-    for (const site of sites) {
-      if (/^[a-z0-9-][a-z0-9.-]{0,252}$/.test(site) && !site.endsWith(".")) {
-        Birch.send("settings.list.add", { list: "popupAllowedSites", site });
-      } else {
-        renderStatus({ for: "popupAllowedSites", text: "“" + site + "” is not a site name.", ok: false });
+  // The other site lists: the same token field, the same list messages.
+  // |shown|: the list as the app last sent it.
+  function tokenField(id, list, shown) {
+    const input = $(id);
+    const add = () => {
+      const sites = input.value.split(/[\s,]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+      input.value = "";
+      for (const site of sites) {
+        if (/^[a-z0-9-][a-z0-9.-]{0,252}$/.test(site) && !site.endsWith(".")) {
+          Birch.send("settings.list.add", { list, site });
+        } else {
+          renderStatus({ for: list, text: "“" + site + "” is not a site name.", ok: false });
+        }
       }
-    }
+    };
+    input.addEventListener("keydown", (e) => {
+      const sites = (state && state[shown]) || [];
+      if (e.key === "Enter" || e.key === "," || e.key === " ") {
+        e.preventDefault();
+        add();
+      } else if (e.key === "Backspace" && !input.value && sites.length) {
+        Birch.send("settings.list.remove", { list, site: sites[sites.length - 1] });
+      }
+    });
+    input.addEventListener("change", add);
   }
-  $("popups-add").addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === "," || e.key === " ") {
-      e.preventDefault();
-      addPopupSite();
-    } else if (e.key === "Backspace" && !$("popups-add").value && state && (state.popupAllowed || []).length) {
-      const list = state.popupAllowed;
-      Birch.send("settings.list.remove", { list: "popupAllowedSites", site: list[list.length - 1] });
-    }
-  });
-  $("popups-add").addEventListener("change", addPopupSite);
+  tokenField("popups-add", "popupAllowedSites", "popupAllowed");
+  tokenField("blocked-add", "blockingDisabledSites", "blocked");
+  tokenField("scripts-add", "scriptsBlockedSites", "scriptsBlocked");
 
   $("zoom-reset").addEventListener("click", () => Birch.send("settings.zoom.resetall", {}));
   $("update-auto").addEventListener("change", (e) => Birch.send("update.automatic", { enabled: e.target.checked }));
@@ -958,6 +974,7 @@
   $("open-manage").addEventListener("click", openWebsiteData);
   $("open-manage-2").addEventListener("click", openWebsiteData);
   $("open-ubol").addEventListener("click", () => Birch.send("settings.ubol", {}));
+  $("open-ubol-2").addEventListener("click", () => Birch.send("settings.ubol", {}));
   $("open-history").addEventListener("click", () => Birch.send("settings.history", {}));
   $("empty-cache").addEventListener("click", () => Birch.send("settings.cache.empty", {}));
   $("free-memory").addEventListener("click", () => Birch.send("settings.freememory", {}));

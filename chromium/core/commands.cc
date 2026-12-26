@@ -102,4 +102,22 @@ const std::vector<CommandInfo>& AllCommands() {
   return commands;
 }
 
+const std::vector<CommandInfo>& ChromiumCommands() {
+  static const std::vector<CommandInfo> commands = {
+    {"window.fullscreen", "Enter or Leave Full Screen"},
+    {"page.devTools", "Developer Tools"},
+    {"page.translate", "Translate Page"},
+  };
+  return commands;
+}
+
+const std::vector<CommandInfo>& EditionCommands() {
+  static const std::vector<CommandInfo> commands = [] {
+    std::vector<CommandInfo> all = AllCommands();
+    all.insert(all.end(), ChromiumCommands().begin(), ChromiumCommands().end());
+    return all;
+  }();
+  return commands;
+}
+
 }  // namespace birch::core

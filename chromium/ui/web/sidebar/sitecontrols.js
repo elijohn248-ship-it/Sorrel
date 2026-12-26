@@ -102,7 +102,7 @@
     } else if (state.off && state.builtIn) {
       text = "Off for this site only. Aureo’s built-in list skips it; every other site stays blocked.";
     } else if (state.off) {
-      text = "Saved for this site only. It turns off Aureo’s built-in list, which this window doesn’t use: uBlock Origin Lite keeps blocking here. To stop it, open its settings and add this site to its trusted sites.";
+      text = "Off for this site only. Every other site stays blocked.";
     }
     note.textContent = text;
     note.hidden = !text;

@@ -417,7 +417,7 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
         break;
       }
       case Type::kSettingsSection:
-        if (v != "general" && v != "privacy" && v != "websites" && v != "tabs" && v != "sidebar" &&
+        if (v != "general" && v != "blocking" && v != "privacy" && v != "websites" && v != "tabs" && v != "sidebar" &&
             v != "memory" && v != "extensions" && v != "shortcuts" && v != "updates") {
           return Refuse("not a settings section");
         }
@@ -681,8 +681,8 @@ std::string MediaStateJson(const MediaPlayerState& s) {
 }
 
 std::string PeekStateJson(const PeekState& s) {
-  const std::string mode = s.mode == "mini" || s.mode == "popup" || s.mode == "private" ? s.mode : "peek";
-  return Dump({{"mode", mode}, {"windowControls", s.mode == "private" && s.window_controls},
+  const std::string mode = s.mode == "mini" || s.mode == "popup" ? s.mode : "peek";
+  return Dump({{"mode", mode},
                {"host", s.host},
                {"title", s.title}, {"secure", s.secure}, {"loading", s.loading},
                {"split", s.split}, {"private", s.is_private},

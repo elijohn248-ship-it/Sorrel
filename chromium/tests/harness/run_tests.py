@@ -82,12 +82,26 @@ def start_server(work):
                     "-addext", "subjectAltName=DNS:bad.birch.test",
                     "-keyout", key, "-out", cert], check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    PORTS["http"], PORTS["https"] = free_port(), free_port()
+    PORTS["http"], PORTS["https"], PORTS["card"] = free_port(), free_port(), free_port()
+    # Its own authority and a site certificate from it (test_clientcert).
+    ca, leaf = os.path.join(work, "ca"), os.path.join(work, "card")
+    quiet = {"check": True, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    subprocess.run([openssl(), "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2",
+                    "-subj", "/CN=Aureo test authority", "-keyout", ca + ".key", "-out", ca + ".crt"], **quiet)
+    subprocess.run([openssl(), "x509", "-in", ca + ".crt", "-outform", "DER", "-out", ca + ".der"], **quiet)
+    subprocess.run([openssl(), "req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=card.birch.test",
+                    "-keyout", leaf + ".key", "-out", leaf + ".csr"], **quiet)
+    with open(leaf + ".ext", "w", encoding="ascii") as f:
+        f.write("subjectAltName=DNS:card.birch.test\nbasicConstraints=CA:FALSE\n")
+    subprocess.run([openssl(), "x509", "-req", "-in", leaf + ".csr", "-CA", ca + ".crt", "-CAkey", ca + ".key",
+                    "-CAcreateserial", "-days", "2", "-extfile", leaf + ".ext", "-out", leaf + ".crt"], **quiet)
     SERVER_LOG = os.path.join(work, "server-requests.jsonl")
     proc = subprocess.Popen([sys.executable, "-I", os.path.join(FIXTURES, "server.py"),
                              "--http-port", str(PORTS["http"]),
                              "--https-port", str(PORTS["https"]),
-                             "--cert", cert, "--key", key, "--log", SERVER_LOG],
+                             "--cert", cert, "--key", key, "--log", SERVER_LOG,
+                             "--client-port", str(PORTS["card"]), "--client-cert", leaf + ".crt",
+                             "--client-key", leaf + ".key", "--client-ca", ca + ".crt"],
                             stdout=subprocess.PIPE, text=True)
     assert "ready" in proc.stdout.readline()
     return proc
@@ -500,8 +514,10 @@ def test_corrupt():
 def test_private():
     nonce = secrets.token_hex(6)
     t0 = time.time()
+    shot = os.path.abspath(os.path.join(A.out, f"private-window-{A.platform}.png"))
     run = run_app("private", {"BIRCH_TEST": "private", "BIRCH_PERSIST": "1",
-                              "BIRCH_NONCE": nonce}, 180)
+                              "BIRCH_NONCE": nonce}, 180,
+                  marker="private: shot window", during=lambda _p: screenshot(shot))
     priv = ["private.birch.test", f"birchprivate_{nonce}", f"birchprivshared_{nonce}"]
     priv_hits, files = scan(run["home"], priv)
     norm_hits, _ = scan(run["home"], ["normal.birch.test", f"birchnormal_{nonce}"])
@@ -623,6 +639,60 @@ def test_tls():
     record("bad certificate never loads", "PASS" if ok else "FAIL",
            check_lines(run) + grep(run, "tls:") + grep(run, "load:") +
            [f"HTTPS fixture requests for the page: {len(secret)}"])
+
+
+def test_clientcert():
+    """A site that insists on a certificate from the visitor (a smartcard):
+    Aureo says so instead of "can't open this page" (pagetools_hooks.cc). The
+    test authority is trusted in this run's scratch home only."""
+    if A.platform != "linux":
+        return
+    scratch, home = new_home()
+    fake_home = os.path.join(scratch, "home")
+    trust = subprocess.run([sys.executable, "-I", os.path.join(HERE, "nss_trust.py"), fake_home,
+                            os.path.join(WORK, "ca.der")], capture_output=True, text=True, timeout=30)
+    shot = os.path.abspath(os.path.join(A.out, "clientcert-linux.png"))
+    run = run_app("clientcert", {"BIRCH_TEST": "clientcert", "HOME": fake_home,
+                                 "BIRCH_CARD_PORT": str(PORTS["card"])}, 90, home=home, scratch=scratch,
+                  marker="clientcert: hold", during=lambda _p: screenshot(shot))
+    record("a site that needs a smartcard or certificate says so",
+           "PASS" if passed(run) and trust.returncode == 0 else "FAIL",
+           check_lines(run) + grep(run, "tls:") + grep(run, "load:") + [f"trust: {trust.stderr.strip() or 'ok'}"])
+
+
+def test_pagetools():
+    """F11, F12, the link address pill, New Folder and Edit Space Theme from
+    the keyboard, Translate Page, spell check, sites with JavaScript off and
+    the YouTube choices (pagetools_hooks.cc). Google Translate and YouTube are
+    mapped to this computer: nothing reaches them. From outside: the private
+    window's address is nowhere on disk; the shipped dictionary is in place."""
+    shots = {}
+
+    def capture(proc):
+        for name in ("link", "spelling", "devtools"):
+            if name == "spelling" and wait_marker(proc, proc.birch_log, "pagetools: type at", timeout=60):
+                time.sleep(0.3)
+                with open(proc.birch_log, encoding="utf-8") as f:
+                    x, y = re.search(r"pagetools: type at (\d+),(\d+)", f.read()).groups()
+                for args in (["mousemove", x, y, "click", "1"],
+                             ["type", "--delay", "40", "This sentence has a speling mistaek in it. "]):
+                    subprocess.run(["xdotool", *args], check=True, timeout=15)
+            if wait_marker(proc, proc.birch_log, f"pagetools: shot {name}", timeout=120):
+                time.sleep(0.5)
+                shots[name] = screenshot(os.path.abspath(os.path.join(A.out, f"pagetools-{name}-{A.platform}.png")))
+        return shots
+
+    run = run_app("pagetools", {
+        "BIRCH_TEST": "pagetools", "BIRCH_PERSIST": "1",
+        "BIRCH_HOSTMAP": "translate.google.com,www.youtube-nocookie.com,public-site.com,jsbare.example,jspriv.example"},
+        240, marker="pagetools: shot link", during=capture)
+    hits, files = scan(run["home"], ["jspriv.example"])
+    seen = [r for r in server_requests() if r["host"] == "jspriv.example"]
+    ok = passed(run) and not hits and seen and len(shots) == 3
+    record("page tools: full screen, developer tools, link address, folder and theme, translation, "
+           "spell check, scripts off, YouTube", "PASS" if ok else "FAIL",
+           check_lines(run) + [f"profile files: {files}; naming the private page: {hits}",
+                               f"private page requests seen by the server: {len(seen)}", f"screenshots: {shots}"])
 
 
 def test_privacy():
@@ -1078,7 +1148,7 @@ def test_settings():
     shot = os.path.join(A.out, f"settings-{A.platform}.png")
     shot2 = os.path.join(A.out, f"settings-shortcuts-{A.platform}.png")
     log = os.path.join(scratch, "app.log")
-    pages = ["general", "privacy", "websites", "tabs", "sidebar", "memory", "extensions", "shortcuts", "updates", "search"]
+    pages = ["general", "blocking", "privacy", "websites", "tabs", "sidebar", "memory", "extensions", "shortcuts", "updates", "search"]
     wanted = ["websitedata"] + [f"{p}-{look}" for look in ("light", "dark") for p in pages]
 
     def take_shots():
@@ -1374,11 +1444,11 @@ def test_sitecontrols():
     """The sidebar's per-site blocking toggle and the Clear Browsing Data card
     with Forget This Site (sitecontrols_hooks.cc), clicked through the page's
     own buttons. Two launches: a private window, the normal window (uBlock
-    Origin Lite stays on) and the card; then a separate-login space, where the
+    Origin Lite follows the same choice) and the card; then a separate-login space, where the
     saved setting reaches Aureo's built-in list. From the server's side: the ad
     host was reached only while blocking was off for the page's own site (
-    in the private window twice, once in the space); never from another site, after turning it back on, or
-    from the normal window."""
+    in the private window twice, the normal window once, the space once); never
+    from another site or after turning it back on."""
     before = len(server_requests())
     hosts = ("ad.doubleclick.net", "www.google-analytics.com")
     mapped = ",".join(hosts) + ",siteb.example"
@@ -1391,14 +1461,14 @@ def test_sitecontrols():
     reqs = [r for r in server_requests()[before:] if r["host"] in hosts]
     first = [r for r in server_requests()[before:mid] if r["host"] in hosts]
     second = [r for r in server_requests()[mid:] if r["host"] in hosts]
-    ok = (passed(run) and passed(lab) and passed(ubol) and len(first) == 2 and len(second) == 1
-          and len(reqs) == 3 and all(r["host"] == hosts[0] for r in reqs))
+    ok = (passed(run) and passed(lab) and passed(ubol) and len(first) == 3 and len(second) == 1
+          and len(reqs) == 4 and all(r["host"] == hosts[0] for r in reqs))
     record("site controls: per-site blocking toggle, Clear Browsing Data card, Forget This Site",
            "PASS" if ok else "FAIL",
            check_lines(run) + check_lines(lab) + check_lines(ubol) + grep(run, "site controls:") +
            grep(lab, "site controls:") +
            [f"ad/tracker requests that reached the server: {len(first)} in the private/normal/card "
-            f"launch, {len(second)} in the separate-login launch (expected 2 and 1, ad host only)"])
+            f"launch, {len(second)} in the separate-login launch (expected 3 and 1, ad host only)"])
 
 
 def test_asks():
@@ -1740,6 +1810,10 @@ def main():
             test_perm()
         if want("tls"):
             test_tls()
+        if want("clientcert"):
+            test_clientcert()
+        if want("pagetools"):
+            test_pagetools()
         if want("privacy"):
             test_privacy()
         if want("blocking"):
