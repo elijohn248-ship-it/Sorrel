@@ -139,7 +139,6 @@ class SettingsCard : public engine::UiPageObserver {
   CefRefPtr<CefWindow> window_;
   CefRefPtr<CefOverlayController> overlay_;
   bool open_ = false, overlay_visible_ = false, closing_ = false, recording_ = false;
-  int generation_ = 0;
   std::string section_ = "general", freed_, message_, message_for_, cache_;
   bool message_ok_ = false;
   std::optional<size_t> site_count_;

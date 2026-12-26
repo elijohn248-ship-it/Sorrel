@@ -382,6 +382,11 @@ BIRCH_TEST_SCENARIO(library) {
            Value("dl-progress"));
     platform::Log("library: downloads screenshot");
   });
+  // The strip may only hide once its last row has left.
+  SidebarEvalStep("watch the strip's exit", M, "strip-watch",
+                  "(()=>{const s=document.getElementById('downloads-strip');window.__stripBad=false;window.__stripGone=false;"
+                  "new MutationObserver(()=>{if(s.hidden){window.__stripGone=true;if(s.querySelector('.strip-row'))window.__stripBad=true}})"
+                  ".observe(s,{attributes:true,attributeFilter:['hidden']});return 'on'})()");
   Do("the slow download finishes", [] {},
      [] { return DownloadIs("library-slow.pdf", false, core::DownloadRecord::State::kDone); }, 25000);
   SidebarEvalStep("ring and strip settle", M, "dl-settled",
@@ -389,7 +394,9 @@ BIRCH_TEST_SCENARIO(library) {
                        "document.getElementById('downloads-strip').hidden&&"
                        "document.querySelector('#downloads-rows .lib-row[data-state=\"done\"] .lib-title')",
                        "'settled'"), 20000);
+  SidebarEvalStep("the strip's exit", M, "strip-exit", "window.__stripGone+'|'+window.__stripBad");
   Then("check the finished slow download", [] {
+    Expect("library", "the strip went only after its last row had left", "true|false", Value("strip-exit"));
     core::DownloadRecord r;
     FindDownload("library-slow.pdf", false, &r);
     Expect("library", "the slow download finished with all its bytes", "200000", std::to_string(r.received));
@@ -514,12 +521,22 @@ BIRCH_TEST_SCENARIO(library) {
                   "[document.getElementById('clear-card').hidden,"
                   "document.getElementById('clear-history').checked,"
                   "document.getElementById('clear-site-data').checked,"
-                  "document.getElementById('clear-cache').checked].join('|')");
+                  "document.getElementById('clear-cache').checked,document.activeElement.id].join('|')");
   Then("verify that no records were removed before confirmation", [ranged] {
     // Only History starts ticked; the range is never preset to all time.
     Expect("library", "the archive ticks only the existing History choice",
-           "false|true|false|false", Value("archive-choices"));
+           "false|true|false|false|clear-range", Value("archive-choices"));
     Expect("library", "opening the form keeps browsing history", "00001", Present(ranged));
+  });
+  // Closed and opened again before its exit is over: it stays.
+  SidebarEvalStep("close the card and open it again at once", M, "archive-reopen",
+                  "(async()=>{document.getElementById('clear-close').click();"
+                  "await new Promise(d=>setTimeout(d,40));document.getElementById('archive-clear-data').click();"
+                  "await new Promise(d=>setTimeout(d,500));const c=document.getElementById('clear-card');"
+                  "return [c.hidden,getComputedStyle(c).opacity,document.activeElement.id].join('|')})()");
+  Then("check it stayed", [] {
+    Expect("library", "the clear card reopened during its exit stays, on the time range", "false|1|clear-range",
+           Value("archive-reopen"));
   });
   SidebarEvalStep("choose all time on purpose", M, "archive-range",
                   "(()=>{const r=document.getElementById('clear-range');r.value='all';"

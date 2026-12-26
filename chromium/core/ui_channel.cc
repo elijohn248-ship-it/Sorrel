@@ -249,7 +249,7 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
 #if defined(__linux__)
       "window.minimize", "window.maximize", "window.close",
 #endif
-      "space.move", "space.delete", "space.sleep", "space.logins", "folder.create", "folder.createInside", "folder.toggle", "folder.ungroup", "item.move", "item.rename", "sidebar.mode", "sidebar.settings", "sidebar.hold", "archive.now", "archive.show", "archive.restore", "archive.remove", "tabs.sleepNow", "tabs.clearToday",
+      "space.move", "space.delete", "space.sleep", "space.logins", "folder.create", "folder.createInside", "folder.toggle", "folder.ungroup", "item.move", "item.rename", "sidebar.mode", "sidebar.settings", "sidebar.hold", "motion.reduced", "archive.now", "archive.show", "archive.restore", "archive.remove", "tabs.sleepNow", "tabs.clearToday",
       "tab.pin", "tab.favorite", "tab.duplicate", "tab.copyURL", "tab.moveToSpace", "tab.sleep", "tab.sleepOthers", "tab.closeUnpin", "tab.backToPinned", "tab.pinHere",
       "split.open", "split.separate", "split.stacked", "split.swap", "split.rotate", "split.removeTab", "split.pin", "split.moveToSpace",
       "import.open", "settings.open"};
@@ -263,6 +263,8 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
       }
     }
     const std::string& act = a["action"].get_ref<const std::string&>();
+    if (act == "motion.reduced" && a["value"].get<double>() != 0 && a["value"].get<double>() != 1)
+      return Refuse("motion.reduced is 0 or 1");
     if (act == "space.delete" || act == "space.sleep" || act == "space.logins") {
       std::string upper;
       const std::string id = a["id"].get<std::string>();

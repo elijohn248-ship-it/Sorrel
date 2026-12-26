@@ -1,8 +1,7 @@
 #include "ui/find/find_bar.h"
 
 #include <algorithm>
-
-#include "include/cef_task.h"
+#include <cmath>
 
 #include "platform/platform.h"
 
@@ -12,18 +11,6 @@ namespace uc = core::ui_channel;
 
 namespace {
 
-class FnTask : public CefTask {
- public:
-  explicit FnTask(std::function<void()> fn) : fn_(std::move(fn)) {}
-  void Execute() override { fn_(); }
-
- private:
-  std::function<void()> fn_;
-  IMPLEMENT_REFCOUNTING(FnTask);
-};
-
-// How long the bar's "leave" runs before the overlay is hidden.
-constexpr int kLeaveMs = 160;
 constexpr int kBarHeight = 36;
 constexpr int kBarMaxWidth = 460;
 constexpr int kBarLift = 12;  // distance above the pane's bottom edge
@@ -96,15 +83,16 @@ bool FindBar::Show() {
   engine::Page* page = host_->FindPage();
   if (!page) return false;
   open_ = true;
-  ++generation_;
   target_ = page;
   latest_id_ = 0;  // every page counts its searches on its own
   base_url_ = WithoutFragment(page->committed_url());
   label_.clear();
   count_ = active_ = 0;
-  SetOverlayVisible(true);
-  Place();
+  leaving_.Cancel();  // opened again before the last one was gone
+  // Told before it shows, so its first frame has the content already.
   SendShow();
+  Place();
+  SetOverlayVisible(true);
   page_->Focus();
   host_->FindOpenChanged(true);
   platform::Log("find: opened");
@@ -133,7 +121,6 @@ void FindBar::StopTarget(bool clear_selection) {
 void FindBar::Close(bool give_back) {
   if (!open_) return;
   open_ = false;
-  const int generation = ++generation_;
   StopTarget(/*clear_selection=*/false);  // the found text stays selected, as in Chrome
   label_.clear();
   count_ = active_ = 0;
@@ -141,16 +128,28 @@ void FindBar::Close(bool give_back) {
   Send("find.hide", "{}");
   host_->FindOpenChanged(false);
   platform::Log("find: closed");
-  if (!closing_) {
-    // The bar slides down first.
-    CefPostDelayedTask(TID_UI,
-                       new FnTask([this, generation, alive = alive_] {
-                         if (!*alive || generation != generation_ || open_) return;
-                         SetOverlayVisible(false);
-                       }),
-                       kLeaveMs);
-  }
+  if (!closing_) Leave();
   if (give_back) host_->FindGiveBack();
+}
+
+// The page fades what it draws, but its own ground is opaque: the overlay
+// folds down to the bar's bottom edge under the fade, so no empty box stays
+// behind. Reduce Motion: gone at once.
+void FindBar::Leave() {
+  if (motion::ReducedMotion() || !overlay_ || !overlay_->IsValid()) {
+    SetOverlayVisible(false);
+    return;
+  }
+  const CefRect from = overlay_->GetBounds();
+  leaving_.Start(motion::kMoveLeaveMs, motion::Curve::kLeave,
+    [this, from](double t) {
+      if (t <= 0 || !overlay_ || !overlay_->IsValid()) return;
+      CefRect now = from;
+      now.height = std::max(1, static_cast<int>(std::lround(from.height * (1 - t))));
+      now.y = from.y + from.height - now.height;
+      overlay_->SetBounds(now);
+    },
+    [this] { SetOverlayVisible(false); }, 8);
 }
 
 void FindBar::Retarget() {
@@ -313,7 +312,7 @@ void FindBar::BeginWindowClose() {
   if (closing_) return;
   closing_ = true;
   open_ = false;
-  ++generation_;
+  leaving_.Cancel();
   StopTarget(false);
   if (overlay_) {
     overlay_->Destroy();

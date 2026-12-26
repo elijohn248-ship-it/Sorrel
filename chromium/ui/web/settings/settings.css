@@ -265,10 +265,10 @@ input.switch:checked::before { transform: translateX(14px); }
 }
 .keys .none { color: var(--text-faint); }
 #shortcuts li[aria-selected="true"] { background: var(--set-selection); }
-#shortcuts:focus-visible li[aria-selected="true"], #shortcuts:focus li[aria-selected="true"] { background: var(--accent); color: var(--accent-text); }
-#shortcuts:focus li[aria-selected="true"] .keycap { background: color-mix(in srgb, var(--accent-text) 22%, transparent); }
+#shortcuts:focus-visible li[aria-selected="true"], #shortcuts:focus li[aria-selected="true"] { background: var(--accent-strong); color: var(--accent-text); }
+#shortcuts:focus li[aria-selected="true"] .keycap { background: color-mix(in srgb, var(--accent-text) 8%, transparent); }
 #shortcuts:focus li[aria-selected="true"] .none { color: inherit; }
-#shortcuts li.recording .keycap { color: var(--accent); animation: settings-pulse var(--pulse-record) var(--ease-glide) infinite alternate; }
+#shortcuts li.recording .keycap { color: var(--accent-ink); animation: settings-pulse var(--pulse-record) var(--ease-glide) infinite alternate; }
 #shortcuts:focus li.recording .keycap { color: var(--accent-text); }
 @keyframes settings-pulse { from { opacity: 1; } to { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) {
@@ -316,7 +316,7 @@ input.switch:checked::before { transform: translateX(14px); }
 }
 #wd-rows li:nth-child(even) { background: var(--stripe); }
 #wd-rows li[aria-selected="true"] { background: var(--set-selection); }
-#wd-rows:focus li[aria-selected="true"] { background: var(--accent); color: var(--accent-text); }
+#wd-rows:focus li[aria-selected="true"] { background: var(--accent-strong); color: var(--accent-text); }
 #wd-rows:focus li[aria-selected="true"] .wd-stored,
 #wd-rows:focus li[aria-selected="true"] .wd-icon { color: inherit; }
 .wd-site-wrap { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
@@ -330,7 +330,7 @@ input.switch:checked::before { transform: translateX(14px); }
 .wd-bar { flex: none; display: flex; align-items: center; gap: 8px; }
 .wd-bar .spacer { flex: 1; }
 #wd-status { font-size: var(--font-xs); }
-.push.primary { background: var(--accent); color: var(--accent-text); }
+.push.primary { background: var(--accent-strong); color: var(--accent-text); }
 .push.danger { color: var(--danger); }
 
 #wd-confirm { width: min(380px, calc(100vw - 64px)); }

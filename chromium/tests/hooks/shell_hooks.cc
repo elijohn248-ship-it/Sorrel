@@ -118,7 +118,7 @@ BIRCH_TEST_SCENARIO(shell) {
     // The page view's own width (the content panel's can lag on Linux).
     int content = std::max(number_after("content="), number_after("page="));
     Expect("layout", "sidebar keeps its width", std::to_string(
-               std::clamp(static_cast<int>(M()->store().state().sidebar_width), 180, 480)),
+               std::clamp(static_cast<int>(M()->store().state().sidebar_width), 190, 420)),
            std::to_string(sidebar));
     Expect("layout", "page area gets the rest (wider than 300)", "yes",
            YesNo(content > 300));

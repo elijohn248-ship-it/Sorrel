@@ -28,6 +28,7 @@ From the branches merged into `cx-baseline` (2026-11-30); full entries and every
   - The hidden window that talks to uBlock Origin Lite (`ubol_rulesets.cc`) had no style set and was Chrome style; it is Alloy now.
   - CEF 158 opens developer tools in Chrome style whatever is asked for. While a profile has them open, `session.restore_on_startup` is 1, which stops the deletion (`page.cc` `DevToolsOpened`). It goes back to 5 when they close and at every start, because 1 would also keep session cookies after a quit; `pagetools` quits with the tools open and checks the saved value. Left: after a crash with the tools open, the next start may still find the old session cookies.
   - Editions: Chromium Linux (tested under Xvfb), Chromium Windows (same code, not built or run). The Mac uses WebKit: not affected.
+- **Test `peek` failed once in six runs (seen 2026-12-26, open).** "a blank mini shows a focused address prompt" read `unfocused`. The check reads the focus the moment the box appears, so it is probably the test's timing; not proven. Four of four runs passed on the build before `cx-bug-fixes`.
 - **Test `clientcert` fails about one run in six (seen 2026-12-26, open).** Same rate on `main` (4 of 25) as with the fix above. The refused connection sometimes arrives as error -117 instead of -15; the error page has no name for -117 (`scheme.cc` `kNetErrors`) and the check expects one. The page's heading and reason are right either way.
 - **Commands and tools missing from the Chromium edition (audit `docs/chromium-mac-gap-audit.md`, fixed 2026-12-26 on `cx-missing-features`, owner check pending).** Expected: what the Mac has, or what WebKit gives it for free. Actual and fix:
   - New Folder and Edit Space Theme did nothing from the keyboard or command bar; F11 and F12 did nothing: `ui/page_tools.cc`.
@@ -47,6 +48,20 @@ From the branches merged into `cx-baseline` (2026-11-30); full entries and every
   - Download icon: a pale square on stock CEF. The app draws the icon itself there (`core/flight_art`).
   - Library button: a finished landing animation held `transform`, so the press effect was lost. It is released now.
   - Editions: Chromium Linux (tested), Chromium Windows (same code, not built or run). The Mac is the reference.
+
+- **Chromium UI audit: 25 findings (fixed 2026-12-26 on `cx-ui-findings`, owner check pending).** Expected: `spec/visual/`, WCAG AA. Actual and fix:
+  - Address: a long host was cut at its end, hiding the real domain; it is cut at the front now, in pop-up strips too. Beside "Not secure" the extension's icon gives way until the box is pointed at or focused, or only "….example" fitted.
+  - Site panel: buttons unreadable on some themes, off the bottom of short windows, rebuilt at every update (its switch never slid, focus was lost). It has its own surface, scrolls, and updates in place.
+  - Row submenus were placed from the moving menu (`position: fixed` under a transform) and cut long labels: they are now in the page's body.
+  - Control+Tab replayed the switcher's entrance at every press. Tiles are kept by tab.
+  - Reduce Motion: native pieces read a GTK file once, and nothing on Windows. The sidebar page now reports Chromium's own setting (`motion.reduced`), live.
+  - Clear Browsing Data opened on Clear Now, and vanished if reopened during its exit.
+  - Find, Import and Settings left an empty box (opaque overlays); Peek hid its page first and shrank an empty card.
+  - Keyboard focus was lost after an Import tick, closing the Clear card and removing an Archive row.
+  - Cards under the tab list moved it in one frame (`sidebar/dock.js` glides it); the download strip hid before its row had left.
+  - A floating sidebar could hide under the Sidebar Actions menu or the Clear card.
+  - High contrast, list and colour wheel announcements, Reload at 190 px, press feedback, the Mac's download timings, scrim fade, command bar height on short windows.
+  - Editions: Chromium Linux (tested, stock CEF), Chromium Windows (same code, not built or run). Mac and iOS: PARITY.md.
 
 - **Chromium accessibility gaps (audit, fixed 2026-12-26 on `cx-accessibility`, owner check pending).** Expected: WCAG AA text contrast (4.5:1) and every control usable and announced without a pointer. Actual: on the default light theme "Not secure" 1.9:1, "Clear" 1.7:1, secondary labels 3.1:1, the command bar placeholder 1.9:1 (2.3:1 dark); the question card had no accessible name and took no focus; split dividers and the sidebar edge were pointer-only; the Ctrl+Tab tiles were plain list items; Sidebar Actions was invisible until hovered. Cause: the Mac's 50 / 26 % label colours on saturated grounds, and missing roles, focus and key handling. Fix: stronger label tokens, a filled "Not secure" badge, a named card that takes the keyboard from the asking page (never on a button), arrow keys / Home / End on the separators with two command bar entries to reach them, a listbox with options, an always visible Sidebar Actions button; the Settings version and "No Results" labels too. Verified on Linux (Xvfb + Openbox): 656 contrast checks over all ten presets, real key presses on the sidebar edge, and every app group except `motion`, whose only failure is the older `sitepanel.css` style lint also present on `main`. Not verified: a real screen reader, Windows. Editions: Chromium Linux and Windows. The Mac draws AppKit label colours and was not measured.
 

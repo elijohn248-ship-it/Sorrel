@@ -38,7 +38,14 @@
 
   function closeMenu(restoreFocus = false) {
     if (menu.hidden) { closeSubmenu(); return; }
-    // Its rows (and an open submenu) stay for the fade; the next menu replaces them.
+    // Its rows stay for the fade; the next menu replaces them. An open
+    // submenu fades with it, then goes.
+    if (activeSub) {
+      const sub = activeSub;
+      BirchMotion.hide(sub);
+      const gone = () => sub.remove();
+      Promise.all(sub.getAnimations().map((a) => a.finished)).then(gone, gone);
+    }
     if (activeSubTrigger) activeSubTrigger.setAttribute("aria-expanded", "false");
     activeSub = null;
     activeSubTrigger = null;
@@ -48,10 +55,22 @@
     menuRow = null;
   }
 
+  // The open submenu is part of the menu, though it stands beside it in the page.
+  function inMenu(node) {
+    return menu.contains(node) || Boolean(activeSub && activeSub.contains(node));
+  }
+
   function clampPosition(x, y, box) {
     const left = Math.max(4, Math.min(x, window.innerWidth - box.width - 4));
     const top = Math.max(4, Math.min(y, window.innerHeight - box.height - 4));
     return { left, top };
+  }
+
+  // Where a row of the menu stands once the menu's entrance is over.
+  function restingBox(button) {
+    const left = menu.offsetLeft + menu.clientLeft + button.offsetLeft;
+    const top = menu.offsetTop + menu.clientTop + button.offsetTop - menu.scrollTop;
+    return { left, top, right: left + button.offsetWidth };
   }
 
   function enabledButtons(container) {
@@ -113,12 +132,15 @@
           }
           closeSubmenu();
           const sub = document.createElement("div");
-          sub.className = "menu row-menu row-submenu";
+          sub.className = "menu row-menu row-submenu fades-out";
           sub.setAttribute("role", "menu");
+          sub.setAttribute("aria-label", item.label);
           populateContainer(sub, item.submenu, true);
-          menu.append(sub);
+          // Beside the menu, not in it: while the menu's entrance runs, its
+          // transform would be what `position: fixed` is measured from.
+          document.body.append(sub);
           sub.hidden = false;
-          const parentBox = button.getBoundingClientRect();
+          const parentBox = restingBox(button);
           const subBox = sub.getBoundingClientRect();
           let x = parentBox.right - 2;
           if (x + subBox.width > window.innerWidth - 4) {
@@ -130,7 +152,7 @@
           button.setAttribute("aria-expanded", "true");
           activeSub = sub;
           activeSubTrigger = button;
-          if (window.BirchMotion) BirchMotion.enter(sub);
+          BirchMotion.enter(sub);
           if (focusFirst) enabledButtons(sub)[0]?.focus();
         };
         button.addEventListener("mouseenter", () => openSub(false));
@@ -172,7 +194,7 @@
     const pos = clampPosition(x, y, box);
     menu.style.left = `${pos.left}px`;
     menu.style.top = `${pos.top}px`;
-    if (window.BirchMotion) BirchMotion.release(BirchMotion.enter(menu), menu);
+    BirchMotion.enter(menu);
     menu.focus({ preventScroll: true });
   }
 
@@ -431,7 +453,7 @@
   });
 
   document.addEventListener("pointerdown", (event) => {
-    if (!menu.contains(event.target)) closeMenu();
+    if (!inMenu(event.target)) closeMenu();
   });
 
   document.addEventListener("keydown", (event) => {
@@ -489,12 +511,10 @@
     const gone = () => { if (shown === toastCount) toast.hidden = true; };
     toast.textContent = String((msg && msg.text) || "");
     toast.hidden = false;
-    // The Mac's toast: 300 ms in and out, gone by itself after 2.6 s.
-    if (window.BirchMotion) BirchMotion.enter(toast, BirchMotion.timings.toast);
+    // The Mac's toast: 300 ms in and out (it only fades out), gone by itself
+    // after 2.6 s.
+    BirchMotion.enter(toast, BirchMotion.timings.toast);
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      if (window.BirchMotion) BirchMotion.leave(toast, gone, BirchMotion.timings.toast);
-      else gone();
-    }, 2600);
+    toastTimer = setTimeout(() => BirchMotion.fadeOut(toast, gone, BirchMotion.timings.toast), 2600);
   });
 })();

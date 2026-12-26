@@ -33,6 +33,14 @@
   --move-library: 280ms;
   --move-toast: 300ms;
   --move-row: 200ms;
+  /* The Library button's ring, a download's bar and its first growth
+     (Downloads.swift). */
+  --move-ring: 250ms;
+  --move-bar: 300ms;
+  --move-bar-first: 550ms;
+  /* An unknown size: one pass of a download's bar, one turn of the ring. */
+  --loop-bar: 1200ms;
+  --loop-ring: 1100ms;
   --ease-out: cubic-bezier(0, 0, 0.58, 1);
   /* The Library going (the Mac's 140 ms leave). */
   --fade-library-out: 140ms;
@@ -68,6 +76,9 @@
     --move-library: 0ms;
     --move-toast: 0ms;
     --move-row: 0ms;
+    --move-ring: 0ms;
+    --move-bar: 0ms;
+    --move-bar-first: 0ms;
     --move-settings-rise: 0ms;
     --move-settings-title: 0ms;
     --move-settings-pill: 0ms;
@@ -89,6 +100,17 @@ dialog::backdrop {
 }
 dialog:not([open]),
 dialog:not([open])::backdrop { opacity: 0; pointer-events: none; }
+/* The scrim fades in with its dialog (the dialog itself arrives through
+   BirchMotion.enter). */
+dialog[open]::backdrop {
+  transition:
+    opacity var(--fade-in) var(--ease-settle),
+    display var(--fade-in) allow-discrete,
+    overlay var(--fade-in) allow-discrete;
+}
+@starting-style {
+  dialog[open]::backdrop { opacity: 0; }
+}
 /* A modal dialog's place, kept while it goes. */
 dialog { position: fixed; inset-block: 0; }
 .fades-out {

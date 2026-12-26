@@ -8,7 +8,7 @@ loads web content. Rules: CLAUDE.md ▸ Chromium edition ▸ UI host.
 | Folder | What | Owner |
 |---|---|---|
 | `shared/` | `base.css` (the one token set: surfaces, text, accent, type and radius scales, shadows, scrollbars, focus ring, monogram), `motion.css` + `motion.js` (the three curves `settle` / `leave` / `glide`, Reduce Motion), `channel.js` (`Birch.send` / `Birch.on` over the native `birchUI`), `theme.js` (`.dark`/`.private` for overlay pages), `icons.svg` + `icons.js` (the icon sprite and monogram helper) | shared: change with care |
-| `sidebar/` | the sidebar: space title, back/forward/reload, address box, tabs, + New Tab; `theme-look.js` (the Mac's OKLab theme math for the Space editor's previews), `media.js` (the media player card) | agent 5 |
+| `sidebar/` | the sidebar: space title, back/forward/reload, address box, tabs, + New Tab; `theme-look.js` (the Mac's OKLab theme math for the Space editor's previews), `media.js` (the media player card), `dock.js` (`BirchDock.change(fn)`: any change to the cards under the tab list goes through it, so the list and the cards glide) | agent 5 |
 | `commandbar/` | the Ctrl+T command bar | agent 6 |
 | `peek/`, `split/`, `library/` | `peek/`: the strip above a Peek preview, a mini window's page and a sign-in pop-up (one page, three modes); a private window has no strip of its own; `split/`: one divider between two split-view panes (the gap and its grip); the Library lives in `sidebar/library.*` | agent 8 |
 | `find/` | the find-on-page bar (Ctrl+F): a floating field, count, previous/next and Done along the bottom of the focused page; one per window | agent 8 |

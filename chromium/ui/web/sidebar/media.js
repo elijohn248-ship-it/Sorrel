@@ -38,10 +38,12 @@
       drawArt();
     }
     if (visible && !shown) {
-      card.hidden = false;
+      if (card.hidden) BirchDock.change(() => { card.hidden = false; });
       BirchMotion.enter(card);
     } else if (!visible && shown) {
-      BirchMotion.fadeOut(card, () => { if (!shown) card.hidden = true; });
+      BirchMotion.fadeOut(card, () => {
+        if (!shown && !card.hidden) BirchDock.change(() => { card.hidden = true; });
+      });
     }
     shown = visible;
   }

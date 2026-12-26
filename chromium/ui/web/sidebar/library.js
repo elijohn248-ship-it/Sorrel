@@ -367,9 +367,16 @@
       bar.append(el("div", "bar-fill"));
       node.append(el("span", "lib-title"), el("span", "lib-sub"), bar);
       node.addEventListener("click", () => Birch.send("library.show", { section: "downloads" }));
-      strip.append(node);
+      BirchDock.change(() => {
+        strip.hidden = false;
+        strip.append(node);
+      });
       stripRows.set(row.id, node);
-      BirchMotion.enter(node);
+      BirchMotion.enter(node, BirchMotion.timings.downloadIn);
+      // The bar's first growth takes its time (the Mac's 550 ms), later ones 300.
+      node.classList.add("fresh");
+      setTimeout(() => node.classList.remove("fresh"), BirchMotion.timings.downloadFirst);
+      bar.firstChild.getBoundingClientRect();  // from empty, not at once full
     }
     node.dataset.state = row.state;
     node.classList.toggle("finished", row.state !== "running");
@@ -393,9 +400,11 @@
     if (!node) return;
     stripRows.delete(id);
     BirchMotion.leave(node, () => {
-      node.remove();
-      strip.hidden = stripRows.size === 0;
-    });
+      BirchDock.change(() => {
+        node.remove();
+        strip.hidden = !strip.firstChild;
+      });
+    }, BirchMotion.timings.downloadOut);
   }
 
   const lingering = new Map();
@@ -408,7 +417,6 @@
     for (const row of rows) {
       seen.add(row.id);
       if (dropped.has(row.id)) continue;
-      strip.hidden = false;
       stripRow(row);
       if (row.state !== "running" && !lingering.has(row.id)) {
         // Finished rows stay a moment (full bar), then go, as the Mac's strip.
@@ -422,7 +430,7 @@
     for (const id of [...stripRows.keys()]) {
       if (!seen.has(id)) dropStripRow(id);
     }
-    strip.hidden = stripRows.size === 0;
+    // The strip goes with its last row, once that has left (dropStripRow).
   });
 
   // ---- the Library button: landing catch and the hover preview -------------------------
@@ -479,17 +487,21 @@
     reconcile(previewList, previewEntries());
     placePreview();
     preview.hidden = false;
-    BirchMotion.animate(preview, [
+    BirchMotion.release(BirchMotion.animate(preview, [
       { opacity: 0, transform: "translateY(6px) scale(.97)" }, { opacity: 1, transform: "none" },
-    ], "settle", 220);
+    ], "settle"), preview);
   }
 
+  let previewGoing = null;  // the fade out under way
   function hidePreview() {
     clearTimeout(showTimer); showTimer = 0;
     clearTimeout(hideTimer); hideTimer = 0;
-    if (preview.hidden) return;
-    BirchMotion.animate(preview, [{ opacity: 1 }, { opacity: 0 }], "leave", 120)
-      .finished.then(() => { if (!hideTimer) preview.hidden = true; }, () => {});
+    if (preview.hidden || previewGoing) return;
+    const fade = previewGoing = BirchMotion.fadeOut(preview, () => {
+      if (previewGoing !== fade) return;  // the pointer came back
+      previewGoing = null;
+      preview.hidden = true;
+    });
   }
 
   function armHide() {
@@ -498,7 +510,13 @@
     clearTimeout(hideTimer);
     hideTimer = setTimeout(() => { hideTimer = 0; hidePreview(); }, PREVIEW_LEAVE);
   }
-  function holdPreview() { clearTimeout(hideTimer); hideTimer = 0; }
+  function holdPreview() {
+    clearTimeout(hideTimer); hideTimer = 0;
+    // Back while it fades: it stays, whole again.
+    const fade = previewGoing;
+    previewGoing = null;
+    fade?.cancel?.();
+  }
 
   libButton.addEventListener("mouseenter", () => {
     holdPreview();

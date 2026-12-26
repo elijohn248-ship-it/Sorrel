@@ -17,7 +17,7 @@
 #address-pill:hover .site-button[data-state="quiet"],
 #address-pill:focus-within .site-button[data-state="quiet"],
 .site-button[data-state="quiet"][aria-expanded="true"] { opacity: 1; pointer-events: auto; }
-.site-button[data-alert="true"] { color: var(--accent); }
+.site-button[data-alert="true"] { color: var(--accent-ink); }
 .site-button:not([hidden]) + .site-controls:not([hidden]),
 .copy-link:not([hidden]) + .site-button:not([hidden]) { margin-left: 1px; }
 
@@ -26,10 +26,13 @@
   z-index: 20;
   padding: 12px 14px;
   border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--surround) 84%, var(--text) 16%);
-  border: 1px solid var(--selected);
+  /* Opaque, like the menus: a space's colour under text can't promise contrast. */
+  background: var(--surface);
+  border: 1px solid var(--surface-line);
   box-shadow: var(--shadow-md);
   font-size: var(--font-sm);
+  overflow-y: auto;
+  outline-offset: -2px;
   -webkit-app-region: no-drag;
 }
 .site-panel[hidden] { display: none; }
@@ -51,15 +54,17 @@
   gap: 6px;
 }
 .sp-card-title { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: var(--font-sm); }
-.sp-card-title .ic, .sp-card .sp-popup .ic { color: var(--accent); }
+.sp-card-title .ic, .sp-card .sp-popup .ic { color: var(--accent-ink); }
+/* Scrolls by itself in a short window; 3 px of room for its buttons' focus ring. */
+.sp-list { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 3px; margin: -3px; overflow-y: auto; }
 .sp-popup { display: flex; align-items: center; gap: 6px; }
 .sp-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-detail); }
 .sp-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 2px; }
-.sp-btn { padding: 4px 10px; border-radius: var(--radius-sm); font-size: var(--font-sm); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.sp-btn:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); }
-.sp-btn.sp-primary { background: var(--accent); color: var(--accent-text); }
+.sp-btn { padding: 4px 10px; border-radius: var(--radius-sm); font-size: var(--font-sm); color: var(--text); background: var(--control); box-shadow: var(--control-shadow); }
+.sp-btn:hover { background: linear-gradient(var(--hover), var(--hover)) var(--control); }
+.sp-btn.sp-primary { background: var(--accent-strong); color: var(--accent-text); box-shadow: none; }
 .sp-btn.sp-primary:hover { filter: brightness(1.08); }
-.sp-btn.sp-plain { background: none; color: var(--text); padding: 5px 4px; width: 100%; text-align: left; }
+.sp-btn.sp-plain { background: none; box-shadow: none; color: var(--text); padding: 5px 4px; width: 100%; text-align: left; }
 .sp-btn.sp-plain:hover { background: var(--hover); }
 .sp-rule { height: 1px; background: var(--hover); margin: 8px 0 4px; }
 .sp-switch {
@@ -68,7 +73,7 @@
   width: 30px;
   height: 18px;
   border-radius: var(--radius-pill);
-  background: var(--selected);
+  background: var(--track);
   transition: background var(--fade-glide) var(--ease-glide);
 }
 .sp-switch[aria-checked="true"] { background: var(--accent); }

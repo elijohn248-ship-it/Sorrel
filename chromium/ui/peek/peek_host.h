@@ -127,6 +127,7 @@ class PeekHost : public engine::UiPageObserver {
   void AnimateIn();
   void AnimateOut();
   void FadeDimOnly();
+  void CloseLeaving();
   void ApplyMotion();
   CefRect DrawnRect() const;
   unsigned SurroundRgb() const;
@@ -151,6 +152,7 @@ class PeekHost : public engine::UiPageObserver {
   double scale_ = 1;  // the card's scale while it settles in or leaves
   double dim_alpha_ = 1;  // 0..1 of the dim's full strength
   std::unique_ptr<Slot> page_;
+  std::unique_ptr<Slot> leaving_;  // closed for the app, on screen until the card is gone
   std::vector<std::unique_ptr<Slot>> closing_;
   std::vector<std::pair<std::string, std::string>> pending_;  // until ui.ready
   PeekLook look_;

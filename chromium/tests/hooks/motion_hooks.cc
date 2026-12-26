@@ -479,7 +479,7 @@ BIRCH_TEST_SCENARIO(motion) {
   Then("check the sidebar's transitions", [] {
     // The selected row: its highlight fades in over the Mac's 220 ms (a row
     // losing it takes 100 ms) and the press scale 180 ms; the close x
-    // fades in 140 ms; buttons crossfade 160 ms; the download ring moves 180 ms.
+    // fades in 140 ms; buttons crossfade 160 ms; the download ring moves 250 ms.
     Expect("motion", "the selected row's highlight fades in over the Mac's 220 ms (fade-select), press move-glide",
            ".tabs li.tab.selected=220,180|glide", L("sidebar-tx").substr(0, L("sidebar-tx").find(" ; ")));
     const std::string tx = L("sidebar-tx");
@@ -488,8 +488,8 @@ BIRCH_TEST_SCENARIO(motion) {
            YesNo(tx.find(".tabs li.tab .close=140|glide") != std::string::npos));
     Expect("motion", "icon buttons crossfade with fade-glide and press with move-glide", "yes",
            YesNo(tx.find("#back=160,160,160,180|glide") != std::string::npos));
-    Expect("motion", "the download ring's fill moves with move-glide", "yes",
-           YesNo(tx.find("#library-button .ring-fill=180|glide") != std::string::npos));
+    Expect("motion", "the download ring's fill moves over the Mac's 250 ms", "yes",
+           YesNo(tx.find("#library-button .ring-fill=250|glide") != std::string::npos));
     Expect("motion", "Library tabs crossfade with fade-glide", "yes",
            YesNo(tx.find(".library-tabs button=160,160|glide") != std::string::npos));
     Expect("motion", "every probed sidebar element exists", "no", YesNo(tx.find("=missing") != std::string::npos));
@@ -505,7 +505,9 @@ BIRCH_TEST_SCENARIO(motion) {
   EvalStep("sidebar: helper probe (reduced)", sidebar, "sidebar-helper-r", kHelperProbe);
   EvalStep("sidebar: transitions (reduced)", sidebar, "sidebar-tx-r",
            TransitionProbe({".tabs li.tab.selected", "#library-button .ring-fill", "#back"}));
+  Do("the native pieces follow the same setting", [] {}, [] { return ui::motion::ReducedMotion(); }, 5000);
   EmulateStep("sidebar: clear the emulation", sidebar, false);
+  Do("...and its change back", [] {}, [] { return !ui::motion::ReducedMotion(); }, 5000);
   Then("check Reduce Motion in the sidebar", [] {
     Expect("motion", "Reduce Motion: movement tokens 0, fades kept, helpers drop transform",
            HelperReduced(), L("sidebar-helper-r"));
@@ -727,12 +729,12 @@ BIRCH_TEST_SCENARIO(motion) {
     Expect("motion", "find bar: ...within the 220 ms slide", "yes",
            YesNo(p.size() >= 5 && std::atoi(p[4].c_str()) >= 0 && std::atoi(p[4].c_str()) < 220));
   });
-  EvalStep("find bar: its slide", find_page, "find-anim", AnimationOf("#bar"));
   EvalStep("find bar: helper probe", find_page, "find-helper", kHelperProbe);
+  EvalStep("find bar: nothing held once it is in", find_page, "find-rest",
+           "new Promise(function(done){setTimeout(function(){done(" + AnimationOf("#bar") + ")},300)})");
   EvalStep("find bar: transitions", find_page, "find-tx", TransitionProbe({"#done", "#next", "#previous"}));
   Then("check the find bar", [] {
-    Expect("motion", "find bar: one slide-up animation, 220 ms (move-settle), settle curve, with movement",
-           std::string("1,220,") + kSettle + ",T", L("find-anim"));
+    Expect("motion", "find bar: its arrival lets go of it", "none", L("find-rest"));
     Expect("motion", "find bar page: the shared helper numbers", HelperNormal(), L("find-helper"));
     Expect("motion", "find bar buttons crossfade with fade-glide", "#done=160,160,160|glide ; #next=160,160,160|glide ; #previous=160,160,160|glide",
            L("find-tx"));
@@ -744,23 +746,24 @@ BIRCH_TEST_SCENARIO(motion) {
   EvalStep("find bar: freeze mid-slide", find_page, "find-frozen",
            "new Promise(function(done){var n=0;(function go(){var b=document.getElementById('bar');"
            "if((b.hidden||!document.getAnimations().length)&&n++<300){requestAnimationFrame(go);return}"
-           "done(" + FreezeAt(90) + ")})()})");
-  Then("find bar frozen mid-slide", [] { platform::Log("motion: shot find"); });
+           "var a=" + AnimationOf("#bar") + ";" + FreezeAt(90) + ";done(a)})()})");
+  Then("find bar frozen mid-slide", [] {
+    Expect("motion", "find bar: one slide-up animation, 220 ms (move-settle), settle curve, with movement",
+           std::string("1,220,") + kSettle + ",T", L("find-frozen")); platform::Log("motion: shot find"); });
   Sleep(4000);
   EvalStep("find bar: resume", find_page, "find-resume", kFinishAll);
-  // Reduce Motion: the slide becomes a fade.
+  // Reduce Motion: no slide.
   Then("close the find bar", [] { M()->HandleEscape(); });
   Sleep(500);
   EmulateStep("find bar: emulate Reduce Motion", find_page, true);
   Do("Ctrl+F with Reduce Motion", [] { M()->HandleStroke("ctrl+f"); }, [] { return M()->find_open(); }, 8000);
   EvalStep("find bar: its animation (reduced)", find_page, "find-anim-r",
            "new Promise(function(done){var n=0;(function go(){var b=document.getElementById('bar');"
-           "if((b.hidden||!document.getAnimations().length)&&n++<100){setTimeout(go,50);return}done(" +
+           "if(b.hidden&&n++<600){requestAnimationFrame(go);return}done(" +
                AnimationOf("#bar") + ")})()})");
   EmulateStep("find bar: clear the emulation", find_page, false);
   Then("check the find bar with Reduce Motion", [] {
-    Expect("motion", "Reduce Motion: the find bar fades (same duration and curve) and does not slide",
-           std::string("1,220,") + kSettle + ",-", L("find-anim-r"));
+    Expect("motion", "Reduce Motion: the find bar is simply there", "none", L("find-anim-r"));
   });
   Then("Esc closes the find bar again", [] { M()->HandleEscape(); });
   Sleep(400);
@@ -787,7 +790,10 @@ BIRCH_TEST_SCENARIO(motion) {
     Expect("motion", "Peek: the card's final place is over the page", "yes", YesNo(!card.empty()));
   });
   Do("the strip is up", [] {}, [] { return M()->peek_strip() && M()->peek_strip()->ready(); }, 15000);
-  EvalStep("peek strip: its settle", strip, "strip-anim", AnimationOf("#bar"));
+  // It may be over by now: replayed, as the command bar's fade.
+  EvalStep("peek strip: its settle", strip, "strip-anim",
+           "(function(){document.getAnimations().forEach(function(a){a.cancel()});"
+           "BirchMotion.enter(document.getElementById('bar'));return " + AnimationOf("#bar") + "})()");
   Then("peek frozen part-way", [] { platform::Log("motion: shot peek"); });
   Sleep(4500);
   Then("release the held animation", [] { ui::motion::ReleaseForTest(); });

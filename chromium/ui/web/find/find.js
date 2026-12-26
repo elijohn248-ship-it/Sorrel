@@ -50,14 +50,16 @@
     count.classList.remove("none");
     bar.hidden = false;
     if (window.BirchMotion) {
-      BirchMotion.animate(
+      BirchMotion.release(BirchMotion.animate(
         bar,
         [
-          { opacity: 0, transform: "translateY(14px)" },
-          { opacity: 1, transform: "none" },
+          // Not from nothing: the bar's own ground is there from the first
+          // frame, and would stand empty meanwhile.
+          { transform: "translateY(14px)" },
+          { transform: "none" },
         ],
         "settle"
-      );
+      ), bar);
     }
     focusField();
   });
@@ -72,7 +74,7 @@
     count.classList.toggle("none", Boolean(msg) && msg.total === 0 && label !== "");
   });
 
-  // find.hide: slide down; the app hides the overlay after this plays.
+  // find.hide: slide down; the app folds the overlay away meanwhile (FindBar::Leave).
   Birch.on("find.hide", () => {
     clearTimeout(timer);
     timer = 0;

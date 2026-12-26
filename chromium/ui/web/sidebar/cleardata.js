@@ -78,6 +78,8 @@
   let armed = false;      // Forget This Site waits for a second click
   let working = false;
   let fromArchive = false;
+  let shown = false;      // wanted on screen (the card itself stays for its exit)
+  let opener = null;      // where the keyboard goes back to; none: the page
 
   function refresh() {
     const any = history.input.checked || siteData.input.checked || cache.input.checked;
@@ -94,8 +96,9 @@
     refresh();
   }
 
-  function open(archive = false) {
+  function open(archive = false, from = null) {
     if (!state || !state.canClear || working) return;
+    if (!shown) opener = from;
     // From Archive: only History (which holds the archived tabs) starts
     // ticked. The time range is left as it is: an all-time wipe of every
     // page visited is never the default, the person picks it on purpose.
@@ -109,20 +112,38 @@
     result.textContent = "";
     armed = false;
     refresh();
-    if (card.hidden) {
-      card.hidden = false;
+    if (!shown) {
+      shown = true;
+      // Also takes over from an exit still playing.
+      if (card.hidden) BirchDock.change(() => { card.hidden = false; });
       BirchMotion.enter(card);
     }
     card.scrollIntoView({ block: "nearest" });
-    (archive ? range : run).focus();
+    // Never Clear Now: a Return still on its way must not clear anything.
+    range.focus();
   }
 
   function close() {
     armed = false;
-    if (card.hidden) return;
+    if (!shown) return;
+    shown = false;
+    giveKeyboardBack();
     BirchMotion.leave(card, () => {
-      card.hidden = true;
+      // Opened again meanwhile: it stays.
+      if (!shown && !card.hidden) BirchDock.change(() => { card.hidden = true; });
     });
+  }
+
+  // To what opened the card; the page, if a shortcut did.
+  function giveKeyboardBack() {
+    if (!card.contains(document.activeElement)) return;
+    if (opener?.isConnected) {
+      opener.focus({ preventScroll: true });
+      return;
+    }
+    const had = document.hasFocus();
+    document.activeElement.blur();
+    if (had) Birch.send("address.cancel", {});
   }
 
   run.addEventListener("click", () => {
@@ -158,7 +179,7 @@
     // The existing history option includes archived tabs. The same review
     // and confirmation screen still discloses all three history lists.
     document.getElementById("archive").close();
-    open(true);
+    open(true, document.getElementById("library-button"));
   });
   for (const control of [history.input, siteData.input, cache.input, range]) {
     control.addEventListener("change", disarm);
@@ -173,7 +194,10 @@
   Birch.on("sitecontrols.state", (next) => {
     if (!next || typeof next !== "object") return;
     state = next;
-    if (!state.canClear && !card.hidden) card.hidden = true;
+    if (!state.canClear && !card.hidden) {
+      shown = false;
+      card.hidden = true;
+    }
     if (!state.id || !state.canToggle) armed = false;
     refresh();
     clearEntry.hidden = !state.canClear;
@@ -196,7 +220,7 @@
   clearEntry.addEventListener("click", () => {
     const menu = document.getElementById("sidebar-menu");
     if (menu) menu.open = false;
-    open();
+    open(false, menu?.querySelector("summary"));
   });
   const menu = document.querySelector("#sidebar-menu .menu");
   if (menu) menu.append(clearEntry);
