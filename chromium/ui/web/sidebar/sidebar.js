@@ -13,6 +13,8 @@
   const darkMode = matchMedia("(prefers-color-scheme: dark)");
   const input = $("address");
   const pill = $("address-pill");
+  const addressText = $("address-text");
+  const addressHost = $("address-host");
   const copyButton = $("copy-link");
   const copyField = $("clipboard-copy");
   const notSecure = $("not-secure");
@@ -213,8 +215,11 @@
 
   function showAddress() {
     if (editing || !state) return;
-    const text = state.address.text;
-    input.value = typeof text === "string" ? text : "";
+    const text = typeof state.address.text === "string" ? state.address.text : "";
+    input.value = text;
+    // What shows at rest (CSS): the same host, cut at the front.
+    addressHost.textContent = text;
+    addressText.title = text;
   }
 
   input.addEventListener("focus", () => {

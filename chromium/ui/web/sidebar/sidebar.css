@@ -185,6 +185,30 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
 .address input::placeholder {
   color: var(--text-soft);
 }
+/* At rest the host shows in a label of its own over the input, cut at the
+   front as on the Mac: in "paypal.com.secure-login.evil.com" the end says
+   whose site it is, and an input can only cut the end. The label's box runs
+   right to left, so it is the left end that overflows and takes the "…"; the
+   host inside keeps its own order. The input is back the moment it has focus. */
+.address-text {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.address-host {
+  display: none;
+  position: absolute;
+  inset: 1px 2px; /* an input's own padding: focusing moves no letter */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+  pointer-events: none;
+}
+.address input:not(:focus):not(:placeholder-shown) { opacity: 0; }
+.address input:not(:focus):not(:placeholder-shown) + .address-host { display: block; }
 .not-secure {
   flex: none;
   margin: 0 4px 0 -5px;

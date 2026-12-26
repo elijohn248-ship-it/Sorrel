@@ -31,7 +31,11 @@
       const part = (shift) => Math.round(((v >> shift) & 0xFF) * 0.6 * a + 0xB0 * (1 - a));
       root.style.setProperty("--peek-rail", `rgb(${part(16)}, ${part(8)}, ${part(0)})`);
     }
-    host.textContent = String(msg.host || "");
+    // Cut at the front when long (peek.css): the end says whose site it is.
+    const name = document.createElement("bdi");
+    name.dir = "ltr";
+    name.textContent = String(msg.host || "");
+    host.replaceChildren(name);
     host.title = msg.secure === false ? "Not secure · " + host.textContent : host.textContent;
     title.textContent = String(msg.title || "");
     title.title = title.textContent;
