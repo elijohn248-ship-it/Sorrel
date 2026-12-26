@@ -200,7 +200,7 @@ int main() {
     Check("F11, F12 and Ctrl+Shift+I", "window.fullscreen page.devTools page.devTools",
           kb.CommandOnStroke("f11").value_or("-") + " " + kb.CommandOnStroke("f12").value_or("-") + " " +
               kb.CommandOnStroke("ctrl+shift+i").value_or("-"));
-    Check("Chromium's own commands stay out of the shared list", N(AllCommands().size() + 3),
+    Check("Chromium's own commands stay out of the shared list", N(AllCommands().size() + 5),
           N(EditionCommands().size()));
     Check("a link", "https://example.org/a?b=1", LinkLabel("https://example.org/a?b=1", 90));
     Check("a bare site has no slash", "https://example.org", LinkLabel("https://example.org/", 90));

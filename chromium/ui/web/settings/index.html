@@ -35,8 +35,8 @@
     <div id="list" role="tablist" aria-orientation="vertical" aria-label="Settings pages">
       <div id="pill" aria-hidden="true"></div>
       <button type="button" role="tab" class="item" data-section="general"><span class="tile" data-tint="general"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#gear"/></svg></span><span class="label">General</span></button>
-      <button type="button" role="tab" class="item" data-section="blocking"><span class="tile" data-tint="blocking"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#shield"/></svg></span><span class="label">Ad Blocking</span></button>
       <button type="button" role="tab" class="item" data-section="privacy"><span class="tile" data-tint="privacy"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#hand"/></svg></span><span class="label">Privacy &amp; Security</span></button>
+      <button type="button" role="tab" class="item" data-section="blocking"><span class="tile" data-tint="blocking"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#shield"/></svg></span><span class="label">Ad Blocking</span></button>
       <button type="button" role="tab" class="item" data-section="websites"><span class="tile" data-tint="websites"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#globe"/></svg></span><span class="label">Websites</span></button>
       <button type="button" role="tab" class="item" data-section="tabs"><span class="tile" data-tint="tabs"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#tabs"/></svg></span><span class="label">Tabs</span></button>
       <button type="button" role="tab" class="item" data-section="sidebar"><span class="tile" data-tint="sidebar"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#sidebar"/></svg></span><span class="label">Sidebar</span></button>
@@ -125,6 +125,43 @@
         </div>
       </div>
 
+      <!-- Privacy & Security -->
+      <div class="pane" data-section="privacy" role="tabpanel" hidden
+           data-title="Privacy &amp; Security" data-subtitle="Secure connections, tracking codes and what sites keep"
+           data-icon="hand" data-keywords="security tracking">
+        <div class="section">
+          <h3>Protection</h3>
+          <div class="card">
+            <label class="row" data-keywords="url cleaner parameters">
+              <span class="text"><span class="name">Remove tracking codes from links</span>
+                <span class="detail">Strips utm_…, fbclid, gclid and similar tags from the addresses you open.</span></span>
+              <span class="control"><input type="checkbox" class="switch" role="switch" data-setting="stripTrackingParameters"></span>
+            </label>
+            <label class="row" data-keywords="secure connection encryption ssl tls">
+              <span class="text"><span class="name">HTTPS-first</span>
+                <span class="detail">Opens plain http:// sites with encryption when they support it, and warns you before showing one that doesn’t.</span></span>
+              <span class="control"><input type="checkbox" class="switch" role="switch" data-setting="httpsFirst"></span>
+            </label>
+          </div>
+          <p class="footer">Aureo never sends analytics, crash reports or usage data.</p>
+        </div>
+        <div class="section">
+          <h3>Browsing Data</h3>
+          <div class="card">
+            <div class="row" data-keywords="delete history cookies cache">
+              <div class="text"><span class="name">Clear browsing data</span>
+                <span class="detail">History, cookies and cache, by time range.</span></div>
+              <div class="control"><button id="open-clear" type="button" class="push">Clear…</button></div>
+            </div>
+            <div class="row" data-keywords="cookies storage website data">
+              <div class="text"><span class="name">Website data</span>
+                <span class="detail">See what each site has stored on this computer, and remove it.</span></div>
+              <div class="control"><button id="open-manage-2" type="button" class="push">Manage…</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- Ad Blocking -->
       <div class="pane" data-section="blocking" role="tabpanel" hidden
            data-title="Ad Blocking" data-subtitle="Ads, trackers and other clutter, on every site and on YouTube"
@@ -193,43 +230,6 @@
               <div class="text"><span class="name">All filter lists and custom rules</span>
                 <span class="detail">Regional lists, your own rules and per-site strength, in uBlock Origin Lite.</span></div>
               <div class="control"><button id="open-ubol-2" type="button" class="push">Open…</button></div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Privacy & Security -->
-      <div class="pane" data-section="privacy" role="tabpanel" hidden
-           data-title="Privacy &amp; Security" data-subtitle="Secure connections, tracking codes and what sites keep"
-           data-icon="hand" data-keywords="security tracking">
-        <div class="section">
-          <h3>Protection</h3>
-          <div class="card">
-            <label class="row" data-keywords="url cleaner parameters">
-              <span class="text"><span class="name">Remove tracking codes from links</span>
-                <span class="detail">Strips utm_…, fbclid, gclid and similar tags from the addresses you open.</span></span>
-              <span class="control"><input type="checkbox" class="switch" role="switch" data-setting="stripTrackingParameters"></span>
-            </label>
-            <label class="row" data-keywords="secure connection encryption ssl tls">
-              <span class="text"><span class="name">HTTPS-first</span>
-                <span class="detail">Opens plain http:// sites with encryption when they support it, and warns you before showing one that doesn’t.</span></span>
-              <span class="control"><input type="checkbox" class="switch" role="switch" data-setting="httpsFirst"></span>
-            </label>
-          </div>
-          <p class="footer">Aureo never sends analytics, crash reports or usage data.</p>
-        </div>
-        <div class="section">
-          <h3>Browsing Data</h3>
-          <div class="card">
-            <div class="row" data-keywords="delete history cookies cache">
-              <div class="text"><span class="name">Clear browsing data</span>
-                <span class="detail">History, cookies and cache, by time range.</span></div>
-              <div class="control"><button id="open-clear" type="button" class="push">Clear…</button></div>
-            </div>
-            <div class="row" data-keywords="cookies storage website data">
-              <div class="text"><span class="name">Website data</span>
-                <span class="detail">See what each site has stored on this computer, and remove it.</span></div>
-              <div class="control"><button id="open-manage-2" type="button" class="push">Manage…</button></div>
             </div>
           </div>
         </div>

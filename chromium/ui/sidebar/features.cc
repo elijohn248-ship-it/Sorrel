@@ -42,7 +42,7 @@ class InertDelegate : public CefButtonDelegate {
 }  // namespace
 CefSize MainWindow::GetPreferredSize(CefRefPtr<CefView> view) {
   if(sidebar_spacer_ && view->IsSame(sidebar_spacer_))
-    return CefSize(sidebar_mode_=="pinned" ? SidebarWidth():HoverInset(),1);
+    return CefSize(ReservedSidebarWidth(),1);
   return CefWindowDelegate::GetPreferredSize(view);
 }
 #if defined(__linux__)
@@ -99,10 +99,17 @@ void MainWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect&) {
   if (import_) import_->Place();
   if (settings_) settings_->Place();
 }
+// How much of the window's left side the page leaves free: the pinned
+// sidebar's width or the hidden one's strip, and what is between the two
+// while Ctrl+S glides from one to the other.
+int MainWindow::ReservedSidebarWidth() const {
+  if (sidebar_docking_) return sidebar_dock_width_;
+  return sidebar_mode_ == "pinned" ? SidebarWidth() : HoverInset();
+}
 void MainWindow::LayoutSidebar() {
   if (!window_ || !sidebar_spacer_ || !sidebar_overlay_) return;
   int width = SidebarWidth();
-  int reserved = sidebar_mode_ == "pinned" ? width : HoverInset();
+  int reserved = ReservedSidebarWidth();
   if (sidebar_spacer_->GetSize().width != reserved) sidebar_spacer_->InvalidateLayout();
   sidebar_spacer_->SetVisible(reserved > 0);
 #if defined(__linux__)
@@ -112,11 +119,14 @@ void MainWindow::LayoutSidebar() {
 #endif
   int visible = sidebar_mode_ == "hidden" ? HoverInset() : width;
   // Compositor slide: the view is full width (see-through) while it moves.
-  if (sidebar_sliding_) visible = sidebar_compositor_ ? width : sidebar_slide_width_;
+  // Pinning or hiding moves the page card too, which only native code can:
+  // both go natively then, so they never part.
+  const bool page_slides = sidebar_compositor_ && !sidebar_docking_;
+  if (sidebar_sliding_) visible = page_slides ? width : sidebar_slide_width_;
   visible = std::clamp(visible, 1, width);
   // Floating: the Mac's inset from the window's left, top and bottom edges;
   // its own gradient, line and shadow. At rest hidden or pinned: flush.
-  const bool floating = sidebar_sliding_ || sidebar_mode_ == "peeking";
+  const bool floating = !sidebar_docking_ && (sidebar_sliding_ || sidebar_mode_ == "peeking");
   const int window_height = window_->GetBounds().height;
   const int y = floating ? std::max(top, FloatInset()) : top;
   const int height = std::max(1, window_height - y - (floating ? FloatInset() : 0));
@@ -129,7 +139,7 @@ void MainWindow::LayoutSidebar() {
   // holder's right edge. A see-through page (compositor slide) never moves:
   // only the overlay's width changes, and the page draws what shows.
   CefRefPtr<CefView> view = sidebar_->view();
-  const int page_x = sidebar_compositor_ ? 0 : visible - width;
+  const int page_x = sidebar_compositor_ && !sidebar_docking_ ? 0 : visible - width;
   if (sidebar_holder_ && view && (view->GetBounds().width != width || view->GetBounds().x != page_x)) {
     CefBoxLayoutSettings settings;
     settings.horizontal = true;
@@ -147,8 +157,9 @@ void MainWindow::LayoutSidebar() {
                           content_->ConvertPointToWindow(card_origin);
   const int card_height = content_ ? content_->GetSize().height : 0;
   sidebar_->UpdateBackdrop(core::ui_channel::SidebarBackdropJson(
-      !sidebar_sliding_ && sidebar_mode_ != "peeking", window_bounds.width,
-      window_bounds.height, page_x, top, card_known ? card_origin.y : 0,
+      !floating, window_bounds.width,
+      // Pinning or hiding: the pinned look moves as it is, never redrawn.
+      window_bounds.height, sidebar_docking_ ? 0 : page_x, top, card_known ? card_origin.y : 0,
       card_known ? card_origin.y + card_height : 0, RoundedCard::radius()));
   PlaceSidebarResizeHandle(bounds);
   PlaceFloatShadow(bounds, sidebar_mode_ == "peeking" && !sidebar_sliding_);
@@ -222,8 +233,8 @@ void MainWindow::StartSidebarSlide(bool hide) {
   }
   // The Mac's motion: leaving glides (eases in and out, so the last frames
   // are small, not the biggest jumps before a hard stop), arriving settles
-  // over 1.3x the duration. 8 ms steps from the clock, so each display
-  // refresh up to 120 Hz gets a fresh position.
+  // over 1.3x the duration. One step per display refresh (FollowDisplay);
+  // 8 ms steps from the clock only when the page gives no frames.
   const int ms = hide ? SidebarSlideMs() : SidebarSlideMs() * 13 / 10;
   sidebar_tween_.Start(ms, hide ? motion::Curve::kGlide : motion::Curve::kSettle,
     [this, from, to](double t) {
@@ -231,6 +242,77 @@ void MainWindow::StartSidebarSlide(bool hide) {
       LayoutSidebar();
     },
     [this, hide] { LandSidebarSlide(hide); }, 8);
+  FollowDisplay();
+}
+// Ctrl+S: the sidebar and the page card glide together, as the Mac's
+// (MainWindow.swift applyMode: both leading edges in one animation). The
+// mode is the new one from the start; the sidebar page keeps its pinned look
+// until a hide has landed (PushSidebar).
+void MainWindow::StartSidebarDock(bool hide) {
+  const int width = SidebarWidth();
+  // A compositor slide under way is dropped by the caller: its surface is
+  // back in place at full width.
+  const int from = sidebar_sliding_ && (sidebar_docking_ || !sidebar_compositor_)
+                       ? sidebar_slide_width_ : sidebar_overlay_->GetBounds().width;
+  const int reserved_from = sidebar_docking_ ? sidebar_dock_width_ : sidebar_spacer_->GetSize().width;
+  const int to = hide ? HoverInset() : width;
+  sidebar_docking_ = sidebar_sliding_ = true;
+  sidebar_dock_hide_ = hide;
+  sidebar_hiding_ = false;
+  sidebar_slide_width_ = from;
+  sidebar_dock_width_ = reserved_from;
+  if (backdrop_) backdrop_->SetMoving(true);
+  ApplyDragRegions();
+  PlaceHoverSensor();
+  const int ms = hide ? SidebarSlideMs() : SidebarSlideMs() * 13 / 10;
+  sidebar_tween_.Start(ms, hide ? motion::Curve::kGlide : motion::Curve::kSettle,
+    [this, from, reserved_from, to](double t) {
+      const int slide = static_cast<int>(std::lround(from + (to - from) * t));
+      const int reserved = static_cast<int>(std::lround(reserved_from + (to - reserved_from) * t));
+      if (t > 0 && slide == sidebar_slide_width_ && reserved == sidebar_dock_width_) return;
+      sidebar_slide_width_ = slide;
+      sidebar_dock_width_ = reserved;
+      LayoutSidebar();
+      sidebar_spacer_->InvalidateLayout();
+      window_->Layout();
+    },
+    [this] { LandSidebarDock(); });
+  FollowDisplay();
+}
+void MainWindow::EndSidebarDock() {
+  if (!sidebar_docking_) return;
+  sidebar_docking_ = sidebar_sliding_ = false;
+  if (backdrop_) backdrop_->SetMoving(false);
+}
+void MainWindow::LandSidebarDock() {
+  if (destroyed_ || closing_window_ || !window_) return;
+  EndSidebarDock();
+  LayoutSidebar();
+  sidebar_spacer_->InvalidateLayout();
+  window_->Layout();
+  LayoutPanes();  // pages out of sight kept their size meanwhile
+  UpdateDownloadsFx();
+  Refresh();
+  WatchSidebar();
+  UpdateSensorHide();
+  if (sidebar_peek_after_dock_) {
+    sidebar_peek_after_dock_ = false;
+    core::ui_channel::Message message;
+    message.action = "sidebar.mode";
+    message.text = "peeking";
+    SidebarAction(message);
+  }
+}
+// The sidebar page counts the display's own frames for a native slide (the
+// Views API has no such callback): one step per refresh instead of a timer
+// that drifts against it. Without an answer the tween's timer steps alone.
+void MainWindow::FollowDisplay() {
+  sidebar_->page()->Send("motion.frames", "{\"run\":" + std::to_string(++sidebar_frames_run_) + "}");
+}
+void MainWindow::MotionFrame(int run, double at_ms) {
+  if (destroyed_ || closing_window_ || run != sidebar_frames_run_) return;
+  sidebar_tween_.Frame(at_ms);
+  if (!sidebar_tween_.running()) sidebar_->page()->Send("motion.frames", "{\"run\":0}");
 }
 void MainWindow::LandSidebarSlide(bool hide) {
   sidebar_sliding_ = false;
@@ -796,6 +878,13 @@ void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
     ctx_.host->UpdateSidebarSettings(edge,reach,delay,speed);
   } else if (m.action == "sidebar.mode") {
     if (m.text!="pinned" && m.text!="hidden" && m.text!="peeking") return;
+    if (sidebar_docking_) {
+      // Still gliding there; a reveal asked for meanwhile (a question, the
+      // pointer at the edge) waits for a hide to land.
+      if (m.text == sidebar_mode_) return;
+      if (m.text == "peeking") { sidebar_peek_after_dock_ = sidebar_dock_hide_; return; }
+    }
+    sidebar_peek_after_dock_ = false;
     // Between hidden and peeking the view's width animates (see StartSidebarSlide).
     if (m.text!="pinned" && (sidebar_mode_=="hidden" || sidebar_mode_=="peeking") &&
         !sidebar_slide_done_ && SidebarSlideMs() > 0) {
@@ -810,17 +899,24 @@ void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
     }
     if (sidebar_compositor_ && sidebar_sliding_) sidebar_->page()->Send("sidebar.slide", "{\"end\":true,\"cancel\":true}");
     ++sidebar_slide_generation_;
-    sidebar_tween_.Cancel(); sidebar_sliding_=false; sidebar_hiding_=false;
     const bool was_collapsed=ctx_.store->state().sidebar_collapsed;
     const bool pinned_changed = (sidebar_mode_ == "pinned") != (m.text == "pinned");
+    const bool glide = pinned_changed && m.text != "peeking" && SidebarSlideMs() > 0 &&
+                       window_ && sidebar_overlay_ && sidebar_spacer_;
+    sidebar_tween_.Cancel();
+    if (!glide) { EndSidebarDock(); sidebar_sliding_=false; sidebar_hiding_=false; }
     if (pinned_changed) {
       sidebar_resize_start_.reset();
       sidebar_resize_width_.reset();
     }
     sidebar_mode_=m.text;
     if(m.text!="peeking") ctx_.store->SetSidebarCollapsed(m.text=="hidden");
-    LayoutSidebar();
-    if (pinned_changed) window_->Layout();
+    if (glide) {
+      StartSidebarDock(m.text == "hidden");
+    } else {
+      LayoutSidebar();
+      if (pinned_changed) window_->Layout();
+    }
     WatchSidebar();Refresh();
     UpdateSensorHide();
     if(was_collapsed!=ctx_.store->state().sidebar_collapsed) ctx_.host->StoreChanged(this);

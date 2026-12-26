@@ -1,6 +1,12 @@
 /* The sidebar and its floating version both show the space's gradient. */
 html, body { overflow: hidden; }
-body { display: flex; justify-content: flex-end; }
+body {
+  display: flex;
+  justify-content: flex-end;
+  /* Labels here sit on the space's colours, not on a grey surface. */
+  --text-soft: var(--side-soft);
+  --text-faint: var(--side-faint);
+}
 
 #sidebar-surface {
   flex: none;
@@ -181,10 +187,13 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
 }
 .not-secure {
   flex: none;
-  margin-right: 6px;
+  margin: 0 4px 0 -5px;
+  padding: 2px 5px;
+  border-radius: var(--radius-sm);
   font-size: var(--font-xs);
   font-weight: 600;
-  color: var(--not-secure);
+  background: var(--warning-fill);
+  color: var(--warning-text);
 }
 .not-secure[hidden] { display: none; }
 .copy-link {
@@ -248,16 +257,17 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
 .space-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .space-title:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 
-/* The Mac has no visible menu button here: it appears with the pointer. */
+/* Always shown (the Mac has no button here), so it can be found without a
+   pointer; quieter until it is pointed at, focused or open. */
 #sidebar-menu { margin-left: auto; }
 #sidebar-menu > summary {
-  opacity: 0;
-  transition: opacity var(--fade-glide) var(--ease-glide), background-color var(--fade-glide) var(--ease-glide);
+  color: var(--text-soft);
+  transition: color var(--fade-glide) var(--ease-glide), background-color var(--fade-glide) var(--ease-glide);
 }
 .space-heading:hover #sidebar-menu > summary,
 #sidebar-menu[open] > summary,
 #sidebar-menu[data-update-available] > summary,
-#sidebar-menu > summary:focus-visible { opacity: 1; }
+#sidebar-menu > summary:focus-visible { color: var(--text); }
 #sidebar-menu summary { list-style: none; font-weight: 700; }
 #sidebar-menu summary::-webkit-details-marker { display: none; }
 
@@ -637,6 +647,16 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
   pointer-events: none;
   background-image: var(--ghost-theme);
 }
+/* The same fade while the colours are the window's (pinned): over the canvas. */
+.backdrop-ghost {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+}
+body[data-backdrop="window"][data-mode="hidden"] .backdrop-ghost { z-index: 1; }
 #sidebar-surface { overflow: hidden; }
 
 dialog {
@@ -903,7 +923,7 @@ input.wide { display: block; width: 100%; margin: 0; }
 .shield:hover, .ext-icon:hover { background: var(--hover); color: var(--text); }
 .ext-icon { width: 24px; height: 24px; border-radius: var(--radius-md); display: grid; place-items: center; color: var(--text-soft); }
 .ext-icon[hidden] { display: none; }
-.shield[data-off="true"] { color: var(--not-secure); }
+.shield[data-off="true"] { background: var(--warning-fill); color: var(--warning-text); }
 .site-menu {
   inset-block-start: calc(100% + 4px);
   width: max-content;

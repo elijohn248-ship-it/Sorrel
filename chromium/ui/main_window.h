@@ -230,6 +230,9 @@ class MainWindow : public CefWindowDelegate,
   const std::string& peek_source() const { return peek_source_; }
   double peek_scale_for_test() const { return peek_ ? peek_->ScaleForTest() : 1; }
   bool peek_animating_for_test() const { return peek_ && peek_->AnimatingForTest(); }
+  engine::UiPage* sidebar_resize_page_for_test() const {
+    return sidebar_resize_handle_ ? sidebar_resize_handle_->page() : nullptr;
+  }
   int peek_corner_masks_for_test() const { return peek_ ? peek_->CornerMasksForTest() : 0; }
   static int peek_corner_radius_for_test() { return PeekHost::CornerRadius(); }
   void PeekClickOutsideForTest() { if (peek_) peek_->PressOutsideForTest(); }
@@ -310,6 +313,19 @@ class MainWindow : public CefWindowDelegate,
   std::string LayoutForTest() const;
   // Test runs: native SetBounds calls on the sidebar overlay so far.
   int SidebarBoundsSetsForTest() const { return sidebar_bounds_sets_; }
+  // The sidebar's right edge and the page card's left one (they glide together).
+  CefPoint SidebarGlideForTest() const {
+    CefRect card;
+    CardRect(&card);
+    return CefPoint(sidebar_overlay_ ? sidebar_overlay_->GetBounds().width : -1, card.x);
+  }
+  bool SidebarGlidingForTest() const { return sidebar_docking_; }
+  double BackdropMixForTest() const { return backdrop_ ? backdrop_->mix_for_test() : 1; }
+  bool BarOverlayVisibleForTest() const { return bar_overlay_ && bar_overlay_->IsVisible(); }
+  CefSize PeekPageSizeForTest() const {
+    engine::Page* page = peek_ ? peek_->page() : nullptr;
+    return page && page->view() ? page->view()->GetSize() : CefSize();
+  }
   // Tests: the floating sidebar's shadow overlay (empty while hidden).
   CefRect float_shadow_bounds_for_test() const {
     return float_shadow_overlay_ && float_shadow_overlay_->IsValid() && float_shadow_overlay_->IsVisible()
@@ -330,6 +346,7 @@ class MainWindow : public CefWindowDelegate,
   void SidebarClosed() override;
   void SidebarAction(const core::ui_channel::Message& message) override;
   void MediaAction(const core::ui_channel::Message& message) override;
+  void MotionFrame(int run, double at_ms) override;
   void AskAnswer(const core::ui_channel::Message& message) override;
   void LibraryAction(const core::ui_channel::Message& message) override;
   void SiteControl(const core::ui_channel::Message& message) override;
@@ -400,6 +417,8 @@ class MainWindow : public CefWindowDelegate,
 
   // SplitActions
   void SplitDragged(size_t divider, const std::string& phase, double delta) override;
+  void SplitResizeDone() override;
+  bool FocusSplitDivider();
   void SplitPieceClosed() override { if (closing_window_ && window_ && !destroyed_) window_->Close(); }
 
   // FindHost
@@ -586,12 +605,15 @@ class MainWindow : public CefWindowDelegate,
     void BeginClose();
     bool closed() const { return page_->closed(); }
     CefRect bounds() const;
+    void PushStyle(bool force = false);
+    // Puts the keyboard on the edge (its arrow keys resize).
+    bool Focus();
+    engine::UiPage* page() const { return page_.get(); }
 
    private:
     void OnUiMessage(const core::ui_channel::Message& message) override;
     void OnUiCrashed() override;
     void OnUiClosed() override;
-    void PushStyle(bool force = false);
 
     MainWindow* window_;
     std::unique_ptr<engine::UiPage> page_;
@@ -619,6 +641,7 @@ class MainWindow : public CefWindowDelegate,
   static constexpr int kPeekEscapeId = 900;  // Esc, only while a preview is open
   void RegisterShortcuts();
   void PlaceBar();
+  void LeaveBar();
   core::Bangs& BangsTable();
   std::vector<std::string> CycleOrder() const;
   void CycleTabs(bool forward, bool physical);
@@ -678,6 +701,7 @@ class MainWindow : public CefWindowDelegate,
   // The command bar's list height follows a critically damped spring (the
   // Mac's setListHeight); its top edge never moves. BarBounds() is the target.
   motion::Spring bar_height_;
+  motion::Tween bar_leaving_;  // the closed bar's picture going
   bool bar_placed_ = false;
   CommandBarHost::Mode bar_placed_mode_ = CommandBarHost::Mode::kHidden;
   std::vector<std::string> accel_strokes_;
@@ -731,6 +755,18 @@ class MainWindow : public CefWindowDelegate,
   // generation drops a landing that a newer slide or mode change replaced.
   bool sidebar_compositor_ = false;
   int sidebar_slide_generation_ = 0;
+  // Pinning or hiding (Ctrl+S): the sidebar and the page card glide together,
+  // both natively. The width the page leaves free meanwhile, and a reveal
+  // asked for while hiding (it follows the landing).
+  std::string surround_space_;  // the space the backdrop shows
+  bool sidebar_docking_ = false, sidebar_dock_hide_ = false, sidebar_peek_after_dock_ = false;
+  int sidebar_dock_width_ = 0;
+  int sidebar_frames_run_ = 0;  // names the slide the sidebar page counts frames for
+  int ReservedSidebarWidth() const;
+  void StartSidebarDock(bool hide);
+  void EndSidebarDock();
+  void LandSidebarDock();
+  void FollowDisplay();
   void StartSidebarSlide(bool hide);
   void LandSidebarSlide(bool hide);
   void LandCompositorSlideLater(int generation, bool hide, int ms);
@@ -773,7 +809,6 @@ class MainWindow : public CefWindowDelegate,
  private:
   std::string ask_tab_, ask_id_;  // the tab asking, the question showing
   bool ask_open_ = false;         // keeps a hidden sidebar out while it shows
-  bool ask_has_keyboard_ = false; // the card took it from the page; give it back
   std::string pending_forget_site_;  // site offered in the Forget This Site dialog
   int64_t sidebar_outside_since_ = 0;
   std::map<std::string, Live> pages_;

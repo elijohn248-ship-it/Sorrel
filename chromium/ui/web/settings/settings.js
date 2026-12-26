@@ -21,7 +21,7 @@
   const $ = (id) => document.getElementById(id);
   const card = $("card");
   const T = BirchMotion.timings;
-  const SECTIONS = ["general", "blocking", "privacy", "websites", "tabs", "sidebar", "memory", "extensions", "shortcuts", "updates"];
+  const SECTIONS = ["general", "privacy", "blocking", "websites", "tabs", "sidebar", "memory", "extensions", "shortcuts", "updates"];
 
   let state = null;
   let section = "";
@@ -715,7 +715,7 @@
       wdLoading = true;
       filterWebsiteData();
       wdDialog.showModal();
-      BirchMotion.enter(wdDialog);
+      BirchMotion.release(BirchMotion.enter(wdDialog), wdDialog);
       $("wd-search").focus();
     }
     Birch.send("websitedata.list", {});
@@ -724,10 +724,8 @@
   function closeWebsiteData() {
     if (wdConfirm.open) wdConfirm.close();
     if (!wdDialog.open) return;
-    BirchMotion.leave(wdDialog, () => {
-      if (wdDialog.open) wdDialog.close();
-      card.focus({ preventScroll: true });
-    });
+    wdDialog.close();  // fades out (motion.css)
+    card.focus({ preventScroll: true });
   }
 
   function removeSites(sites) {
@@ -798,7 +796,7 @@
       ? "Remove data stored by all websites?"
       : "Remove data stored by " + targets.length + " website" + (targets.length === 1 ? "" : "s") + "?";
     wdConfirm.showModal();
-    BirchMotion.enter(wdConfirm);
+    BirchMotion.release(BirchMotion.enter(wdConfirm), wdConfirm);
   });
 
   $("wd-confirm-cancel").addEventListener("click", () => {

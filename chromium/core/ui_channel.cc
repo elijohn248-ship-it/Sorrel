@@ -16,7 +16,7 @@ namespace birch::core::ui_channel {
 
 namespace {
 
-enum class Type { kUuid, kText, kBool, kShortText, kSection, kNumber, kPhase, kImportSource,
+enum class Type { kUuid, kText, kBool, kShortText, kSection, kNumber, kCount, kPhase, kImportSource,
                   kSettingBool, kSettingNumber, kSearchName, kBrowserName, kSearchTemplate, kSite, kCommand, kStroke,
                   kSettingsSection, kSettingList };
 
@@ -87,6 +87,9 @@ const std::vector<Schema>& Schemas() {
       // the pointer's travel in screen pixels since the press. The window
       // knows which divider and which split it is; nothing else travels.
       {"split.drag", Kind::kSplitDrag, {{"phase", Type::kPhase}, {"delta", Type::kNumber}}},
+      // One display frame during a native sidebar slide: which slide, and the
+      // milliseconds since its first frame. The window drops any other slide's.
+      {"motion.frame", Kind::kMotionFrame, {{"run", Type::kCount}, {"at", Type::kNumber}}},
       // Find on page: the query is typed text (short, no control characters);
       // the others carry nothing. The window searches its own focused page.
       {"find.query", Kind::kFindQuery, {{"text", Type::kShortText}}},
@@ -368,6 +371,13 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
       m.value = it->get<double>();
       continue;
     }
+    if (f.type == Type::kCount) {
+      if (it == args.end() || !it->is_number_integer() || it->get<double>() < 0 || it->get<double>() > 1000000) {
+        return Refuse("missing or bad count");
+      }
+      m.index = static_cast<size_t>(it->get<int64_t>());
+      continue;
+    }
     if(f.type==Type::kBool) {
       if(it==args.end() || !it->is_boolean()) return Refuse("missing or non-boolean setting");
       const std::string key=f.key; const bool on=it->get<bool>();
@@ -380,7 +390,7 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
     }
     const std::string& v = it->get_ref<const std::string&>();
     switch (f.type) {
-      case Type::kBool: case Type::kNumber: break;
+      case Type::kBool: case Type::kNumber: case Type::kCount: break;
       case Type::kSettingBool:
         if (!settings_edit::IsBoolSetting(v)) return Refuse("unknown on/off setting");
         m.text = v;
@@ -636,7 +646,8 @@ std::string FindCountText(bool query_empty, int active, int total) {
 }
 
 std::string SplitStateJson(const SplitState& s) {
-  return Dump({{"stacked", s.stacked}, {"private", s.is_private}, {"background", s.background}});
+  return Dump({{"stacked", s.stacked}, {"private", s.is_private}, {"background", s.background},
+               {"value", s.value}, {"min", s.min}, {"max", s.max}});
 }
 
 namespace {

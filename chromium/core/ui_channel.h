@@ -96,6 +96,9 @@ enum class Kind {
   kHistoryOpen,       // history.open {id: uuid}
   // A split view divider's own page: how far the pointer has travelled.
   kSplitDrag,         // split.drag   {phase: start|move|end, delta: number}  (Message::text, ::value)
+  // The display's frames as the sidebar page draws them, only while the app
+  // slides the sidebar natively and asked for them (motion.frames).
+  kMotionFrame,       // motion.frame {run, at}  the slide's number, ms since its first frame (::index, ::value)
   // Find on page (the floating bar's own page). The query is typed text
   // (Message::text, <= 256 bytes, no control characters); nothing else travels.
   kFindQuery,         // find.query    {text}  a new or edited query ("" clears)
@@ -241,6 +244,9 @@ std::string SwitcherShowJson(const std::vector<SwitcherTab>& tabs,
 struct SplitState {
   bool stacked = false, is_private = false;
   std::string background;
+  // For assistive technology: the first pane's share of the two panes beside
+  // this divider, and its limits, in percent.
+  double value = 50, min = 0, max = 100;
 };
 std::string SplitStateJson(const SplitState& state);
 

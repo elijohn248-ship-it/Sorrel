@@ -465,6 +465,8 @@ std::unique_ptr<UiPage> UiPage::Create(const std::string& page,
   return ui;
 }
 
+bool UiPage::CanBeTransparent() { return kCefTransparentUi; }
+
 bool UiPage::transparent() const {
   return client_->transparent_;
 }

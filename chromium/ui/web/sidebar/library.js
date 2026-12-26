@@ -61,7 +61,7 @@
     }
     if (!dialog.open) {
       dialog.showModal();
-      BirchMotion.enter(dialog, BirchMotion.timings.library);
+      BirchMotion.release(BirchMotion.enter(dialog, BirchMotion.timings.library), dialog);
     }
     if (navigationFocused) $("lib-tab-" + section).focus();
     else if (section === "history") $("history-search").focus();
@@ -116,12 +116,15 @@
       if (node.dataset.key && !node.classList.contains("leaving")) present.set(node.dataset.key, node);
     }
     const keep = new Set(entries.map((entry) => entry.key));
-    for (const node of list.children) {
+    const order = [...present.keys()];
+    const moves = animate && (order.length !== entries.length || entries.some((entry, i) => entry.key !== order[i]));
+    const motion = moves ? BirchMotion.rows(list) : null;
+    for (const node of [...list.children]) {
       if (node.classList.contains("leaving")) continue;
       if (!node.dataset.key || !keep.has(node.dataset.key)) {
         node.classList.add("leaving");
         node.removeAttribute("data-key");
-        if (animate) BirchMotion.leave(node, () => node.remove());
+        if (motion) motion.leave(node);
         else node.remove();
       }
     }
@@ -131,7 +134,7 @@
       if (!node) {
         node = entry.make();
         node.dataset.key = entry.key;
-        if (animate) BirchMotion.enter(node);
+        if (animate) BirchMotion.release(BirchMotion.enter(node, BirchMotion.timings.row, "out"), node);
       }
       entry.update(node);
       let before = node.previousElementSibling;
@@ -141,6 +144,7 @@
       }
       prev = node;
     }
+    motion?.play();
   }
 
   // One downloads row, as the Library's list and the hover preview draw it.
@@ -345,9 +349,10 @@
     libButton.title = running > 0 ? running + (running === 1 ? " download" : " downloads") + " in progress"
                                   : "Library: Downloads, History, Archive";
     if (running > lastRunning) {
-      BirchMotion.animate(libButton, [
+      // Released: held, its last frame would stop the button giving when pressed.
+      BirchMotion.release(BirchMotion.animate(libButton, [
         { transform: "scale(1)" }, { transform: "scale(1.2)" }, { transform: "scale(1)" },
-      ], "settle");
+      ], "settle"), libButton);
     }
     lastRunning = running;
   }
@@ -358,7 +363,9 @@
       node = button("strip-row");
       node.setAttribute("role", "listitem");
       node.dataset.id = row.id;
-      node.append(el("span", "lib-title"), el("span", "lib-sub"), el("div", "bar"));
+      const bar = el("div", "bar");
+      bar.append(el("div", "bar-fill"));
+      node.append(el("span", "lib-title"), el("span", "lib-sub"), bar);
       node.addEventListener("click", () => Birch.send("library.show", { section: "downloads" }));
       strip.append(node);
       stripRows.set(row.id, node);
@@ -371,12 +378,13 @@
       ? (row.fraction >= 0 ? Math.round(row.fraction * 100) + "%" : formatBytes(row.received))
       : (row.state === "done" ? "Finished" : "Didn't finish");
     const bar = node.children[2];
-    bar.replaceChildren();
-    const fill = el("div", "bar-fill");
+    // The same fill between updates: its width glides, and an unknown size's
+    // loop runs on.
+    const fill = bar.firstChild;
     const known = row.state !== "running" || row.fraction >= 0;
     bar.classList.toggle("unknown", !known);
     if (known) fill.style.setProperty("--p", String(Math.round((row.state === "done" ? 1 : Math.max(0, row.fraction)) * 100)));
-    bar.append(fill);
+    else fill.style.removeProperty("--p");
     return node;
   }
 
@@ -424,10 +432,10 @@
   // colour spread (0.6 s settle).
   Birch.on("downloads.land", () => {
     if (BirchMotion.reduced()) return;
-    BirchMotion.animate(libButton, [
+    BirchMotion.release(BirchMotion.animate(libButton, [
       { transform: "scale(1)" }, { transform: "scale(.82)", offset: 0.3 },
       { transform: "scale(1.1)", offset: 0.65 }, { transform: "scale(1)" },
-    ], "glide", 500);
+    ], "glide", 500), libButton);
     for (const delay of [0, 110]) {
       const ring = el("span", "land-ring");
       ring.setAttribute("aria-hidden", "true");

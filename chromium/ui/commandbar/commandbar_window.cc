@@ -170,7 +170,7 @@ const std::set<std::string>& Supported() {
                                "tab.print", "window.show", "config.open", "cache.empty", "blocking.toggleSite",
                                "extensions.manage", "data.clear", "history.clear", "tab.openInFallback",
                                "video.pictureInPicture", "folder.new", "theme.edit",
-                               "window.fullscreen", "page.devTools", "page.translate"};
+                               "sidebar.resize", "split.resize", "window.fullscreen", "page.devTools", "page.translate"};
 #if defined(__linux__)
     s.insert("updates.check");  // the Linux test updater; Windows has none
 #endif
@@ -335,12 +335,14 @@ CefRect MainWindow::BarPanelBounds() const {
 void MainWindow::PlaceBar() {
   if (!bar_overlay_ || !bar_) return;
   if (bar_->mode() == CommandBarHost::Mode::kHidden) {
-    bar_overlay_->SetVisible(false);
+    if (bar_placed_) LeaveBar();
+    else if (!bar_leaving_.running()) bar_overlay_->SetVisible(false);
     bar_height_.Snap(0);
     bar_placed_ = false;
     bar_placed_mode_ = CommandBarHost::Mode::kHidden;
     return;
   }
+  bar_leaving_.Cancel();  // opened again before the last one was gone
   CefRect bounds = BarBounds();
   // Opening (or another kind of bar) jumps to its height; later changes of
   // the row count glide: the top edge stays, the height follows a spring.
@@ -361,6 +363,26 @@ void MainWindow::PlaceBar() {
   bar_overlay_->SetVisible(true);
   bar_placed_ = true;
   bar_placed_mode_ = bar_->mode();
+}
+
+// The bar and the switcher are closed (mode, keyboard) at once; their picture
+// takes the Mac's 130 and 140 ms to go. The page fades what it draws. A
+// see-through page needs nothing else; an opaque one (stock CEF) would leave
+// an empty card behind, so that folds away under the fade: the bar up to its
+// top edge, the switcher to its middle. Reduce Motion: the fade alone.
+void MainWindow::LeaveBar() {
+  const bool switcher = bar_placed_mode_ == CommandBarHost::Mode::kSwitcher;
+  const bool fold = !bar_->glass() && !motion::ReducedMotion();
+  const CefRect from = bar_overlay_->GetBounds();
+  bar_leaving_.Start(switcher ? motion::kSwitcherCloseMs : motion::kBarCloseMs, motion::Curve::kLeave,
+    [this, from, fold, switcher](double t) {
+      if (!fold || t <= 0 || !bar_overlay_ || !bar_overlay_->IsValid()) return;
+      CefRect now = from;
+      now.height = std::max(1, static_cast<int>(std::lround(from.height * (1 - t))));
+      if (switcher) now.y += (from.height - now.height) / 2;
+      bar_overlay_->SetBounds(now);
+    },
+    [this] { if (bar_overlay_ && bar_overlay_->IsValid()) bar_overlay_->SetVisible(false); }, 8);
 }
 
 void MainWindow::OpenCommandBar(bool edit) {
@@ -430,6 +452,8 @@ core::SuggestInput MainWindow::BarSuggestInput(const std::string& text) {
   in.recent = recent;
   for (const core::CommandInfo& c : core::EditionCommands()) {
     const std::string_view id = c.id;
+    if (id == "sidebar.resize" && sidebar_mode_ != "pinned") continue;
+    if (id == "split.resize" && !split_shown()) continue;
     if (!Supported().count(c.id) ||
         (ctx_.is_private && (id == "library.archive" || id == "history.show" ||
                             id == "import.browser" || id == "settings.open" ||

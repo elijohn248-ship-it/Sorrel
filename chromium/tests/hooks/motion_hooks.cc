@@ -255,6 +255,60 @@ void SampleBar(std::shared_ptr<State> st, int ms) {
 
 std::string Str(int v) { return std::to_string(v); }
 
+// What a native motion showed, read every ~4 ms for |ms|.
+struct Track {
+  std::vector<std::vector<int>> frames;  // each different reading, in order
+};
+void Record(std::shared_ptr<Track> track, std::function<std::vector<int>()> read, int ms) {
+  track->frames.clear();
+  const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+  auto loop = std::make_shared<std::function<void()>>();
+  *loop = [track, read, until, loop] {
+    std::vector<int> now = read();
+    if (track->frames.empty() || track->frames.back() != now) track->frames.push_back(std::move(now));
+    if (std::chrono::steady_clock::now() > until) return;
+    Post([loop] { (*loop)(); }, 4);
+  };
+  (*loop)();
+}
+// Column |i| of a track: only ever going one way.
+bool OneWay(const Track& t, size_t i) {
+  bool up = true, down = true;
+  for (size_t n = 1; n < t.frames.size(); ++n) {
+    if (t.frames[n][i] < t.frames[n - 1][i]) up = false;
+    if (t.frames[n][i] > t.frames[n - 1][i]) down = false;
+  }
+  return up || down;
+}
+std::string Column(const Track& t, size_t i) {
+  std::string out;
+  for (const auto& f : t.frames) out += (out.empty() ? "" : ",") + Str(f[i]);
+  return out;
+}
+
+// Arms a look at the sidebar's rows at the moment the page changes them (a
+// mutation's microtask, before the next frame): which row left and where it
+// stands, and how the others are carried from their old places.
+const char kArmRows[] =
+    "(function(){var list=document.getElementById('tabs');var top=function(e){return Math.round(e.getBoundingClientRect().top)};"
+    "var was=new Map([].map.call(list.children,function(e){return [e,top(e)]}));window.__rows=null;"
+    "new MutationObserver(function(_,o){if(window.__rows)return;o.disconnect();"
+    "var out={leaving:0,still:true,moved:0,held:true,fresh:0,flow:true,ms:''};"
+    "[].forEach.call(list.children,function(e){var before=was.get(e);"
+    "var a=e.getAnimations().filter(function(x){return !(x instanceof CSSTransition)&&!(x instanceof CSSAnimation)});"
+    "if(e.classList.contains('row-leaving')){out.leaving++;if(Math.abs(top(e)-before)>1)out.still=false;"
+    "if(getComputedStyle(e).position!=='absolute')out.flow=false;if(a[0])out.ms=String(a[0].effect.getTiming().duration)}"
+    "else if(before===undefined){out.fresh++;if(a[0])out.ms=String(a[0].effect.getTiming().duration)}"
+    "else if(a.length){out.moved++;if(Math.abs(top(e)-before)>1)out.held=false}});"
+    "window.__rows=out}).observe(list,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});return 'armed'})()";
+const char kReadRows[] =
+    "new Promise(function(done){var n=0;(function go(){if(!window.__rows&&n++<80){setTimeout(go,50);return}"
+    "setTimeout(function(){var r=window.__rows||{};var list=document.getElementById('tabs');"
+    "var left=list.querySelectorAll('.row-leaving').length;var held=0;"
+    "[].forEach.call(list.children,function(e){held+=e.getAnimations().filter(function(x){return !(x instanceof CSSTransition)}).length});"
+    "done('leaving='+r.leaving+' still='+r.still+' out-of-flow='+r.flow+' fresh='+r.fresh+' moved='+(r.moved>0)+"
+    "' from-old-place='+r.held+' ms='+r.ms+' | after: leaving='+left+' animations='+held)},600)})()})";
+
 }  // namespace
 
 BIRCH_TEST_SCENARIO(motion) {
@@ -268,6 +322,150 @@ BIRCH_TEST_SCENARIO(motion) {
 
   LoadStep("tab on site A", M, a + "/page1.html", [](const std::string& u) { return EndsWith(u, "/page1.html"); });
   Then("remember the tab", [st] { st->tab = M()->selected_id().value_or(""); });
+
+  // ---- Ctrl+S: the sidebar and the page card glide together --------------------------------
+  auto track = std::make_shared<Track>();
+  auto glide = [] { const CefPoint p = M()->SidebarGlideForTest(); return std::vector<int>{p.x, p.y}; };
+  for (const bool hide : {true, false}) {
+    Then(hide ? "Ctrl+S hides the sidebar" : "Ctrl+S shows the sidebar", [track, glide] {
+      Record(track, glide, 700);
+      M()->HandleStroke("ctrl+s");
+    });
+    Sleep(1000);
+    Then("check the glide", [track, hide] {
+      const std::string what = hide ? "Ctrl+S (hide): " : "Ctrl+S (show): ";
+      const Track& t = *track;
+      Expect("motion", what + "the sidebar and the page glide (at least five frames between)", "yes",
+             YesNo(t.frames.size() >= 7));
+      Expect("motion", what + "both only ever move one way", "yes", YesNo(OneWay(t, 0) && OneWay(t, 1)));
+      bool together = true;
+      for (const auto& f : t.frames) {
+        // Between the ends the card keeps its distance to the sidebar's edge.
+        if (std::abs((f[1] - t.frames.back()[1]) - (f[0] - t.frames.back()[0])) > 12) together = false;
+      }
+      Expect("motion", what + "the page follows the sidebar's edge", "yes", YesNo(together));
+      Expect("motion", what + "it ends in the new mode", hide ? "hidden" : "pinned", M()->sidebar_mode());
+      platform::Log("motion: glide sidebar " + Column(t, 0));
+      platform::Log("motion: glide page " + Column(t, 1));
+    });
+  }
+  Then("Ctrl+S held mid-way", [] { ui::motion::HoldForTest(0.5); M()->HandleStroke("ctrl+s"); });
+  Sleep(600);
+  Then("a screenshot moment (glide)", [] { platform::Log("motion: shot glide"); });
+  Sleep(2500);
+  Then("let it go", [] { ui::motion::ReleaseForTest(); });
+  Do("it lands hidden", [] {}, [] { return M()->sidebar_mode() == "hidden" && M()->SidebarGlideForTest().x < 20; }, 5000);
+  Then("show it again", [] { M()->HandleStroke("ctrl+s"); });
+  Do("it is back", [] {}, [] { return M()->sidebar_mode() == "pinned" && M()->SidebarGlideForTest().x > 100; }, 5000);
+  Sleep(600);
+  Then("Ctrl+S twice, the second mid-way", [track, glide] {
+    Record(track, glide, 900);
+    M()->HandleStroke("ctrl+s");
+    Post([] { M()->HandleStroke("ctrl+s"); }, 90);
+  });
+  Sleep(1200);
+  Then("check the turn", [track] {
+    Expect("motion", "Ctrl+S again mid-way turns round and ends pinned at full width", "pinned|yes",
+           M()->sidebar_mode() + "|" + YesNo(track->frames.back() == track->frames.front()));
+  });
+  Then("Ctrl+S with Reduce Motion", [track, glide] {
+    ui::motion::ForceReducedForTest(1);
+    Record(track, glide, 300);
+    M()->HandleStroke("ctrl+s");
+  });
+  Sleep(500);
+  Then("check it jumps", [track] {
+    Expect("motion", "Reduce Motion: Ctrl+S does not glide", "yes", YesNo(track->frames.size() <= 3));
+    M()->HandleStroke("ctrl+s");
+    ui::motion::ForceReducedForTest(-1);
+  });
+  Do("pinned again", [] {}, [] { return M()->sidebar_mode() == "pinned"; }, 5000);
+  Sleep(400);
+
+  // ---- tab rows: neighbours glide, a closing row fades where it stood ------------------------
+  Do("three more tabs", [a] { for (int i = 2; i < 5; ++i) Local()["tab" + Str(i)] = M()->NewTab(a + "/page2.html?" + Str(i), false); }, [] { return true; });
+  Sleep(1500);
+  EvalStep("arm the rows (open)", sidebar, "rows-arm", kArmRows);
+  Then("open a tab", [a] { Local()["row-tab"] = M()->NewTab(a + "/page2.html?mid", false); });
+  EvalStep("read the rows (open)", sidebar, "rows-open", kReadRows);
+  Then("check opening", [] {
+    Expect("motion", "opening a tab: its row arrives over 200 ms, the others glide from where they were",
+           "leaving=0 still=true out-of-flow=true fresh=1 moved=true from-old-place=true ms=200 | after: leaving=0 animations=0",
+           L("rows-open"));
+  });
+  EvalStep("arm the rows (close)", sidebar, "rows-arm", kArmRows);
+  Then("close it", [] { M()->CloseTab(L("row-tab")); });
+  EvalStep("read the rows (close)", sidebar, "rows-close", kReadRows);
+  EvalStep("freeze the next change", sidebar, "rows-freeze",
+           "(function(){var l=document.getElementById('tabs');new MutationObserver(function(_,o){"
+           "if(!l.querySelector('.row-leaving'))return;o.disconnect();window.__frozen=document.getAnimations();"
+           "window.__frozen.forEach(function(a){a.pause();a.currentTime=70})}).observe(l,{childList:true,subtree:true,attributes:true});return 'armed'})()");
+  Then("close a middle tab, frozen", [] { M()->CloseTab(L("tab3")); });
+  Sleep(500);
+  Then("a screenshot moment (rows)", [] { platform::Log("motion: shot rows"); });
+  Sleep(2500);
+  EvalStep("let the rows go", sidebar, "rows-go",
+           "(function(){(window.__frozen||[]).forEach(function(a){a.play()});return String((window.__frozen||[]).length)})()");
+  Then("check closing", [] {
+    Expect("motion", "closing a tab: its row fades where it stood over 200 ms, the others glide up",
+           "leaving=1 still=true out-of-flow=true fresh=0 moved=true from-old-place=true ms=200 | after: leaving=0 animations=0",
+           L("rows-close"));
+  });
+
+  // ---- another space: its colours crossfade while the sidebar is pinned ------------------------
+  EvalStep("arm the colours", sidebar, "ghost-arm",
+           "(function(){window.__ghost='none';new MutationObserver(function(_,o){var g=document.querySelector('.backdrop-ghost');"
+           "if(!g)return;o.disconnect();var a=g.getAnimations()[0];var p=g.getContext('2d').getImageData(g.width>>1,g.height>>1,1,1).data;"
+           "window.__ghost=(a?a.effect.getTiming().duration:'still')+'|'+(p[3]===255)}).observe(document.body,{childList:true});return 'armed'})()");
+  Then("to a space of another colour", [track] {
+    core::Theme theme;
+    theme.colors = {"#D94F30"};
+    const std::string home = M()->store().CurrentSpace(M()->session()).id;
+    Local()["home-space"] = home;
+    const std::string id = M()->store().AddSpace("Red", "R", theme);
+    Record(track, [] { return std::vector<int>{static_cast<int>(M()->BackdropMixForTest() * 1000)}; }, 700);
+    M()->SelectSpace(id);
+  });
+  Sleep(900);
+  EvalStep("the page's copy", sidebar, "ghost", "window.__ghost+'|'+document.querySelectorAll('.backdrop-ghost').length");
+  Then("check the colours", [track] {
+    Expect("motion", "space colours (pinned): the sidebar's old colours fade out over 420 ms, then go", "420|true|0", L("ghost"));
+    Expect("motion", "space colours: the window's crossfade with them (at least five steps, one way)", "yes",
+           YesNo(track->frames.size() >= 7 && track->frames.back()[0] == 1000));
+    platform::Log("motion: colours " + Column(*track, 0));
+    ui::motion::HoldForTest(0.4);
+    M()->SelectSpace(L("home-space"));
+  });
+  EvalStep("freeze the colours", sidebar, "ghost-freeze",
+           "new Promise(function(done){var n=0;(function go(){var g=document.querySelector('.backdrop-ghost');"
+           "if(!g&&n++<60){requestAnimationFrame(go);return}window.__frozen=document.getAnimations();"
+           "window.__frozen.forEach(function(a){a.pause();a.currentTime=168});done(g?'frozen':'none')})()})");
+  Sleep(400);
+  Then("a screenshot moment (colours)", [] { platform::Log("motion: shot colours"); });
+  Sleep(2500);
+  Then("let the window's colours go", [] { ui::motion::ReleaseForTest(); });
+  EvalStep("let the page's colours go", sidebar, "ghost-go",
+           "(function(){(window.__frozen||[]).forEach(function(a){a.play()});return 'ok'})()");
+  Sleep(900);
+
+  // ---- going: Library, dialogs and menus fade, closed at once for everything else --------------
+  EvalStep("Library, dialog, menus", sidebar, "going",
+           "(async function(){var wait=function(ms){return new Promise(function(r){setTimeout(r,ms)})};var out=[];"
+           "var look=async function(name,el,open,close){open();await wait(400);var r=el.getBoundingClientRect();close();"
+           "getComputedStyle(el).opacity;var t=el.getAnimations().filter(function(a){return a.transitionProperty==='opacity'})[0];"
+           "var s=el.getBoundingClientRect();var c=getComputedStyle(el);"
+           "out.push(name+'='+(t?t.effect.getTiming().duration:'none')+','+(c.display!=='none')+','+c.pointerEvents+','"
+           "+(Math.abs(r.top-s.top)<1&&Math.abs(r.left-s.left)<1&&Math.abs(r.width-s.width)<1));"
+           "await wait(300);out.push(getComputedStyle(el).display)};"
+           "var d=function(id){return document.getElementById(id)};"
+           "var arch=d('archive');await look('library',arch,function(){arch.showModal()},function(){arch.close()});"
+           "var ed=d('folder-editor');await look('dialog',ed,function(){ed.showModal();BirchMotion.release(BirchMotion.enter(ed),ed)},function(){ed.close()});"
+           "var em=d('row-menu');await look('menu',em,function(){em.hidden=false},function(){BirchMotion.hide(em)});"
+           "return out.join(' ')})()");
+  Then("check what goes", [] {
+    Expect("motion", "the Library (140 ms), a dialog and a menu (120 ms) fade where they stood, out of the pointer's way",
+           "library=140,true,none,true none dialog=120,true,none,true none menu=120,true,none,true none", L("going"));
+  });
 
   // ---- the sidebar: tokens, helper, transitions --------------------------------------------
   EvalStep("sidebar: helper probe", sidebar, "sidebar-helper", kHelperProbe);
@@ -378,8 +576,9 @@ BIRCH_TEST_SCENARIO(motion) {
   });
   Sleep(900);
   Then("check the list height spring", [st] {
-    int top_min = 1 << 30, top_max = -1, start_h = 0, end_h = 0, target = 0, max_h = 0, mid = 0;
-    bool monotone = true;
+    int top_min = 1 << 30, top_max = -1, start_h = 0, end_h = 0, target = 0, mid = 0;
+    int low = 1 << 30, high = -1, max_step = 0;
+    bool monotone = true, within = true;
     for (size_t i = 0; i < st->samples.size(); ++i) {
       const Sample& s = st->samples[i];
       top_min = std::min(top_min, s.y);
@@ -387,18 +586,31 @@ BIRCH_TEST_SCENARIO(motion) {
       if (i == 0) start_h = s.h;
       end_h = s.h;
       target = s.target;
-      max_h = std::max(max_h, s.h);
-      if (i > 0 && s.h < st->samples[i - 1].h - 1 && s.target >= st->samples[i - 1].target) monotone = false;
+      low = std::min({low, s.target, start_h});
+      high = std::max({high, s.target, start_h});
+      // Always nearer the target it has had for a moment (a new target may
+      // find it still moving the other way: the letters come one by one, and
+      // the list grows with the first and shrinks with the last).
+      if (i > 3 && st->samples[i - 3].target == s.target &&
+          std::abs(s.h - s.target) > std::abs(st->samples[i - 1].h - s.target) + 1) monotone = false;
+      if (s.h != start_h && std::abs(s.h - s.target) > 2) mid++;
+      max_step = std::max(max_step, i > 0 ? std::abs(s.h - st->samples[i - 1].h) : 0);
     }
-    for (const Sample& s : st->samples) {
-      if (s.h > start_h + 2 && s.h < end_h - 2) mid++;
-    }
+    for (const Sample& s : st->samples) if (s.h < low - 1 || s.h > high + 1) within = false;
     Expect("motion", "command bar: the top edge never moved while the list grew", "yes",
            YesNo(!st->samples.empty() && top_min == top_max));
     Expect("motion", "...the height glided (frames between start and target), never beyond it", "yes",
-           YesNo(end_h > start_h + 40 && mid >= 2 && max_h <= target + 1));
+           YesNo(high > low + 40 && mid >= 2 && max_step < high - low && within));
     Expect("motion", "...and settled exactly on the target", Str(target), Str(end_h));
     Expect("motion", "...with no jump back (critically damped)", "yes", YesNo(monotone));
+    std::string heights;
+    for (const Sample& s : st->samples) {
+      const std::string one = Str(s.h) + ">" + Str(s.target);
+      if (heights.size() < one.size() || heights.compare(heights.size() - one.size(), one.size(), one) != 0) {
+        heights += " " + one;
+      }
+    }
+    platform::Log("motion: heights (height>target)" + heights);
     platform::Log("motion: spring start=" + Str(start_h) + " end=" + Str(end_h) + " mid-frames=" + Str(mid) +
                   " samples=" + Str(static_cast<int>(st->samples.size())));
   });
@@ -458,8 +670,29 @@ BIRCH_TEST_SCENARIO(motion) {
            Str(M()->BarOverlayBoundsForTest().height));
   });
   EmulateStep("command bar: clear the emulation", bar_page, false);
-  Then("close the bar", [] { M()->CloseCommandBar(true); ui::motion::ForceReducedForTest(-1); });
-  Sleep(400);
+  // Closing: over at once for the app, on screen for the Mac's 130 ms.
+  Then("close the bar", [track] {
+    ui::motion::ForceReducedForTest(-1);
+    Record(track, [] {
+      const bool shown = M()->BarOverlayVisibleForTest();
+      return std::vector<int>{shown ? M()->BarOverlayBoundsForTest().height : 0};
+    }, 400);
+    M()->CloseCommandBar(true);
+    Expect("motion", "closing the command bar: closed at once, its picture still there", "hidden|yes",
+           (M()->command_bar_mode().empty() ? "hidden" : M()->command_bar_mode()) + "|" +
+               YesNo(M()->BarOverlayVisibleForTest()));
+  });
+  EvalStep("the page fades it", bar_page, "bar-going",
+           "new Promise(function(done){var n=0;(function go(){var a=document.getElementById('bar').getAnimations()"
+           ".filter(function(x){return !(x instanceof CSSTransition)}).pop();if((!a||a.effect.getTiming().duration===140)&&n++<10){setTimeout(go,8);return}"
+           "var t=a?a.effect.getTiming():{};setTimeout(function(){done(t.duration+'|'+t.easing+'|'+document.getElementById('bar').hidden)},300)})()})");
+  Sleep(500);
+  Then("check the bar went", [track] {
+    Expect("motion", "closing the command bar: its page fades over 130 ms (leave), then clears",
+           "130|cubic-bezier(0.4, 0, 1, 1)|true", L("bar-going"));
+    Expect("motion", "closing the command bar: gone after it", "0", Str(track->frames.back()[0]));
+    platform::Log("motion: bar closing " + Column(*track, 0));
+  });
 
   // ---- find on page: slides up, typing lands ------------------------------------------------
   Do("Ctrl+F opens the find bar", [] { M()->HandleStroke("ctrl+f"); },
@@ -537,6 +770,8 @@ BIRCH_TEST_SCENARIO(motion) {
     ui::motion::HoldForTest(0.12);
     M()->OpenPeek(b + "/page2.html");
     st->scale_open = 0;
+    const CefSize page = M()->PeekPageSizeForTest();
+    Local()["peek-page"] = Str(page.width) + "x" + Str(page.height);
   });
   Then("read the card at the first frame", [st] {
     Expect("motion", "Peek: a preview is open", "yes", YesNo(M()->peek_open()));
@@ -558,6 +793,9 @@ BIRCH_TEST_SCENARIO(motion) {
   Then("release the held animation", [] { ui::motion::ReleaseForTest(); });
   Do("the card settles", [] {}, [] { return !M()->peek_animating_for_test(); }, 5000);
   Then("check the settled card", [] {
+    const CefSize page = M()->PeekPageSizeForTest();
+    Expect("motion", "Peek: the page had its full size from the first frame (never laid out again)",
+           Str(page.width) + "x" + Str(page.height), L("peek-page"));
     Expect("motion", "Peek: settled at full size", "1.00", [] {
       char buf[16];
       snprintf(buf, sizeof buf, "%.2f", M()->peek_scale_for_test());

@@ -73,17 +73,16 @@
       if (!li.classList.contains("leaving")) existing.set(li.dataset.key, li);
     }
     const keep = new Set(list.map((r) => r.key));
+    const order = [...existing.keys()];
+    const moves = order.length !== list.length || list.some((r, i) => r.key !== order[i]);
+    const motion = moves ? BirchMotion.rows(results) : null;
     for (const [key, li] of existing) {
       if (!keep.has(key)) {
         existing.delete(key);
-        if (window.BirchMotion) {
-          // Going rows no longer count as rows (a key that comes back gets a new one).
-          li.classList.add("leaving");
-          li.removeAttribute("data-key");
-          BirchMotion.leave(li, () => li.remove());
-        } else {
-          li.remove();
-        }
+        // Going rows no longer count as rows (a key that comes back gets a new one).
+        li.classList.add("leaving");
+        li.removeAttribute("data-key");
+        motion.leave(li);
       }
     }
     let prev = null;
@@ -91,7 +90,7 @@
       let li = existing.get(r.key);
       if (!li) {
         li = renderRow(r);
-        if (window.BirchMotion) BirchMotion.enter(li);
+        BirchMotion.release(BirchMotion.enter(li, BirchMotion.timings.row, "out"), li);
       }
       fillRow(li, r);
       let before = li.previousElementSibling;
@@ -101,6 +100,7 @@
       }
       prev = li;
     }
+    motion?.play();
     rows = list;
     chosen = previousKey ? list.findIndex((r) => r.key === previousKey) : -1;
     // The Mac keeps the first row chosen (Return runs it) unless the person
@@ -172,8 +172,12 @@
       const li = document.createElement("li");
       li.className = "tile" + (t.id === selectedTab ? " chosen" : "");
       li.dataset.id = t.id;
+      li.id = "tile-" + t.id;
+      li.setAttribute("role", "option");
+      li.setAttribute("aria-selected", String(t.id === selectedTab));
       const av = BirchIcons.siteIcon(siteIcons.get(t.host), t.host, t.title);
       av.classList.add("avatar");
+      av.setAttribute("aria-hidden", "true");
       const name = document.createElement("span");
       name.className = "name";
       name.textContent = t.title || t.host;
@@ -185,6 +189,8 @@
       tiles.appendChild(li);
     }
     const on = tiles.querySelector(".chosen");
+    if (on) tiles.setAttribute("aria-activedescendant", on.id);
+    else tiles.removeAttribute("aria-activedescendant");
     if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest", inline: "center" });
     // The Mac's caption: the chosen tab's title and its place in the order.
     const index = switcherTabs.findIndex((t) => t.id === selectedTab);
@@ -215,7 +221,10 @@
     document.documentElement.classList.toggle("floating", glass);
   });
   // The command bar over 300 ms, the switcher over 220 (TabSwitcher.swift).
+  let going = null;  // the closing fade under way
   function arrive(el) {
+    going?.cancel?.();
+    going = null;
     if (glass) {
       BirchMotion.animate(el, [
         { opacity: 0, transform: "translateY(-6px) scale(0.95)" },
@@ -265,15 +274,32 @@
       }
     }
   });
+  function clear() {
+    going = null;
+    bar.hidden = true;
+    switcher.hidden = true;
+    results.textContent = "";
+    text.value = "";
+  }
+  // Closed at once for the app and the keyboard; the picture leaves over the
+  // Mac's time (the app takes the overlay away after it).
   Birch.on("bar.hide", () => {
     mode = "none";
     haveFocus = false;
     text.blur();
-    bar.hidden = true;
-    switcher.hidden = true;
-    text.value = "";
-    results.textContent = "";
     rows = [];
+    chosen = -1;
+    const card = !bar.hidden ? bar : !switcher.hidden ? switcher : null;
+    if (!card) { clear(); return; }
+    const ms = card === switcher ? BirchMotion.timings.switcherClose : BirchMotion.timings.barClose;
+    const a = BirchMotion.animate(card, [
+      { opacity: 1, transform: "none" },
+      { opacity: 0, transform: glass ? "translateY(-4px) scale(0.97)" : "none" },
+    ], "leave", ms);
+    going = a;
+    // By the clock: the app hides this view as the fade ends, and a view out
+    // of sight draws no more frames to finish an animation with.
+    setTimeout(() => { if (going === a) { clear(); a.cancel?.(); } }, ms);
   });
   Birch.on("switcher.show", (msg) => {
     mode = "switch";
@@ -286,6 +312,7 @@
     selectedTab = msg.selected || "";
     drawSwitcher();
     window.focus();
+    tiles.focus({ preventScroll: true });
   });
   Birch.send("ui.ready", {});
 })();

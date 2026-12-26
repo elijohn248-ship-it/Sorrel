@@ -107,6 +107,8 @@ const std::vector<CommandInfo>& ChromiumCommands() {
     {"window.fullscreen", "Enter or Leave Full Screen"},
     {"page.devTools", "Developer Tools"},
     {"page.translate", "Translate Page"},
+    {"sidebar.resize", "Resize Sidebar with the Arrow Keys"},
+    {"split.resize", "Resize Split View with the Arrow Keys"},
   };
   return commands;
 }

@@ -163,6 +163,7 @@
 
 /* The Library occupies the sidebar between the browser controls and footer. */
 #archive {
+  --dialog-out: var(--fade-library-out);
   inset: 46px 0 42px;
   height: auto;
   max-height: none;

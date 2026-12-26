@@ -37,10 +37,12 @@
   }
 
   function closeMenu(restoreFocus = false) {
-    closeSubmenu();
-    if (menu.hidden) return;
-    menu.hidden = true;
-    menu.replaceChildren();
+    if (menu.hidden) { closeSubmenu(); return; }
+    // Its rows (and an open submenu) stay for the fade; the next menu replaces them.
+    if (activeSubTrigger) activeSubTrigger.setAttribute("aria-expanded", "false");
+    activeSub = null;
+    activeSubTrigger = null;
+    BirchMotion.hide(menu);
     if (restoreFocus) menuAnchor?.focus({ preventScroll: true });
     menuAnchor = null;
     menuRow = null;
@@ -170,7 +172,7 @@
     const pos = clampPosition(x, y, box);
     menu.style.left = `${pos.left}px`;
     menu.style.top = `${pos.top}px`;
-    if (window.BirchMotion) BirchMotion.enter(menu);
+    if (window.BirchMotion) BirchMotion.release(BirchMotion.enter(menu), menu);
     menu.focus({ preventScroll: true });
   }
 

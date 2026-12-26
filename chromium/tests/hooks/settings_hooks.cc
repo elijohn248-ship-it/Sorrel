@@ -252,19 +252,19 @@ BIRCH_TEST_SCENARIO(settings) {
   Then("check the first look", [] {
     Expect("settings", "Ctrl+, opens the card", "yes", YesNo(Card() && Card()->is_open()));
     Expect("settings", "a dialog on General; the Mac's ten pages in its order and names; an empty reserved permissions place",
-           "dialog|General|General,Ad Blocking,Privacy & Security,Websites,Tabs,Sidebar,Memory & Storage,Extensions,Keyboard Shortcuts,Updates|General|0|website-permissions",
+           "dialog|General|General,Privacy & Security,Ad Blocking,Websites,Tabs,Sidebar,Memory & Storage,Extensions,Keyboard Shortcuts,Updates|General|0|website-permissions",
            Value("look"));
   });
   // Arrow keys move through the pages (the Mac's sidebar list).
   Dom("arrow down from General", "arrow",
       "(function(){document.getElementById('card').focus();document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true}));"
       "return document.querySelector('#list .item[aria-selected=true]').dataset.section+'|'+(document.activeElement.dataset.section||'none')+'|'+document.getElementById('title').textContent})()");
-  Wait("the app heard the page change", [] { return Card() && Card()->section() == "blocking"; });
+  Wait("the app heard the page change", [] { return Card() && Card()->section() == "privacy"; });
   Dom("arrow up again", "arrowup",
       "(function(){document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true,cancelable:true}));"
       "return document.querySelector('#list .item[aria-selected=true]').dataset.section})()");
   Then("check the arrow keys", [] {
-    Expect("settings", "ArrowDown selects and focuses Ad Blocking, and the header follows", "blocking|blocking|Ad Blocking", Value("arrow"));
+    Expect("settings", "ArrowDown selects and focuses Privacy & Security, and the header follows", "privacy|privacy|Privacy & Security", Value("arrow"));
     Expect("settings", "ArrowUp goes back to General", "general", Value("arrowup"));
   });
   // Search: the Mac's matching (every word, ignoring case and accents).
@@ -681,7 +681,7 @@ BIRCH_TEST_SCENARIO(settings) {
       "document.querySelectorAll('#shortcuts li').length+'|'+document.querySelector('li[data-command=\"tab.new\"] .keys').textContent+'|'+"
       "document.querySelector('li[data-command=\"tab.cycleNext\"] .keys').textContent+'|'+document.querySelector('li[data-command=\"tab.new\"]').dataset.custom");
   Then("check the list of commands", [] {
-    Expect("settings", "every command is listed with its binding (92 commands)", "92|Ctrl+T|Ctrl+Tab|false", Value("cmds"));
+    Expect("settings", "every command is listed with its binding (94 commands)", "94|Ctrl+T|Ctrl+Tab|false", Value("cmds"));
     platform::Log("settings: shot shortcuts");
   });
   Record("record a new shortcut for New Tab", "tab.new");

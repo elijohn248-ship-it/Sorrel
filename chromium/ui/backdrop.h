@@ -10,11 +10,13 @@
 #define BIRCH_UI_BACKDROP_H_
 
 #include <array>
+#include <functional>
 #include <vector>
 
 #include "core/theme.h"
 #include "include/views/cef_label_button.h"
 #include "include/views/cef_window.h"
+#include "ui/motion.h"
 
 namespace birch::ui {
 
@@ -30,7 +32,16 @@ class Backdrop {
   // it sits; |preferred| is its size in a box layout (0 = take the cross axis).
   CefRefPtr<CefView> NewPiece(CefSize preferred);
   // Returns true when the look changed (then every piece is redrawn).
-  bool SetTheme(const std::array<core::RGB, 16>& stops, double angle, double grain);
+  // |fade|: another space's look, crossfading from the one shown as the
+  // sidebar page's does (motion.css --fade-theme); the listener hears of
+  // every step, and of the end with fading() false.
+  bool SetTheme(const std::array<core::RGB, 16>& stops, double angle, double grain, bool fade);
+  void SetFadeListener(std::function<void()> listener) { fade_listener_ = std::move(listener); }
+  bool fading() const { return mix_ < 1; }
+  double mix_for_test() const { return mix_; }
+  // While the sidebar and the page card glide: the big piece under the
+  // sidebar is not redrawn at every step (nothing of it shows).
+  void SetMoving(bool moving);
   // Redraws any piece whose place or window size changed since it was drawn.
   void Refresh();
   // Where the page card is (window coordinates; empty: none) and its corner
@@ -46,13 +57,30 @@ class Backdrop {
  private:
   class PieceDelegate;
   friend class PieceDelegate;
+  // The gradients and grain are the costly part, and the same at every step
+  // of a crossfade: a piece keeps both for as long as one runs.
+  struct FadePixels {
+    CefRect rect;
+    float scale = 0;
+    std::vector<unsigned char> from, to;
+  };
+  void PaintInto(const CefRect& window_rect, float scale, int* width, int* height,
+                 std::vector<unsigned char>* rgba, FadePixels* kept) const;
   void PaintPiece(size_t index);
+  void Repaint();
 
+  struct Look {
+    std::array<core::RGB, 16> stops{};
+    double angle = 0;
+    double grain = 0;
+  };
   CefRefPtr<CefWindow> window_;
-  std::array<core::RGB, 16> stops_{};
-  double angle_ = 0;
-  double grain_ = 0;
+  Look look_, from_;
+  double mix_ = 1;  // 1: |look_| alone; below, that much of it over |from_|
+  motion::Tween fade_;
+  std::function<void()> fade_listener_;
   bool themed_ = false;
+  bool moving_ = false;
   CefRect card_;
   int card_radius_ = 0;
   struct Piece {
@@ -61,6 +89,7 @@ class Backdrop {
     CefRect painted;      // window rect last drawn
     CefSize painted_window;
     float painted_scale = 0;
+    FadePixels fade;
   };
   std::vector<Piece> pieces_;
 };
