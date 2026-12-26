@@ -364,12 +364,14 @@
   function renderUpdate(update) {
     const u = update || {};
     const supported = Boolean(u.supported);
-    const version = u.version ? " " + String(u.version) : "";
+    // The title is the copy that is running; an offered update is named in the message.
+    const version = u.installedVersion ? " " + String(u.installedVersion) : "";
     $("version").textContent = "Aureo" + version;
     $("update-title").textContent = "Aureo" + version;
-    $("update-badge").textContent = u.build ? "build " + String(u.build) : supported ? "Linux test build" : "";
+    $("update-badge").textContent = supported ? "Linux test build" : "";
     $("update-message").textContent = !supported ? "This copy of Aureo doesn’t update itself."
-      : u.status === "idle" ? "Not checked yet." : String(u.message || "");
+      : u.status === "idle" ? "Not checked yet."
+      : String(u.message || "") + (u.status === "available" && u.version ? " Version " + String(u.version) + "." : "");
     $("update-group").hidden = !supported;
     $("update-auto").checked = Boolean(u.automatic);
     const check = $("update-check");
@@ -399,6 +401,14 @@
     $("ubol-row").hidden = !msg.ubol;
     $("no-extensions").hidden = Boolean(msg.ubol);
     $("blocking-more").hidden = !msg.ubol;
+  }
+
+  function renderDrm(info) {
+    const toggle = $("drm-toggle");
+    const status = $("drm-status");
+    if (!toggle || !status) return;
+    toggle.checked = Boolean(info && info.enabled);
+    status.textContent = info && info.status ? String(info.status) : "";
   }
 
   function renderDefaultBrowser(info) {
@@ -607,6 +617,7 @@
     renderScripts(msg.scriptsBlocked || []);
     renderUpdate(msg.update);
     renderDefaultBrowser(msg.defaultBrowser);
+    renderDrm(msg.drm);
     renderStorage(msg);
     renderStatus(msg.message);
     renderShortcuts(msg.shortcuts || []);
@@ -963,6 +974,7 @@
   tokenField("scripts-add", "scriptsBlockedSites", "scriptsBlocked");
 
   $("zoom-reset").addEventListener("click", () => Birch.send("settings.zoom.resetall", {}));
+  $("drm-toggle").addEventListener("change", (e) => Birch.send("settings.drm", { enabled: e.target.checked }));
   $("update-auto").addEventListener("change", (e) => Birch.send("update.automatic", { enabled: e.target.checked }));
   $("update-check").addEventListener("click", () => Birch.send("update.check", {}));
   $("update-install").addEventListener("click", () => Birch.send("update.install", {}));

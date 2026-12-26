@@ -12,6 +12,17 @@ From the branches merged into `cx-baseline` (2026-11-30); full entries and every
   - Clear dropped the question about every unsaved tab but one: it now asks in turn (`tabs.clearToday`, `ClearToday`).
   - A crashed command bar left its overlay over the window; a refused download left a nameless row; an untitled page took the title of the one before in History; links from other apps opened in the first window, not the last used.
   - Tests: `run_tests.py --only windows,newpage,sitestorage`; the scenarios they grew from failed on the unfixed build. Editions: Chromium Linux (tested under Xvfb), Chromium Windows (same code, not built or run). Mac and iOS: not checked.
+- **Linux test updater: wrong or missing answers (audit, fixed 2026-12-26 on `cx-updater-audit`, owner check pending: one real install with the password prompt).** Expected: each check and install says what happened. Actual and fix:
+  - Settings ▸ Updates never showed the result of a check or install; only the sidebar was told. `MainWindow::RefreshUpdate` now refreshes both.
+  - Settings showed the offered version as the one you have. The title is now the running copy; the message names the offer.
+  - After an install, the next check said "up to date" while the old build still ran. `UpdateHost` compares the build it started from with the one on disk and keeps asking to reopen.
+  - A failed automatic check hid an update already found; it stays now.
+  - An empty feed read "Not checked yet"; no connection read "could not finish". Both are named now.
+  - dpkg exits 0 when it skips a package, which was reported as installed. The package database is asked afterwards.
+  - A new dependency would have unpacked over the working browser and then failed. The package uses `Pre-Depends`, and the helper does dpkg's dry run before the password prompt. An installation that broke off is offered again.
+  - Closing the window during an install did nothing; it now says why.
+  - Tests: `test_linux_updater.py`; harness group `updatehost` (the app with a scripted helper).
+  - Editions: Linux only (Windows has no updater; the Mac's is separate code).
 - **Chromium signed people out of sites while it was running (found by a flaky `sidebar` check, fixed 2026-12-26 on `cx-favorite-login`, owner check pending).** Expected: a sign-in that lasts until quit (a session cookie) stays until quit. Actual: every session cookie of the login store was deleted about 4 seconds after each launch, whenever blocking was switched on or off for a site or cookie notices were switched, and whenever developer tools were closed. Repro: `run_tests.py --only sitecontrols` and `--only pagetools` ("session cookies" checks; both failed on the unfixed code, 2 of 2 runs each); `sidebar` ("favorite still sees Home cookie") failed 9 of 16. Chromium's network log named the deletion "explicit".
   - Cause: when the last Chrome-style window of a profile closes, Chromium deletes the profile's session cookies. Aureo's tabs are Alloy style and do not count, so any Chrome-style window was the last one.
   - The hidden window that talks to uBlock Origin Lite (`ubol_rulesets.cc`) had no style set and was Chrome style; it is Alloy now.

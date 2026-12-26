@@ -76,6 +76,7 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   void SetAutomaticUpdateChecks(bool enabled) override;
   // The Settings window (ui/settings/): saved to settings.json and applied now.
   std::string ChangeSettingBool(const std::string& name, bool value) override;
+  std::string ChangeSettingDrm(bool enabled) override;
   std::string ChangeSettingNumber(const std::string& name, double value) override;
   std::string ChangeSearchEngine(const std::string& name, const std::string& tmpl) override;
   std::string ChangeFallbackBrowser(const std::string& name) override;
@@ -92,6 +93,8 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   core::ZoomStore* zoom_store() { return zoom_.get(); }
   void KeybindingsChanged() override;
   void CheckForUpdates() override {if(updater_) updater_->Check();}
+  // The timer (ScheduleUpdateCheck).
+  void CheckForUpdatesAutomatically() {if(updater_) updater_->Check(/*automatic=*/true);}
   void InstallUpdate() override {if(updater_) updater_->Install();}
   bool UpdateInstalling() const override {return updater_ && updater_->installing();}
   std::string UpdateStatus() const override {

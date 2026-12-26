@@ -151,7 +151,7 @@ jobs:
       - name: Package the Zorin and Ubuntu test deb
         run: |
           python3 -I chromium/tools/package_linux_test.py out/Release linux-package-work dist-linux "${{ github.sha }}" --build "${{ github.run_id }}"
-          dpkg-deb --field dist-linux/Birch-Chromium-Test-amd64.deb Package Version Architecture Depends
+          dpkg-deb --field dist-linux/Birch-Chromium-Test-amd64.deb Package Version Architecture Pre-Depends
           dpkg-deb --extract dist-linux/Birch-Chromium-Test-amd64.deb linux-unpacked
           for file in linux-package-work/root/DEBIAN/postinst linux-package-work/root/DEBIAN/postrm linux-unpacked/usr/bin/birch-chromium-test; do
             sh -n "$file"

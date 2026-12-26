@@ -258,7 +258,7 @@ int main() {
     Check("downloads state JSON", "yes",
           ok && j["running"] == 1 && j["rows"].size() == 1 ? "yes" : "no");
   }
-  Check("names listed", "85", std::to_string(uc::Names().size()));
+  Check("names listed", "86", std::to_string(uc::Names().size()));
   {
     uc::ParseResult r =
         Parse("tab.select", "{\"id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}");
@@ -712,6 +712,10 @@ int main() {
       Check(std::string("settings.section ") + sec, "accepted", accepted("settings.section", std::string("{\"section\":\"") + sec + "\"}"));
     }
     Check("settings.section unknown", "refused", accepted("settings.section", "{\"section\":\"downloads\"}"));
+    Check("settings.drm on", "accepted", accepted("settings.drm", "{\"enabled\":true}"));
+    Check("settings.drm off", "accepted", accepted("settings.drm", "{\"enabled\":false}"));
+    Check("settings.drm wrong type", "refused", accepted("settings.drm", "{\"enabled\":\"yes\"}"));
+    Check("settings.drm extra key", "refused", accepted("settings.drm", "{\"enabled\":true,\"path\":\"/opt\"}"));
     Check("settings.section the Mac's id for Memory & Storage", "refused", accepted("settings.section", "{\"section\":\"memory-storage\"}"));
     // Websites ▸ Page Display (spec 3.0.0) and Link Previews.
     Check("settings.number default zoom", "accepted", accepted("settings.number", "{\"setting\":\"defaultPageZoom\",\"value\":1.25}"));

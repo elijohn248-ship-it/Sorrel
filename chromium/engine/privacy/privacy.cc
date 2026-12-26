@@ -1,5 +1,6 @@
 #include "engine/privacy/privacy.h"
 
+#include "engine/media/media.h"
 #include "engine/spelling.h"
 
 #include "include/cef_preference.h"
@@ -27,7 +28,6 @@ const char* const kRemoteDebugging[] = {
 
 const char* const kPrivacySwitches[] = {
     "disable-background-networking",         // variations, network time, …
-    "disable-component-update",              // CRLSet, CT lists, CDMs, …
     "disable-default-apps",
     "disable-sync",
     "disable-domain-reliability",
@@ -121,6 +121,9 @@ void ApplySwitches(CefRefPtr<CefCommandLine> cl) {
   for (const char* sw : kPrivacySwitches) {
     cl->AppendSwitch(sw);
   }
+  if (!media::DrmEnabledAtStartup()) {
+    cl->AppendSwitch("disable-component-update");
+  }
   MergeList(cl, "disable-features", kDisabledFeatures);
 #if defined(_WIN32)
   MergeList(cl, "enable-features", kEnabledFeatures);
@@ -191,6 +194,7 @@ void ApplyProfilePrefs(CefRefPtr<CefRequestContext> context,
   // tab only for a click or a site the person allowed; every other pop-up is
   // cancelled there and kept as a blocked target for the site panel.
   Set(context, label, "profile.default_content_setting_values.popups", Int(1));
+  media::ApplyMediaProfilePrefs(context, label);
 }
 
 void ApplyLocalStatePrefs() {
@@ -199,8 +203,7 @@ void ApplyLocalStatePrefs() {
   Set(local, "local-state", "dns_over_https.mode", Str("off"));
   Set(local, "local-state", "user_experience_metrics.reporting_enabled",
       Bool(false));
-  Set(local, "local-state", "component_updates.component_updates_enabled",
-      Bool(false));
+  media::ApplyMediaLocalStatePrefs();
 }
 
 }  // namespace birch::engine::privacy

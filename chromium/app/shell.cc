@@ -19,6 +19,7 @@
 #include "core/state_file.h"
 #include "engine/engine.h"
 #include "engine/extensions/bundled.h"
+#include "engine/media/media.h"
 #include "engine/site_tweaks.h"
 #include "platform/platform.h"
 #ifdef BIRCH_TEST_HOOKS
@@ -645,7 +646,7 @@ void Shell::SetAutomaticUpdateChecks(bool enabled) {
 void Shell::ScheduleUpdateCheck(int64_t delay_ms) {
   Post([this] {
     if(quitting_) return;
-    if(settings_.checkForUpdates && updater_) updater_->Check();
+    if(settings_.checkForUpdates) CheckForUpdatesAutomatically();
     ScheduleUpdateCheck(1800000);
   },delay_ms);
 }
@@ -825,6 +826,12 @@ std::string Shell::ChangeSettingBool(const std::string& name, bool value) {
   }
   if (name.rfind("youtube", 0) == 0) ApplySiteTweaks();
   platform::Log("settings: " + name + (value ? " on" : " off"));
+  NotifySettingsChanged();
+  return error;
+}
+
+std::string Shell::ChangeSettingDrm(bool enabled) {
+  const std::string error = engine::media::SetDrmEnabled(profile_dir_, enabled);
   NotifySettingsChanged();
   return error;
 }

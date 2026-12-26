@@ -317,6 +317,54 @@ def test_updateui():
            "PASS" if passed(run) else "FAIL", check_lines(run))
 
 
+UPDATE_HELPER = r"""
+import json, sys, time
+from pathlib import Path
+here = Path(__file__).parent
+steps = here / "steps"
+n = int(steps.read_text()) if steps.exists() else 0
+steps.write_text(str(n + 1))
+new = "0.0.0+test.12"
+def say(status, message, version="", build=0, ready=False):
+    print(json.dumps({"supported": True, "status": status, "message": message,
+                      "version": version, "build": build, "canInstall": ready}))
+expected = ["check", "check", "check", "install", "check"][n]
+if sys.argv[1] != expected:
+    say("error", "unexpected " + sys.argv[1])
+elif n == 0:
+    say("unpublished", "No Linux test update has been published yet.")
+elif n == 1:
+    say("available", "A newer Linux test build is available.", new, 12, True)
+elif n == 2:
+    say("error", "Could not reach the update server.")
+elif n == 3:
+    time.sleep(3)
+    (here / "update-config.json").write_text(json.dumps({"build": 12, "version": new}))
+    say("installed", "Update installed. Quit and reopen Aureo to use it.", new, 12)
+else:
+    say("current", "This test build is up to date.")
+"""
+
+
+def test_updatehost():
+    """The app's side of the updater, with a scripted helper: no network, no package tools."""
+    if A.platform != "linux":
+        return
+    folder = tempfile.mkdtemp(prefix="birch-updatehost-")
+    try:
+        with open(os.path.join(folder, "linux-updater.py"), "w", encoding="utf-8") as f:
+            f.write(UPDATE_HELPER)
+        with open(os.path.join(folder, "update-config.json"), "w", encoding="utf-8") as f:
+            f.write('{"build": 11, "version": "0.0.0+test.11"}')
+        shot = os.path.abspath(os.path.join(A.out, "linux-updater-settings.png"))
+        run = run_app("updatehost", {"BIRCH_TEST": "updatehost", "BIRCH_UPDATER_DIR": folder}, 90,
+                      marker="updatehost: hold", during=lambda _p: screenshot(shot))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    record("Linux updater: check, failure, install and restart notice in Settings and the sidebar",
+           "PASS" if passed(run) else "FAIL", check_lines(run))
+
+
 def test_sidebar():
     """Spaces, favorites, folders, separate logins, sleep, archive; then a relaunch."""
     shot = os.path.abspath(os.path.join(A.out, f"spaces-sidebar-{A.platform}.png"))
@@ -2109,6 +2157,8 @@ def main():
             test_channel()
         if want("updateui"):
             test_updateui()
+        if want("updatehost"):
+            test_updatehost()
         if want("sidebar") or want("sidebarrestore"):
             test_sidebar()
         if want("sidebarlayout"):

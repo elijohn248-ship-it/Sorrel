@@ -344,7 +344,10 @@ std::string SettingsStateJson(const SettingsView& v) {
               {"cache", v.cache},
               {"defaultBrowser", {{"supported", v.default_browser_supported},
                                   {"isDefault", v.is_default_browser},
-                                  {"current", v.default_browser_name}}}};
+                                  {"current", v.default_browser_name}}},
+              {"drm", {{"enabled", v.drm_enabled},
+                       {"restartRequired", v.drm_restart_required},
+                       {"status", v.drm_status}}}};
   return out.dump(-1, ' ', false, Json::error_handler_t::replace);
 }
 

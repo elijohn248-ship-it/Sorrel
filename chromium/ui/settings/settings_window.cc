@@ -13,6 +13,7 @@
 #include "app/library_data.h"
 #include "app/site_controls.h"
 #include "engine/extensions/ubol_page.h"
+#include "engine/media/media.h"
 
 namespace birch::ui {
 
@@ -48,6 +49,35 @@ bool MainWindow::SettingsUbolAvailable() {
 
 std::string MainWindow::SettingsSetBool(const std::string& name, bool value) {
   return ctx_.is_private ? "Settings are not available in a private window." : ctx_.host->ChangeSettingBool(name, value);
+}
+
+void MainWindow::SettingsDrmStatus(bool* enabled, bool* restart_required, std::string* status) {
+  const engine::media::MediaStatus ms = engine::media::CurrentStatus();
+  *enabled = ms.drm_enabled;
+  *restart_required = ms.drm_restart_required;
+  if (!ms.drm_enabled) {
+    *status = ms.drm_restart_required
+                  ? "Off. Restart Aureo to unload Widevine DRM."
+                  : "Off. Widevine DRM is disabled and never contacts update servers.";
+  } else if (ms.drm_restart_required) {
+    *status = ms.widevine.found
+                  ? "On. Restart Aureo to load Widevine CDM (" +
+                        (ms.widevine.version.empty() ? ms.widevine.source
+                                                     : ms.widevine.version) +
+                        ")."
+                  : "On. Restart Aureo to enable on-demand Widevine CDM download.";
+  } else if (ms.widevine.found) {
+    *status = "Widevine CDM ready (" +
+              (ms.widevine.version.empty() ? ms.widevine.source
+                                           : ms.widevine.version) +
+              ", " + ms.widevine.source + ").";
+  } else {
+    *status = "Enabled. Widevine CDM will be downloaded on demand if not installed on this system.";
+  }
+}
+
+std::string MainWindow::SettingsSetDrm(bool enabled) {
+  return ctx_.is_private ? "Settings are not available in a private window." : ctx_.host->ChangeSettingDrm(enabled);
 }
 
 std::string MainWindow::SettingsSetNumber(const std::string& name, double value) {

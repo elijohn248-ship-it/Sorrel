@@ -37,6 +37,7 @@
 #include "core/site_origins.h"
 #include "engine/cef/internal.h"
 #include "engine/engine.h"
+#include "engine/media/media.h"
 #include "engine/extensions/bundled.h"
 #include "engine/privacy/identity.h"
 #include "engine/privacy/privacy.h"
@@ -174,10 +175,12 @@ std::string PermissionNames(uint32_t bits) {
   if (bits & CEF_PERMISSION_TYPE_MIC_STREAM) add("microphone");
   if (bits & CEF_PERMISSION_TYPE_GEOLOCATION) add("geolocation");
   if (bits & CEF_PERMISSION_TYPE_NOTIFICATIONS) add("notifications");
+  if (bits & CEF_PERMISSION_TYPE_PROTECTED_MEDIA_IDENTIFIER) add("protected-media");
   uint32_t known = CEF_PERMISSION_TYPE_CAMERA_STREAM |
                    CEF_PERMISSION_TYPE_MIC_STREAM |
                    CEF_PERMISSION_TYPE_GEOLOCATION |
-                   CEF_PERMISSION_TYPE_NOTIFICATIONS;
+                   CEF_PERMISSION_TYPE_NOTIFICATIONS |
+                   CEF_PERMISSION_TYPE_PROTECTED_MEDIA_IDENTIFIER;
   if (bits & ~known) add("other:" + std::to_string(bits & ~known));
   return out;
 }
@@ -1689,7 +1692,8 @@ class Page::Client : public CefClient,
     uint32_t known = CEF_PERMISSION_TYPE_CAMERA_STREAM |
                      CEF_PERMISSION_TYPE_MIC_STREAM |
                      CEF_PERMISSION_TYPE_GEOLOCATION |
-                     CEF_PERMISSION_TYPE_NOTIFICATIONS;
+                     CEF_PERMISSION_TYPE_NOTIFICATIONS |
+                     CEF_PERMISSION_TYPE_PROTECTED_MEDIA_IDENTIFIER;
     if (requested_permissions & CEF_PERMISSION_TYPE_CAMERA_STREAM) {
       g_stats.camera_requests++;
     }
@@ -1732,6 +1736,17 @@ class Page::Client : public CefClient,
         platform::Log("perm: location refused, nowhere to ask");
         DenyLocation(callback);
       }
+      return true;
+    }
+    if (requested_permissions == CEF_PERMISSION_TYPE_PROTECTED_MEDIA_IDENTIFIER) {
+      const bool allow =
+          media::DrmEnabled() && !Hidden() &&
+          !WebOrigin(requesting_origin.ToString()).empty();
+      platform::Log("perm: prompt id=" + std::to_string(prompt_id) + " origin=" +
+                    Origin(requesting_origin.ToString()) + " types=" + names +
+                    " decision=" + (allow ? "allow" : "deny"));
+      callback->Continue(allow ? CEF_PERMISSION_RESULT_ACCEPT
+                               : CEF_PERMISSION_RESULT_DENY);
       return true;
     }
     // Notifications and everything else: refused, never asked, never stored
