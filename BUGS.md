@@ -98,6 +98,20 @@ From the branches merged into `cx-baseline` (2026-11-30); full entries and every
 
 ## Recent Chromium regressions to preserve
 
+### Nine everyday faults from the Aureo audit (fixed 2026-12-26, branch `cx-nine-fixes`, owner check pending)
+
+Repro for all: `run_tests.py --only everyday` (real key presses and clicks); the unfixed build fails 23 of its checks. Editions: Chromium (Windows and Linux); the Mac's share is in PARITY.md.
+
+1. **A tab opened in the background did not load until it was selected.** Expected (the Mac's `onOpenInBackground`): loads at once. Cause: only `ShowPage` made a page. Fix: `MainWindow::LoadInBackground`, hidden and without taking the keyboard; a Space with separate logins waits for its profile first.
+2. **A row's menu closed whenever any tab changed.** Cause: `split.js` closed it on every state message. It now closes only when its row is gone or the spaces changed.
+3. **The Library button's download ring was a black disc.** Cause: SVG circles fill black by default. Fix: `fill: none`.
+4. **A notice arriving while the last one faded out was hidden with it.** Cause: the old fade's end hid the shared banner. It now hides only its own notice.
+5. **Long download names lost their type.** Cause: cut at 200 bytes from the end. Fix: `core/file_name` shortens the part before the type (`.pdf`, `.tar.gz`), never inside a character; the download question's name likewise.
+6. **Ctrl+N did nothing in a private window.** It opens a normal window, which shares nothing with the private one.
+7. **Zoom keys.** The number pad's + - 0 work with Ctrl, and Ctrl+Shift+= zooms in; Split View keeps Alt+= (it had both).
+8. **Return and Esc did not answer a page's dialog.** The card takes the keyboard from the page for a page's own alert, confirm or prompt, and gives it back. On purpose not for the other questions (another app, a download, camera, microphone, location): a page could time one to catch a Return meant for its text. A Return still held down from the page is ignored.
+9. **The Library test waited for a `birch:` address** after the rename to `aureo://`.
+
 - **Chromium's pinned sidebar had a fixed width (2026-12-05, `cx-sidebar-resize`).** Repro: drag the right edge of a pinned sidebar. Expected: the sidebar and page card resize together between 190 and 420 px; the width survives a normal window relaunch. Actual: the layout read `sidebarWidth` but the edge had no drag handler. The bundled split separator now drives the pinned edge and the existing Store saves on release. The Xvfb harness also exercises the window resize border, hover reveal, floating sidebar and private-window isolation. **Editions:** Chromium desktop. The Mac already provides this interaction.
 - **Chromium could crash on the first tab in a disk-backed Space (fixed on `cx-space-menu`, 2026-12-05).** Repro in a scratch profile with `BIRCH_TEST=sidebar` and `BIRCH_PERSIST=1`: open a tab in a Space with separate logins. Expected: the tab opens in that Space's profile. Actual: CEF refused the BrowserView before the request context initialized, followed by SIGSEGV. The window now waits for CEF's initialization callback and rechecks the selected tab before opening it. Editions: Chromium on Linux and Windows.
 - **Library Archive preselected an all-time History wipe (found in the 2026-12-05 audit of `cx-macos-ui-match`).** Repro: Library ▸ Archive ▸ Clear Browsing Data…. Expected: a reviewed choice with no destructive default beyond the section it came from. Actual: the range was preset to All time with History ticked, so one confirmation removed every visited page and the downloads list. Fixed: only History is ticked and the range keeps its current value; the person chooses All time. The `library` group now checks the defaults, then picks All time on purpose. **Editions:** Chromium desktop (bundled sidebar UI); the Mac's archive has its own Clear.

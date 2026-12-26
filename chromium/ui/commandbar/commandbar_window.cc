@@ -101,6 +101,10 @@ std::vector<Accel> AccelsFor(const std::string& stroke) {
     parts.push_back(stroke.substr(start, plus - start));
     start = plus + 1;
   }
+  if (core::EndsWith(stroke, "++")) {  // "ctrl++": the plus key itself
+    parts.pop_back();
+    parts.back() = "+";
+  }
   if (parts.size() < 2 && stroke.find('+') != std::string::npos) {
     return {};
   }
@@ -122,6 +126,8 @@ std::vector<Accel> AccelsFor(const std::string& stroke) {
   bool function_key = false;
   if (key == "delete") {
     vks = {0x08, 0x2E};  // Backspace (the Mac's delete) and Delete
+  } else if (key == "+") {
+    vks = {0x6B};  // the number pad's; the main keyboard's is "=" (0xBB)
   } else if (named.count(key)) {
     vks = {named.at(key)};
   } else if (key.size() == 1 && ((key[0] >= 'a' && key[0] <= 'z') || (key[0] >= '0' && key[0] <= '9'))) {
@@ -136,6 +142,12 @@ std::vector<Accel> AccelsFor(const std::string& stroke) {
   }
   if (!(ctrl || alt || function_key)) {
     return {};
+  }
+  // The number pad's - and 0 are the same strokes as the main keyboard's.
+  // Not with Alt, where Windows types characters by number.
+  if (ctrl && !alt) {
+    if (key == "-") vks.push_back(0x6D);
+    if (key == "0") vks.push_back(0x60);
   }
   std::vector<Accel> out;
   for (int vk : vks) out.push_back({vk, shift, ctrl, alt});

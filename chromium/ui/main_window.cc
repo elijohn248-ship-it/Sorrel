@@ -365,7 +365,8 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     CloseCommandBar(false);  // any other command puts the bar away
   }
   if (id == "window.new") {
-    if(!ctx_.is_private) ctx_.host->OpenNormalWindow();
+    // From a private window too: a normal window, which shares nothing with it.
+    ctx_.host->OpenNormalWindow();
   } else if (id == "mini.new") {
     if (ctx_.is_private) return false;
     ctx_.host->OpenBlankMiniWindow(this);
@@ -731,6 +732,19 @@ void MainWindow::EnsurePage(const std::string& item_id) {
     live.page->view()->SetBounds(CefRect(0, 0, size.width, size.height));
   }
   pages_[item_id] = std::move(live);
+}
+
+void MainWindow::LoadInBackground(const std::string& item_id) {
+  if (destroyed_ || closing_window_ || !ctx_.store->FindItem(item_id)) return;
+  if (ProfileForTab(item_id)->DeferUntilReady(
+          [self = CefRefPtr<MainWindow>(this), item_id] {
+            self->LoadInBackground(item_id);
+          })) {
+    return;
+  }
+  EnsurePage(item_id);
+  LayoutPanes();  // hides it: only the selected tab's panes are on screen
+  ScheduleSidebarRebuild();
 }
 
 void MainWindow::ShowPage(const std::string& item_id) {

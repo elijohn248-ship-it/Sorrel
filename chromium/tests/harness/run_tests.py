@@ -813,6 +813,24 @@ def test_library():
            "PASS" if ok else "FAIL", ev)
 
 
+def test_everyday():
+    """Background tabs, the row menu, the download ring, notices, long file
+    names, zoom keys, a page's dialogs by keyboard and Ctrl+N in a private
+    window (everyday_hooks.cc), with real key presses. The saved file is also
+    looked at from outside."""
+    scratch, home = new_home()
+    downloads = os.path.join(scratch, "Downloads")
+    run = run_app("everyday", {"BIRCH_TEST": "everyday", "BIRCH_DOWNLOADS": downloads},
+                  200, home=home, scratch=scratch, marker="everyday: press ctrl+KP_0",
+                  during=lambda _p: subprocess.run(["xdotool", "key", "ctrl+KP_0"], timeout=5).returncode)
+    files = sorted(os.listdir(downloads)) if os.path.isdir(downloads) else []
+    ok = passed(run) and len(files) == 1 and files[0].endswith(".tar.gz") and len(files[0]) == 200
+    record("everyday: background tabs, menus, notices, file names, zoom and dialog keys, Ctrl+N",
+           "PASS" if ok else "FAIL",
+           check_lines(run) + [f"files in the scratch Downloads folder: {[(f[:8], f[-10:], len(f)) for f in files]}",
+                               f"exit={run['exit']} clean={run['clean_exit']}"])
+
+
 def test_downloadfx():
     """The Mac's download feedback (downloadfx_hooks.cc): the file icon's
     flight to the Library button, the strip and ring waiting for it, Reduce
@@ -1750,6 +1768,8 @@ def main():
             test_clear()
         if want("library"):
             test_library()
+        if want("everyday"):
+            test_everyday()
         if want("downloadfx"):
             test_downloadfx()
         if want("peek"):

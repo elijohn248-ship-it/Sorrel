@@ -1,0 +1,33 @@
+// The name a download is saved under: safe on every system, and cut from the
+// middle rather than the end when it is too long, so it keeps its type
+// (".pdf", ".tar.gz"). Pure; engine/cef/downloads.cc picks the folder and a
+// free name. Checked by birch_commandbar_tests.
+#ifndef BIRCH_CORE_FILE_NAME_H_
+#define BIRCH_CORE_FILE_NAME_H_
+
+#include <cstddef>
+#include <string>
+
+namespace birch::core {
+
+// Longest saved name in bytes: under every file system's 255 with room for
+// " (1)" and Chromium's ".crdownload" while it runs.
+inline constexpr size_t kMaxFileNameBytes = 200;
+
+// The part of |name| that says what the file is: ".pdf", or both parts of
+// ".tar.gz". "" when it has none (no dot, a leading or trailing dot only, or
+// a last part too long or too odd to be a type).
+std::string FileNameType(const std::string& name);
+
+// |name| in at most |max_bytes|, never cut inside a UTF-8 character. The
+// type stays; what comes before it gives way.
+std::string ShortenFileName(const std::string& name, size_t max_bytes);
+
+// Keeps letters (any script), digits and . - _ ( ) space; anything that could
+// form a path, a device name or a hidden file is replaced. At most
+// kMaxFileNameBytes long.
+std::string SafeFileName(const std::string& suggested);
+
+}  // namespace birch::core
+
+#endif  // BIRCH_CORE_FILE_NAME_H_

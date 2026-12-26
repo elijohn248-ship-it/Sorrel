@@ -127,6 +127,7 @@
   height: 24px;
   transform: rotate(-90deg);
   opacity: 0;
+  fill: none;  /* a circle fills black unless told not to */
   stroke-width: 1.6;
   stroke-linecap: round;
   transition: opacity var(--fade-glide) var(--ease-glide);
