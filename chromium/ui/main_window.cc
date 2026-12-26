@@ -568,7 +568,10 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
 }
 
 bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
-  if(!ctx_.is_private && ctx_.host->UpdateInstalling()) return false;
+  if(!ctx_.is_private && ctx_.host->UpdateInstalling()) {
+    Toast("Aureo is installing an update. Answer the system prompt, or wait for it to finish, then close.");
+    return false;
+  }
   if (!closing_window_ && !close_ok_) {
     // Ask first; the window is taken apart only once the answer is yes.
     if (confirming_close_) return false;  // the question is on screen
@@ -1312,6 +1315,8 @@ std::string MainWindow::ThemeSurround() const {
 namespace birch::ui {
 void MainWindow::RefreshUpdate() {
   if(sidebar_ && !destroyed_) sidebar_->UpdateStatus(ctx_.is_private ? "{\"supported\":false}" : ctx_.host->UpdateStatus());
+  // Settings ▸ Updates shows the same state.
+  if(settings_ && settings_->is_open() && !destroyed_) settings_->Refresh();
 }
 }
 

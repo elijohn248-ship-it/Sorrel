@@ -363,12 +363,14 @@
   function renderUpdate(update) {
     const u = update || {};
     const supported = Boolean(u.supported);
-    const version = u.version ? " " + String(u.version) : "";
+    // The title is the copy that is running; an offered update is named in the message.
+    const version = u.installedVersion ? " " + String(u.installedVersion) : "";
     $("version").textContent = "Aureo" + version;
     $("update-title").textContent = "Aureo" + version;
-    $("update-badge").textContent = u.build ? "build " + String(u.build) : supported ? "Linux test build" : "";
+    $("update-badge").textContent = supported ? "Linux test build" : "";
     $("update-message").textContent = !supported ? "This copy of Aureo doesn’t update itself."
-      : u.status === "idle" ? "Not checked yet." : String(u.message || "");
+      : u.status === "idle" ? "Not checked yet."
+      : String(u.message || "") + (u.status === "available" && u.version ? " Version " + String(u.version) + "." : "");
     $("update-group").hidden = !supported;
     $("update-auto").checked = Boolean(u.automatic);
     const check = $("update-check");

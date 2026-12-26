@@ -24,6 +24,13 @@ class Tick : public CefTask {
   std::function<void()> fn_;
   IMPLEMENT_REFCOUNTING(Tick);
 };
+core::Json ReadConfig(const std::string& path) {
+  std::string text;core::Json config;
+  if(!core::ReadFileUtf8Path(path,&text) || !core::ParseJson(text,&config) || !config.is_object() ||
+     !config.contains("build") || !config["build"].is_number_integer() ||
+     !config.contains("version") || !config["version"].is_string()) return core::Json{{"build",0},{"version",""}};
+  return config;
+}
 }
 struct UpdateHost::Job {
   std::atomic<bool> done{false},cancel{false};
@@ -34,15 +41,26 @@ struct UpdateHost::Job {
 UpdateHost::UpdateHost(std::function<void()> changed):changed_(std::move(changed)),
     life_(std::make_shared<Life>(Life{this})) {
 #if defined(__linux__)
-  helper_=core::JoinPath(platform::ExecutableDir(),"linux-updater.py");
-  supported_=core::FileExists(helper_) && core::FileExists(
-    core::JoinPath(platform::ExecutableDir(),"update-config.json"));
+  std::string dir=platform::ExecutableDir();
+  // BIRCH_TEST=updatehost runs a scripted helper from its scratch folder.
+  if(platform::IsTestRun() && platform::Env("BIRCH_TEST")=="updatehost") dir=platform::Env("BIRCH_UPDATER_DIR");
+  helper_=core::JoinPath(dir,"linux-updater.py");
+  config_=core::JoinPath(dir,"update-config.json");
+  supported_=core::FileExists(helper_) && core::FileExists(config_);
+  if(supported_) {
+    const core::Json config=ReadConfig(config_);
+    running_build_=config["build"];running_version_=config["version"].get<std::string>();
+  }
 #endif
   status_={{"supported",supported_},{"status","idle"},{"message","Linux test updates"},
-           {"version",""},{"build",0},{"canInstall",false},{"busy",false}};
+           {"version",""},{"build",0},{"canInstall",false},{"busy",false},
+           {"installedVersion",running_version_}};
 }
 UpdateHost::~UpdateHost() {CancelCheck();life_->owner=nullptr;}
-void UpdateHost::Check() {Start("check");}
+void UpdateHost::Check(bool automatic) {
+  if(busy_) return;
+  automatic_=automatic;Start("check");
+}
 void UpdateHost::Install() {
   if(status_.value("canInstall",false)) Start("install");
 }
@@ -57,6 +75,7 @@ void UpdateHost::CancelCheck() {
 }
 void UpdateHost::Start(const std::string& operation) {
   if(!supported_ || busy_) return;
+  previous_=status_;
   operation_=operation;busy_=true;job_=std::make_shared<Job>();
   status_["status"]=operation=="check"?"checking":"installing";
   status_["busy"]=true;
@@ -109,7 +128,19 @@ void UpdateHost::Poll() {
        !next.contains("canInstall") || !next["canInstall"].is_boolean()) {
       next={{"status","error"},{"message","The update check could not finish."},{"canInstall",false}};
     }
+    if(operation_=="check" && automatic_ && next["status"]=="error" &&
+       (previous_.value("canInstall",false) || previous_["status"]=="installed")) next=previous_;
+    // Installed while this copy runs: the helper sees the new files and calls
+    // them up to date, but the person still has to reopen Aureo.
+    if(next["status"]=="current") {
+      const core::Json disk=ReadConfig(config_);
+      if(disk["build"]!=0 && disk["build"]!=running_build_) {
+        next["status"]="installed";next["version"]=disk["version"];
+        next["message"]="Update installed. Quit and reopen Aureo to use it.";
+      }
+    }
     status_=std::move(next);status_["supported"]=supported_;status_["busy"]=false;
+    status_["installedVersion"]=running_version_;
     busy_=false;changed_();return;
   }
   std::weak_ptr<Life> weak=life_;
