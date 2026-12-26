@@ -32,5 +32,6 @@ The Mac files in this folder are the reference (`README.md`). This list is the C
 | Accent under white text, and accent as text | `controlAccentColor` (#007AFF) | a darker accent under white text (`--accent-strong`), a darker or, in dark, lighter one as text (`--accent-ink`) | #007AFF and white are 4.0:1; the rule here is 4.5:1 (2026-12-26, `cx-ui-findings`). Owner may choose the Mac's blue instead. |
 | Folders opening and closing, tabs dropped in a new place | rows are simply in their new places | rows glide there over 200 ms | The same row motion as opening and closing a tab; kept on purpose. |
 | Sidebar's top row under about 227 px | room for everything at 190 pt | buttons stand closer and are 22 px wide | The window's three buttons take more room than traffic lights. |
+| Extension icon in the address box beside "Not secure" | no such icon | hidden until the box is pointed at or focused | The badge and both icons leave about 70 px, too little for most domains. |
 | Sheet behind a link preview | lets the page show through | opaque once it is in | The card's corner masks and button rail are opaque views that must match what is behind them. |
 | Settings, Import and Find closing | fade | Settings and Import go at once; Find folds down while it fades | An opaque CEF view would stand there as an empty box while its content fades. |

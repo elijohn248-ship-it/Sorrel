@@ -29,7 +29,7 @@ From the branches merged into `cx-baseline` (2026-11-30); full entries and every
   - Editions: Chromium Linux (tested), Chromium Windows (same code, not built or run). The Mac is the reference.
 
 - **Chromium UI audit: 25 findings (fixed 2026-12-26 on `cx-ui-findings`, owner check pending).** Expected: `spec/visual/`, WCAG AA. Actual and fix:
-  - Address: a long host was cut at its end, hiding the real domain; it is cut at the front now, in pop-up strips too.
+  - Address: a long host was cut at its end, hiding the real domain; it is cut at the front now, in pop-up strips too. Beside "Not secure" the extension's icon gives way until the box is pointed at or focused, or only "….example" fitted.
   - Site panel: buttons unreadable on some themes, off the bottom of short windows, rebuilt at every update (its switch never slid, focus was lost). It has its own surface, scrolls, and updates in place.
   - Row submenus were placed from the moving menu (`position: fixed` under a transform) and cut long labels: they are now in the page's body.
   - Control+Tab replayed the switcher's entrance at every press. Tiles are kept by tab.

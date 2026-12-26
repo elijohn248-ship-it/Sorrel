@@ -1321,7 +1321,8 @@ BIRCH_TEST_SCENARIO(sidebarrestore) {
     Check("the preset preserves the Space's login profile", !home.profile_id.has_value());
   });
 
-  // A long host is cut at the front, so the end (whose site it is) shows.
+  // A long host is cut at the front, so the end (whose site it is: the
+  // registrable domain, "birch.test", 10 letters) shows, also beside "Not secure".
   const std::string long_url = Site("accounts.example.com.login-session.evil") + "/page1.html";
   const auto long_tab = std::make_shared<std::string>();
   Do("open a page on a long host", [long_tab, long_url] { *long_tab = Main()->NewTab(long_url, true); },
@@ -1332,13 +1333,13 @@ BIRCH_TEST_SCENARIO(sidebarrestore) {
                   "if(!h.textContent.startsWith('accounts.example.com.')&&n++<60){setTimeout(go,50);return}"
                   "const t=h.firstChild,r=document.createRange(),box=b.getBoundingClientRect();"
                   "r.selectNodeContents(t);const whole=r.getBoundingClientRect();"
-                  "r.setStart(t,t.length-15);const end=r.getBoundingClientRect();"
+                  "r.setStart(t,t.length-10);const end=r.getBoundingClientRect();"
                   "const shown=getComputedStyle(b).display!=='none'&&getComputedStyle(i).opacity==='0';"
                   "const out=[shown,whole.left<box.left,end.left>=box.left&&end.right<=box.right+1,"
                   "i.parentElement.title===h.textContent,i.value===h.textContent];"
                   "done(out.join('|'))})()})");
   Then("a long host shows its end", [] {
-    Expect("sidebar", "the label shows, is cut at the front, keeps its last characters, tooltip and value whole",
+    Expect("sidebar", "the label shows, is cut at the front, keeps its registrable domain, tooltip and value whole",
            "true|true|true|true|true", Value("long-host"));
   });
 }

@@ -4,7 +4,7 @@ Snapshot from supplied documentation (latest recorded publication 2026-11-26). V
 
 ## Chromium: UI audit fixes (2026-12-26, `cx-ui-findings`)
 
-- Local branch `worktree-cx-ui-findings`, not pushed or merged: the 25 UI findings in BUGS.md. Owner to decide: the darker accent under white text, and the tighter top row under 227 px (`spec/visual/allowed-differences.md`). Not built on Windows, not run on the see-through CEF.
+- Local branch `worktree-cx-ui-findings`, not pushed or merged: the 25 UI findings in BUGS.md. Owner to decide: the darker accent under white text, and the tighter top row under 227 px (`spec/visual/allowed-differences.md`). `main` (9871f36) is merged in. Tested on Linux, stock CEF, private display. Not built on Windows, not run on the see-through CEF.
 
 ## Chromium: page tools, Ad Blocking, private window
 

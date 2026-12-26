@@ -239,6 +239,9 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
   color: var(--warning-text);
 }
 .not-secure[hidden] { display: none; }
+/* The badge leaves an address some 70 px, less than most domains need. The
+   extension's icon gives way until the box is pointed at or has the keyboard. */
+.address:not(:hover):not(:focus-within) .not-secure:not([hidden]) ~ .site-controls .ext-icon { display: none; }
 .copy-link {
   flex: none;
   width: 24px;
