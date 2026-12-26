@@ -53,6 +53,12 @@
   /* One accent (the Mac's default controlAccentColor), and status colours. */
   --accent: #007aff;
   --accent-text: #ffffff;
+  /* The accent where it carries text: --accent-strong is the fill under
+     --accent-text (a primary button, a chosen row with the keyboard),
+     --accent-ink the accent as a word or an icon. The accent itself is 4.0:1
+     with white, so it stays for switches, rings and tints. */
+  --accent-strong: #0062cc;
+  --accent-ink: #0062cc;
   --danger: #b3261e;
   --danger-strong: #ad3838;
   --good: #1f7a3d;
@@ -189,6 +195,8 @@
   --chosen: rgba(10, 132, 255, 0.22);
   --accent: #0a84ff;
   --accent-text: #ffffff;
+  --accent-strong: #0a6ad1;
+  --accent-ink: #6cb4ff;
   --danger: #ff8a80;
   --good: #7be0a0;
   --not-secure: #ff9f4a;

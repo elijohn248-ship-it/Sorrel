@@ -927,8 +927,8 @@ input.wide { display: block; width: 100%; margin: 0; }
   z-index: 20;
   padding: 8px 12px;
   text-align: center;
-  background: color-mix(in srgb, var(--surround) 80%, var(--text) 20%);
-  border: 1px solid var(--selected);
+  background: var(--surface);
+  border: 1px solid var(--surface-line);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
 }

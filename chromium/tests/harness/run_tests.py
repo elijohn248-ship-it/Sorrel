@@ -1467,7 +1467,39 @@ def contrast_lint():
                 need(f"{name} on --surface {state or ''} dark={dark}", token(name, dark),
                      over(token(state, dark), surface) if state else surface)
         need(f"--warning-text dark={dark}", token("--warning-text", dark), token("--warning-fill", dark)[0])
+        # The site panel (its blocked card is the accent at 12 %) and the toast.
+        # The sidebar page's --text-soft is --side-soft.
+        accent, control = token("--accent", dark)[0], token("--control", dark)
+        card = over((accent, .12), surface)
+        for name in ("--text", "--side-soft"):
+            for where, ground in (("panel", surface), ("blocked card", card)):
+                need(f"{name} on the site {where} dark={dark}", token(name, dark), ground)
+        face = over(control, card)
+        need(f"--text on a site panel button dark={dark}", token("--text", dark), face)
+        need(f"--text on a hovered site panel button dark={dark}", token("--text", dark), over(token("--hover", dark), face))
+        # The accent as a word, and under words.
+        need(f"--accent-ink on --surface dark={dark}", token("--accent-ink", dark), surface)
+        need(f"--accent-text on --accent-strong dark={dark}", token("--accent-text", dark), token("--accent-strong", dark)[0])
         need(f"--set-faint dark={dark}", token("--set-faint", dark), token("--set-sidebar", dark)[0])
+    # Those pairs hold only while the pages use them.
+    web = os.path.join(root, "ui", "web")
+    for rel, selector, wanted in (("sidebar/sitepanel.css", ".site-panel", "background: var(--surface);"),
+                                  ("sidebar/sidebar.css", "#toast", "background: var(--surface);"),
+                                  ("sidebar/sitepanel.css", ".sp-btn", "background: var(--control);")):
+        rules = re.findall(rf"^{re.escape(selector)} \{{(.*?)\}}", open(os.path.join(web, rel), encoding="utf-8").read(), re.S | re.M)
+        checks += 1
+        if not any(wanted in rule for rule in rules):
+            problems.append(f"{rel}: {selector} is not {wanted}")
+    for folder, _, names in os.walk(web):
+        for name in names:
+            if not name.endswith(".css") or name == "base.css":
+                continue
+            css = open(os.path.join(folder, name), encoding="utf-8").read()
+            for selector, rule in re.findall(r"([^{}]+)\{([^{}]*)\}", re.sub(r"/\*.*?\*/", "", css, flags=re.S)):
+                checks += 1
+                if re.search(r"(?<![\w-])color: var\(--accent\)", rule) or (
+                        "color: var(--accent-text)" in rule and "background: var(--accent);" in rule):
+                    problems.append(f"{name}: {selector.strip()} puts text on or in --accent (use --accent-strong / --accent-ink)")
     return problems, checks
 
 

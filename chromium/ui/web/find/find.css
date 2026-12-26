@@ -27,4 +27,4 @@ body { border: 1px solid var(--surface-line); }
 #bar button { flex: none; height: 26px; min-width: 26px; border-radius: var(--radius-md); display: grid; place-items: center; cursor: default; }
 #bar button:hover { background: var(--hover); }
 #bar .ic { width: 14px; height: 14px; color: var(--text-soft); }
-#done { padding: 0 8px; color: var(--accent); font-weight: 600; }
+#done { padding: 0 8px; color: var(--accent-ink); font-weight: 600; }

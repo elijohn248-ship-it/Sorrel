@@ -117,7 +117,7 @@
    of radius 8 and 1.6 stroke that fills in the accent colour. */
 #library-button { position: relative; color: var(--text-soft); }
 #library-button .lib-icon { width: 14px; height: 14px; grid-area: 1 / 1; }
-#library-button .lib-run { display: none; width: 10px; height: 10px; stroke-width: 2.2; color: var(--accent); }
+#library-button .lib-run { display: none; width: 10px; height: 10px; stroke-width: 2.2; color: var(--accent-ink); }
 #library-button[data-running]:not([data-running="0"]) .lib-idle { display: none; }
 #library-button[data-running]:not([data-running="0"]) .lib-run { display: block; }
 #library-button .ring {
