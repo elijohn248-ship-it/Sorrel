@@ -160,6 +160,8 @@ class MainWindow : public CefWindowDelegate,
 
   bool is_private() const { return ctx_.is_private; }
   bool destroyed() const { return destroyed_; }
+  // Bigger = had the keyboard focus more recently (0 = never).
+  uint64_t last_activated() const { return last_activated_; }
   const core::WindowSession& session() const { return ctx_.session; }
   core::Store& store() { return *ctx_.store; }
   std::optional<std::string> selected_id() const;
@@ -476,6 +478,7 @@ class MainWindow : public CefWindowDelegate,
   bool IsFrameless(CefRefPtr<CefWindow>) override { return true; }
 #endif
   CefRect GetInitialBounds(CefRefPtr<CefWindow> window) override;
+  void OnWindowActivationChanged(CefRefPtr<CefWindow> window, bool active) override;
   cef_show_state_t GetInitialShowState(CefRefPtr<CefWindow> window) override;
   cef_runtime_style_t GetWindowRuntimeStyle() override;
   bool OnAccelerator(CefRefPtr<CefWindow> window, int command_id) override;
@@ -652,6 +655,7 @@ class MainWindow : public CefWindowDelegate,
   std::unique_ptr<CommandBarHost> bar_;
   CefRefPtr<CefOverlayController> bar_overlay_;
   core::TabRecency recency_;
+  uint64_t last_activated_ = 0;
   bool cycling_select_ = false;
   std::string cycle_modifier_ = "Control", last_command_;
   size_t bar_switcher_count_ = 0;

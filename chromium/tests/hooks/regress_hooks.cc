@@ -1,13 +1,13 @@
-// BIRCH_TEST=suspects, suspectsrestore and suspectsprivate: reproductions of
-// behaviour suspected from reading the code (BUGS.md, cx-suspected-bugs).
-// Every check states the wanted behaviour, so an open bug FAILS here. The
-// harness runs these only when named (--only suspects); once a bug is fixed,
-// its checks belong in the area's own scenario.
+// BIRCH_TEST=regress, regressrestore and regresshistory: the seven bugs of
+// BUGS.md (2026-12-26, `cx-seven-fixes`): media and sleep, crashed pages,
+// same-name downloads, the last unpinned tab, the focused window, and an
+// unreadable history.json. The harness checks the downloads on disk.
 #include <algorithm>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "app/clear_data.h"
 #include "app/shell.h"
 #include "core/codec.h"
 #include "engine/engine.h"
@@ -47,9 +47,9 @@ std::string TwoFrames(const std::string& path) {
 
 }  // namespace
 
-BIRCH_TEST_SCENARIO(suspects) {
+BIRCH_TEST_SCENARIO(regress) {
   auto st = std::make_shared<State>();
-  const std::string a = Site("suspecta"), b = Site("suspectb"), c = Site("suspectc");
+  const std::string a = Site("regressa"), b = Site("regressb"), c = Site("regressc");
 
   // ---- 1. a tab that played media can sleep once the media is gone ----
   TabStep("plain tab", st, &State::plain, a + "/page1.html");
@@ -58,13 +58,13 @@ BIRCH_TEST_SCENARIO(suspects) {
   EvalStep("play", M, "play", "document.getElementById('a').play().then(function(){return 'ok'})", true);
   Sleep(1500);
   Then("while playing", [st] {
-    Expect("suspects", "media plays", "ok", Value("play"));
-    Expect("suspects", "a playing tab may not sleep", "no", SafeText(st->media));
+    Expect("regress", "media plays", "ok", Value("play"));
+    Expect("regress", "a playing tab may not sleep", "no", SafeText(st->media));
   });
   Then("free up memory while it plays in the background", [st] {
     M()->SelectTab(st->plain);
     M()->RunCommand("tabs.sleepNow");
-    Expect("suspects", "a background tab that is playing survives Free Up Memory", "yes",
+    Expect("regress", "a background tab that is playing survives Free Up Memory", "yes",
            YesNo(M()->PageFor(st->media) != nullptr));
     M()->SelectTab(st->media);
   });
@@ -72,53 +72,78 @@ BIRCH_TEST_SCENARIO(suspects) {
   EvalStep("pause", M, "pause", "(document.getElementById('a').pause(),'ok')");
   Sleep(3000);
   Then("paused", [st] {
-    platform::Log("suspects: note paused in place, safe to sleep=" + SafeText(st->media));
+    platform::Log("regress: note paused in place, safe to sleep=" + SafeText(st->media));
   });
   LoadStep("leave the media page", M, a + "/page2.html",
            [](const std::string& u) { return EndsWith(u, "/page2.html"); });
   Sleep(3000);
   Then("media page left", [st] {
-    Expect("suspects", "a tab whose media page was left may sleep", "yes", SafeText(st->media));
+    Expect("regress", "a tab whose media page was left may sleep", "yes", SafeText(st->media));
     M()->SelectTab(st->plain);
   });
   Sleep(1000);
   Then("free up memory", [st] {
     M()->RunCommand("tabs.sleepNow");
-    Expect("suspects", "...and Free Up Memory puts it to sleep", "yes", YesNo(!M()->PageFor(st->media)));
+    Expect("regress", "...and Free Up Memory puts it to sleep", "yes", YesNo(!M()->PageFor(st->media)));
   });
 
   // The same with WebAudio, whose mark does get set.
   TabStep("WebAudio tab", st, &State::media, b + "/media.html");
   Sleep(1500);
   Then("WebAudio page", [st] {
-    Expect("suspects", "a WebAudio tab may not sleep", "no", SafeText(st->media));
+    Expect("regress", "a WebAudio tab may not sleep", "no", SafeText(st->media));
   });
   LoadStep("leave the WebAudio page", M, b + "/page2.html",
            [](const std::string& u) { return EndsWith(u, "/page2.html"); });
   Sleep(3000);
   Then("WebAudio page left", [st] {
-    Expect("suspects", "a tab whose WebAudio page was left may sleep", "yes", SafeText(st->media));
+    Expect("regress", "a tab whose WebAudio page was left may sleep", "yes", SafeText(st->media));
+    SelectedPage(M())->Back();
+  });
+  Sleep(3000);
+  Then("back on the WebAudio page", [st] {
+    Expect("regress", "going back to it keeps the tab awake again", "/media.html:no",
+           std::string(EndsWith(SelectedPage(M())->committed_url(), "/media.html") ? "/media.html" : "elsewhere") +
+               ":" + SafeText(st->media));
+    SelectedPage(M())->Reload(false);
+  });
+  Sleep(3000);
+  Then("reloaded", [st] {
+    Expect("regress", "...and so does a reload", "no", SafeText(st->media));
+  });
+  LoadStep("leave it for good", M, b + "/page2.html",
+           [](const std::string& u) { return EndsWith(u, "/page2.html"); });
+  Sleep(3000);
+  Then("left for good", [st] {
     M()->SelectTab(st->plain);
     M()->RunCommand("tabs.sleepNow");
-    Expect("suspects", "...and Free Up Memory puts it to sleep", "yes", YesNo(!M()->PageFor(st->media)));
+    Expect("regress", "...and Free Up Memory puts it to sleep", "yes", YesNo(!M()->PageFor(st->media)));
   });
 
   // ---- 2. a page that crashes once is reloaded ----
   TabStep("tab to crash", st, &State::crash, c + "/page1.html");
-  DevToolsStep("crash it", M, "crash", "Page.crash");
-  Sleep(6000);
-  Then("after one crash", [] {
-    engine::Page* p = SelectedPage(M());
-    const std::string at = p ? p->committed_url() : "no page";
-    platform::Log("suspects: note after one crash the page is at " + at.substr(0, 40));
-    Expect("suspects", "one crash reloads the page", "yes", YesNo(EndsWith(at, "/page1.html")));
-  });
+  for (int n = 1; n <= 3; ++n) {
+    const std::string times = std::to_string(n);
+    DevToolsStep("crash " + times, M, "crash", "Page.crash");
+    Sleep(4000);
+    Then("after crash " + times, [n, times] {
+      const std::string at = SelectedPage(M())->committed_url();
+      Expect("regress", "crash " + times + " within a minute shows", n <= 2 ? "the page" : "the error page",
+             EndsWith(at, "/page1.html") ? "the page" : StartsWith(at, "aureo://error") ? "the error page" : at);
+      if (n > 2) return;
+      Expect("regress", "...reloads so far", std::to_string(n), std::to_string(engine::Stats().crash_reloads));
+    });
+    EvalStep("the page answers", M, "alive" + times, "6*7");
+    Then("alive after crash " + times, [times] {
+      Expect("regress", "...and it is alive", "42", Value("alive" + times));
+    });
+  }
 
   // ---- 3. two downloads with one name in the same instant ----
   LoadStep("download page", M, a + "/page1.html",
            [](const std::string& u) { return EndsWith(u, "/page1.html"); });
   Then("allow this site's downloads", [] {
-    SelectedPage(M())->Load(Site("suspecta") + "/download/person.bin");
+    SelectedPage(M())->Load(Site("regressa") + "/download/person.bin");
   });
   Sleep(2000);
   EvalStep("first download asks", M, "ask", TwoFrames("/download/asked.bin"));
@@ -133,7 +158,7 @@ BIRCH_TEST_SCENARIO(suspects) {
   Then("one pinned and one unpinned tab", [st] {
     st->pinned = st->plain;
     M()->TogglePinItem(st->pinned);
-    st->last = M()->NewTab(Site("suspecta") + "/page2.html", true);
+    st->last = M()->NewTab(Site("regressa") + "/page2.html", true);
     std::vector<std::string> others;
     for (const core::Item& it : M()->store().CurrentSpace(M()->session()).today) {
       if (it.id != st->last) others.push_back(it.id);
@@ -142,13 +167,13 @@ BIRCH_TEST_SCENARIO(suspects) {
   });
   Do("the last unpinned tab is up", [] {}, [st] { return M()->selected_id() == st->last && Ready(st->last); });
   Then("close it", [st] {
-    Expect("suspects", "a loaded pinned tab is open", "yes", YesNo(M()->PageFor(st->pinned) != nullptr));
-    Expect("suspects", "one unpinned tab", "1",
+    Expect("regress", "a loaded pinned tab is open", "yes", YesNo(M()->PageFor(st->pinned) != nullptr));
+    Expect("regress", "one unpinned tab", "1",
            std::to_string(M()->store().CurrentSpace(M()->session()).today.size()));
     M()->CloseTab(st->last);
-    Expect("suspects", "closing the last unpinned tab selects the open pinned tab", "yes",
+    Expect("regress", "closing the last unpinned tab selects the open pinned tab", "yes",
            YesNo(M()->selected_id() == st->pinned));
-    platform::Log("suspects: note selected after closing=" +
+    platform::Log("regress: note selected after closing=" +
                   std::string(M()->selected_id() ? "a tab" : "nothing"));
   });
 
@@ -157,7 +182,7 @@ BIRCH_TEST_SCENARIO(suspects) {
   Do("second window", [st] { st->second = app::Shell::Get().OpenNormal(); },
      [st] { return st->second && st->second->cef_window(); });
   Do("its own tab, in front", [st] {
-       st->last = st->second->NewTab(Site("suspectb") + "/page1.html", true);
+       st->last = st->second->NewTab(Site("regressb") + "/page1.html", true);
        st->second->Activate();
      },
      [st] { return st->second->cef_window()->IsActive() && Settled(st->second->PageFor(st->last)); });
@@ -165,12 +190,12 @@ BIRCH_TEST_SCENARIO(suspects) {
     app::Shell::Get().SaveNow();
     const core::Store& s = M()->store();
     const std::string saved = s.CurrentSpace(st->second->session()).selected_id.value_or("none");
-    Expect("suspects", "the second window has the focus", "yes,no",
+    Expect("regress", "the second window has the focus", "yes,no",
            YesNo(st->second->cef_window()->IsActive()) + "," + YesNo(M()->cef_window()->IsActive()));
-    Expect("suspects", "state.json's selected tab is the focused window's", "focused window",
+    Expect("regress", "state.json's selected tab is the focused window's", "focused window",
            saved == st->last ? "focused window" : saved == st->pinned ? "first window" : "other");
   });
-  // The relaunch (suspectsrestore) opens this window first, so only a saved
+  // The relaunch (regressrestore) opens this window first, so only a saved
   // focus could bring it back in front.
   Do("the first window in front again", [] { M()->Activate(); },
      [] { return M()->cef_window()->IsActive(); });
@@ -178,27 +203,40 @@ BIRCH_TEST_SCENARIO(suspects) {
 }
 
 // The profile the first run left: two windows, the first one was focused.
-BIRCH_TEST_SCENARIO(suspectsrestore) {
+BIRCH_TEST_SCENARIO(regressrestore) {
   Do("two windows", [] {}, [] { return app::Shell::Get().windows().size() == 2; });
   Sleep(4000);
   Then("who has the focus", [] {
     const std::vector<ui::MainWindow*> w = app::Shell::Get().windows();
-    Expect("suspects", "after a relaunch the window that had the focus has it", "yes,no",
+    Expect("regress", "after a relaunch the window that had the focus has it", "yes,no",
            YesNo(w[0]->cef_window()->IsActive()) + "," + YesNo(w[1]->cef_window()->IsActive()));
   });
 }
 
-// Closing the last normal window with a private one open. The app may quit
-// here, so the harness reads the log.
-BIRCH_TEST_SCENARIO(suspectsprivate) {
-  Do("private window", [] { app::Shell::Get().OpenPrivate(); },
-     [] { return app::Shell::Get().windows().size() == 2; });
-  Sleep(2000);
-  Then("close the normal window", [] {
-    platform::Log("suspects: note closing the last normal window");
-    M()->Close();
+// A profile whose history.json does not decode (written by the harness).
+BIRCH_TEST_SCENARIO(regresshistory) {
+  auto copies = [] {
+    int n = 0;
+    for (const std::string& name : core::ListDirectory(platform::ProfileDir())) {
+      if (StartsWith(name, "history.unreadable-")) ++n;
+    }
+    return std::to_string(n);
+  };
+  auto cleared = std::make_shared<bool>(false);
+  Then("kept aside", [copies] {
+    Expect("regress", "an unreadable history.json is kept aside", "1", copies());
   });
-  Sleep(5000);
+  Do("clear the last hour of history",
+     [cleared] {
+       app::ClearRequest r;
+       r.history = true;
+       r.range = core::ClearRange::kHour;
+       app::ClearBrowsingData(r, [cleared](const app::ClearReport&) { *cleared = true; });
+     },
+     [cleared] { return *cleared; });
+  Then("copies gone", [copies] {
+    Expect("regress", "clearing history deletes the copy", "0", copies());
+  });
 }
 
 }  // namespace birch::tests

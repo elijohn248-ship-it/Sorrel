@@ -7,6 +7,7 @@
 #define BIRCH_PLATFORM_PLATFORM_H_
 
 #include <cstdint>
+#include <functional>
 #include <string>
 
 namespace birch::platform {
@@ -85,7 +86,9 @@ int64_t LocalUtcOffsetSeconds();
 void SetWindowCornerRadius(unsigned long window, int radius_px);
 
 // A free file name in |dir| for |name| ("a.pdf", "a (1).pdf", …).
-std::string UniqueFilePath(const std::string& dir, const std::string& name);
+// |taken|: names promised to files not on disk yet (nullptr = none).
+std::string UniqueFilePath(const std::string& dir, const std::string& name,
+                           const std::function<bool(const std::string&)>& taken = nullptr);
 
 // Default browser status and registration (Settings ▸ General).
 struct DefaultBrowserInfo {

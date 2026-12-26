@@ -4,6 +4,7 @@
 #include "app/site_controls.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <optional>
 #include <set>
 
@@ -116,6 +117,12 @@ void Shell::OnEngineReady() {
   }
   core::DeleteRetiredLogins(profile_dir_, logins_in_use);
   std::vector<core::WindowSession> sessions = store_->RestoreWindows();
+  // The window that had the focus opens last, so it is in front with the
+  // focus again (Wayland gives a program no other way); then the list goes
+  // back to the saved order.
+  const size_t focused = std::min(store_->FocusedRestoredWindow(), sessions.size() - 1);
+  std::rotate(sessions.begin() + static_cast<std::ptrdiff_t>(focused),
+              sessions.begin() + static_cast<std::ptrdiff_t>(focused) + 1, sessions.end());
   for (const auto& session : sessions) {
     ui::WindowContext ctx;
     ctx.store = store_.get(); ctx.session = session;
@@ -123,6 +130,7 @@ void Shell::OnEngineReady() {
     CefRefPtr<ui::MainWindow> w = new ui::MainWindow(ctx);
     windows_.push_back(w); w->Open();
   }
+  std::rotate(windows_.begin() + static_cast<std::ptrdiff_t>(focused), windows_.end() - 1, windows_.end());
   // Links other apps hand Aureo: this launch's address arguments, and those
   // of later launches (forwarded here by CEF).
   engine::SetLinkHandler([this](const std::vector<std::string>& links) { OpenLinks(links); });
@@ -222,18 +230,22 @@ void Shell::StoreChanged(ui::MainWindow* window) {
 
 void Shell::SnapshotOpenWindows(ui::MainWindow* closing) {
   std::vector<core::WindowSession> open;
-  const core::WindowSession* focused = nullptr;
+  size_t focused = 0;  // the window that had the keyboard focus last
+  uint64_t latest = 0;
   for (const auto& w : windows_) {
     if (w->is_private() || (w->destroyed() && w.get() != closing)) {
       continue;
+    }
+    if (w->last_activated() > latest) {
+      latest = w->last_activated();
+      focused = open.size();
     }
     open.push_back(w->session());
   }
   if (open.empty()) {
     return;  // keep the last snapshot (the window that closed last)
   }
-  focused = &open.front();
-  store_->SnapshotWindows(open, *focused);
+  store_->SnapshotWindows(open, open[focused]);
 }
 
 bool Shell::SaveNow() {
@@ -251,10 +263,18 @@ bool Shell::SaveNow() {
 void Shell::WindowClosing(ui::MainWindow* window) {
   if (window->is_private() || quitting_) return;
   std::vector<core::WindowSession> remaining;
-  for(const auto& other:windows_) if(other.get()!=window && !other->is_private() && !other->destroyed())
+  size_t focused = 0;
+  uint64_t latest = 0;
+  for (const auto& other : windows_) {
+    if (other.get() == window || other->is_private() || other->destroyed()) continue;
+    if (other->last_activated() > latest) {
+      latest = other->last_activated();
+      focused = remaining.size();
+    }
     remaining.push_back(other->session());
+  }
   if(remaining.empty()) SnapshotOpenWindows(window);
-  else store_->SnapshotWindows(remaining,remaining.front());
+  else store_->SnapshotWindows(remaining,remaining[focused]);
   core::SaveState(profile_dir_,store_->state());
 }
 

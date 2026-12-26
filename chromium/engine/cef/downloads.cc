@@ -33,6 +33,22 @@ std::map<uint32_t, CefRefPtr<CefDownloadItemCallback>>& Cancels() {
   return cancels;
 }
 
+// The path each running download was given, by the engine's id, in lower case
+// (Windows ignores case). Chromium creates the file a moment later, so a
+// second download starting meanwhile can't see it on disk (UI thread).
+std::map<uint32_t, std::string>& Promised() {
+  static std::map<uint32_t, std::string> promised;
+  return promised;
+}
+
+bool IsPromised(const std::string& path) {
+  const std::string lower = core::ToLowerAscii(path);
+  for (const auto& [id, taken] : Promised()) {
+    if (taken == lower) return true;
+  }
+  return false;
+}
+
 // Keeps letters (any script), digits and . - _ ( ) space; anything that could
 // form a path, a device name, a hidden file, or a BiDi/RTLO spoofing sequence
 // is replaced or stripped.
@@ -138,7 +154,8 @@ void ContinueDownload(bool is_private, uint32_t id,
   std::string dir = platform::DownloadsDir();
   core::MakeDirectories(dir);
   std::string path =
-      platform::UniqueFilePath(dir, SafeFileName(suggested_name));
+      platform::UniqueFilePath(dir, SafeFileName(suggested_name), IsPromised);
+  Promised()[id] = core::ToLowerAscii(path);
   platform::Log("download: start id=" + std::to_string(id) +
                 (is_private ? " private" : " normal") +
                 " file=" + path.substr(dir.size()));
@@ -172,6 +189,7 @@ void HandleDownloadUpdated(bool is_private, CefRefPtr<CefDownloadItem> item,
     return;
   }
   Cancels().erase(item->GetId());
+  Promised().erase(item->GetId());
   DownloadEvent ev;
   ev.id = item->GetId();
   ev.path = item->GetFullPath().ToString();

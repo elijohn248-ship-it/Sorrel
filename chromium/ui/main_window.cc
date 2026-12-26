@@ -330,6 +330,11 @@ void MainWindow::PushPrivateStrip() {
   private_strip_->Update(std::move(st));
 }
 
+void MainWindow::OnWindowActivationChanged(CefRefPtr<CefWindow>, bool active) {
+  static uint64_t activations = 0;
+  if (active) last_activated_ = ++activations;
+}
+
 cef_show_state_t MainWindow::GetInitialShowState(CefRefPtr<CefWindow>) {
   if (platform::IsTestRun() && !platform::EnvOn("BIRCH_SHOW")) {
     return CEF_SHOW_STATE_MINIMIZED;  // never take focus on someone's desktop
@@ -810,6 +815,12 @@ void MainWindow::CloseTab(const std::string& item_id) {
   }
   if (result == core::Store::CloseResult::kRemoved && was_selected) {
     ctx_.session.SetSelected(space, std::nullopt);
+    if (!next) {
+      // No unpinned tab is left: the most recently used loaded tab, as the Mac.
+      next = ctx_.store->MostRecentLoaded(ctx_.session, {item_id}, [this](const std::string& id) {
+        return pages_.count(id) > 0 && !ctx_.host->TabShownElsewhere(this, id);
+      });
+    }
     if (next) {
       SelectTab(*next);
     }

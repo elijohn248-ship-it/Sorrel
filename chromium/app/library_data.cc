@@ -142,7 +142,7 @@ void Init(const std::string& profile_dir) {
   State& s = S();
   s.profile_dir = profile_dir;
   if (!core::LoadHistoryFile(profile_dir, &s.history)) {
-    platform::Log("library: history.json unreadable; starting empty");
+    platform::Log("library: history.json unreadable; copied aside; starting empty");
   }
   if (!core::LoadDownloadsFile(profile_dir, &s.downloads)) {
     platform::Log("library: downloads.json unreadable; starting empty");
@@ -152,6 +152,7 @@ void Init(const std::string& profile_dir) {
   engine::SetDownloadObserver(OnDownload);
   SetHistoryClearer([](int64_t since, const std::string& site_key) -> size_t {
     const size_t n = S().history.RemoveMatching(since, site_key);
+    core::ForgetUnreadableHistory(S().profile_dir);
     if (n > 0) {
       SaveHistory();
       Notify(Change::kHistory);
@@ -188,7 +189,9 @@ const core::History& History() { return S().history; }
 
 size_t PruneHistory(double days) {
   if (!(days > 0)) return 0;
-  const size_t n = S().history.RemoveOlderThan(Now() - static_cast<int64_t>(days * 86400.0));
+  const int64_t limit = Now() - static_cast<int64_t>(days * 86400.0);
+  const size_t n = S().history.RemoveOlderThan(limit);
+  core::ForgetUnreadableHistory(S().profile_dir, limit);
   if (n > 0) {
     SaveHistory();
     Notify(Change::kHistory);
@@ -199,6 +202,7 @@ size_t PruneHistory(double days) {
 
 bool ForgetHistoryUrl(const std::string& url) {
   if (!S().history.RemoveUrl(url)) return false;
+  core::ForgetUnreadableHistory(S().profile_dir);
   SaveHistory();
   Notify(Change::kHistory);
   return true;

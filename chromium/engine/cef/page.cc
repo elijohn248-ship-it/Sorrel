@@ -7,6 +7,7 @@
 // without a user gesture are blocked; another app is never launched (CEF's
 // default for external protocols is to refuse).
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <deque>
 #include <map>
@@ -844,7 +845,10 @@ class Page::Client : public CefClient,
   void OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
                    TransitionType) override {
     // A reload or a new document: the location question starts over.
-    if (frame->IsMain()) EndLocation();
+    if (frame->IsMain()) {
+      EndLocation();
+      MediaDocumentReplaced();
+    }
   }
   void OnBeforePopupAborted(CefRefPtr<CefBrowser>, int) override {
     pending_popups_.clear();
@@ -962,6 +966,7 @@ class Page::Client : public CefClient,
     const int source = transition & TT_SOURCE_MASK;
     const bool get = request->GetMethod().ToString() == "GET";
     NoteNavigation(url, user_gesture, source, is_redirect);
+    MediaNavigationStarts();
 
     // 0. Aureo's warning page's own two actions. Web pages can't navigate to
     //    aureo:// at all (display-isolated); these are honoured only while
@@ -1095,10 +1100,29 @@ class Page::Client : public CefClient,
     platform::Log("crash: renderer terminated status=" +
                   std::to_string(status) + " code=" +
                   std::to_string(error_code));
+    players_.clear();
+    audio_contexts_.clear();
+    media_audible_ = false;
     if (!window_closing_ && !closing_single_) {
-      browser->GetMainFrame()->LoadURL(ErrorPageUrl("crash", status));
+      // As the Mac: the first two crashes within a minute load the page
+      // again; a page that keeps crashing gets the error page.
+      const auto now = std::chrono::steady_clock::now();
+      std::erase_if(crashes_, [now](auto at) { return now - at >= std::chrono::minutes(1); });
+      crashes_.push_back(now);
+      if (crashes_.size() <= 2 && !committed_url_.empty()) {
+        g_stats.crash_reloads++;
+        platform::Log("crash: reloading the page");
+        CefRefPtr<Client> self(this);
+        PostUI([self] {
+          if (self->browser_ && !self->closed_) self->browser_->Reload();
+        });
+      } else {
+        crashes_.clear();
+        browser->GetMainFrame()->LoadURL(ErrorPageUrl("crash", status));
+      }
     }
     if (observer_) {
+      observer_->OnPageMedia();
       observer_->OnPageCrashed();
     }
   }
@@ -1296,8 +1320,50 @@ class Page::Client : public CefClient,
         params_size <= 256 * 1024) {
       NoteMediaEvent(name, std::string(static_cast<const char*>(params), params_size));
     }
-    if (name == "Media.playersCreated" || name == "WebAudio.contextCreated")
-      has_media_ = true;
+    if ((name == "WebAudio.contextCreated" || name == "WebAudio.contextWillBeDestroyed") && params) {
+      NoteAudioContext(name, std::string(static_cast<const char*>(params), params_size));
+    }
+  }
+  // A page's live WebAudio contexts. Whether one is audible isn't known, so
+  // any live context keeps the tab awake.
+  void NoteAudioContext(const std::string& method, const std::string& text) {
+    core::Json params;
+    if (!core::ParseJson(text, &params) || !params.is_object()) return;
+    if (method == "WebAudio.contextCreated") {
+      if (!params.contains("context") || !params["context"].is_object()) return;
+      params = core::Json(params["context"]);
+    }
+    if (!params.contains("contextId") || !params["contextId"].is_string()) return;
+    const std::string id = params["contextId"].get<std::string>().substr(0, 64);
+    if (method == "WebAudio.contextCreated") {
+      audio_contexts_.insert(id);
+    } else {
+      audio_contexts_.erase(id);
+    }
+  }
+  // Leaving a document can end its renderer before Chromium reports its media
+  // gone. What was there when the navigation began is forgotten once the next
+  // document commits; the new document's own reports may already be in.
+  void MediaNavigationStarts() {
+    leaving_media_ = audio_contexts_;
+    for (const auto& [id, player] : players_) leaving_media_.insert(id);
+  }
+  void MediaDocumentReplaced() {
+    const MediaFacts before = Facts();
+    for (const std::string& id : leaving_media_) {
+      audio_contexts_.erase(id);
+      players_.erase(id);
+    }
+    leaving_media_.clear();
+    const MediaFacts after = Facts();
+    if (observer_ && (after.playing != before.playing || after.players != before.players)) {
+      observer_->OnPageMedia();
+    }
+  }
+  // Playing media (muted too, spec/tab-lifecycle.md) or a live audio context.
+  bool HoldsMedia() const {
+    for (const auto& [id, player] : players_) if (player.playing) return true;
+    return !audio_contexts_.empty();
   }
   // The media player's facts from Chromium's media log (JSON from the
   // renderer, so read defensively: only event and property names). A player
@@ -1791,9 +1857,11 @@ class Page::Client : public CefClient,
   CefRefPtr<CefBrowser> browser_;
   CefRefPtr<CefRegistration> devtools_;
   std::string committed_url_, display_url_, title_;
-  bool has_media_ = false, capturing_ = false, media_monitor_ = false, audio_monitor_ = false;
+  bool capturing_ = false, media_monitor_ = false, audio_monitor_ = false;
   struct MediaPlayerFacts { bool audio = false, playing = false; };
   std::map<std::string, MediaPlayerFacts> players_;
+  std::set<std::string> audio_contexts_, leaving_media_;
+  std::vector<std::chrono::steady_clock::time_point> crashes_;  // within the last minute
   bool media_audible_ = false;  // a player with sound played in this document
   bool loading_ = false, can_back_ = false, can_forward_ = false;
   bool closing_single_ = false, window_closing_ = false, closed_ = false;
@@ -2347,7 +2415,7 @@ void Page::SeekMedia(bool forward) {
 }
 
 bool Page::SafeToSleep() const {
-  return client_->media_monitor_ && client_->audio_monitor_ && !client_->has_media_ &&
+  return client_->media_monitor_ && client_->audio_monitor_ && !client_->HoldsMedia() &&
     !client_->capturing_ && !client_->loading_;
 }
 bool Page::closed() const {

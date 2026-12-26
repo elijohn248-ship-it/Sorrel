@@ -220,6 +220,19 @@ std::vector<WindowSession> Store::RestoreWindows() const {
   return out;
 }
 
+size_t Store::FocusedRestoredWindow() const {
+  if (!state_.windows) return 0;
+  const Space* current = FindSpace(state_.current_space_id);
+  if (!current) return 0;
+  for (size_t i = 0; i < state_.windows->size(); ++i) {
+    const BrowserWindowState& w = (*state_.windows)[i];
+    if (w.current_space_id != current->id) continue;
+    const WindowSession session{w.id, w.current_space_id, w.selections};
+    if (session.SelectedIn(current->id) == current->selected_id) return i;
+  }
+  return 0;
+}
+
 void Store::SnapshotWindows(const std::vector<WindowSession>& open,
                             const WindowSession& focused) {
   std::vector<BrowserWindowState> windows;

@@ -1691,37 +1691,31 @@ def test_zip():
            "PASS" if ok else "FAIL", ev)
 
 
-def test_suspects():
-    """Open suspicions (suspects_hooks.cc, BUGS.md): every check states the
-    wanted behaviour, so this fails while a bug is open. Runs only when named."""
+def test_regress():
+    """The seven bugs fixed on cx-seven-fixes (regress_hooks.cc)."""
     scratch, home = new_home()
     downloads = os.path.join(scratch, "Downloads")
-    run = run_app("suspects", {"BIRCH_TEST": "suspects", "BIRCH_DOWNLOADS": downloads},
+    run = run_app("regress", {"BIRCH_TEST": "regress", "BIRCH_DOWNLOADS": downloads},
                   240, home=home, scratch=scratch)
     files = {f: os.path.getsize(os.path.join(downloads, f))
              for f in (sorted(os.listdir(downloads)) if os.path.isdir(downloads) else [])}
-    saved = [n for n in files if n.startswith(("same", "slow"))]
-    record("suspects: media sleep, crash reload, last tab, focused window, same-name downloads",
-           "PASS" if passed(run) and len(saved) == 4 else "FAIL",
-           check_lines(run) + grep(run, "suspects: note") + grep(run, "download:") + grep(run, "asks:")
+    pairs = {f: size for f, size in files.items() if f.startswith(("same", "slow"))}
+    wanted = {"same.bin": 1280, "same (1).bin": 1280, "slow.bin": 200000, "slow (1).bin": 200000}
+    record("media sleep, crash reload, same-name downloads, last unpinned tab, focused window saved",
+           "PASS" if passed(run) and pairs == wanted else "FAIL",
+           check_lines(run) + grep(run, "regress: note") + grep(run, "crash:") + grep(run, "download: start")
            + [f"files: {files}", f"exit={run['exit']} clean={run['clean_exit']}"])
     os.remove(os.path.join(scratch, "app.log"))  # the next launch appends to it
-    again = run_app("suspectsrestore", {"BIRCH_TEST": "suspectsrestore"}, 90, home=home, scratch=scratch)
-    record("suspects: relaunch gives the focus back to the window that had it",
+    again = run_app("regressrestore", {"BIRCH_TEST": "regressrestore"}, 90, home=home, scratch=scratch)
+    record("a relaunch gives the focus back to the window that had it",
            "PASS" if passed(again) else "FAIL", check_lines(again))
 
     scratch, home = new_home()
     with open(os.path.join(home, "history.json"), "w") as f:
         f.write('{"broken history": ')
-    run = run_app("suspectsprivate", {"BIRCH_TEST": "suspectsprivate"}, 90, home=home, scratch=scratch)
-    with open(os.path.join(home, "history.json")) as f:
-        now = f.read(200)
-    kept = [f for f in os.listdir(home) if f.startswith("history.") and f != "history.json"]
-    record("suspects: an unreadable history.json is kept aside", "PASS" if kept else "FAIL",
-           grep(run, "library:") + [f"history.json now: {now!r}", f"copies: {kept}"])
-    record("suspects: closing the last normal window leaves private windows open",
-           "FAIL" if any(line.startswith("app: shutdown (last window closed)") for line in run["lines"]) else "PASS",
-           grep(run, "suspects:") + grep(run, "app:"))
+    run = run_app("regresshistory", {"BIRCH_TEST": "regresshistory"}, 90, home=home, scratch=scratch)
+    record("an unreadable history.json is kept aside until history is cleared",
+           "PASS" if passed(run) else "FAIL", check_lines(run) + grep(run, "library:"))
 
 
 def main():
@@ -1817,8 +1811,8 @@ def main():
             test_sandbox()
         if want("zip"):
             test_zip()
-        if "suspects" in only:
-            test_suspects()
+        if want("regress"):
+            test_regress()
     finally:
         server.terminate()
     with open(os.path.join(A.out, "results.json"), "w") as f:

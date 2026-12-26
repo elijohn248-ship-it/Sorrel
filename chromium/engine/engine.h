@@ -403,6 +403,7 @@ struct EngineStats {
   int other_permission_requests = 0;
   int permissions_granted = 0;  // explicit yes answers only (camera/microphone/location card, or a remembered yes)
   int certificate_errors = 0;
+  int crash_reloads = 0;  // crashed pages loaded again
   int popups_blocked = 0;
   int popups_site_allowed = 0;  // gesture-less pop-ups opened as tabs for an allowed site
   int popups_opened = 0;  // real pop-up browsers (sign-in windows) handed to the app

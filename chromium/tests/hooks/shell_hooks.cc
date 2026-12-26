@@ -195,7 +195,14 @@ BIRCH_TEST_SCENARIO(shell) {
   });
   SidebarMatchesStep("shell", "punycode", M);
 
-  // A crashed renderer shows Aureo's error page and the tab recovers.
+  // A renderer that keeps crashing (the first two crashes within a minute
+  // reload the page) shows Aureo's error page and the tab recovers.
+  for (int n = 1; n <= 2; ++n) {
+    DevToolsStep("crash and reload", M, "crash", "Page.crash");
+    Do("reloaded after a crash", [] {},
+       [n] { return engine::Stats().crash_reloads >= n && Settled(SelectedPage(M())); }, 30000);
+    Sleep(1000);
+  }
   auto crash_start = std::make_shared<int64_t>(0);
   auto killed = std::make_shared<bool>(false);
   DevToolsStep("crash the renderer", M, "crash", "Page.crash");
