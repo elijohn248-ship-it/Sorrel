@@ -98,6 +98,11 @@ add_executable(birch_import_tests tests/unit/import_tests.cc)
 birch_strict(birch_import_tests)
 target_link_libraries(birch_import_tests birch_core)
 
+# Zero-cost Widevine discovery, Linux hint file, and media preferences (no engine).
+add_executable(birch_media_tests tests/unit/media_tests.cc)
+birch_strict(birch_media_tests)
+target_link_libraries(birch_media_tests birch_core)
+
 if(NOT BIRCH_WITH_CEF)
   return()
 endif()
@@ -106,7 +111,7 @@ endif()
 SET_CEF_TARGET_OUT_DIR()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 # The spec runner beside the app, in out/Release on every generator.
-set_target_properties(birch_spec_tests birch_ui_channel_tests birch_sidebar_store_tests birch_commandbar_tests birch_import_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CEF_TARGET_OUT_DIR}")
+set_target_properties(birch_spec_tests birch_ui_channel_tests birch_sidebar_store_tests birch_commandbar_tests birch_import_tests birch_media_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CEF_TARGET_OUT_DIR}")
 
 # Test hooks (BIRCH_*) are compiled in only when BIRCH_TEST_HOOKS is ON.
 # Shipping release builds must pass -DBIRCH_TEST_HOOKS=OFF (spec S19).

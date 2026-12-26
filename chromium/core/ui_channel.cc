@@ -135,6 +135,7 @@ const std::vector<Schema>& Schemas() {
       {"settings.history", Kind::kSettingsHistory, {}},
       {"settings.cache.empty", Kind::kSettingsEmptyCache, {}},
       {"settings.defaultbrowser", Kind::kSettingsDefaultBrowser, {}},
+      {"settings.drm", Kind::kSettingsDrm, {{"enabled", Type::kBool}}},
   };
   return schemas;
 }
