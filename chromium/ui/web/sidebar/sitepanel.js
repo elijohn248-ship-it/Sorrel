@@ -150,7 +150,7 @@
       const allow = el("button", "sp-btn sp-primary motion-glide", "Always Allow");
       allow.type = "button";
       allow.id = "sp-always";
-      allow.title = (msg.canSave === false ? "Until you quit Birch, " : "From now on, ") +
+      allow.title = (msg.canSave === false ? "Until you quit Aureo, " : "From now on, ") +
         "let " + String(msg.shown || "this site") + " open pop-ups, and open what was blocked";
       allow.addEventListener("click", () => Birch.send("popup.allowsite", { site: String(msg.site) }));
       actions.append(allow);

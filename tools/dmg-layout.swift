@@ -1,4 +1,4 @@
-// The look of Birch's "drag to Applications" disk image, without scripting Finder.
+// The look of Aureo's "drag to Applications" disk image, without scripting Finder.
 //
 //   swift tools/dmg-layout.swift background <out.png> <out@2x.png>   the window's picture, 1x and 2x
 //   swift tools/dmg-layout.swift dsstore <mounted volume> <App.app>   writes <volume>/.DS_Store
@@ -29,8 +29,8 @@ let hiddenItems = [".background", ".DS_Store", ".fseventsd", ".metadata_never_in
 // ---- Picture: the icon's pastel tile (lavender -> sky -> mint), lightened so Finder's black labels read ----
 let tileStops: [UInt32] = [0xEBDDF5, 0xCFE3F6, 0xB8EAD2]   // same as tools/make-icon.swift
 let ink: UInt32 = 0x1C4F3D                                  // the leaf green
-let title = "Drag Birch to Applications"
-let hint = "The first time you open Birch, macOS can’t verify it, because it isn’t notarized.\nOpen System Settings ▸ Privacy & Security and click Open Anyway, once."
+let title = "Drag Aureo to Applications"
+let hint = "The first time you open Aureo, macOS can’t verify it, because it isn’t notarized.\nOpen System Settings ▸ Privacy & Security and click Open Anyway, once."
 
 func color(_ hex: UInt32, alpha: CGFloat = 1) -> NSColor {
     NSColor(srgbRed: CGFloat((hex >> 16) & 0xff) / 255, green: CGFloat((hex >> 8) & 0xff) / 255,

@@ -12,6 +12,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -52,6 +53,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -63,7 +67,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         },
         "file_after_load" : {
           "archiveAfterHours" : 24,
@@ -73,6 +80,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -113,6 +121,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -124,7 +135,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         },
         "file_rewritten" : true,
         "loaded" : {
@@ -135,6 +149,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -175,6 +190,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -186,7 +204,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         }
       },
       "input" : {
@@ -205,6 +226,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -245,6 +267,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -256,7 +281,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         },
         "file_after_load" : {
           "archiveAfterHours" : 24,
@@ -266,6 +294,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -306,6 +335,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -317,7 +349,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         },
         "file_rewritten" : true,
         "loaded" : {
@@ -328,6 +363,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -368,6 +404,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -379,7 +418,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         }
       },
       "input" : {
@@ -398,6 +440,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -438,6 +481,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -449,7 +495,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         },
         "file_after_load" : {
           "archiveAfterHours" : 24,
@@ -459,6 +508,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -499,6 +549,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -510,7 +563,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         },
         "file_rewritten" : true,
         "loaded" : {
@@ -521,6 +577,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -561,6 +618,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -572,7 +632,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         }
       },
       "input" : {
@@ -591,6 +654,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -631,6 +695,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -642,7 +709,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         },
         "file_after_load" : {
           "archiveAfterHours" : 24,
@@ -652,6 +722,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -692,6 +763,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -703,7 +777,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         },
         "file_rewritten" : true,
         "loaded" : {
@@ -714,6 +791,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -754,6 +832,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -765,7 +846,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         }
       },
       "input" : {
@@ -784,6 +868,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -824,6 +909,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -835,7 +923,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         },
         "file_after_load" : {
           "settingsVersion" : 2,
@@ -850,6 +941,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -890,6 +982,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -901,7 +996,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         }
       },
       "input" : {
@@ -920,6 +1018,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -960,6 +1059,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "Kagi",
           "searchEngineURL" : "https://kagi.com/search?q=%s",
           "searchSuggestions" : false,
@@ -971,7 +1073,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         },
         "file_after_load" : {
           "searchEngineName" : "Kagi",
@@ -987,6 +1092,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -1027,6 +1133,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "Kagi",
           "searchEngineURL" : "https://kagi.com/search?q=%s",
           "searchSuggestions" : false,
@@ -1038,7 +1147,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         }
       },
       "input" : {
@@ -1057,6 +1169,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -1097,6 +1210,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -1108,7 +1224,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 30,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         },
         "file_after_load" : {
           "archiveAfterHours" : 0,
@@ -1124,6 +1243,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -1164,6 +1284,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -1175,7 +1298,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 30,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         }
       },
       "input" : {
@@ -1194,6 +1320,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -1234,6 +1361,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -1245,7 +1375,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         },
         "file_after_load" : {
           "blockAds" : null,
@@ -1260,6 +1393,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -1300,6 +1434,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -1311,7 +1448,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         }
       },
       "input" : {
@@ -1330,6 +1470,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -1357,6 +1498,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -1368,7 +1512,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         },
         "file_after_load" : {
           "peekExcludedSites" : [
@@ -1385,6 +1532,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -1412,6 +1560,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -1423,7 +1574,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         }
       },
       "input" : {
@@ -1442,6 +1596,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -1482,6 +1637,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -1493,7 +1651,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         },
         "file_after_load" : {
           "settingsVersion" : 2,
@@ -1508,6 +1669,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -1548,6 +1710,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -1559,7 +1724,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         }
       },
       "input" : {
@@ -1579,6 +1747,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -1619,6 +1788,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -1630,7 +1802,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         },
         "file_rewritten" : true,
         "loaded" : {
@@ -1641,6 +1816,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -1681,6 +1857,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -1692,7 +1871,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         }
       },
       "input" : {
@@ -1711,6 +1893,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -1755,6 +1938,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -1766,7 +1952,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         },
         "file_after_load" : {
           "extensionApproved" : {
@@ -1793,6 +1982,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -1837,6 +2027,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -1848,7 +2041,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         }
       },
       "input" : {
@@ -1868,6 +2064,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -1908,6 +2105,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -1919,7 +2119,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         },
         "file_rewritten" : true,
         "loaded" : {
@@ -1930,6 +2133,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -1970,6 +2174,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -1981,7 +2188,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         }
       },
       "input" : {
@@ -1999,6 +2209,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -2039,6 +2250,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -2050,7 +2264,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         },
         "file_rewritten" : true,
         "loaded" : {
@@ -2061,6 +2278,7 @@
           "blockingDisabledSites" : [
 
           ],
+          "blockingSitesSync" : "new",
           "checkForUpdates" : true,
           "controlTabUsesRecency" : true,
           "defaultPageZoom" : 1,
@@ -2101,6 +2319,9 @@
 
           ],
           "removeHistoryAfterDays" : 0,
+          "scriptsBlockedSites" : [
+
+          ],
           "searchEngineName" : "DuckDuckGo",
           "searchEngineURL" : "https://duckduckgo.com/?q=%s",
           "searchSuggestions" : false,
@@ -2112,7 +2333,10 @@
           "sidebarHoverWhenInactive" : true,
           "sidebarOvershootReach" : 90,
           "sleepTabsAfterMinutes" : 120,
-          "stripTrackingParameters" : true
+          "stripTrackingParameters" : true,
+          "youtubeHideShorts" : false,
+          "youtubeHideSuggested" : false,
+          "youtubeKeepPlaying" : true
         }
       },
       "input" : {
@@ -2124,10 +2348,10 @@
   "fixture" : "settings-decode",
   "generated_by" : "SORREL_SPECDUMP (Sources/Sorrel/SpecDump.swift)",
   "notes" : [
-    "loaded is what Birch runs with; file_after_load is settings.json afterwards (Settings.load rewrites it when it migrates or cannot read it)."
+    "loaded is what Aureo runs with; file_after_load is settings.json afterwards (Settings.load rewrites it when it migrates or cannot read it)."
   ],
   "sources" : [
     "Support.swift Settings.init(from:) and Settings.load() against the scratch profile's settings.json (real)"
   ],
-  "spec_version" : "3.0.0"
+  "spec_version" : "5.0.0"
 }

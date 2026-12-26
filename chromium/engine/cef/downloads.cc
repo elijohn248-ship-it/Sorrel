@@ -1,7 +1,7 @@
 // Downloads: saved straight into the Downloads folder (no dialog), under a
 // free, safe file name. Chromium itself writes Windows' Mark of the Web
 // (Zone.Identifier, ZoneId=3) and Linux's origin attributes; for a private
-// window's download Birch then removes the source and referrer addresses and
+// window's download Aureo then removes the source and referrer addresses and
 // keeps only "from the Internet", so nothing on disk records where a private
 // download came from. Owner: wave-3 agent 8 (downloads list and Library).
 #include "include/cef_download_handler.h"
@@ -9,6 +9,7 @@
 #include <map>
 
 #include "core/codec.h"
+#include "core/file_name.h"
 #include "engine/cef/internal.h"
 #include "engine/engine.h"
 #include "platform/platform.h"
@@ -31,36 +32,6 @@ std::function<void(const DownloadEvent&)>& Observer() {
 std::map<uint32_t, CefRefPtr<CefDownloadItemCallback>>& Cancels() {
   static std::map<uint32_t, CefRefPtr<CefDownloadItemCallback>> cancels;
   return cancels;
-}
-
-// Keeps letters (any script), digits and . - _ ( ) space; anything that could
-// form a path, a device name or a hidden file is replaced.
-std::string SafeFileName(const std::string& suggested) {
-  std::string out;
-  for (unsigned char c : suggested) {
-    bool ok = c >= 0x80 || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-              (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_' ||
-              c == ' ' || c == '(' || c == ')';
-    out += ok ? static_cast<char>(c) : '_';
-  }
-  while (!out.empty() && (out.back() == '.' || out.back() == ' ')) {
-    out.pop_back();  // Windows drops trailing dots and spaces
-  }
-  if (out.empty() || out[0] == '.') {
-    out = "download" + out;
-  }
-  // Reserved Windows device names (CON, NUL, COM1, …) get a prefix.
-  std::string stem = core::ToLowerAscii(out.substr(0, out.find('.')));
-  for (const char* dev : {"con", "prn", "aux", "nul", "com1", "com2", "com3",
-                          "com4", "com5", "com6", "com7", "com8", "com9",
-                          "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6",
-                          "lpt7", "lpt8", "lpt9"}) {
-    if (stem == dev) {
-      out = "_" + out;
-      break;
-    }
-  }
-  return out.substr(0, 200);
 }
 
 std::string Compact(const std::string& mark) {
@@ -105,7 +76,7 @@ void ContinueDownload(bool is_private, uint32_t id,
   std::string dir = platform::DownloadsDir();
   core::MakeDirectories(dir);
   std::string path =
-      platform::UniqueFilePath(dir, SafeFileName(suggested_name));
+      platform::UniqueFilePath(dir, core::SafeFileName(suggested_name));
   platform::Log("download: start id=" + std::to_string(id) +
                 (is_private ? " private" : " normal") +
                 " file=" + path.substr(dir.size()));

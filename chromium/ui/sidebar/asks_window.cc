@@ -1,6 +1,6 @@
 // MainWindow's side of the question card (core/asks.h): which tab is asking,
 // which question the sidebar shows, and the rule that an answer counts only
-// for that question (an id Birch itself made and showed), never for anything
+// for that question (an id Aureo itself made and showed), never for anything
 // a page or the card names.
 #include "ui/main_window.h"
 
@@ -26,6 +26,15 @@ bool MainWindow::PageAsk(const std::string& tab_id,
     message.text = "peeking";
     SidebarAction(message);
   }
+  // Return and Esc answer a page's own dialog: the page waits for it anyway.
+  // Only the page's keyboard moves (someone typing in the address box or the
+  // command bar keeps theirs), and never for the other questions, which a
+  // page could time to catch a Return meant for its text.
+  engine::Page* page = PageFor(tab_id);
+  if (request.kind == core::asks::Kind::kDialog && page && page->HasFocus()) {
+    ask_has_keyboard_ = true;
+    sidebar_->asks().Focus();
+  }
   return true;
 }
 
@@ -45,6 +54,16 @@ void MainWindow::ClearAsk() {
   ask_open_ = false;
   PlaceHoverSensor();
   UpdateSensorHide();
+  if (!ask_has_keyboard_) return;
+  ask_has_keyboard_ = false;
+  // Back to the page, unless the person has moved on to something else.
+  if (destroyed_ || closing_window_ || !sidebar_ || !sidebar_->page()->HasFocus()) return;
+  if (std::optional<std::string> sel = selected_id()) {
+    if (engine::Page* page = PageFor(*sel)) {
+      NoteFocusRequest(*sel);
+      page->Focus();
+    }
+  }
 }
 
 void MainWindow::AskAnswer(const core::ui_channel::Message& m) {

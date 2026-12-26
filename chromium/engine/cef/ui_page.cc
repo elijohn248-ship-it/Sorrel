@@ -1,4 +1,4 @@
-// UI browsers: one CEF browser per Birch UI page, in a request context of its
+// UI browsers: one CEF browser per Aureo UI page, in a request context of its
 // own, locked to its birch-ui:// page, and the browser-process half of the
 // UI-only channel. See engine/ui_page.h for the rules.
 #include "engine/ui_page.h"
@@ -504,6 +504,9 @@ void UiPage::Focus() {
   if (client_->view_) {
     client_->view_->RequestFocus();
   }
+}
+bool UiPage::HasFocus() const {
+  return client_->view_ && client_->view_->HasFocus();
 }
 void UiPage::Copy() {
   if (!client_->browser_ || client_->closed_) {

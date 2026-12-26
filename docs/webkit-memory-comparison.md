@@ -1,12 +1,12 @@
-# Birch / Safari memory comparison
+# Aureo / Safari memory comparison
 
 ## Scope and measurement
 
 Task: `webkit-memory-comparison`, based on `memory-efficiency` with local main merged.
 Same Mac: Mac17,2, 16 GiB RAM; macOS 27.2.1 (26B131). Safari 27.2,
 bundle build 22625.2.8.11.9; system WebKit short version 22625, build
-22625.2.8.11.9. Birch identifies itself to ordinary sites using installed
-Safari's version; its executable is release-built Birch 0.4.0 (8) plus
+22625.2.8.11.9. Aureo identifies itself to ordinary sites using installed
+Safari's version; its executable is release-built Aureo 0.4.0 (8) plus
 the inherited memory-pressure change. The user-agent's Safari/605.1.15 token
 is not an engine build identifier.
 
@@ -37,7 +37,7 @@ It does not include every Safari helper service. A terminal-launched test
 can share its coalition with other tests launched by that terminal; run only
 one test instance at a time. PPID is insufficient: XPC processes have PPID 1.
 `launchctl procinfo` requires root here; no privilege escalation was used.
-Inside Birch's sandbox, WebKit per-process rusage queries are refused, as
+Inside Aureo's sandbox, WebKit per-process rusage queries are refused, as
 previously documented. External shell measurements succeeded on this Mac;
 no entitlement or security setting was changed.
 
@@ -58,7 +58,7 @@ Never sum separate footprint reports and call that a deduplicated total.
    It uses a non-persistent data store, unlike an ordinary Safari session.
    The test main process automatically re-execs with `MallocSpaceEfficient=1`.
 2. Record total tabs, awake tabs/windows, private/normal mode, viewport/display
-   scale, extension names/versions and blocking differences. Birch scratch has
+   scale, extension names/versions and blocking differences. Aureo scratch has
    built-in blocking plus bundled uBOL 2026.1110.1816; no Proton Pass or other
    user-installed extension is copied. Leave protection enabled. Unknown
    extension state or unmatched tabs makes a causal comparison incomplete.
@@ -103,22 +103,22 @@ allocation. Times are seconds after the owner's matched-setting confirmation.
 
 | Elapsed | Browser | Main | All WebContent | GPU | Networking |
 | ---: | --- | ---: | ---: | ---: | ---: |
-| 0 | Birch Test | 70.3 | 1939.5 | 59.7 | 27.5 |
+| 0 | Aureo Test | 70.3 | 1939.5 | 59.7 | 27.5 |
 | 0 | Safari | 182.7 | 1984.7 | 106.6 | 24.9 |
-| 15 | Birch Test | 70.0 | 1999.1 | 52.2 | 26.6 |
+| 15 | Aureo Test | 70.0 | 1999.1 | 52.2 | 26.6 |
 | 15 | Safari | 183.8 | 1933.1 | 100.5 | 24.5 |
-| 30 | Birch Test | 68.3 | 2064.2 | 49.9 | 25.5 |
+| 30 | Aureo Test | 68.3 | 2064.2 | 49.9 | 25.5 |
 | 30 | Safari | 183.7 | 1992.6 | 99.1 | 24.4 |
-| 120 | Birch Test | 68.4 | 1909.9 | 50.7 | 20.3 |
+| 120 | Aureo Test | 68.4 | 1909.9 | 50.7 | 20.3 |
 | 120 | Safari | 184.0 | 2223.5 | 55.2 | 24.4 |
-| 300 | Birch Test | 68.3 | 1864.3 | 50.4 | 19.6 |
+| 300 | Aureo Test | 68.3 | 1864.3 | 50.4 | 19.6 |
 | 300 | Safari | 184.0 | 2193.6 | 50.8 | 24.4 |
 
 Largest individual WebContent footprint observed in this series: 1199.2 MiB
-in Birch Test, 1327.1 MiB in Safari. These are real footprint charges and
+in Aureo Test, 1327.1 MiB in Safari. These are real footprint charges and
 cannot be dismissed as RSS inflation. They are not proven tab allocations.
 An additional grouped `footprint` invocation, around 117 seconds into the
-series, reported deduplicated totals of 2047.0 MiB for Birch Test and
+series, reported deduplicated totals of 2047.0 MiB for Aureo Test and
 2531.7 MiB for Safari, with no errors/warnings. Those are separate samples
 from the rusage table and must not be treated as simultaneous exact totals.
 
@@ -128,17 +128,17 @@ UWorld and the remaining tab stayed open.
 
 | After close | Browser | Main | All WebContent | GPU | Networking |
 | ---: | --- | ---: | ---: | ---: | ---: |
-| 0 | Birch Test | 66.9 | 477.5 | 33.8 | 19.0 |
+| 0 | Aureo Test | 66.9 | 477.5 | 33.8 | 19.0 |
 | 0 | Safari | 176.8 | 957.0 | 43.7 | 24.3 |
-| 15 | Birch Test | 65.0 | 467.5 | 33.7 | 19.0 |
+| 15 | Aureo Test | 65.0 | 467.5 | 33.7 | 19.0 |
 | 15 | Safari | 176.6 | 940.3 | 41.0 | 24.2 |
-| 60 | Birch Test | 64.9 | 472.4 | 33.8 | 18.4 |
+| 60 | Aureo Test | 64.9 | 472.4 | 33.8 | 18.4 |
 | 60 | Safari | 176.8 | 940.5 | 39.6 | 24.2 |
-| 120 | Birch Test | 64.9 | 479.2 | 33.8 | 17.8 |
+| 120 | Aureo Test | 64.9 | 479.2 | 33.8 | 17.8 |
 | 120 | Safari | 176.8 | 942.0 | 83.7 | 23.5 |
 
 Between the last sustained sample and the 120-second post-close sample, WebContent charges
-fell by 1385.1 MiB in Birch Test and 1251.6 MiB in Safari. That is a whole-group
+fell by 1385.1 MiB in Aureo Test and 1251.6 MiB in Safari. That is a whole-group
 change over an interval, not an exact allocation owned by the closed tab.
 
 For the warm-session repeat, times start at the reopening confirmation.
@@ -147,33 +147,33 @@ peaks. UWorld stayed open throughout.
 
 | After reopen | Browser | Main | All WebContent | GPU | Networking |
 | ---: | --- | ---: | ---: | ---: | ---: |
-| 0 | Birch Test | 70.8 | 1472.9 | 143.9 | 19.2 |
+| 0 | Aureo Test | 70.8 | 1472.9 | 143.9 | 19.2 |
 | 0 | Safari | 184.9 | 2004.4 | 52.7 | 23.6 |
-| 15 | Birch Test | 70.6 | 1526.9 | 58.0 | 19.2 |
+| 15 | Aureo Test | 70.6 | 1526.9 | 58.0 | 19.2 |
 | 15 | Safari | 184.7 | 2002.3 | 52.4 | 23.7 |
-| 30 | Birch Test | 70.7 | 1572.4 | 56.4 | 19.1 |
+| 30 | Aureo Test | 70.7 | 1572.4 | 56.4 | 19.1 |
 | 30 | Safari | 184.8 | 2021.8 | 52.6 | 23.6 |
-| 120 | Birch Test | 70.7 | 1548.2 | 51.3 | 19.0 |
+| 120 | Aureo Test | 70.7 | 1548.2 | 51.3 | 19.0 |
 | 120 | Safari | 184.6 | 2021.8 | 49.6 | 23.4 |
 
 ### Result and remaining checks
 
 The measured scale is comparable to Safari's WebKit content memory. In these
-prepared sessions, Birch's main process was much smaller, while content
+prepared sessions, Aureo's main process was much smaller, while content
 memory overlapped Safari's range and fell substantially after YouTube closed.
 This supports heavy WebKit/content work as the principal observed cost;
 it does not establish that every 1 GB tab is expected, exclude a WebKit leak,
-or isolate overhead from Birch's injected scripts/extensions. There is no
+or isolate overhead from Aureo's injected scripts/extensions. There is no
 measured evidence here that another app change would reduce active-tab memory.
 
 After YouTube closed, an additional category inspection of the largest remaining
-content process found 412.9 MiB footprint in Birch Test and 573.0 MiB in Safari.
+content process found 412.9 MiB footprint in Aureo Test and 573.0 MiB in Safari.
 WebKit Malloc accounted for 338.3 and 486.6 MiB respectively. These heap
 categories cannot distinguish website JavaScript from extension/injected
 script allocations. The category's swapped/compressed subset is already
 included in dirty accounting, not additional memory to sum again.
 
-A repeat was requested with Safari reopened first, then Birch Test. The
+A repeat was requested with Safari reopened first, then Aureo Test. The
 six-minute waiting window before confirmation is excluded from playback
 results. After the owner confirmed reopening, a second series sampled at
 0, 15, 30 and 120 seconds. This was a warm-session repeat with UWorld kept
@@ -202,16 +202,16 @@ settings in the report. Do not copy profile data or disclose page content.
 ### Prepared session conditions
 
 Owner reported three total tabs in each browser, UWorld in a test, and
-YouTube playing at 720p60 in Safari. Birch Test initially played at 480p60;
+YouTube playing at 720p60 in Safari. Aureo Test initially played at 480p60;
 those setup observations are excluded. Sampling began after the owner
 confirmed the request to match 720p60, playback position and UWorld screen.
-Earlier replies mentioned everyday Birch; the latest direct clarification
+Earlier replies mentioned everyday Aureo; the latest direct clarification
 said SorrelTest also contained both sites. Only the explicitly launched
 SorrelTest process group and Safari are used for the prepared-session series.
-The everyday Birch process is excluded. Owner-reported settings were not
+The everyday Aureo process is excluded. Owner-reported settings were not
 verified by reading signed-in page content.
 
-Birch Test: bundled uBOL only, plus built-in content blocking. Safari:
+Aureo Test: bundled uBOL only, plus built-in content blocking. Safari:
 LibKey Nomad, uBlock Origin (owner's reported name), Zotero and Proton Pass;
 versions and exact blocker package were not independently inspected.
 Extensions, persistent versus ephemeral stores, awake tab counts, visibility,

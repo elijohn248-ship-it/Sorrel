@@ -8,7 +8,7 @@ The profile folder holds plain JSON files. Each edition has **its own** profile 
 
 - **Dates**: ISO 8601 strings, UTC, written without fractional seconds (`"2026-11-20T09:30:00Z"`). Reading accepts fractional seconds and offsets (`…00.250Z`, `…+01:00`); a number is an error.
 - **Ids**: UUID strings, written uppercase. Reading accepts lowercase. Anything that isn't a UUID is an error.
-- **Unknown keys are ignored** everywhere, and dropped on the next save (Birch does not round-trip them).
+- **Unknown keys are ignored** everywhere, and dropped on the next save (Aureo does not round-trip them).
 - **A file that fails to decode is not partially used.** Each file has its own fallback (below).
 
 ## state.json (spaces, tabs, windows)
@@ -36,12 +36,12 @@ Required vs optional is exactly as above: **every non-optional key is required**
 - `fractions`: each pane's share. Used only when its count equals the pane count and all are > 0; then normalized to sum 1; otherwise equal shares (`state-derived ▸ SplitLayout.normalized`).
 - `profileID`: nil = the shared login store; a UUID = this space keeps separate cookies/logins. The UUID names an **engine store** (WebKit `WKWebsiteDataStore(forIdentifier:)`); the setting is portable, the data inside is not.
 - `selections` in a window record is a **flat array of alternating keys and values** (`[spaceID, tabID, spaceID, tabID, …]`), not a JSON object (an object fails to decode). Pair order is unspecified; compare as a set of pairs.
-- Bundled pages are saved as `birch://<name>`. Old `sorrel://` and `drift://` addresses load the same page and are saved back as `birch://` (`state-derived ▸ BundledPage`).
+- Bundled pages are saved as `aureo://<name>`. Old `birch://`, `sorrel://` and `drift://` addresses load the same page and are saved back as `aureo://` (`state-derived ▸ BundledPage`).
 
 ### On launch
 
 - Decodes, and `spaces` is non-empty → use it.
-- Otherwise (decode error, or no spaces) → copy the file to `state.unreadable-<unix seconds>.json` in the profile and start a **fresh profile**: one space "Home", icon 🏠, theme preset 0, one unpinned tab `birch://welcome` titled "Welcome to Birch", selected; no favorites (`state-derived ▸ fresh profile seed`). Never silently discard a file.
+- Otherwise (decode error, or no spaces) → copy the file to `state.unreadable-<unix seconds>.json` in the profile and start a **fresh profile**: one space "Home", icon 🏠, theme preset 0, one unpinned tab `aureo://welcome` titled "Welcome to Aureo", selected; no favorites (`state-derived ▸ fresh profile seed`). Never silently discard a file.
 - `windows` non-empty → one window per record. Otherwise one window from `currentSpaceID` and each space's `selectedID`.
 - A window whose `currentSpaceID` names no space shows the first space. Selections that point to a missing tab, or to a tab in a different space (favorites excepted), are dropped. A tab already shown in another window is never shown twice (the later window gets no selection).
 - When saving with windows open: `windows` = every open normal window, `currentSpaceID` and each space's `selectedID` = the focused window's. Private windows are never saved.
@@ -58,7 +58,7 @@ Loading (`settings-decode.json`):
 
 - Missing file → defaults, written out.
 - A `null` value → that field's default. An integer where a Double is expected is fine. An empty list stays empty (not the default list).
-- **One field of the wrong type, or invalid JSON → the whole file is replaced by defaults** (Birch's current behaviour; an edition must not keep partial values either).
+- **One field of the wrong type, or invalid JSON → the whole file is replaced by defaults** (Aureo's current behaviour; an edition must not keep partial values either). The unreadable file is first copied to `settings.unreadable-<unix seconds>.json`.
 - Migration: `settingsVersion` < 2 → if `sidebarHoverEdgeWidth` is exactly 8 it becomes 14; then version 2 is written back. A version-2 file keeps 8.
 
 | Field | Default | Portable? |
@@ -69,6 +69,9 @@ Loading (`settings-decode.json`):
 | `blockAds` | true | yes (policy; each engine implements blocking its own way) |
 | `blockCookieNotices` | false | yes (policy) |
 | `blockingDisabledSites` | [] | yes |
+| `blockingSitesSync` (`new`, `pending`, `done`: whether the bundled uBlock Origin Lite has the list above) | `new` | no (this Mac's extension state) |
+| `scriptsBlockedSites` (hosts whose own JavaScript doesn't run) | [] | yes |
+| `youtubeKeepPlaying`, `youtubeHideShorts`, `youtubeHideSuggested` | true, false, false | yes |
 | `sleepTabsAfterMinutes` (0 = never) | 120 | yes |
 | `archiveAfterHours` (0 = never) | 24 | yes |
 | `removeHistoryAfterDays` (0 = never) | 0 | yes |
@@ -95,7 +98,7 @@ A JSON array of `{url, title, spaceID, date}` (date = when archived), newest fir
 
 ## history.json
 
-A JSON array of `{url, title, visits, last}`, all required, unordered. One entry per exact URL string. Only `http`/`https` pages are recorded, on page load finish, never from private windows. A visit adds 1 and sets `last` to now; an empty page title keeps the old title. Saved 3 s after a change; when more than 20,000 pages exist, the newest 15,000 are kept. Unreadable → empty. Portable. Behaviour fixtures: `history-behaviour.json` (list order, search ranking, the command bar's "top host match", import merging, removal by site/date).
+A JSON array of `{url, title, visits, last}`, all required, unordered. One entry per exact URL string. Only `http`/`https` pages are recorded, on page load finish, never from private windows. A visit adds 1 and sets `last` to now; an empty page title keeps the old title. Saved 3 s after a change; when more than 20,000 pages exist, the newest 15,000 are kept. Unreadable → copied to `history.unreadable-<unix seconds>.json`, then empty. Clearing any history also deletes those copies; the automatic age rule deletes the ones older than its limit. Portable. Behaviour fixtures: `history-behaviour.json` (list order, search ranking, the command bar's "top host match", import merging, removal by site/date).
 
 ## bangs.json (custom bangs)
 

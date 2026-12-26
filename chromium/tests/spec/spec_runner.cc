@@ -159,7 +159,7 @@ birch::core::Item ArchiveItem(const Json& v, const Json& hours, int64_t now, std
   birch::core::Item it;
   if (v.is_string()) {
     std::string n = v.get<std::string>();
-    it = birch::core::Item::NewTab(n.rfind("old-birch", 0) == 0 ? "birch://welcome" : "https://" + n + ".example/", n);
+    it = birch::core::Item::NewTab(n.rfind("old-birch", 0) == 0 ? "aureo://welcome" : "https://" + n + ".example/", n);
     it.id = n;
     it.last_active = now - static_cast<int64_t>(hours.value(n, 0.0) * 3600);
   } else if (v.contains("folder")) {
@@ -324,7 +324,7 @@ void StateDecode(const std::string& fx, const Json& doc, Counts* c) {
                        " got=" + (decodes ? "null" : "\"" + error + "\"");
     Report(fx, name, expected, got, cs.value("informative", false), c, note);
   }
-  // The complete file Birch writes decodes and re-encodes to itself.
+  // The complete file Aureo writes decodes and re-encodes to itself.
   AppState s;
   std::string error;
   bool ok = DecodeAppState(doc["written_by_birch"].dump(), &s, &error);

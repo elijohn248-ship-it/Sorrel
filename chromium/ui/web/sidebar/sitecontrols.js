@@ -26,7 +26,7 @@
   shield.setAttribute("aria-expanded", "false");
   shield.append(BirchIcons.icon("shield"));
   // The installed extension's button, as the Mac shows switched-on extensions
-  // at the right end of the address box. Birch ships one, uBlock Origin Lite
+  // at the right end of the address box. Aureo ships one, uBlock Origin Lite
   // (the app says so with `ubol`), and a click opens its settings: no new
   // message, no extension pop-up, nothing fetched (the sprite's puzzle piece
   // stands in for its own icon, as the Mac does when an extension has none).
@@ -99,11 +99,11 @@
     shield.setAttribute("aria-label", label);
     let text = "";
     if (state.off && state.private) {
-      text = "Off for this site only, until you quit Birch. Not saved.";
+      text = "Off for this site only, until you quit Aureo. Not saved.";
     } else if (state.off && state.builtIn) {
-      text = "Off for this site only. Birch’s built-in list skips it; every other site stays blocked.";
+      text = "Off for this site only. Aureo’s built-in list skips it; every other site stays blocked.";
     } else if (state.off) {
-      text = "Saved for this site only. It turns off Birch’s built-in list, which this window doesn’t use: uBlock Origin Lite keeps blocking here. To stop it, open its settings and add this site to its trusted sites.";
+      text = "Saved for this site only. It turns off Aureo’s built-in list, which this window doesn’t use: uBlock Origin Lite keeps blocking here. To stop it, open its settings and add this site to its trusted sites.";
     }
     note.textContent = text;
     note.hidden = !text;

@@ -11,7 +11,12 @@
 
 namespace birch::platform {
 
+// Removes BIRCH_* test hook variables from the process environment in shipping
+// builds (where BIRCH_TEST_HOOKS is not defined) before CEF starts (spec S19).
+void StripTestEnv();
+
 // Value of an environment variable (UTF-8), or "" when unset.
+// In shipping builds, BIRCH_* queries always return "".
 std::string Env(const char* name);
 // Set and not "0".
 bool EnvOn(const char* name);
@@ -20,7 +25,7 @@ bool EnvOn(const char* name);
 // (BIRCH_*) are honoured only then, and site data stays in memory.
 bool IsTestRun();
 
-// Where Birch keeps its profile without BIRCH_HOME:
+// Where Aureo keeps its profile without BIRCH_HOME:
 // %LOCALAPPDATA%\Birch on Windows, $XDG_DATA_HOME/birch (normally
 // ~/.local/share/birch) on Linux.
 std::string DefaultProfileDir();
@@ -38,7 +43,7 @@ std::string DownloadsDir();
 std::string ExecutableDir();
 
 // Test logging: one line to stderr and to BIRCH_LOG. Does nothing outside
-// test runs, so a normal Birch never writes addresses to a log.
+// test runs, so a normal Aureo never writes addresses to a log.
 void Log(const std::string& line);
 // "<area>: <what> expected=<e> got=<g> -> PASS|FAIL"; returns the result.
 bool Check(const std::string& area, const std::string& what,
@@ -54,7 +59,7 @@ std::string ReadDownloadMark(const std::string& path);
 bool StripDownloadOrigin(const std::string& path);
 
 // Windows: Chromium's network-service sandbox (an LPAC app container) must be
-// able to read Birch's program folder. Chrome's installer grants "ALL
+// able to read Aureo's program folder. Chrome's installer grants "ALL
 // RESTRICTED APPLICATION PACKAGES" read/execute on it; a zip loses that, so
 // the browser process adds the grant to its own folder when it is missing.
 // Linux: nothing to do. Returns "present", "added", "failed" or "n/a".
@@ -62,7 +67,7 @@ std::string PrepareAppFolderForSandbox();
 
 // Opens |path| with the operating system's default application / shows it
 // in the file manager (Linux: opens its folder; Windows: Explorer with the
-// file selected). |path| is always a file Birch itself saved, checked by the
+// file selected). |path| is always a file Aureo itself saved, checked by the
 // caller (app/library_data.cc, which also launches nothing in test runs).
 // Return false when the system could not be asked.
 bool OpenWithDefaultApp(const std::string& path);
@@ -100,7 +105,7 @@ DefaultBrowserInfo GetDefaultBrowser();
 // Opens the platform's own default-browser UI / asks xdg-settings, never
 // silently. Returns "" on success or a sentence explaining why not.
 std::string SetDefaultBrowser();
-// Registers Birch as an available http/https URL handler without making it
+// Registers Aureo as an available http/https URL handler without making it
 // the default (Windows HKCU StartMenuInternet/RegisteredApplications; no-op
 // in test runs and on Linux where the .desktop file carries the registration).
 void RegisterUrlHandler();

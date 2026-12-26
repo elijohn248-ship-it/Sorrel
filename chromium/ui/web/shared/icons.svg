@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="display:none">
-  <!-- Birch's one icon sprite. Each symbol is drawn in a 16 px box and styled by
+  <!-- Aureo's one icon sprite. Each symbol is drawn in a 16 px box and styled by
        the page (.ic in base.css: stroke 1.6, round caps, currentColor). -->
   <symbol id="close" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></symbol>
   <symbol id="close-sm" viewBox="0 0 16 16"><path d="m3 3 10 10M13 3 3 13"/></symbol>

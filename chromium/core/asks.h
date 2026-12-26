@@ -20,14 +20,14 @@ namespace birch::core::asks {
 
 enum class Kind { kOpenApp, kDownload, kDialog, kPermission };
 
-// One question for the sidebar card. |id| is a Birch-made UUID; the card's
+// One question for the sidebar card. |id| is an Aureo-made UUID; the card's
 // answer must carry it back, and only the id the host showed is accepted.
 struct Request {
   std::string id;
   Kind kind = Kind::kOpenApp;
   std::string site;         // the page's real host (punycode), "" if none
   std::string scheme;       // kOpenApp: "zoommtg"
-  std::string file_name;    // kDownload: the suggested name, shortened
+  std::string file_name;    // kDownload: the name it is saved as, shortened
   std::string dialog;       // kDialog: "alert", "confirm" or "prompt"
   std::string message;      // kDialog: the page's text (shown as text only)
   std::string default_text; // kDialog prompt: the field's starting text
@@ -44,7 +44,7 @@ struct Request {
 // |camera| / |microphone| say what the page asked for; "" if neither.
 std::string MediaWhat(bool camera, bool microphone);
 // Who asked, embedded in which page, for what: the key a camera/microphone
-// answer is remembered under until Birch quits. |origin| is scheme://host:port
+// answer is remembered under until Aureo quits. |origin| is scheme://host:port
 // of the asking frame, |top| the page's host (the Mac's mediaGrants key).
 std::string MediaKey(const std::string& origin, const std::string& top,
                      const std::string& what);
@@ -58,7 +58,7 @@ bool ValidScheme(const std::string& scheme);
 // characters (except newline) dropped.
 std::string Shorten(const std::string& text, size_t max_bytes);
 
-// What the person already said yes to, until Birch quits. Memory only, never
+// What the person already said yes to, until Aureo quits. Memory only, never
 // saved; a private window neither reads nor writes it (so the engine keeps
 // private pages away from this object).
 class Grants {

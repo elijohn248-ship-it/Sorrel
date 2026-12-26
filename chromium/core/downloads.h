@@ -9,7 +9,7 @@
 //
 // Records have ids made here (UUIDs, per run, never saved). The Library
 // refers to a download by that id only; the path always comes from this
-// list, which only Birch's own downloads (or Birch's own downloads.json)
+// list, which only Aureo's own downloads (or Aureo's own downloads.json)
 // fill, never a page or a channel message.
 //
 // Owner: wave-3 agent 8 (cx-peek-split-library).
@@ -39,7 +39,7 @@ std::string EncodeDownloads(const std::vector<SavedDownload>& list);
 struct DownloadRecord {
   enum class State { kRunning, kDone, kFailed };
   std::string id;    // UUID, this run only
-  std::string path;  // where Birch saved it
+  std::string path;  // where Aureo saved it
   std::string name;  // the file name (last path component)
   State state = State::kRunning;
   int64_t received = 0;

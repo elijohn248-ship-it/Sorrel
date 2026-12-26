@@ -139,7 +139,7 @@ CefSize PopupWindow::GetPreferredSize(CefRefPtr<CefView>) {
 
 void PopupWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window_ = window;
-  window_->SetTitle(page_->page->is_private() ? "Birch Private" : "Birch");
+  window_->SetTitle(page_->page->is_private() ? "Aureo Private" : "Aureo");
   std::string png;
   if (core::ReadFileUtf8Path(core::JoinPath(platform::ExecutableDir(), "birch.png"), &png) &&
       !png.empty()) {

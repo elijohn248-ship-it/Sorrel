@@ -13,13 +13,13 @@
 
 namespace birch::engine {
 
-// birch:// is standard, secure and display-isolated: web pages cannot link
+// aureo:// is standard, secure and display-isolated: web pages cannot link
 // to, frame or fetch it.
 void RegisterBirchSchemeName(CefRawPtr<CefSchemeRegistrar> registrar);
-// Serves birch:// pages in |context| (nullptr = global).
+// Serves aureo:// pages in |context| (nullptr = global).
 void RegisterBirchSchemeHandler(CefRefPtr<CefRequestContext> context);
 
-// birch-ui:// (engine/cef/ui_scheme.cc): Birch's own UI pages, compiled in.
+// birch-ui:// (engine/cef/ui_scheme.cc): Aureo's own UI pages, compiled in.
 // Standard, secure, display-isolated; a handler exists only in the UI
 // request context, and it serves files only to UI browsers.
 void RegisterUiSchemeName(CefRawPtr<CefSchemeRegistrar> registrar);
@@ -46,7 +46,7 @@ std::string RendererKeyOf(CefRefPtr<CefFrame> frame);
 void PostUI(std::function<void()> fn, int64_t delay_ms = 0);
 
 // Page display preferences (SetPageDisplay) for a context that just
-// initialized; |ui|: Birch's own UI context, which always keeps 100 % and
+// initialized; |ui|: Aureo's own UI context, which always keeps 100 % and
 // no minimum font size.
 void ApplyDisplayPrefs(CefRefPtr<CefRequestContext> context, bool ui);
 
@@ -59,7 +59,7 @@ bool HandleBeforeDownload(CefRefPtr<CefBrowser> browser, bool is_private,
                           CefRefPtr<CefDownloadItem> item,
                           const CefString& suggested_name,
                           CefRefPtr<CefBeforeDownloadCallback> callback);
-// Saves a download Birch has decided to allow (also after the person said
+// Saves a download Aureo has decided to allow (also after the person said
 // yes to a question about it): free, safe file name in the Downloads folder.
 void ContinueDownload(bool is_private, uint32_t id,
                       const std::string& suggested_name,

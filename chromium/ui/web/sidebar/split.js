@@ -13,6 +13,8 @@
   let activeSub = null;
   let activeSubTrigger = null;
   let menuAnchor = null;
+  let menuRow = null;    // the row the open menu is for, if it is a row's menu
+  let menuPlace = "";    // the spaces and the current one when it opened
 
   function action(name, id, target = "", value = 0) {
     Birch.send("sidebar.action", {
@@ -43,6 +45,7 @@
     BirchMotion.hide(menu);
     if (restoreFocus) menuAnchor?.focus({ preventScroll: true });
     menuAnchor = null;
+    menuRow = null;
   }
 
   function clampPosition(x, y, box) {
@@ -148,11 +151,21 @@
     }
   }
 
-  function openMenu(x, y, items, anchor = null) {
+  // What every menu here is about: the space on screen, and which spaces exist.
+  function placeOf(state) {
+    return JSON.stringify([
+      state?.currentSpace || "",
+      (state?.spaces || []).map((space) => space.id),
+    ]);
+  }
+
+  function openMenu(x, y, items, anchor = null, row = null) {
     closeSubmenu();
     populateContainer(menu, items, false);
     if (!menu.children.length) return;
     menuAnchor = anchor;
+    menuRow = row;
+    menuPlace = placeOf(latestState);
     menu.hidden = false;
     menu.tabIndex = -1;
     const box = menu.getBoundingClientRect();
@@ -164,21 +177,22 @@
   }
 
   window.BirchSidebarMenu = {
-    openAt: openMenu,
+    openAt: (x, y, items, anchor = null) => openMenu(x, y, items, anchor),
     openFrom(anchor, items, above = false) {
       const box = anchor.getBoundingClientRect();
       openMenu(box.left, above ? window.innerHeight : box.bottom + 4, items, anchor);
     },
   };
 
-  function findRowForElement(li) {
+  function findRow(kind, id, target) {
     if (!latestState || !Array.isArray(latestState.rows)) return null;
-    const kind = li.dataset.kind || "";
-    const id = li.dataset.item || "";
-    const target = li.dataset.target || "";
     return latestState.rows.find(
       (r) => r.kind === kind && (r.id || "") === id && (r.target || "") === target
     ) || null;
+  }
+
+  function findRowForElement(li) {
+    return findRow(li.dataset.kind || "", li.dataset.item || "", li.dataset.target || "");
   }
 
   function splitSubmenuForTab(row) {
@@ -387,9 +401,15 @@
     return items;
   }
 
+  // State arrives for any change to any tab (a title, a spinner). An open menu
+  // stays, as a native one does, unless what it is about is gone: its row
+  // closed or moved to another section, or the spaces changed under it.
   Birch.on("state", (state) => {
     latestState = state;
-    closeMenu();
+    if (menu.hidden) return;
+    const rowGone = menuRow &&
+      !findRow(menuRow.kind, menuRow.id || "", menuRow.target || "");
+    if (rowGone || placeOf(state) !== menuPlace) closeMenu();
   });
 
   tabsEl.addEventListener("contextmenu", (event) => {
@@ -407,7 +427,7 @@
         : [];
     if (!items.length) return;
     event.preventDefault();
-    openMenu(event.clientX, event.clientY, items);
+    openMenu(event.clientX, event.clientY, items, null, row);
   });
 
   document.addEventListener("pointerdown", (event) => {
@@ -461,15 +481,20 @@
   window.addEventListener("blur", () => closeMenu());
 
   // toast: {text}
+  let toastCount = 0;
   Birch.on("toast", (msg) => {
+    const shown = ++toastCount;
+    // Only the notice that is leaving may hide the banner: one that arrived
+    // while it faded out has taken its place.
+    const gone = () => { if (shown === toastCount) toast.hidden = true; };
     toast.textContent = String((msg && msg.text) || "");
     toast.hidden = false;
     // The Mac's toast: 300 ms in and out, gone by itself after 2.6 s.
     if (window.BirchMotion) BirchMotion.enter(toast, BirchMotion.timings.toast);
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
-      if (window.BirchMotion) BirchMotion.leave(toast, () => { toast.hidden = true; }, BirchMotion.timings.toast);
-      else toast.hidden = true;
+      if (window.BirchMotion) BirchMotion.leave(toast, gone, BirchMotion.timings.toast);
+      else gone();
     }, 2600);
   });
 })();

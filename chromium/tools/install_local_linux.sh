@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the Chromium edition from a clean `main` checkout and installs it for
-# the current user as the everyday Birch app (Linux, x86_64). No root, no
+# the current user as the everyday Aureo app (Linux, x86_64). No root, no
 # system changes, no updater. It is listed as able to open web links, but
 # becomes the default browser only if you choose it (Settings or the system).
 #
@@ -11,7 +11,7 @@
 # Installs:      ~/.local/opt/birch            the app (previous one kept as birch.old)
 #                ~/.local/bin/birch            launcher (clears every BIRCH_* test variable)
 #                ~/.local/share/applications/birch.desktop, hicolor icon
-# Profile:       ~/.local/share/birch (Birch's normal profile; never touched here).
+# Profile:       ~/.local/share/birch (Aureo's normal profile; never touched here).
 #
 # Chromium's sandbox needs unprivileged user namespaces. Zorin allows them
 # (kernel.apparmor_restrict_unprivileged_userns = 0); stock Ubuntu does not, and
@@ -78,7 +78,7 @@ if [ "$skip_tests" = 0 ]; then
   check import "$rel/birch_import_tests" chromium/tests/fixtures/import
 fi
 
-# Stage a fresh copy beside the live one, then swap folders. A Birch that is
+# Stage a fresh copy beside the live one, then swap folders. An Aureo that is
 # already running keeps working from birch.old until it quits.
 stage=$prefix/birch.new.$$
 trap 'rm -rf "$stage"' EXIT
@@ -103,7 +103,7 @@ trap - EXIT
 
 cat >"$bin/birch.new.$$" <<EOF
 #!/bin/sh
-# Birch (Chromium edition), everyday profile ~/.local/share/birch.
+# Aureo (Chromium edition), everyday profile ~/.local/share/birch.
 # Written by chromium/tools/install_local_linux.sh. Test variables are cleared
 # so the daily app never runs as a test (BIRCH_HOME would swap the profile).
 for v in \$(env | sed -n 's/^\(BIRCH_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "\$v"; done
@@ -116,9 +116,9 @@ cp "$app/birch.png" "$data/icons/hicolor/256x256/apps/birch.png"
 cat >"$data/applications/birch.desktop.new" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Birch
+Name=Aureo
 GenericName=Web Browser
-Comment=Browse the web with Birch (Chromium edition, local build of main)
+Comment=Browse the web with Aureo (Chromium edition, local build of main)
 Exec=$bin/birch %U
 Icon=birch
 Terminal=false
@@ -132,7 +132,7 @@ command -v update-desktop-database >/dev/null && update-desktop-database "$data/
 command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t "$data/icons/hicolor" || true
 
 if pgrep -x birch >/dev/null 2>&1; then
-  echo "install: done. Birch is running: quit and reopen it to use the new build."
+  echo "install: done. Aureo is running: quit and reopen it to use the new build."
 else
-  echo "install: done. Open Birch from the app menu, or run: $bin/birch"
+  echo "install: done. Open Aureo from the app menu, or run: $bin/birch"
 fi

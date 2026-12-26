@@ -148,7 +148,7 @@ std::optional<std::string> MainWindow::selected_id() const {
 
 void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   window_ = window;
-  window_->SetTitle(ctx_.is_private ? "Birch Private" : "Birch");
+  window_->SetTitle(ctx_.is_private ? "Aureo Private" : "Aureo");
   SetIcon();
   CefBoxLayoutSettings row;
   row.horizontal = true;
@@ -375,7 +375,8 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     CloseCommandBar(false);  // any other command puts the bar away
   }
   if (id == "window.new") {
-    if(!ctx_.is_private) ctx_.host->OpenNormalWindow();
+    // From a private window too: a normal window, which shares nothing with it.
+    ctx_.host->OpenNormalWindow();
   } else if (id == "mini.new") {
     if (ctx_.is_private) return false;
     ctx_.host->OpenBlankMiniWindow(this);
@@ -480,7 +481,7 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     // The Downloads folder in the file manager (the same action the Library's
     // folder button uses for a file).
     if (!app::library::ShowDownloadsFolder()) {
-      Toast("Birch can't open the Downloads folder.");
+      Toast("Aureo can't open the Downloads folder.");
       return false;
     }
   } else if (id == "tab.reopen") {
@@ -757,6 +758,19 @@ void MainWindow::EnsurePage(const std::string& item_id) {
   pages_[item_id] = std::move(live);
 }
 
+void MainWindow::LoadInBackground(const std::string& item_id) {
+  if (destroyed_ || closing_window_ || !ctx_.store->FindItem(item_id)) return;
+  if (ProfileForTab(item_id)->DeferUntilReady(
+          [self = CefRefPtr<MainWindow>(this), item_id] {
+            self->LoadInBackground(item_id);
+          })) {
+    return;
+  }
+  EnsurePage(item_id);
+  LayoutPanes();  // hides it: only the selected tab's panes are on screen
+  ScheduleSidebarRebuild();
+}
+
 void MainWindow::ShowPage(const std::string& item_id) {
   if (!content_) {
     return;
@@ -853,7 +867,7 @@ void MainWindow::PageAddress(const std::string& id, const std::string& url,
                              bool is_error_page) {
   if (find_ && find_->is_open()) find_->PageAddress(PageFor(id), url);
   if (!is_error_page) {
-    // Birch's error page never replaces the tab's saved address.
+    // Aureo's error page never replaces the tab's saved address.
     ctx_.store->UpdatePage(id, url, std::nullopt);
     ctx_.host->StoreChanged(this);
   }
@@ -879,7 +893,7 @@ void MainWindow::UpdateTitle() {
   const core::Item* item = sel ? ctx_.store->FindItem(*sel) : nullptr;
   std::string title = item ? item->DisplayTitle() : std::string();
   window_->SetTitle((title.empty() ? std::string() : title + " - ") +
-                    (ctx_.is_private ? "Birch Private" : "Birch"));
+                    (ctx_.is_private ? "Aureo Private" : "Aureo"));
 }
 
 void MainWindow::PageLoading(const std::string& id) {
@@ -1267,7 +1281,7 @@ bool MainWindow::CanAdoptPage(engine::Page* page) const {
          CurrentProfile()->live_pages().count(page);
 }
 
-// A live page becomes a tab (a preview expanding, a mini window's "Open in Birch").
+// A live page becomes a tab (a preview expanding, a mini window's "Open in Aureo").
 std::string MainWindow::AdoptPage(std::unique_ptr<engine::Page> page,
                                   const std::string& url, bool select) {
   if (!CanAdoptPage(page.get())) return std::string();

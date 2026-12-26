@@ -5,6 +5,7 @@
 #define BIRCH_APP_SHELL_H_
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -27,9 +28,9 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   void Load(const std::string& profile_dir);
   // CEF is ready (UI thread): restore windows, start test hooks.
   void OnEngineReady();
-  // Birch was started again with this profile.
+  // Aureo was started again with this profile.
   void OnRelaunch();
-  // Links other apps handed Birch (a launch with an address, or a second
+  // Links other apps handed Aureo (a launch with an address, or a second
   // launch forwarded here): each opens a small mini window (http/https only).
   void OpenLinks(const std::vector<std::string>& links);
   ui::MiniWindow* OpenMini(const std::string& url);
@@ -108,6 +109,7 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   bool FocusExistingTab(ui::MainWindow* source,const std::string& id) override;
   void EvictTab(const std::string& id) override;
   void DeleteSpace(ui::MainWindow* origin, const std::string& id) override;
+  void RetireLogins(const std::optional<std::string>& profile_id);
   void SetSpaceLogins(ui::MainWindow* origin, const std::string& id,
                       bool separate) override;
   size_t SleepSpace(ui::MainWindow* origin, const std::string& id) override;

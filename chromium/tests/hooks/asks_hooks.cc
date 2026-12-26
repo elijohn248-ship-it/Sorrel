@@ -10,7 +10,7 @@
 //    per site, leaves no file until allowed, is blocked from a hidden tab and
 //    not remembered in a private window, while a download the person
 //    started (an opened address) needs no question;
-//  * JavaScript dialogs are Birch's own card; from a page's second dialog on
+//  * JavaScript dialogs are Aureo's own card; from a page's second dialog on
 //    it offers "Don't let this page show more dialogs" (until the page
 //    navigates), a silenced page's dialogs return Cancel at once, and a
 //    pending question expires on tab switch and navigation.
@@ -456,7 +456,7 @@ BIRCH_TEST_SCENARIO(asks) {
   EvalStep("first dialog", M, "q1", LaterDialog("r1", "String(confirm('first question'))"));
   WaitCard("first dialog card", M, "dlg1");
   Then("first dialog", [] {
-    Expect("dialog", "Birch's card shows the page's dialog", "yes",
+    Expect("dialog", "Aureo's card shows the page's dialog", "yes",
            YesNo(Has(Value("dlg1"), "a.birch.test says|first question")));
     Expect("dialog", "the first dialog has no silence option", "yes",
            YesNo(Has(Value("dlg1"), "|silence:false|")));

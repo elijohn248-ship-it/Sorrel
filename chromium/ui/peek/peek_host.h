@@ -1,5 +1,5 @@
 // Peek (link preview): a second web page in the same storage context, shown
-// in a card over the current page with Birch's strip around it (the HTML page
+// in a card over the current page with Aureo's strip around it (the HTML page
 // chromium/ui/web/peek/). Layout, from the bottom of the stack up: a dimming
 // button that closes the preview when clicked (a click outside), then the
 // card: the strip (a UI page, 44 px) above the preview's web page. All of it

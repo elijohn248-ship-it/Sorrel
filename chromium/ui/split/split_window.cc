@@ -190,11 +190,11 @@ void MainWindow::NoteFocusRequest(const std::string& item_id) {
 void MainWindow::PaneFocused(const std::string& tab_id) {
   if (destroyed_ || closing_window_ || peek_open()) return;
   // A click in the page is a click outside the site panel (a focus that
-  // Birch itself gave just after opening it is not).
+  // Aureo itself gave just after opening it is not).
   if (site_panel_open_ && NowMs() - site_panel_ms_ > 700) CloseSitePanel();
   const std::optional<std::string> sel = selected_id();
   if (!sel || *sel == tab_id) return;
-  // A page that took the keyboard by itself just after Birch put it in
+  // A page that took the keyboard by itself just after Aureo put it in
   // another pane (a pane finishing its creation) is not the person clicking.
   if (tab_id != focus_target_ && NowMs() - focus_asked_ms_ < 700) {
     auto target = pages_.find(focus_target_);

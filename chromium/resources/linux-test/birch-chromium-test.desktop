@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Birch Chromium Test
-Comment=Early Birch interface test; browser features are incomplete
+Name=Aureo Chromium Test
+Comment=Early Aureo interface test; browser features are incomplete
 Exec=/usr/bin/birch-chromium-test %u
 Icon=birch-chromium-test
 Terminal=false

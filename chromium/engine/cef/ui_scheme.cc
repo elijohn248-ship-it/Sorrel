@@ -1,4 +1,4 @@
-// birch-ui://<page>/<file>: Birch's own UI pages from chromium/ui/web/,
+// birch-ui://<page>/<file>: Aureo's own UI pages from chromium/ui/web/,
 // compiled into the app (tools/embed_ui.py). Never the network, never the
 // profile. birch-ui://<page>/shared/<file> serves ui/web/shared/<file>, so
 // every page loads the shared motion and channel files from its own origin.

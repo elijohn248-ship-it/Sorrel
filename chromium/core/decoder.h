@@ -1,5 +1,5 @@
 // Internal to core/: a strict JSON reader that behaves like Swift's
-// JSONDecoder for the types Birch saves (spec/saved-data.md ▸ Common encoding
+// JSONDecoder for the types Aureo saves (spec/saved-data.md ▸ Common encoding
 // rules), with the Mac's error wording for logs. Not a public header.
 #ifndef BIRCH_CORE_DECODER_H_
 #define BIRCH_CORE_DECODER_H_

@@ -1,4 +1,4 @@
-# Birch, Chromium edition (Windows and Linux). See CLAUDE.md ▸ Chromium edition.
+# Aureo, Chromium edition (Windows and Linux). See CLAUDE.md ▸ Chromium edition.
 #
 #   python3 -I tools/fetch_deps.py --dest deps --platform windows64|linux64
 #   cmake -S chromium -B out -DBIRCH_DEPS=<deps> [-DCEF_ROOT=<deps>/cef]
@@ -32,7 +32,7 @@ if(CEF_ROOT)
   add_subdirectory(${CEF_LIBCEF_DLL_WRAPPER_PATH} libcef_dll_wrapper)
 endif()
 
-# Birch's own code is held to a stricter standard than CEF's defaults: CEF
+# Aureo's own code is held to a stricter standard than CEF's defaults: CEF
 # turns several warnings off (/wd4100, -Wno-unused-parameter, ...); we drop
 # those for our sources and treat CEF's and nlohmann's headers as external
 # (system) headers so their warnings stay out of the count.
@@ -108,15 +108,23 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 # The spec runner beside the app, in out/Release on every generator.
 set_target_properties(birch_spec_tests birch_ui_channel_tests birch_sidebar_store_tests birch_commandbar_tests birch_import_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CEF_TARGET_OUT_DIR}")
 
+# Test hooks (BIRCH_*) are compiled in only when BIRCH_TEST_HOOKS is ON.
+# Shipping release builds must pass -DBIRCH_TEST_HOOKS=OFF (spec S19).
+option(BIRCH_TEST_HOOKS "Compile in BIRCH_* test hooks (OFF for shipping builds)" ON)
+
 # Every module folder is globbed, so wave-3 agents add files without editing
 # this list (fewer merge conflicts). Platform files are picked per OS.
 file(GLOB_RECURSE BIRCH_APP_SRCS CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/engine/*.cc"
-  "${CMAKE_CURRENT_SOURCE_DIR}/ui/*.cc"
-  "${CMAKE_CURRENT_SOURCE_DIR}/tests/hooks/*.cc")
+  "${CMAKE_CURRENT_SOURCE_DIR}/ui/*.cc")
+if(BIRCH_TEST_HOOKS)
+  file(GLOB_RECURSE BIRCH_HOOK_SRCS CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/hooks/*.cc")
+  list(APPEND BIRCH_APP_SRCS ${BIRCH_HOOK_SRCS})
+endif()
 list(APPEND BIRCH_APP_SRCS app/shell.cc app/clear_data.cc app/library_data.cc app/site_controls.cc app/import_files.cc platform/platform.cc)
 
-# Birch's own UI pages (ui/web/) compiled into the app: the UI host serves
+# Aureo's own UI pages (ui/web/) compiled into the app: the UI host serves
 # them from memory, never from disk, the network or the profile.
 file(GLOB_RECURSE BIRCH_UI_WEB CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/web/*")
 set(BIRCH_UI_RES "${CMAKE_BINARY_DIR}/generated/ui_resources.cc")
@@ -125,7 +133,7 @@ add_custom_command(
   COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_ui.py"
           "${CMAKE_CURRENT_SOURCE_DIR}/ui/web" "${BIRCH_UI_RES}"
   DEPENDS ${BIRCH_UI_WEB} "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_ui.py"
-  COMMENT "Building Birch's UI pages into the app"
+  COMMENT "Building Aureo's UI pages into the app"
   VERBATIM)
 list(APPEND BIRCH_APP_SRCS "${BIRCH_UI_RES}")
 
@@ -136,7 +144,7 @@ add_custom_command(
   COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/tools/make_icons.py"
           "${BIRCH_REPO}/Resources/AppIcon.icns" "${BIRCH_ICON_DIR}"
   DEPENDS "${BIRCH_REPO}/Resources/AppIcon.icns" "${CMAKE_CURRENT_SOURCE_DIR}/tools/make_icons.py"
-  COMMENT "Making Birch's icon from Resources/AppIcon.icns"
+  COMMENT "Making Aureo's icon from Resources/AppIcon.icns"
   VERBATIM)
 add_custom_target(birch_icons DEPENDS "${BIRCH_ICON_DIR}/birch.png" "${BIRCH_ICON_DIR}/birch.ico")
 
@@ -144,7 +152,7 @@ ADD_LOGICAL_TARGET("libcef_lib" "${CEF_LIB_DEBUG}" "${CEF_LIB_RELEASE}")
 
 if(OS_WINDOWS)
   if(NOT USE_SANDBOX)
-    message(FATAL_ERROR "Birch never builds without the Chromium sandbox (USE_SANDBOX must stay ON).")
+    message(FATAL_ERROR "Aureo never builds without the Chromium sandbox (USE_SANDBOX must stay ON).")
   endif()
   # Since M138 the Windows sandbox needs CEF's prebuilt bootstrap executable,
   # which loads the app from a DLL of the same name: birch.exe -> birch.dll.
@@ -190,6 +198,9 @@ add_dependencies(birch libcef_dll_wrapper birch_icons)
 set_property(TARGET birch PROPERTY COMPILE_DEFINITIONS "")
 set_property(TARGET birch PROPERTY INCLUDE_DIRECTORIES "")
 birch_strict(birch)
+if(BIRCH_TEST_HOOKS)
+  target_compile_definitions(birch PRIVATE BIRCH_TEST_HOOKS=1)
+endif()
 
 # The icon beside the executable (the window loads birch.png at start), and
 # the licences every build must carry.

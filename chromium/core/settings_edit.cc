@@ -115,7 +115,7 @@ bool ParseStrokeForm(const std::string& stroke, StrokeForm* out) {
   static const std::set<std::string> named = {"tab", "enter", "escape", "space", "delete", "left",
                                               "right", "up", "down", "pageup", "pagedown", "home",
                                               "end", ",", "-", ".", "=", "[", "]", "\\", ";", "'",
-                                              "/", "`"};
+                                              "/", "`", "+"};
   if (key.size() >= 2 && key.size() <= 3 && key[0] == 'f' && key[1] >= '0' && key[1] <= '9') {
     const int n = std::atoi(key.c_str() + 1);
     out->function_key = n >= 1 && n <= 12;
@@ -261,7 +261,7 @@ ShortcutCheck CheckShortcut(const Keybindings& keys, const std::string& command,
   if (stroke.empty()) return out;  // taking the shortcut away
   StrokeForm form;
   if (!ParseStrokeForm(stroke, &form)) {
-    return refuse(ShortcutVerdict::kBadStroke, "That is not a key combination Birch can use.");
+    return refuse(ShortcutVerdict::kBadStroke, "That is not a key combination Aureo can use.");
   }
   const bool ctrl = form.ctrl, alt = form.alt, super = form.super, function_key = form.function_key;
   const std::string& key = form.key;

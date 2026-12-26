@@ -190,6 +190,17 @@
     },
     {
       "expected" : {
+        "destination" : "aureo://welcome",
+        "url_from_typed" : "aureo://welcome"
+      },
+      "input" : {
+        "search_engine_url" : "https://duckduckgo.com/?q=%s",
+        "text" : "aureo://welcome"
+      },
+      "name" : "typed \"aureo://welcome\""
+    },
+    {
+      "expected" : {
         "destination" : "birch://welcome",
         "url_from_typed" : "birch://welcome"
       },
@@ -815,5 +826,5 @@
   "sources" : [
     "Data.swift Resolver.url(fromTyped:), searchURL, destination(for:) (real; bundled bangs, empty custom file)"
   ],
-  "spec_version" : "3.0.0"
+  "spec_version" : "5.0.0"
 }

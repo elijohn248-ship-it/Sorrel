@@ -1,6 +1,6 @@
-# Birch's UI pages (Chromium edition)
+# Aureo's UI pages (Chromium edition)
 
-Birch's own interface, as HTML/CSS/JS pages compiled into the app
+Aureo's own interface, as HTML/CSS/JS pages compiled into the app
 (`tools/embed_ui.py`) and shown by the UI host (`engine/ui_page.h`) as
 `birch-ui://<folder>/index.html`, each in a browser of its own that never
 loads web content. Rules: CLAUDE.md ▸ Chromium edition ▸ UI host.
@@ -47,6 +47,16 @@ case in `tests/unit/ui_channel_tests.cc`.
   fetched; that needs the owner's approval).
 - Scrollbars are thin (6 px thumb, no buttons, transparent track), set once in
   `base.css`. Focus rings show on `:focus-visible` only.
+
+## Motion rules
+
+- Arriving: `BirchMotion.release(BirchMotion.enter(el), el)`. Animations hold their
+  last frame; one that is not released blocks later styles (a press, a fade out).
+- Going: close a `<dialog>` with `.close()`; give a menu or card the class
+  `fades-out` and use `BirchMotion.hide(el)`. Both are over at once for logic and
+  the keyboard, and `motion.css` fades the picture.
+- Lists: class `motion-rows`; `const rows = BirchMotion.rows(list)` before a change,
+  `rows.leave(row)` for each row that goes, `rows.play()` after it.
 
 ## Standalone preview (test-only)
 

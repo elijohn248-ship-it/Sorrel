@@ -19,14 +19,10 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSTextFi
     /// Find on page (⌘F), along the bottom of the page as in the main window.
     let findBar = FindBar()
 
-    /// Private windows keep no history or cookies and cannot be turned into tabs.
-    var isPrivate: Bool { page.isPrivate }
-    private static let privateTheme = Theme(colors: ["#26262B", "#3A3550"], angle: 315, intensity: 1)
-
     @discardableResult
-    static func present(url: URL?, page existing: Page? = nil, isPrivate: Bool = false) -> MiniWindowController {
-        let space = Store.shared.currentSpace
-        let page = existing ?? Engine.shared.makePage(profileID: isPrivate ? nil : space.profileID, isPrivate: isPrivate)
+    static func present(url: URL?, page existing: Page? = nil) -> MiniWindowController {
+        let space = Store.normal.currentSpace
+        let page = existing ?? Engine.shared.makePage(profileID: space.profileID)
         let c = MiniWindowController(page: page, space: space)
         all.append(c)
         if let url { Engine.shared.load(url.absoluteString, in: page) }
@@ -144,7 +140,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSTextFi
 
     private func refresh() {
         guard let window else { return }
-        let theme = isPrivate ? Self.privateTheme : targetSpace.theme
+        let theme = targetSpace.theme
         background.apply(theme)
         let dark = theme.isDark(systemIsDark: systemIsDark())
         window.contentView?.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
@@ -152,21 +148,12 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         findBar.appearance = NSApp.effectiveAppearance        // the bar sits on the page, so it does too
         findBar.tint = theme.progressColors(dark: findBar.isDarkAppearance).first
 
-        if isPrivate {
-            expandButton.title = "Private"
-            expandButton.image = symbol("eye.slash", size: 11)
-            expandButton.imagePosition = .imageLeading
-            expandButton.isEnabled = false
-            expandButton.toolTip = "Nothing from this window is saved: no history, cookies or logins."
-            spaceChooser.isHidden = true
-        } else {
-            let key = Keybindings.shared.display(for: "mini.expand") ?? ""
-            expandButton.title = "Open in \(targetSpace.icon) \(targetSpace.name)" + (key.isEmpty ? "" : "   \(key)")
-            expandButton.toolTip = "Turn this into a full tab in \(targetSpace.name)"
-            spaceChooser.isHidden = Store.shared.spaces.count < 2
-        }
+        let key = Keybindings.shared.display(for: "mini.expand") ?? ""
+        expandButton.title = "Open in \(targetSpace.icon) \(targetSpace.name)" + (key.isEmpty ? "" : "   \(key)")
+        expandButton.toolTip = "Turn this into a full tab in \(targetSpace.name)"
+        spaceChooser.isHidden = Store.normal.spaces.count < 2
 
-        window.title = isPrivate ? "Private Window" : (page.webView.title?.nonEmpty ?? "Birch")
+        window.title = page.webView.title?.nonEmpty ?? "Aureo"
         if address.currentEditor() == nil {
             address.stringValue = Site.display(page.webView.url?.host) ?? ""
         }
@@ -194,7 +181,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSTextFi
 
     private func showSpaceMenu() {
         let m = NSMenu()
-        for sp in Store.shared.spaces {
+        for sp in Store.normal.spaces {
             m.addItem(ActionMenuItem("\(sp.icon)  \(sp.name)", checked: sp === targetSpace) { [weak self] in
                 self?.targetSpace = sp
                 self?.refresh()
@@ -229,15 +216,15 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSTextFi
 
     /// Moves the live page into the main window as a full tab, keeping its state.
     func expand() {
-        guard !expanded, !isPrivate else { return }
+        guard !expanded else { return }
         if page.webView.url == nil { return }
         expanded = true
         findBar.close(refocus: false)
         page.onChange = nil
         page.webView.appearance = nil
-        let space = Store.shared.space(id: targetSpace.id) ?? Store.shared.currentSpace
-        AppDelegate.shared.showMainWindow()
-        Store.shared.newTab(url: page.displayURL ?? "", title: page.webView.title ?? "", in: space, page: page)
+        AppDelegate.shared.showNormalWindow()
+        let space = Store.normal.space(id: targetSpace.id) ?? Store.normal.currentSpace
+        Store.normal.newTab(url: page.displayURL ?? "", title: page.webView.title ?? "", in: space, page: page)
         close()
     }
 

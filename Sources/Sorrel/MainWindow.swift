@@ -343,6 +343,17 @@ final class SorrelWindow: NSWindow {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 
+    /// SORREL_OFFSCREEN=1 in a quiet test run keeps the windows off every monitor (AGENTS.md, desktop testing).
+    /// Off by default: a pop-over's place and some animations depend on a real screen.
+    private static let parked = isQuietTest && ProcessInfo.processInfo.environment["SORREL_OFFSCREEN"] != nil
+    private func parkIfTesting() { if Self.parked { super.setFrameOrigin(NSPoint(x: -30_000, y: -30_000)) } }
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        Self.parked ? frameRect : super.constrainFrameRect(frameRect, to: screen)
+    }
+    override func orderFront(_ sender: Any?) { parkIfTesting(); super.orderFront(sender) }
+    override func orderBack(_ sender: Any?) { parkIfTesting(); super.orderBack(sender) }
+    override func makeKeyAndOrderFront(_ sender: Any?) { parkIfTesting(); super.makeKeyAndOrderFront(sender) }
+
     /// While set, web pages cannot pull keyboard focus away from this view.
     /// (A page that is still loading can otherwise grab focus back from the command bar.)
     weak var focusHolder: NSView?
@@ -396,6 +407,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private var clickMonitor: Any?
     private let margin: CGFloat = 8
 
+    /// A private window's title never names the page: titles show in the Window menu and Mission Control.
+    private static let privateTitle = "Private Window"
+
     let store: Store
     lazy var extensionWindow = ExtensionWindow(controller: self)
     private var width: CGFloat { CGFloat(store.sidebarWidth) }
@@ -409,7 +423,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         super.init(window: w)
         w.titlebarAppearsTransparent = true
         w.titleVisibility = .hidden
-        w.title = "Birch"
+        w.title = "Aureo"
         // An empty toolbar gives the window buttons a taller, roomier strip.
         let toolbar = NSToolbar(identifier: "main")
         toolbar.showsBaselineSeparator = false
@@ -421,7 +435,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         w.isReleasedWhenClosed = false
         w.delegate = self
         w.center()
-        w.setFrameAutosaveName("SorrelWindow-" + store.windowID.uuidString)
+        if store.isPrivate {
+            // Leaves no trace: no saved frame, and macOS doesn't bring it back.
+            w.isRestorable = false
+            w.title = Self.privateTitle
+        } else {
+            w.setFrameAutosaveName("SorrelWindow-" + store.windowID.uuidString)
+        }
         build()
         tabSwitcher.attach(to: root)
         store.onTabCycleChanged = { [weak self] tabs in
@@ -544,7 +564,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     func showSelected() {
         guard let item = store.selected else {
             card.show(nil)
-            window?.title = "Birch"
+            window?.title = store.isPrivate ? Self.privateTitle : "Aureo"
             return
         }
         let page = Engine.shared.ensurePage(for: item)
@@ -555,7 +575,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         } else {
             card.show(page.webView)
         }
-        window?.title = item.displayTitle
+        window?.title = store.isPrivate ? Self.privateTitle : item.displayTitle
         // Typing in the find bar keeps the keyboard when the sidebar or a title refreshes the content.
         if commandBar.isHidden, !card.findBar.hasFocus, window?.firstResponder !== page.webView {
             window?.makeFirstResponder(page.webView)
@@ -679,7 +699,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     func showPeek(_ url: URL, profileID: UUID?) {
         dismissPeek(refocus: false, animated: false)
-        let page = Engine.shared.makePage(profileID: profileID)
+        let page = Engine.shared.makePage(profileID: profileID, isPrivate: store.isPrivate, privateData: store.privateData)
         Engine.shared.load(url.absoluteString, in: page)
         let overlay = PeekOverlay(page: page, cornerRadius: card.layer?.cornerRadius ?? 8)
         overlay.onClose = { [weak self] in self?.dismissPeek() }

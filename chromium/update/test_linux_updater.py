@@ -323,7 +323,7 @@ class SignedPackageTests(SignedFixture):
         version = version or descriptor["version"]
         control.write_text(
             f"Package: {package}\nVersion: {version}\nArchitecture: {architecture}\n"
-            "Maintainer: Birch Test <test@example.org>\nDescription: Offline updater fixture\n"
+            "Maintainer: Aureo Test <test@example.org>\nDescription: Offline updater fixture\n"
         )
         metadata = tree / "opt" / "birch-chromium-test" / "update-config.json"
         metadata.parent.mkdir(parents=True, exist_ok=True)

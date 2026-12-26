@@ -612,20 +612,21 @@ extension MainWindowController {
         step(0.6) {
             check("other page no matches", bar.statusText == "No matches")
             bar.close()
-            let mini = MiniWindowController.present(url: nil, isPrivate: true)
-            mini.page.webView.loadHTMLString(pageA, baseURL: URL(string: "https://find-private.test/"))
+            let priv = AppDelegate.shared.newPrivateWindow(url: URL(string: "about:blank"), present: false)
+            guard let page = priv.store.selected?.page else { check("private page", false); return }
+            page.webView.loadHTMLString(pageA, baseURL: URL(string: "https://find-private.test/"))
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                let mb = mini.findBar
-                mb.open(for: mini.page.webView)
+                let mb = priv.card.findBar
+                mb.open(for: page.webView)
                 mb.debugType("apple")
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
                     check("private window count", mb.statusText == "1 of 5")
-                    check("private store kept", !mini.page.webView.configuration.websiteDataStore.isPersistent)
+                    check("private store kept", !page.webView.configuration.websiteDataStore.isPersistent)
                     if let host = mb.superview {
                         host.layoutSubtreeIfNeeded()
                         check("private bottom", abs(mb.frame.minY - FindBar.bottomInset) < 1 && abs(mb.frame.midX - host.bounds.midX) < 1)
                     }
-                    mini.close()
+                    priv.close()
                     check("private closed", !mb.isOpen)
                 }
             }

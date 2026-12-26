@@ -1,4 +1,4 @@
-// A Birch window (CEF Views, Alloy style): the HTML sidebar (UI host page
+// An Aureo window (CEF Views, Alloy style): the HTML sidebar (UI host page
 // "sidebar": nav buttons, address box, the current space's tabs) beside the
 // page card, inset in the space's colour. It keeps the live pages of
 // its tabs by item id, creates them when a tab is first selected, and turns
@@ -197,7 +197,7 @@ class MainWindow : public CefWindowDelegate,
 
   // A new tab with |url| at the top of the current space. Returns its id.
   std::string NewTab(const std::string& url, bool foreground);
-  // A live page (a preview expanding, a mini window's "Open in Birch")
+  // A live page (a preview expanding, a mini window's "Open in Aureo")
   // becomes a new selected tab at the top of the current space; the page
   // keeps running. Returns the tab's id ("" when the window is closing).
   std::string AdoptPage(std::unique_ptr<engine::Page> page, const std::string& url,
@@ -252,7 +252,7 @@ class MainWindow : public CefWindowDelegate,
   // (with a toast saying why) when refused.
   bool MakeSplitOf(const std::string& base, const std::string& other,
                    bool other_first = false, std::optional<bool> stacked = std::nullopt);
-  // Ctrl+Shift+=: the command bar picks a tab (or an address) to open beside
+  // Alt+=: the command bar picks a tab (or an address) to open beside
   // the selected tab.
   void OpenSplitPick();
   void SplitBesideNewTab(const std::string& url);
@@ -318,6 +318,7 @@ class MainWindow : public CefWindowDelegate,
     CardRect(&card);
     return CefPoint(sidebar_overlay_ ? sidebar_overlay_->GetBounds().width : -1, card.x);
   }
+  bool SidebarGlidingForTest() const { return sidebar_docking_; }
   double BackdropMixForTest() const { return backdrop_ ? backdrop_->mix_for_test() : 1; }
   bool BarOverlayVisibleForTest() const { return bar_overlay_ && bar_overlay_->IsVisible(); }
   CefSize PeekPageSizeForTest() const {
@@ -554,6 +555,8 @@ class MainWindow : public CefWindowDelegate,
   void ShowPage(const std::string& item_id);
   // Split view (ui/split/split_window.cc).
   void EnsurePage(const std::string& item_id);
+  // Starts a tab's page without showing it (a link opened in the background).
+  void LoadInBackground(const std::string& item_id);
   void LayoutPanes();
   void NoteFocusRequest(const std::string& item_id);
   void RetirePage(const std::string& item_id);
@@ -795,6 +798,7 @@ class MainWindow : public CefWindowDelegate,
  private:
   std::string ask_tab_, ask_id_;  // the tab asking, the question showing
   bool ask_open_ = false;         // keeps a hidden sidebar out while it shows
+  bool ask_has_keyboard_ = false; // the card took it from the page; give it back
   std::string pending_forget_site_;  // site offered in the Forget This Site dialog
   int64_t sidebar_outside_since_ = 0;
   std::map<std::string, Live> pages_;

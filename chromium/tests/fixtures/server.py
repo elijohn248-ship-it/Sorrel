@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local fixture server for the Birch Chromium edition tests (from the wave-1
+"""Local fixture server for the Aureo Chromium edition tests (from the wave-1
 CEF prototype).
 
 Serves fixtures/pages, dynamic storage/download/ad-test responses and the

@@ -164,7 +164,7 @@ class Store {
   std::optional<std::string> NeighbourAfterClose(const std::string& space_id,
                                                  const std::string& item_id) const;
   // A committed navigation or a new title. Bundled pages are saved under
-  // their current birch:// name.
+  // their current aureo:// name.
   void UpdatePage(const std::string& item_id,
                   const std::optional<std::string>& url,
                   const std::optional<std::string>& title);

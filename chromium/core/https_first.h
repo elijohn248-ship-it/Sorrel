@@ -1,4 +1,4 @@
-// HTTPS-first and tracking-parameter removal: which addresses Birch upgrades
+// HTTPS-first and tracking-parameter removal: which addresses Aureo upgrades
 // or cleans before loading them. Engine-free. Spec:
 // spec/address-and-search.md ▸ "HTTPS-first" and "URL cleaning"; fixtures:
 // spec/fixtures/https-first.json and url-cleaner.json. The engine applies
@@ -30,7 +30,7 @@ std::optional<UrlParts> ParseUrlParts(const std::string& url);
 // .example .invalid); not an IPv6 or all-digits-and-dots IPv4 literal.
 bool CanUpgradeHost(const std::string& url);
 
-// The https:// address Birch tries instead of |url|, or nullopt when |url|
+// The https:// address Aureo tries instead of |url|, or nullopt when |url|
 // isn't http:// or can't be upgraded. Same URL with the scheme changed and an
 // explicit ":80" removed.
 std::optional<std::string> HttpsUpgrade(const std::string& url);

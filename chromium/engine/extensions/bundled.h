@@ -1,9 +1,9 @@
-// Extensions Birch ships: uBlock Origin Lite, the built-in ad and tracker
+// Extensions Aureo ships: uBlock Origin Lite, the built-in ad and tracker
 // blocker (spec S7: blocking is on by default). The official Chromium build,
 // pinned in chromium/deps.json and unpacked unmodified by
 // tools/fetch_deps.py, is copied beside the executable as extensions/ubol at
 // build time, copied into the profile (BundledBlockerDir) and loaded from
-// there at every start. It updates only with Birch (a new pin), so no
+// there at every start. It updates only with Aureo (a new pin), so no
 // extension update check reaches the network.
 #ifndef BIRCH_ENGINE_EXTENSIONS_BUNDLED_H_
 #define BIRCH_ENGINE_EXTENSIONS_BUNDLED_H_
@@ -18,14 +18,14 @@ namespace birch::engine::extensions {
 // The folder uBOL is loaded from: <profile>/extensions/ubol, a copy of
 // <executable dir>/extensions/ubol made because Chromium writes beside an
 // unpacked extension (the installed copy may be read-only). The installed
-// folder when the copy can't be made; "" when Birch ships none.
+// folder when the copy can't be made; "" when Aureo ships none.
 std::string BundledBlockerDir();
 
 // Browser process only: adds the bundled blocker to --load-extension, keeping
 // any test fixture already listed there. Logs whether it was found.
 void AddBundledExtensions(CefRefPtr<CefCommandLine> command_line);
 
-// Birch's built-in list (core/block_list.h) for contexts uBOL doesn't run
+// Aureo's built-in list (core/block_list.h) for contexts uBOL doesn't run
 // in. Prepare: UI thread, once, before the first such page is created
 // (reads uBOL's default rule files). The handler (IO thread) cancels
 // subresource requests whose host is on the list; top-level pages load, as

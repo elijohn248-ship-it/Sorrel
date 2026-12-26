@@ -267,7 +267,7 @@ def wait_marker(proc, log, marker, timeout=60):
 
 
 def test_channel():
-    """The UI host's channel: only Birch's own UI pages reach the app."""
+    """The UI host's channel: only Aureo's own UI pages reach the app."""
     shot = os.path.abspath(os.path.join(A.out, f"sidebar-channel-{A.platform}.png"))
     pshot = os.path.abspath(os.path.join(A.out, f"sidebar-private-{A.platform}.png"))
 
@@ -290,7 +290,7 @@ def test_channel():
                   marker="channel: hold", during=shots, scratch=scratch, home=home)
     ev = check_lines(run) + grep(run, "channel:") + grep(run, "ui:") + [
         f"screenshots: {run['during']}", f"exit={run['exit']} clean={run['clean_exit']}"]
-    record("channel: only Birch's UI pages reach the app; UI pages locked; "
+    record("channel: only Aureo's UI pages reach the app; UI pages locked; "
            "separate renderer processes", "PASS" if passed(run) else "FAIL", ev)
 
 
@@ -649,7 +649,7 @@ def test_blocking():
     """Bundled uBlock Origin Lite (privacy_hooks.cc ▸ blocking): the ad and
     tracker hosts are never requested; ordinary requests are. The shipped
     extension folder is read-only here, as the .deb installs it under /opt:
-    Chromium indexes uBOL's rules into Birch's copy in the profile and never
+    Chromium indexes uBOL's rules into Aureo's copy in the profile and never
     writes beside the executable."""
     before = len(server_requests())
     hosts = ("ad.doubleclick.net", "www.google-analytics.com")
@@ -761,7 +761,7 @@ def test_library():
     """History, the downloads list and the Library (library_hooks.cc, prompt 8
     part 1): visits, the History and Downloads sections driven through their
     own buttons, a download in progress, private windows leaving nothing, and
-    Clear Browsing Data by range. From outside, after Birch quit: history.json
+    Clear Browsing Data by range. From outside, after Aureo quit: history.json
     and downloads.json decode, hold the last normal visit and download, and
     name nothing from the private window; the Downloads folder holds the
     expected files; and the fixture server saw the private pages (so the
@@ -785,7 +785,7 @@ def test_library():
         hist_ok = (isinstance(history, list) and len(history) == 1
                    and set(history[0]) == {"url", "title", "visits", "last"}
                    and history[0]["url"].endswith("/page2.html")
-                   and history[0]["title"] == "Birch fixture page 2")
+                   and history[0]["title"] == "Aureo fixture page 2")
         ev.append(f"history.json after quit: {[(h['url'].split('/')[-1], h['visits']) for h in history]}")
     except (OSError, ValueError, KeyError, TypeError) as e:
         ev.append(f"history.json unreadable after quit: {e!r}")
@@ -811,6 +811,24 @@ def test_library():
           and all(f in files for f in expected) and not any("cancel" in f for f in files))
     record("history, downloads list and Library (visits, sections, progress, private, clear by range)",
            "PASS" if ok else "FAIL", ev)
+
+
+def test_everyday():
+    """Background tabs, the row menu, the download ring, notices, long file
+    names, zoom keys, a page's dialogs by keyboard and Ctrl+N in a private
+    window (everyday_hooks.cc), with real key presses. The saved file is also
+    looked at from outside."""
+    scratch, home = new_home()
+    downloads = os.path.join(scratch, "Downloads")
+    run = run_app("everyday", {"BIRCH_TEST": "everyday", "BIRCH_DOWNLOADS": downloads},
+                  200, home=home, scratch=scratch, marker="everyday: press ctrl+KP_0",
+                  during=lambda _p: subprocess.run(["xdotool", "key", "ctrl+KP_0"], timeout=5).returncode)
+    files = sorted(os.listdir(downloads)) if os.path.isdir(downloads) else []
+    ok = passed(run) and len(files) == 1 and files[0].endswith(".tar.gz") and len(files[0]) == 200
+    record("everyday: background tabs, menus, notices, file names, zoom and dialog keys, Ctrl+N",
+           "PASS" if ok else "FAIL",
+           check_lines(run) + [f"files in the scratch Downloads folder: {[(f[:8], f[-10:], len(f)) for f in files]}",
+                               f"exit={run['exit']} clean={run['clean_exit']}"])
 
 
 def test_downloadfx():
@@ -841,11 +859,11 @@ def test_downloadfx():
 
 def test_peek():
     """Peek, mini windows, private Ctrl-click and History row opening
-    (peek_hooks.cc, prompt 8 part 2). Birch is started with the address of a
+    (peek_hooks.cc, prompt 8 part 2). Aureo is started with the address of a
     page as an argument (a link from another app: a mini window), and the
     harness starts it a second time with another address once the scenario
-    says it is ready (CEF forwards it to the running Birch). From outside,
-    after Birch quit: nothing a private window's preview loaded is on disk
+    says it is ready (CEF forwards it to the running Aureo). From outside,
+    after Aureo quit: nothing a private window's preview loaded is on disk
     (host name, cookie and storage markers), while the same markers from a
     normal window's preview are (so the scan works), and the fixture server
     saw the private preview's page (so its absence is not because it never
@@ -874,7 +892,7 @@ def test_peek():
         except subprocess.TimeoutExpired:
             return "timeout"
 
-    # CEF's "another Birch has this profile; your command line was passed on"
+    # CEF's "another Aureo has this profile; your command line was passed on"
     # exit code (ProcessSingleton NORMAL_EXIT_PROCESS_NOTIFIED) is 24.
 
     shot = os.path.join(A.out, f"peek-{A.platform}.png")
@@ -940,7 +958,7 @@ def test_popup():
     """Sign-in pop-ups (popup_hooks.cc, prompt 8): a click's window.open with
     window features is a real pop-up window that keeps its opener, posts back
     and closes itself; no features is a tab; no gesture is blocked; a private
-    window's pop-up is private. From outside, after Birch quit: nothing of
+    window's pop-up is private. From outside, after Aureo quit: nothing of
     the private pop-up's storage is on disk is not asserted here (the Peek
     test scans for private markers); the app must exit cleanly with a pop-up
     still open."""
@@ -955,7 +973,7 @@ def test_favicons():
     """Site icons (favicon_hooks.cc): a normal page's icon is fetched, saved
     and drawn; a cross-origin icon redirect is refused; a private window
     fetches and shows none; clearing the cache removes saved icons. From
-    outside, after Birch quit: no file in the profile names the private-only
+    outside, after Aureo quit: no file in the profile names the private-only
     host and the favicons folder holds only the normal page's icon."""
     scratch, home = new_home()
     run = run_app("favicons", {"BIRCH_TEST": "favicons", "BIRCH_PERSIST": "1"}, 180,
@@ -989,7 +1007,7 @@ def test_find():
     Shift forms step, a query full of quotes and backticks stays data, Esc and
     Done give the keyboard back, another address or tab or a split coming
     apart closes it, the bar follows the focused split pane, and private,
-    mini and pop-up windows have their own. From outside, after Birch quit:
+    mini and pop-up windows have their own. From outside, after Aureo quit:
     the typed queries are nowhere in the scratch folder."""
     scratch, home = new_home()
     shot = os.path.join(A.out, f"find-{A.platform}.png")
@@ -1010,7 +1028,7 @@ def test_import():
     (tests/fixtures/import: an Arc StorableSidebar.json, a Chromium config
     folder with two profiles, a bookmarks HTML). The picked file comes from
     BIRCH_IMPORT_PICK (one path per dialog, test runs only), the installed
-    browsers from BIRCH_IMPORT_ROOT. From outside, after Birch quit: state.json
+    browsers from BIRCH_IMPORT_ROOT. From outside, after Aureo quit: state.json
     holds the imported spaces, folders, split, favorites exactly once, and the
     log holds counts only (no fixture title, address or path)."""
     fx = os.path.abspath(os.path.join(FIXTURES, "import"))
@@ -1062,7 +1080,7 @@ def test_import():
 
 def test_settings():
     """The Settings window (settings_hooks.cc, cx-peek-split-library): the
-    page is driven through its own DOM handlers. From outside: after Birch
+    page is driven through its own DOM handlers. From outside: after Aureo
     quit, settings.json is a strict file holding exactly the existing fields,
     keybindings.json holds the remap, the fixture server saw the plain http
     page on the upgradable name only while HTTPS-first was off, and a second
@@ -1377,7 +1395,7 @@ def test_sitecontrols():
     with Forget This Site (sitecontrols_hooks.cc), clicked through the page's
     own buttons. Two launches: a private window, the normal window (uBlock
     Origin Lite stays on) and the card; then a separate-login space, where the
-    saved setting reaches Birch's built-in list. From the server's side: the ad
+    saved setting reaches Aureo's built-in list. From the server's side: the ad
     host was reached only while blocking was off for the page's own site (
     in the private window twice, once in the space); never from another site, after turning it back on, or
     from the normal window."""
@@ -1642,7 +1660,7 @@ def test_handoff():
 
 def test_sandbox():
     inspect = (lambda _p: inspect_windows(A.app)) if A.platform == "windows" else inspect_linux
-    # Launched WITH sandbox-disabling switches: Birch must strip them (or
+    # Launched WITH sandbox-disabling switches: Aureo must strip them (or
     # refuse to start) and every renderer must still be sandboxed.
     bad = ["--no-sandbox", "--disable-gpu-sandbox", "--single-process"]
     run = run_app("sandbox", {"BIRCH_TEST": "sandbox", "BIRCH_HOLD": "20"}, 160,
@@ -1689,8 +1707,41 @@ def test_zip():
         f"top-level files: {sorted(os.listdir(os.path.dirname(app)))[:40]}",
         f"exit={run['exit']} clean={run['clean_exit']}"]
     ok = passed(run) and groups == [1] and any(line.endswith("added") for line in acl)
-    record("Windows zip: unpacked fresh, runs, loads pages, Birch icon",
+    record("Windows zip: unpacked fresh, runs, loads pages, Aureo icon",
            "PASS" if ok else "FAIL", ev)
+
+
+def test_suspects():
+    """Open suspicions (suspects_hooks.cc, BUGS.md): every check states the
+    wanted behaviour, so this fails while a bug is open. Runs only when named."""
+    scratch, home = new_home()
+    downloads = os.path.join(scratch, "Downloads")
+    run = run_app("suspects", {"BIRCH_TEST": "suspects", "BIRCH_DOWNLOADS": downloads},
+                  240, home=home, scratch=scratch)
+    files = {f: os.path.getsize(os.path.join(downloads, f))
+             for f in (sorted(os.listdir(downloads)) if os.path.isdir(downloads) else [])}
+    saved = [n for n in files if n.startswith(("same", "slow"))]
+    record("suspects: media sleep, crash reload, last tab, focused window, same-name downloads",
+           "PASS" if passed(run) and len(saved) == 4 else "FAIL",
+           check_lines(run) + grep(run, "suspects: note") + grep(run, "download:") + grep(run, "asks:")
+           + [f"files: {files}", f"exit={run['exit']} clean={run['clean_exit']}"])
+    os.remove(os.path.join(scratch, "app.log"))  # the next launch appends to it
+    again = run_app("suspectsrestore", {"BIRCH_TEST": "suspectsrestore"}, 90, home=home, scratch=scratch)
+    record("suspects: relaunch gives the focus back to the window that had it",
+           "PASS" if passed(again) else "FAIL", check_lines(again))
+
+    scratch, home = new_home()
+    with open(os.path.join(home, "history.json"), "w") as f:
+        f.write('{"broken history": ')
+    run = run_app("suspectsprivate", {"BIRCH_TEST": "suspectsprivate"}, 90, home=home, scratch=scratch)
+    with open(os.path.join(home, "history.json")) as f:
+        now = f.read(200)
+    kept = [f for f in os.listdir(home) if f.startswith("history.") and f != "history.json"]
+    record("suspects: an unreadable history.json is kept aside", "PASS" if kept else "FAIL",
+           grep(run, "library:") + [f"history.json now: {now!r}", f"copies: {kept}"])
+    record("suspects: closing the last normal window leaves private windows open",
+           "FAIL" if any(line.startswith("app: shutdown (last window closed)") for line in run["lines"]) else "PASS",
+           grep(run, "suspects:") + grep(run, "app:"))
 
 
 def main():
@@ -1752,6 +1803,8 @@ def main():
             test_clear()
         if want("library"):
             test_library()
+        if want("everyday"):
+            test_everyday()
         if want("downloadfx"):
             test_downloadfx()
         if want("peek"):
@@ -1786,12 +1839,14 @@ def main():
             test_sandbox()
         if want("zip"):
             test_zip()
+        if "suspects" in only:
+            test_suspects()
     finally:
         server.terminate()
     with open(os.path.join(A.out, "results.json"), "w") as f:
         json.dump(RESULTS, f, indent=1)
     with open(os.path.join(A.out, "summary.md"), "w", encoding="utf-8") as f:
-        f.write(f"# Birch (Chromium) app tests on {A.platform}\n\n")
+        f.write(f"# Aureo (Chromium) app tests on {A.platform}\n\n")
         for name, r in RESULTS.items():
             f.write(f"## {name}: {r['status']}\n\n")
             for e in r["evidence"]:

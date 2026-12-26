@@ -1,4 +1,4 @@
-# Birch, Chromium edition (wave 3, prompt 7: privacy, blocking and extensions; adapted from cx-spaces-sidebar.yml). Builds chromium/ on
+# Aureo, Chromium edition (wave 3, prompt 7: privacy, blocking and extensions; adapted from cx-spaces-sidebar.yml). Builds chromium/ on
 # Windows x64 and Linux x64 (Ubuntu 24.04, the owner's Zorin OS 18.1 base) against the pinned CEF distribution, runs core's
 # spec-fixture tests and the app tests against local fixtures, and uploads a
 # Windows zip and a Zorin/Ubuntu test .deb as CI artifacts (not a
@@ -52,7 +52,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           "build: seconds=$([int]$t.TotalSeconds)"
           $own = Select-String -Path build.log -Pattern 'chromium[\\/](core|engine|ui|platform|app|tests)[\\/].*warning' | Measure-Object
-          "build: warnings in Birch's own code: $($own.Count)"
+          "build: warnings in Aureo's own code: $($own.Count)"
           "build: warning lines anywhere (CEF wrapper included): $((Select-String -Path build.log -Pattern ': warning ' | Measure-Object).Count)"
           if ($own.Count -ne 0) { exit 1 }
           Get-ChildItem out/Release | Select-Object Name,Length | Format-Table -AutoSize
@@ -71,12 +71,12 @@ jobs:
           out/Release/birch_sidebar_store_tests.exe | Tee-Object -FilePath sidebar-store-windows.txt | Select-String -Pattern 'passed|FAIL'
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Package the Windows zip
-        run: python -I chromium/tools/package_windows.py out/Release stage Birch-Chromium-windows-x64.zip
+        run: python -I chromium/tools/package_windows.py out/Release stage Aureo-Chromium-windows-x64.zip
       - name: App tests
-        run: python -I chromium/tests/harness/run_tests.py --app out/Release/birch.exe --platform windows --out results --zip Birch-Chromium-windows-x64.zip
+        run: python -I chromium/tests/harness/run_tests.py --app out/Release/birch.exe --platform windows --out results --zip Aureo-Chromium-windows-x64.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Birch (Chromium) for Windows
+          name: Aureo (Chromium) for Windows
           path: stage
           retention-days: 30
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -125,7 +125,7 @@ jobs:
           test ${PIPESTATUS[0]} -eq 0
           echo "build: seconds=$(( $(date +%s) - start ))"
           own=$(grep -cE 'chromium/(core|engine|ui|platform|app|tests)/.*warning' build.log || true)
-          echo "build: warnings in Birch's own code: $own"
+          echo "build: warnings in Aureo's own code: $own"
           echo "build: warning lines anywhere (CEF wrapper included): $(grep -c 'warning:' build.log || true)"
           test "$own" -eq 0
           ls -la out/Release
@@ -172,7 +172,7 @@ jobs:
           xvfb-run -a -s "-screen 0 1440x900x24" python3 -I chromium/tests/harness/run_tests.py --app linux-unpacked/opt/birch-chromium-test/birch --platform linux --out results
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Birch Chromium Test for Zorin and Ubuntu
+          name: Aureo Chromium Test for Zorin and Ubuntu
           path: dist-linux
           retention-days: 30
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
