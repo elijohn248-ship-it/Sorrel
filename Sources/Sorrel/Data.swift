@@ -7,7 +7,58 @@ final class FaviconStore {
     static let shared = FaviconStore()
     private var memory: [String: NSImage] = [:]
     private var missing: Set<String> = []
-    private let session = URLSession(configuration: .ephemeral)
+    private static let maxBytes = 512 * 1024
+
+    /// Bounded, cookie-less fetcher that aborts oversized or non-image favicon responses before decoding.
+    private final class BoundedFetcher: NSObject, URLSessionDataDelegate {
+        private var buffer = Data()
+        private var done: ((Data?) -> Void)?
+        private var session: URLSession?
+
+        func start(_ request: URLRequest, completion: @escaping (Data?) -> Void) {
+            done = completion
+            let s = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)
+            session = s
+            s.dataTask(with: request).resume()
+        }
+
+        private func finish(_ data: Data?) {
+            let cb = done
+            done = nil
+            session?.invalidateAndCancel()
+            session = nil
+            cb?(data)
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
+                        didReceive response: URLResponse,
+                        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+                completionHandler(.cancel); finish(nil); return
+            }
+            if response.expectedContentLength > Int64(FaviconStore.maxBytes) {
+                completionHandler(.cancel); finish(nil); return
+            }
+            if let mime = response.mimeType?.lowercased(), !mime.isEmpty,
+               !mime.hasPrefix("image/"), mime != "application/octet-stream" {
+                completionHandler(.cancel); finish(nil); return
+            }
+            completionHandler(.allow)
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            if buffer.count + data.count > FaviconStore.maxBytes {
+                dataTask.cancel()
+                finish(nil)
+                return
+            }
+            buffer.append(data)
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            finish(error == nil && !buffer.isEmpty ? buffer : nil)
+        }
+    }
 
     private func file(for host: String) -> URL {
         let safe = host.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_")
@@ -73,10 +124,11 @@ final class FaviconStore {
         webView.evaluateJavaScript(Self.script) { [weak self] result, _ in
             guard let self else { return }
             let info = result as? [String: Any]
-            // Encrypted addresses only, fetched under the same browser identity as the page,
-            // so the icon request doesn't announce "Sorrel" or travel in the clear.
+            // Encrypted same-site addresses only, fetched under the same browser identity as the page,
+            // so the icon request doesn't announce "Sorrel", travel in the clear, or contact third-party
+            // trackers outside WebKit's content blocker.
             let candidates = ((info?["icons"] as? [Any]) ?? []).compactMap { $0 as? String }.compactMap { URL(string: $0) }
-                .filter { $0.scheme == "https" }
+                .filter { $0.scheme == "https" && Site.same(host, $0.host) }
             self.download(candidates[...], host: host, userAgent: info?["ua"] as? String, completion: completion)
         }
     }
@@ -87,9 +139,8 @@ final class FaviconStore {
         req.httpShouldHandleCookies = false
         if let userAgent { req.setValue(userAgent, forHTTPHeaderField: "User-Agent") }
         req.setValue("image/*", forHTTPHeaderField: "Accept")
-        session.dataTask(with: req) { [weak self] data, response, _ in
-            let ok = (response as? HTTPURLResponse).map { $0.statusCode == 200 } ?? false
-            let img = (ok ? data : nil).flatMap { NSImage(data: $0) }
+        BoundedFetcher().start(req) { [weak self] data in
+            let img = data.flatMap { NSImage(data: $0) }
             DispatchQueue.main.async {
                 guard let self else { return }
                 if let img, img.size.width > 0, let data {
@@ -101,7 +152,7 @@ final class FaviconStore {
                     self.download(urls.dropFirst(), host: host, userAgent: userAgent, completion: completion)
                 }
             }
-        }.resume()
+        }
     }
 }
 
@@ -131,6 +182,21 @@ final class History {
         if let data = try? Data(contentsOf: Paths.history),
            let list = try? dec.decode([Entry].self, from: data) {
             for e in list { entries[e.url] = e }
+        } else {
+            Paths.keepUnreadable(Paths.history)
+        }
+    }
+
+    /// Copies kept of an unreadable history file hold browsing history too, so clearing history removes them.
+    /// `before`: only the copies made before then (the automatic "remove history after…" rule).
+    private func forgetUnreadableCopies(before date: Date = .distantFuture) {
+        let fm = FileManager.default
+        for file in (try? fm.contentsOfDirectory(at: Paths.support, includingPropertiesForKeys: nil)) ?? [] {
+            let name = file.deletingPathExtension().lastPathComponent
+            guard file.pathExtension == "json", name.hasPrefix("history.unreadable-"),
+                  let made = TimeInterval(name.dropFirst("history.unreadable-".count)),
+                  Date(timeIntervalSince1970: made) < date else { continue }
+            try? fm.removeItem(at: file)
         }
     }
 
@@ -159,6 +225,7 @@ final class History {
 
     func clear() {
         entries = [:]
+        forgetUnreadableCopies()
         saveNow()
         changed()
     }
@@ -172,6 +239,7 @@ final class History {
     func remove(since date: Date) -> Int {
         let before = entries.count
         entries = entries.filter { $0.value.last < date }
+        forgetUnreadableCopies()
         return finishRemoving(before)
     }
 
@@ -180,6 +248,7 @@ final class History {
     func remove(olderThan date: Date) -> Int {
         let before = entries.count
         entries = entries.filter { $0.value.last >= date }
+        forgetUnreadableCopies(before: date)
         return finishRemoving(before)
     }
 
@@ -187,6 +256,7 @@ final class History {
     func remove(url: String) {
         let before = entries.count
         entries[url] = nil
+        forgetUnreadableCopies()
         finishRemoving(before)
     }
 
@@ -195,6 +265,7 @@ final class History {
     func remove(site: String) -> Int {
         let before = entries.count
         entries = entries.filter { Site.key(URL(string: $0.key)?.host) != site }
+        forgetUnreadableCopies()
         return finishRemoving(before)
     }
 
@@ -426,7 +497,7 @@ enum Resolver {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !text.contains(" ") else { return nil }
         let lower = text.lowercased()
-        for scheme in ["http://", "https://", "file://", "birch://", "sorrel://", "about:"] where lower.hasPrefix(scheme) {
+        for scheme in ["http://", "https://", "file://", "aureo://", "birch://", "sorrel://", "about:"] where lower.hasPrefix(scheme) {
             return URL(string: text)
         }
         if lower.hasPrefix("localhost") || lower.range(of: #"^\d{1,3}(\.\d{1,3}){3}(:\d+)?(/.*)?$"#, options: .regularExpression) != nil {

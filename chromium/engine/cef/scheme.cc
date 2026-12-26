@@ -1,4 +1,4 @@
-// birch:// pages: Birch's own welcome and error pages. Fixed HTML; nothing
+// aureo:// pages: Aureo's own welcome and error pages. Fixed HTML; nothing
 // from a web page is ever placed into them (error pages carry only a reason
 // word and a number, both re-checked here).
 #include <algorithm>
@@ -27,9 +27,9 @@ const char kStyle[] =
 
 std::string WelcomePage() {
   return std::string("<!doctype html><meta charset=utf-8>"
-                     "<title>Welcome to Birch</title>") +
+                     "<title>Welcome to Aureo</title>") +
          kStyle +
-         "<main><h1>Welcome to Birch</h1>"
+         "<main><h1>Welcome to Aureo</h1>"
          "<p>Search or enter an address at the top of the sidebar. "
          "Use Ctrl+T for a new tab, Ctrl+S to toggle sidebar auto-hide, "
          "and Ctrl+Shift+N for a private window.</p>"
@@ -39,9 +39,9 @@ std::string WelcomePage() {
 }
 
 std::string ErrorPage(const std::string& reason, const std::string& code) {
-  std::string what = "Birch couldn't open this page.";
+  std::string what = "Aureo couldn't open this page.";
   if (reason == "cert") {
-    what = "This site's security certificate isn't valid, so Birch didn't "
+    what = "This site's security certificate isn't valid, so Aureo didn't "
            "open it.";
   } else if (reason == "crash") {
     what = "This page stopped working. Reload to try again.";
@@ -55,7 +55,7 @@ std::string ErrorPage(const std::string& reason, const std::string& code) {
 
 // HTTPS-first's "not secure" page (spec/address-and-search.md ▸ HTTPS-first).
 // |host| is already limited to [a-z0-9.-] and |nonce| to [a-f0-9-], so both
-// are plain text in the HTML. Its two links are birch:// addresses, which web
+// are plain text in the HTML. Its two links are aureo:// addresses, which web
 // pages can never navigate to (the scheme is display-isolated); the page's
 // client acts on them only while this exact warning is the page showing
 // (engine/cef/page.cc). No script runs here.
@@ -75,12 +75,12 @@ std::string InsecurePage(const std::string& host, const std::string& nonce) {
          "<body data-birch-insecure='" + host + "'><main>"
          "<div class=lock aria-hidden=true>&#x1F513;</div>"
          "<h1>" + shown + " doesn't offer a secure connection</h1>"
-         "<p>Birch tried to open this site over HTTPS, but it didn't answer "
+         "<p>Aureo tried to open this site over HTTPS, but it didn't answer "
          "securely. If you continue, what you send and see on it can be read "
          "or changed by others on the network.</p>"
          "<div class=actions>"
-         "<a id=back href='birch://insecure/back?n=" + nonce + "'>Go Back</a>"
-         "<a id=continue href='birch://insecure/continue?n=" + nonce +
+         "<a id=back href='aureo://insecure/back?n=" + nonce + "'>Go Back</a>"
+         "<a id=continue href='aureo://insecure/continue?n=" + nonce +
          "'>Continue to " + shown + "</a></div></main>";
 }
 
@@ -211,7 +211,7 @@ class BirchSchemeFactory : public CefSchemeHandlerFactory {
 }  // namespace
 
 void RegisterBirchSchemeName(CefRawPtr<CefSchemeRegistrar> registrar) {
-  registrar->AddCustomScheme("birch", CEF_SCHEME_OPTION_STANDARD |
+  registrar->AddCustomScheme("aureo", CEF_SCHEME_OPTION_STANDARD |
                                           CEF_SCHEME_OPTION_SECURE |
                                           CEF_SCHEME_OPTION_DISPLAY_ISOLATED);
 }
@@ -219,23 +219,23 @@ void RegisterBirchSchemeName(CefRawPtr<CefSchemeRegistrar> registrar) {
 void RegisterBirchSchemeHandler(CefRefPtr<CefRequestContext> context) {
   static CefRefPtr<CefSchemeHandlerFactory> factory = new BirchSchemeFactory();
   if (context) {
-    context->RegisterSchemeHandlerFactory("birch", "", factory);
+    context->RegisterSchemeHandlerFactory("aureo", "", factory);
   } else {
-    CefRegisterSchemeHandlerFactory("birch", "", factory);
+    CefRegisterSchemeHandlerFactory("aureo", "", factory);
   }
 }
 
 std::string ErrorPageUrl(const std::string& reason, int code) {
-  return "birch://error/?reason=" + Clean(reason) + "&code=" +
+  return "aureo://error/?reason=" + Clean(reason) + "&code=" +
          (code < 0 ? "m" + std::to_string(-code) : std::to_string(code));
 }
 
 bool IsErrorPageUrl(const std::string& url) {
-  return url.rfind("birch://error", 0) == 0;
+  return url.rfind("aureo://error", 0) == 0;
 }
 
 std::string InsecurePageUrl(const std::string& host, const std::string& nonce) {
-  return "birch://insecure/?host=" + CleanHost(host) + "&n=" + Clean(nonce);
+  return "aureo://insecure/?host=" + CleanHost(host) + "&n=" + Clean(nonce);
 }
 
 }  // namespace birch::engine

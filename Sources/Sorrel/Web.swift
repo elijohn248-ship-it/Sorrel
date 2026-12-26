@@ -54,7 +54,17 @@ final class SorrelWebView: WKWebView {
             if let id = item.identifier?.rawValue, let title = renames[id] { item.title = title }
         }
         super.willOpenMenu(menu, with: event)
+        // Test runs (SORREL_CTXDOWNLOADTEST): choose one item of the real menu, then close it.
+        if isQuietTest, let pick = Self.testMenuPick {
+            Self.testMenuSeen = menu.items.compactMap { $0.identifier?.rawValue }
+            DispatchQueue.main.async {
+                if let i = menu.items.firstIndex(where: { $0.identifier?.rawValue == pick }) { menu.performActionForItem(at: i) }
+                menu.cancelTracking()
+            }
+        }
     }
+    static var testMenuPick: String?
+    static var testMenuSeen: [String] = []
 }
 
 /// One file being downloaded, or downloaded recently (finished ones from normal windows are remembered
@@ -72,6 +82,8 @@ final class DownloadRecord {
     let started: Date
     var finished: Date?
     var isPrivate = false
+    /// For private downloads, the window's in-memory store so closing that window drops its rows from memory.
+    weak var privateData: WKWebsiteDataStore?
     /// Stopped on purpose (so it reads "Cancelled", not "Didn't finish").
     var cancelled = false
     /// The window showed this download arriving (DownloadFlight), so no toasts are needed for it.
@@ -88,11 +100,12 @@ extension Notification.Name {
 
 // MARK: - Bundled pages
 
-/// Pages bundled with the app (the welcome page) are addressed birch://<name>. The app was Sorrel until
-/// 2026-11-17 and Drift before that, so tabs saved earlier still say sorrel:// or drift://: they load the same page.
+/// Pages bundled with the app (the welcome page) are addressed aureo://<name>. The app was Birch until
+/// 2026-12-24, Sorrel until 2026-11-17 and Drift before that, so tabs saved earlier still say birch://, sorrel:// or
+/// drift://: they load the same page.
 enum BundledPage {
-    static let prefix = "birch://"
-    static let oldPrefixes = ["sorrel://", "drift://"]
+    static let prefix = "aureo://"
+    static let oldPrefixes = ["birch://", "sorrel://", "drift://"]
     static func isBundled(_ address: String) -> Bool {
         address.hasPrefix(prefix) || oldPrefixes.contains { address.hasPrefix($0) }
     }
@@ -110,13 +123,18 @@ final class Page: NSObject {
     let profileID: UUID?
     /// Private pages keep nothing: no history, no saved cookies, no icon cache.
     var isPrivate = false
+    /// Opened by another page (window.open, a target=_blank link or form, a pop-up the person let through).
+    /// Such a tab that only delivers a file is closed afterwards, as Safari does (`closeAfterDownload`).
+    var openedByPage = false
     weak var item: Item?
     /// Used by mini windows, which show a page that is not a tab yet.
     var onChange: ((Page) -> Void)?
     /// Native playback state, including media whose tab is muted. Keeps background music awake.
-    var mediaIsPlaying = false
+    var mediaIsPlaying = false { didSet { if oldValue { lastPlayed = Date() } } }
+    /// When something last played here. Between two videos nothing plays for a moment; that is not the moment to sleep.
+    private(set) var lastPlayed: Date?
     var favicon: NSImage?
-    /// Pop-ups this page asked for and Birch blocked (no recent click), newest last; the address box offers to
+    /// Pop-ups this page asked for and Aureo blocked (no recent click), newest last; the address box offers to
     /// open them or allow the site. Memory only; cleared when the page navigates.
     var blockedPopups: [(request: URLRequest, host: String)] = []
     /// Sites (the page or a frame on it) that asked for a blank window it meant to fill in itself, blocked the same
@@ -124,7 +142,7 @@ final class Page: NSObject {
     var blockedBlankHosts: [String] = []
     /// How this page's last location question was answered (`Engine.askForLocation`). Only what WebKit itself
     /// still holds: a yes lasts until the page reloads or navigates, when this goes back to `.none`. Never saved,
-    /// never used to answer: Birch asks every time.
+    /// never used to answer: Aureo asks every time.
     enum LocationStatus: Equatable { case none, allowed, denied }
     var locationStatus: LocationStatus = .none
     private var observations: [NSKeyValueObservation] = []
@@ -143,7 +161,7 @@ final class Page: NSObject {
         ]
     }
 
-    /// The address to show and save. Bundled pages keep their birch:// name.
+    /// The address to show and save. Bundled pages keep their aureo:// name.
     var displayURL: String? {
         guard let u = webView.url else { return nil }
         if u.isFileURL, let res = Bundle.main.resourceURL, u.path.hasPrefix(res.path) {
@@ -158,7 +176,7 @@ final class Page: NSObject {
         if let item {
             if let u = displayURL { item.url = u }
             if let t = webView.title, !t.isEmpty { item.title = t }
-            Store.shared.itemChanged(item)
+            Store.owning(item).itemChanged(item)
             Extensions.shared.tabChanged(item)
         }
         onChange?(self)
@@ -208,9 +226,77 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     }
     /// Downloads Sorrel itself started, which need no permission.
     private var sorrelStartedDownloads: Set<ObjectIdentifier> = []
-    /// Sites allowed to start downloads without a click, until Sorrel quits.
+    /// Sites allowed to start downloads without a click, until Sorrel quits (normal windows only).
     private var downloadGrants: Set<String> = []
+    /// Per-private-window in-memory grants, discarded when that private window closes.
+    private var privateDownloadGrants: [ObjectIdentifier: Set<String>] = [:]
+    private var privateInsecureAllowed: [ObjectIdentifier: Set<String>] = [:]
+    private var privateExternalGrants: [ObjectIdentifier: Set<String>] = [:]
     private var downloadPromptOpen = false
+
+    private func privateStoreID(for webView: WKWebView?) -> ObjectIdentifier? {
+        guard let webView, page(webView)?.isPrivate == true else { return nil }
+        return ObjectIdentifier(webView.configuration.websiteDataStore)
+    }
+
+    private func isInsecureAllowed(_ host: String, in webView: WKWebView) -> Bool {
+        if let pid = privateStoreID(for: webView) {
+            return privateInsecureAllowed[pid]?.contains(host) == true
+        }
+        return insecureAllowed.contains(host)
+    }
+
+    private func allowInsecure(_ host: String, in webView: WKWebView) {
+        if let pid = privateStoreID(for: webView) {
+            privateInsecureAllowed[pid, default: []].insert(host)
+        } else {
+            insecureAllowed.insert(host)
+        }
+    }
+
+    private func hasExternalGrant(_ key: String, in webView: WKWebView) -> Bool {
+        if let pid = privateStoreID(for: webView) {
+            return privateExternalGrants[pid]?.contains(key) == true
+        }
+        return externalGrants.contains(key)
+    }
+
+    private func grantExternal(_ key: String, in webView: WKWebView) {
+        if let pid = privateStoreID(for: webView) {
+            privateExternalGrants[pid, default: []].insert(key)
+        } else {
+            externalGrants.insert(key)
+        }
+    }
+
+    private func hasDownloadGrant(_ site: String, in webView: WKWebView?) -> Bool {
+        if let pid = privateStoreID(for: webView) {
+            return privateDownloadGrants[pid]?.contains(site) == true
+        }
+        return downloadGrants.contains(site)
+    }
+
+    private func grantDownload(_ site: String, in webView: WKWebView?) {
+        if let pid = privateStoreID(for: webView) {
+            privateDownloadGrants[pid, default: []].insert(site)
+        } else {
+            downloadGrants.insert(site)
+        }
+    }
+
+    /// Drops in-memory grants and finished download records belonging to a closed private window.
+    func endPrivateSession(_ privateData: WKWebsiteDataStore) {
+        let pid = ObjectIdentifier(privateData)
+        privateDownloadGrants.removeValue(forKey: pid)
+        privateInsecureAllowed.removeValue(forKey: pid)
+        privateExternalGrants.removeValue(forKey: pid)
+        let before = downloads.count
+        downloads.removeAll { $0.isPrivate && ($0.privateData === privateData || $0.privateData == nil) && $0.state != .running }
+        if downloads.count != before { downloadsChanged() }
+    }
+    // WebKit can report the opener on WKDownload.webView even when the download is in its new tab.
+    private let downloadViews = NSMapTable<WKDownload, WKWebView>.weakToStrongObjects()
+    private let rejectedDownloads = NSHashTable<WKDownload>.weakObjects()
 
     func clearFinishedDownloads() {
         downloads.removeAll { $0.state != .running }
@@ -282,6 +368,8 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     private var upgrades: [ObjectIdentifier: URL] = [:]
     /// Web view -> the http:// address offered by the "not secure" warning showing in it.
     private var insecureOffers: [ObjectIdentifier: URL] = [:]
+    /// Web view -> the host that asked for a certificate (often from a smartcard) while its page was opening.
+    private var certificateAsks: [ObjectIdentifier: String] = [:]
     /// Sites the person chose to open without encryption, until Sorrel quits.
     private var insecureAllowed: Set<String> = []
     /// Site + scheme pairs the person let open another app, until Sorrel quits.
@@ -290,15 +378,16 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     /// Opened from a page without asking, but only when the person clicked the link.
     private static let quietExternalSchemes: Set<String> = ["mailto", "tel", "sms", "facetime", "facetime-audio"]
 
-    /// What the few sites in `Extensions.isChromeCompanionSite` see. Chrome's user agent carries only its
+    /// The Chrome version the few sites in `Extensions.isChromeCompanionSite` and the Chrome Web Store see. Chrome's user agent carries only its
     /// major version, and a fixed number ages into sites' "update your browser" warnings, so it is
     /// counted from Chrome 142 (2025-10-28) at one release per 31 days: Chrome ships every 4 weeks with
     /// longer gaps at holidays, so this stays current or slightly behind, never ahead.
-    static let chromeUserAgent: String = {
+    static let chromeVersion: String = {
         let anchor = Date(timeIntervalSince1970: 1_761_609_600) // 2025-10-28 00:00 UTC
         let days = max(0, Int(Date().timeIntervalSince(anchor) / 86_400))
-        return "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/\(142 + days / 31).0.0.0 Safari/537.36"
+        return "\(142 + days / 31).0.0.0"
     }()
+    static let chromeUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/\(chromeVersion) Safari/537.36"
 
     /// The Safari version Sorrel presents ("Version/<this> Safari/605.1.15"), so sites treat it exactly
     /// like the Safari on this Mac. It is read from the installed Safari, which always runs on the same
@@ -394,11 +483,12 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         return profileID.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .default()
     }
 
-    func makeConfiguration(profileID: UUID?, isPrivate: Bool = false) -> WKWebViewConfiguration {
+    /// `privateData`: the store a private window's tabs share. A private page without one gets its own.
+    func makeConfiguration(profileID: UUID?, isPrivate: Bool = false, privateData: WKWebsiteDataStore? = nil) -> WKWebViewConfiguration {
         let c = WKWebViewConfiguration()
         GeolocationProvider.shared.install(for: c)
         if isPrivate {
-            c.websiteDataStore = .nonPersistent()
+            c.websiteDataStore = privateData ?? .nonPersistent()
         } else {
             c.websiteDataStore = Self.store(for: profileID)
             // Extensions run on ordinary pages. Private windows stay out of their reach.
@@ -410,7 +500,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         c.preferences.isElementFullscreenEnabled = true
         c.preferences.minimumFontSize = CGFloat(Settings.current.minimumFontSize)   // Settings ▸ Websites
         c.preferences.setValue(true, forKey: "developerExtrasEnabled")
-        // WebKit drops a window a page opens long after the click without telling anyone. When Birch can tell clicked
+        // WebKit drops a window a page opens long after the click without telling anyone. When Aureo can tell clicked
         // windows apart (`clickOpenedWindow`), it gets every request and blocks those itself, with a notice.
         c.preferences.javaScriptCanOpenWindowsAutomatically = Self.decidesPopups
         c.upgradeKnownHostsToHTTPS = true
@@ -421,7 +511,8 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     /// Settings ▸ Websites changed: every open page takes the new minimum font size, and the new default zoom
     /// unless its site keeps a zoom of its own.
     func applyDisplaySettings() {
-        let views = Store.profile.allTabs.compactMap { $0.item.page?.webView } + MiniWindowController.all.map { $0.page.webView }
+        let stores = [Store.profile] + AppDelegate.shared.privateWindows.map(\.store)
+        let views = stores.flatMap(\.allTabs).compactMap { $0.item.page?.webView } + MiniWindowController.all.map { $0.page.webView }
         for wv in views {
             wv.configuration.preferences.minimumFontSize = CGFloat(Settings.current.minimumFontSize)
             let zoom = ZoomStore.shared.level(forHost: wv.url?.host)
@@ -429,8 +520,9 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         }
     }
 
-    func makePage(profileID: UUID?, configuration: WKWebViewConfiguration? = nil, isPrivate: Bool = false) -> Page {
-        let cfg = configuration ?? makeConfiguration(profileID: profileID, isPrivate: isPrivate)
+    func makePage(profileID: UUID?, configuration: WKWebViewConfiguration? = nil, isPrivate: Bool = false,
+                  privateData: WKWebsiteDataStore? = nil) -> Page {
+        let cfg = configuration ?? makeConfiguration(profileID: profileID, isPrivate: isPrivate, privateData: privateData)
         let wv = SorrelWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 600), configuration: cfg)
         wv.navigationDelegate = self
         wv.uiDelegate = self
@@ -444,9 +536,10 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
 
     func ensurePage(for item: Item) -> Page {
         if let p = item.page { return p }
-        let space = Store.shared.space(containing: item)
-        // An extension's own pages (its settings, for instance) need the extension's configuration.
-        let extensionConfig = item.url.flatMap { URL(string: $0) }.flatMap { Extensions.shared.configuration(forExtensionURL: $0) }
+        let space = Store.owning(item).space(containing: item)
+        // An extension's own pages (its settings, for instance) need the extension's configuration. Never in a
+        // private window: that configuration carries the normal logins.
+        let extensionConfig = item.isPrivate ? nil : item.url.flatMap { URL(string: $0) }.flatMap { Extensions.shared.configuration(forExtensionURL: $0) }
         if let extensionConfig, ProcessInfo.processInfo.environment["SORREL_EXTDIAG"] != nil {
             // Testing: record what goes wrong inside an extension's own page.
             let recorder = """
@@ -458,7 +551,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             extensionConfig.userContentController.addUserScript(
                 WKUserScript(source: recorder, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         }
-        let p = makePage(profileID: space?.profileID, configuration: extensionConfig)
+        let p = makePage(profileID: space?.profileID, configuration: extensionConfig, isPrivate: item.isPrivate, privateData: item.privateData)
         p.item = item
         item.page = p
         if let saved = item.savedState {
@@ -473,7 +566,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     }
 
     func load(_ urlString: String, in page: Page) {
-        // Tabs saved before the renames still say sorrel:// or drift://.
+        // Tabs saved before the renames still say birch://, sorrel:// or drift://.
         let urlString = BundledPage.current(urlString)
         if urlString.hasPrefix(BundledPage.prefix) {
             let name = String(urlString.dropFirst(BundledPage.prefix.count))
@@ -502,7 +595,8 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         var excluded = s.peekExcludedSites
         if let engine = URL(string: s.searchEngineURL.replacingOccurrences(of: "%s", with: "x"))?.host { excluded.append(engine) }
         if Site.host(page.webView.url?.host, isIn: excluded) { return false }
-        let pinned = Store.shared.isPinned(item) || Store.shared.isFavorite(item)
+        let home = Store.owning(item)
+        let pinned = home.isPinned(item) || home.isFavorite(item)
         guard s.peekLinksFromAllTabs || (s.peekLinksFromPinnedTabs && pinned) else { return false }
         let here = page.webView.url?.host ?? item.pinnedURL.flatMap { URL(string: $0)?.host }
         guard here != nil, url.host != nil else { return false }
@@ -511,11 +605,24 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
 
     // MARK: Navigation
 
+    /// WebKit asks here first: the answer is the one below, plus whether the page's own scripts may run.
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, preferences: WKWebpagePreferences,
+                 decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
+        if navigationAction.targetFrame?.isMainFrame == true, let url = navigationAction.request.url, url.scheme?.hasPrefix("http") == true {
+            let privateStore = SiteRules.privateStore(of: webView, isPrivate: page(webView)?.isPrivate ?? false)
+            preferences.allowsContentJavaScript = !SiteRules.applies(.scriptsOff, to: url.host, privateStore: privateStore)
+        }
+        self.webView(webView, decidePolicyFor: navigationAction) { decisionHandler($0, preferences) }
+    }
+
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url else { decisionHandler(.allow); return }
         let scheme = (url.scheme ?? "").lowercased()
         let isMain = navigationAction.targetFrame?.isMainFrame ?? true
+        // No target frame = the link opens a new tab. Whatever restarts a load (clean address, https, Chrome's
+        // identity) is left to that tab's own first request: here it would replace the page the link is on.
+        let loadsHere = isMain && navigationAction.targetFrame != nil
         let id = ObjectIdentifier(webView)
 
         if isMain, let ownPage = internalLoads[id], ownPage == url {
@@ -531,7 +638,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             if isMain, navigationAction.sourceFrame.isMainFrame, let offer = insecureOffers[id],
                webView.url?.absoluteString == offer.absoluteString,
                let target = insecureOffers.removeValue(forKey: id), let host = target.host?.lowercased() {
-                insecureAllowed.insert(host)
+                allowInsecure(host, in: webView)
                 upgrades[id] = nil
                 webView.load(URLRequest(url: target))
             }
@@ -558,8 +665,8 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             decisionHandler(.cancel)
             return
         }
-        if isMain, scheme.hasPrefix("http") {
-            Blocker.shared.willNavigate(toHost: url.host, controller: webView.configuration.userContentController)
+        if loadsHere, scheme.hasPrefix("http") {
+            Blocker.shared.willNavigate(toHost: url.host, webView: webView)
             // A Chrome extension's own website expects Chrome. Everywhere else Sorrel stays Safari.
             let wantsChrome = Extensions.shared.isChromeCompanionSite(url)
             let isChrome = webView.customUserAgent == Self.chromeUserAgent
@@ -586,9 +693,9 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
                 return
             }
         }
-        if isMain, scheme == "http", Settings.current.httpsFirst,
+        if loadsHere, scheme == "http", Settings.current.httpsFirst,
            (navigationAction.request.httpMethod ?? "GET") == "GET",
-           let host = url.host?.lowercased(), Self.canUpgrade(url), !insecureAllowed.contains(host) {
+           let host = url.host?.lowercased(), Self.canUpgrade(url), !isInsecureAllowed(host, in: webView) {
             decisionHandler(.cancel)
             if upgrades[id]?.host?.lowercased() == host {
                 // The https:// version sent us straight back to http://: the site has no working secure version.
@@ -604,7 +711,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             }
             return
         }
-        if isMain, Settings.current.stripTrackingParameters,
+        if loadsHere, Settings.current.stripTrackingParameters,
            (navigationAction.request.httpMethod ?? "GET") == "GET",
            navigationAction.navigationType == .linkActivated || navigationAction.navigationType == .other,
            let cleaned = URLCleaner.clean(url) {
@@ -629,19 +736,43 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     }
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        downloadViews.setObject(webView, forKey: download)
+        noteEmptyDownloadTab(webView, download)
         download.delegate = self
     }
 
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        downloadViews.setObject(webView, forKey: download)
+        noteEmptyDownloadTab(webView, download)
         download.delegate = self
+    }
+
+    /// A tab another page opened just to deliver a file (learning sites such as D2L open one for each download)
+    /// stays blank once the file starts downloading. Like Safari and Chrome, close it once the download has its
+    /// answer (saved, or refused): after the approval question, which shows on that tab.
+    private func noteEmptyDownloadTab(_ webView: WKWebView, _ download: WKDownload) {
+        guard let p = page(webView), p.openedByPage, webView.backForwardList.currentItem == nil else { return }
+        emptyDownloadTabs.setObject(webView, forKey: download)
+    }
+    private let emptyDownloadTabs = NSMapTable<WKDownload, WKWebView>.weakToWeakObjects()
+    /// Test runs only: let a site download without the approval question (as if Allow was clicked once).
+    func testAllowDownloads(from host: String) { if isQuietTest { downloadGrants.insert(host) } }
+
+    private func closeAfterDownload(_ webView: WKWebView) {
+        // Still nothing else in it (the opener may have sent it somewhere else meanwhile).
+        // Still nothing shown in it (WebKit may still call it loading: the navigation is just becoming the download).
+        guard let p = page(webView), webView.backForwardList.currentItem == nil else { return }
+        onPageClosed?(p)
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         // An https:// upgrade that got this far worked.
         let id = ObjectIdentifier(webView)
         internalLoads[id] = nil
+        certificateAsks[id] = nil
         // Anything other than the not-secure warning itself ends its offer to continue.
         if let offer = insecureOffers[id], webView.url?.absoluteString != offer.absoluteString { insecureOffers[id] = nil }
+        YouTube.pageCommitted(webView)
         // A new page starts with a clean slate for dialogs and blocked pop-ups.
         dialogCounts[id] = nil
         if let p = page(webView), !p.blockedPopups.isEmpty || !p.blockedBlankHosts.isEmpty || p.locationStatus != .none {
@@ -675,14 +806,30 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
                  completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         let method = challenge.protectionSpace.authenticationMethod
+        if method == NSURLAuthenticationMethodClientCertificate {
+            // The system still answers it (below); this only lets showError explain a refusal.
+            certificateAsks[ObjectIdentifier(webView)] = challenge.protectionSpace.host.lowercased()
+        }
         guard [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest, NSURLAuthenticationMethodNTLM].contains(method),
               challenge.previousFailureCount < 3 else {
             completionHandler(.performDefaultHandling, nil)
             return
         }
+        // Block cross-origin subresource HTTP auth prompts to prevent credential phishing.
+        if let pageHost = webView.url?.host?.lowercased(), !pageHost.isEmpty,
+           challenge.protectionSpace.host.lowercased() != pageHost {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
         let alert = NSAlert()
         alert.messageText = "Sign in to \(challenge.protectionSpace.host)"
-        alert.informativeText = challenge.protectionSpace.realm ?? ""
+        let realm = challenge.protectionSpace.realm ?? ""
+        if !challenge.protectionSpace.receivesCredentialSecurely {
+            let warn = "Your password will be sent over an unencrypted connection."
+            alert.informativeText = realm.isEmpty ? warn : "\(realm)\n\n\(warn)"
+        } else {
+            alert.informativeText = realm
+        }
         let user = NSTextField(frame: NSRect(x: 0, y: 30, width: 260, height: 24))
         user.placeholderString = "Name"
         let pass = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
@@ -718,8 +865,14 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
         if e.domain == "WebKitErrorDomain" && (e.code == 102 || e.code == 204) { return }
         let failing = (e.userInfo[NSURLErrorFailingURLErrorKey] as? URL) ?? webView.url
-        // A plain http:// address Sorrel tried over https:// first, and the secure version failed.
         let id = ObjectIdentifier(webView)
+        let askedForCertificate = certificateAsks.removeValue(forKey: id)
+        if Self.needsCertificate(e, failingHost: failing?.host, askedBy: askedForCertificate) {
+            upgrades[id] = nil
+            showCertificateNeeded(for: failing, in: webView)
+            return
+        }
+        // A plain http:// address Sorrel tried over https:// first, and the secure version failed.
         if let tried = upgrades[id], failing?.scheme == "https", failing?.host?.lowercased() == tried.host?.lowercased() {
             upgrades[id] = nil
             showInsecureWarning(for: tried, in: webView)
@@ -748,6 +901,36 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
                 onclick="if(this.dataset.u)location.replace(this.dataset.u)">Try again</button></main>
         """
         loadInternalPage(html, baseURL: failing, in: webView)
+    }
+
+    /// The site wanted a certificate from this Mac and ended the connection without one. The system often reports
+    /// that only as a lost connection, so those errors count just when this same site had asked for a certificate.
+    static func needsCertificate(_ error: NSError, failingHost: String?, askedBy host: String?) -> Bool {
+        guard error.domain == NSURLErrorDomain else { return false }
+        switch error.code {
+        case NSURLErrorClientCertificateRequired, NSURLErrorClientCertificateRejected:
+            return true
+        case NSURLErrorNetworkConnectionLost, NSURLErrorSecureConnectionFailed:
+            return host != nil && failingHost?.lowercased() == host
+        default:
+            return false
+        }
+    }
+
+    private func showCertificateNeeded(for url: URL?, in webView: WKWebView) {
+        let address = Self.escapeHTML(url?.absoluteString ?? "")
+        let html = """
+        <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+        <title>Smartcard or certificate needed</title>\(Self.pageStyle)
+        <main><h1>This site needs a smartcard or certificate</h1>
+        <p>It asked for a certificate to prove who you are, usually from a smartcard such as a government ID badge,
+        and closed the connection because it didn’t accept one. Your internet connection is working.</p>
+        <p>Sorrel can’t choose a certificate for a site yet. If you have a smartcard, connect it and open this page
+        in Safari. If you don’t, look for another way to sign in on the site.</p>
+        <p>\(address)</p>
+        <button data-u="\(address)" onclick="if(this.dataset.u)location.replace(this.dataset.u)">Try again</button></main>
+        """
+        loadInternalPage(html, baseURL: url, in: webView)
     }
 
     // MARK: HTTPS-first
@@ -824,7 +1007,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         }
         let site = webView.url?.host?.lowercased() ?? ""
         let key = site + "|" + scheme
-        if externalGrants.contains(key) || (clicked && Self.quietExternalSchemes.contains(scheme)) {
+        if hasExternalGrant(key, in: webView) || (clicked && Self.quietExternalSchemes.contains(scheme)) {
             NSWorkspace.shared.open(url)
             return
         }
@@ -842,7 +1025,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         sheet(alert, for: webView) { [weak self] response in
             self?.externalPromptOpen = false
             guard response == .alertFirstButtonReturn else { return }
-            self?.externalGrants.insert(key)
+            self?.grantExternal(key, in: webView)
             NSWorkspace.shared.open(url)
         }
     }
@@ -859,7 +1042,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         } else {
             crashTimes[id] = nil
             showError(NSError(domain: NSURLErrorDomain, code: NSURLErrorUnknown, userInfo: [
-                NSLocalizedDescriptionKey: "This page stopped working several times in a row, so Birch stopped reloading it."]),
+                NSLocalizedDescriptionKey: "This page stopped working several times in a row, so Aureo stopped reloading it."]),
                 in: webView)
         }
     }
@@ -878,18 +1061,19 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             // Opened without a recent click: often a site that waited on its server first (UWorld's account and
             // class links), sometimes an ad. Blocked as WebKit would, but the person is told and can open it.
             let host = navigationAction.sourceFrame.securityOrigin.host
-            if !Site.host(host, isIn: Settings.current.popupAllowedSites) {
+            if !popupsAllowed(on: host, in: source) {
                 if let source, webView.window != nil { blockedPopup(navigationAction.request, host: host, from: source) }
                 return nil
             }
         }
         let newPage = makePage(profileID: source?.profileID, configuration: configuration,
                                isPrivate: source?.isPrivate ?? false)
+        newPage.openedByPage = true
         onNewPage?(newPage, source)
         return newPage.webView
     }
 
-    /// Whether WebKit's `_isUserInitiated` can be read. If a later WebKit drops it, Birch leaves pop-up blocking
+    /// Whether WebKit's `_isUserInitiated` can be read. If a later WebKit drops it, Aureo leaves pop-up blocking
     /// to WebKit as before (silent), rather than guessing.
     static let decidesPopups = WKNavigationAction.instancesRespond(to: NSSelectorFromString("_isUserInitiated"))
 
@@ -922,7 +1106,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         request.url.map { !["", "about"].contains(($0.scheme ?? "").lowercased()) } ?? false
     }
 
-    /// Opens a pop-up Birch blocked, as a tab beside its source with a copy of the source's configuration (same
+    /// Opens a pop-up Aureo blocked, as a tab beside its source with a copy of the source's configuration (same
     /// logins; a private page's stays private). Taken off the source's blocked list.
     func openBlockedPopup(_ request: URLRequest, from source: Page) {
         if let i = source.blockedPopups.firstIndex(where: { $0.request == request }) {
@@ -931,6 +1115,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         }
         guard let cfg = source.webView.configuration.copy() as? WKWebViewConfiguration else { return }
         let newPage = makePage(profileID: source.profileID, configuration: cfg, isPrivate: source.isPrivate)
+        newPage.openedByPage = true
         onNewPage?(newPage, source)
         newPage.webView.load(request)
     }
@@ -941,23 +1126,35 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     }
 
     /// Whether pages on `host` may open windows without a fresh click (Settings ▸ Privacy ▸ Pop-ups allowed on).
-    func popupsAllowed(on host: String?) -> Bool {
-        Site.host(host, isIn: Settings.current.popupAllowedSites)
+    /// In a private window, per-window overrides in `SiteRules` take precedence and never touch `settings.json`.
+    func popupsAllowed(on host: String?, in page: Page? = nil) -> Bool {
+        let privateStore = page.flatMap { SiteRules.privateStore(of: $0.webView, isPrivate: $0.isPrivate) }
+        return SiteRules.applies(.popupsAllowed, to: host, privateStore: privateStore)
     }
 
     /// Lets pages on `host` (and its subdomains) open pop-ups from now on.
-    func allowPopups(on host: String) {
+    /// Private windows record this only in memory for that window's store.
+    func allowPopups(on host: String, in page: Page? = nil) {
         let h = host.lowercased()
-        guard !h.isEmpty, !popupsAllowed(on: h) else { return }
+        guard !h.isEmpty else { return }
+        if let page, let privateStore = SiteRules.privateStore(of: page.webView, isPrivate: page.isPrivate) {
+            SiteRules.set(.popupsAllowed, true, for: h, privateStore: privateStore)
+            return
+        }
+        guard !Site.host(h, isIn: Settings.current.popupAllowedSites) else { return }
         Settings.current.popupAllowedSites.append(h)
         Settings.current.save()
     }
 
     /// Blocks pop-ups on `host` again: removes every allow-list entry that covers it (the site itself or a
     /// parent domain written in the list, or the bare brand name).
-    func blockPopups(on host: String) {
+    func blockPopups(on host: String, in page: Page? = nil) {
         let h = host.lowercased()
         guard !h.isEmpty else { return }
+        if let page, let privateStore = SiteRules.privateStore(of: page.webView, isPrivate: page.isPrivate) {
+            SiteRules.set(.popupsAllowed, false, for: h, privateStore: privateStore)
+            return
+        }
         Settings.current.popupAllowedSites.removeAll { Site.host(h, isIn: [$0]) }
         Settings.current.save()
     }
@@ -1029,15 +1226,13 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
 
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        // Hidden/background tabs cannot open an app-modal file picker over another tab.
+        guard let window = webView.window else { completionHandler(nil); return }
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
         panel.canChooseDirectories = parameters.allowsDirectories
         panel.canChooseFiles = true
-        if let window = webView.window {
-            panel.beginSheetModal(for: window) { completionHandler($0 == .OK ? panel.urls : nil) }
-        } else {
-            completionHandler(panel.runModal() == .OK ? panel.urls : nil)
-        }
+        panel.beginSheetModal(for: window) { completionHandler($0 == .OK ? panel.urls : nil) }
     }
 
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
@@ -1063,7 +1258,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         let top = webView.url?.host ?? origin.host
         alert.messageText = "Allow \(origin.host) to use your \(what)?"
         alert.informativeText = (top == origin.host ? "" : "It is part of \(top). ")
-            + (isPrivate ? "In a private window Birch asks every time." : "Birch remembers this choice until you quit.")
+            + (isPrivate ? "In a private window Aureo asks every time." : "Aureo remembers this choice until you quit.")
         alert.addButton(withTitle: "Allow")
         alert.addButton(withTitle: "Don’t Allow")
         sheet(alert, for: webView) { [weak self] response in
@@ -1111,22 +1306,29 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         if isQuietTest {
             debugLocationAsks += 1
             lastLocationPrompt = message
-            decisionHandler(debugLocationAnswer ?? false)
-            noteLocationAnswer(debugLocationAnswer ?? false, in: webView)
+            let finish = { [weak self] (granted: Bool) in
+                decisionHandler(granted)
+                self?.noteLocationAnswer(granted, in: webView)
+            }
+            if debugLocationAnswer == true { GeolocationProvider.shared.prepare(finish) } else { finish(false) }
             return
         }
         let alert = NSAlert()
         alert.messageText = message
         alert.informativeText = (top == asker || top.isEmpty ? "" : "It is part of \(top). ")
-            + "It can use your location until you leave or reload the page. Birch will ask again next time."
+            + "It can use your location until you leave or reload the page. Aureo will ask again next time."
         alert.addButton(withTitle: "Don’t Allow")   // first button = Return key: the safe answer
         alert.addButton(withTitle: "Allow")
         locationAsks[id] = [decisionHandler]
         sheet(alert, for: webView) { [weak self] response in
-            let granted = response == .alertSecondButtonReturn
-            let waiting = self?.locationAsks.removeValue(forKey: id) ?? [decisionHandler]
-            waiting.forEach { $0(granted) }
-            self?.noteLocationAnswer(granted, in: webView)
+            let finish = { (granted: Bool) in
+                let waiting = self?.locationAsks.removeValue(forKey: id) ?? [decisionHandler]
+                waiting.forEach { $0(granted) }
+                self?.noteLocationAnswer(granted, in: webView)
+            }
+            // A yes waits for macOS's own one-time question about Aureo first: the page's timeout starts the
+            // moment WebKit hears yes (GeolocationProvider.prepare).
+            if response == .alertSecondButtonReturn { GeolocationProvider.shared.prepare(finish) } else { finish(false) }
         }
     }
 
@@ -1138,70 +1340,131 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         p.changed()
     }
 
-    /// A yes in Birch does nothing if macOS itself keeps Location Services from Birch; say where to change it.
+    /// A yes in Aureo does nothing if macOS itself keeps Location Services from Aureo; say where to change it.
     /// Told by `GeolocationProvider` when a page that was allowed starts asking for positions.
     func warnMacLocationOff() {
-        onToast?("Location is off for Birch in System Settings ▸ Privacy & Security ▸ Location Services")
+        onToast?("Location is off for Aureo in System Settings ▸ Privacy & Security ▸ Location Services")
+    }
+
+    // MARK: Context-menu downloads
+
+    /// "Download Image" and "Download Linked File" in the page's right-click menu. WebKit creates the download
+    /// and hands it to this private UI-delegate method (the one Safari implements); without it the download had
+    /// no delegate, never got a destination, and nothing happened (e.g. images in search results).
+    /// The person chose the menu item, so it counts as clicked: no "allow downloads" question. Private pages'
+    /// downloads stay private (`chooseDestination` reads the web view's page).
+    @objc(_webView:contextMenuDidCreateDownload:)
+    func contextMenuDidCreateDownload(_ webView: WKWebView, download: WKDownload) {
+        downloadViews.setObject(webView, forKey: download)
+        sorrelStartedDownloads.insert(ObjectIdentifier(download))
+        download.delegate = self
     }
 
     // MARK: Downloads
 
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
                   suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+        let emptyTab = emptyDownloadTabs.object(forKey: download)
+        emptyDownloadTabs.removeObject(forKey: download)
+        let finish: (URL?) -> Void = { [weak self] destination in
+            completionHandler(destination)
+            if let emptyTab { DispatchQueue.main.async { self?.closeAfterDownload(emptyTab) } }
+        }
         // A download the person didn't click for needs their OK, once per site until Sorrel quits.
         let started = sorrelStartedDownloads.remove(ObjectIdentifier(download)) != nil
-        let site = download.webView?.url?.host?.lowercased() ?? download.originatingFrame.securityOrigin.host.lowercased()
-        if started || download.isUserInitiated || downloadGrants.contains(site) {
-            chooseDestination(for: download, response: response, suggestedFilename: suggestedFilename, completionHandler: completionHandler)
+        let webView = downloadViews.object(forKey: download) ?? download.webView
+        downloadViews.removeObject(forKey: download)
+        // The page that asked; a tab with nothing in it yet (opened just for this file) has no address, so then
+        // the address the file comes from.
+        let site = [download.webView?.url?.host, download.originatingFrame.securityOrigin.host, response.url?.host]
+            .compactMap { $0?.lowercased() }.first { !$0.isEmpty } ?? ""
+        if started || download.isUserInitiated || hasDownloadGrant(site, in: webView) {
+            chooseDestination(for: download, in: webView, response: response, suggestedFilename: suggestedFilename, completionHandler: finish)
+            return
+        }
+        let source = site.isEmpty ? "a page" : site
+        guard let webView, webView.window != nil, !downloadPromptOpen, !isQuietTest else {
+            // Hidden tabs and repeated requests don't get to ask (tests record it instead of asking).
+            if isQuietTest { lastDownloadPrompt = "\(site): \(suggestedFilename)" }
+            let message = downloadPromptOpen
+                ? "Blocked an additional download while another is awaiting approval"
+                : "Blocked a download from \(source) because its tab isn’t visible"
+            rejectDownload(download, message: message, completionHandler: finish)
             return
         }
         let name = suggestedFilename.isEmpty ? "a file" : "“\(suggestedFilename)”"
-        guard let webView = download.webView, webView.window != nil, !downloadPromptOpen, !isQuietTest else {
-            // Hidden tabs and repeated requests don't get to ask (tests record it instead of asking).
-            if isQuietTest { lastDownloadPrompt = "\(site): \(suggestedFilename)" }
-            onToast?("Blocked a download from \(site.isEmpty ? "a page" : site)")
-            completionHandler(nil)
-            return
-        }
         let alert = NSAlert()
         alert.messageText = "Allow \(site.isEmpty ? "this page" : site) to download files?"
-        alert.informativeText = "It wants to save \(name) to your Downloads folder. You didn’t click a download link."
+        alert.informativeText = "It wants to save \(name) to your Downloads folder."
         alert.addButton(withTitle: "Allow")
         alert.addButton(withTitle: "Don’t Allow")
         downloadPromptOpen = true
         sheet(alert, for: webView) { [weak self] answer in
-            guard let self else { completionHandler(nil); return }
+            guard let self else { finish(nil); return }
             self.downloadPromptOpen = false
-            guard answer == .alertFirstButtonReturn else { completionHandler(nil); return }
-            self.downloadGrants.insert(site)
-            self.chooseDestination(for: download, response: response, suggestedFilename: suggestedFilename, completionHandler: completionHandler)
+            guard answer == .alertFirstButtonReturn else {
+                let message = answer == .alertSecondButtonReturn ? "Download not allowed" : "Download cancelled"
+                self.rejectDownload(download, message: message, completionHandler: finish)
+                return
+            }
+            self.grantDownload(site, in: webView)
+            self.chooseDestination(for: download, in: webView, response: response, suggestedFilename: suggestedFilename, completionHandler: finish)
         }
+    }
+
+    /// WebKit reports a nil destination as a failure. Keep Aureo's reason for refusing it on screen.
+    private func rejectDownload(_ download: WKDownload, message: String, completionHandler: (URL?) -> Void) {
+        rejectedDownloads.add(download)
+        onToast?(message)
+        completionHandler(nil)
     }
 
     /// What a quiet test saw instead of the download prompt.
     private(set) var lastDownloadPrompt: String?
 
-    private func chooseDestination(for download: WKDownload, response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+    /// Strips control characters, Unicode BiDi overrides (RTLO spoofing), path separators, and leading dots.
+    static func safeDownloadFilename(_ suggested: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        for u in suggested.unicodeScalars {
+            let v = u.value
+            let isControl = v < 0x20 || v == 0x7F || (v >= 0x80 && v <= 0x9F)
+            let isBidi = (v >= 0x202A && v <= 0x202E) || (v >= 0x2066 && v <= 0x2069)
+                || v == 0x200E || v == 0x200F || v == 0x061C
+            if isControl || isBidi { continue }
+            if u == "/" || u == ":" { scalars.append("_") } else { scalars.append(u) }
+        }
+        var name = String(scalars).trimmingCharacters(in: .whitespacesAndNewlines)
+        while name.hasPrefix(".") { name.removeFirst() }
+        name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? "download" : String(name.prefix(200))
+    }
+
+    private func chooseDestination(for download: WKDownload, in webView: WKWebView?, response: URLResponse,
+                                   suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
         var dir = Sandbox.downloads
         if let override = ProcessInfo.processInfo.environment["SORREL_DOWNLOADS"] {   // testing: never write to the real folder
             dir = URL(fileURLWithPath: override, isDirectory: true)
         }
-        let clean = suggestedFilename.replacingOccurrences(of: "/", with: "_")
-        let name = clean.isEmpty ? "download" : clean
+        let name = Self.safeDownloadFilename(suggestedFilename)
         let ext = (name as NSString).pathExtension
         let stem = (name as NSString).deletingPathExtension
         var dest = dir.appendingPathComponent(name)
         var n = 2
-        while FileManager.default.fileExists(atPath: dest.path) {
+        // A download that is still on its way may not have made its file yet: its name is taken all the same.
+        // Compared as a Mac disk does, where "Report.pdf" and "report.pdf" are one file.
+        func key(_ url: URL) -> String { url.path.precomposedStringWithCanonicalMapping.lowercased() }
+        let promised = Set(downloadDestinations.values.map(key))
+        while promised.contains(key(dest)) || FileManager.default.fileExists(atPath: dest.path) {
             dest = dir.appendingPathComponent(ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)")
             n += 1
         }
         downloadDestinations[ObjectIdentifier(download)] = dest
-        let isPrivate = download.webView.flatMap({ page($0) })?.isPrivate == true
+        let isPrivate = webView.flatMap({ page($0) })?.isPrivate == true
         if isPrivate { privateDownloads.insert(ObjectIdentifier(download)) }
         let record = DownloadRecord(file: dest)
         record.download = download
         record.isPrivate = isPrivate
+        if isPrivate { record.privateData = webView?.configuration.websiteDataStore }
         record.total = max(0, response.expectedContentLength)
         record.observation = download.progress.observe(\.fractionCompleted) { [weak record] progress, _ in
             let value = progress.fractionCompleted
@@ -1215,7 +1478,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
                 NotificationCenter.default.post(name: .sorrelDownloads, object: nil)
             }
         }
-        record.shownInWindow = onDownloadStarted?(record, download.webView) ?? false
+        record.shownInWindow = onDownloadStarted?(record, webView) ?? false
         downloads.insert(record, at: 0)
         if downloads.count > 40 { downloads.removeLast() }
         NotificationCenter.default.post(name: .sorrelDownloads, object: nil)
@@ -1246,9 +1509,13 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             downloadsChanged(save: true)
         }
         // The strip shows a finished download with a tick; other windows' downloads still get a toast.
-        if record(for: download)?.shownInWindow != true { onToast?("Downloaded \(dest.lastPathComponent)") }
-        DistributedNotificationCenter.default().post(
-            name: Notification.Name("com.apple.DownloadFileFinished"), object: dest.path)
+        let rec = record(for: download)
+        if rec?.shownInWindow != true { onToast?("Downloaded \(dest.lastPathComponent)") }
+        // Never broadcast private download file paths system-wide.
+        if rec?.isPrivate != true {
+            DistributedNotificationCenter.default().post(
+                name: Notification.Name("com.apple.DownloadFileFinished"), object: dest.path)
+        }
     }
 
     /// Marks a downloaded file as coming from the internet, as Safari does. macOS then checks apps and
@@ -1257,7 +1524,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     ///
     /// Under the App Sandbox, the file WebKit writes arrives with macOS's "hard" quarantine (flags 0087: the 0x0004
     /// bit, which Safari's 0081/0083 never carry), which stops downloaded apps opening, and the sandbox refuses to
-    /// change that marking (EPERM). So Birch writes the bytes into a fresh file (which the sandbox marks 0082), gives
+    /// change that marking (EPERM). So Aureo writes the bytes into a fresh file (which the sandbox marks 0082), gives
     /// it the download marking (result 0083, as Safari's) and swaps it into place. If anything fails, the original
     /// file stays as it was: still quarantined, only more strictly.
     private static func requarantine(_ file: URL, source: URL?, origin: URL?, isPrivate: Bool) {
@@ -1283,7 +1550,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             try? fm.setAttributes([.posixPermissions: perms], ofItemAtPath: temp.path)
         }
         var props: [String: Any] = (try? temp.resourceValues(forKeys: [.quarantinePropertiesKey]))?.quarantineProperties ?? [:]
-        props[kLSQuarantineAgentNameKey as String] = "Birch"
+        props[kLSQuarantineAgentNameKey as String] = "Aureo"
         props[kLSQuarantineTypeKey as String] = kLSQuarantineTypeWebDownload as String
         props[kLSQuarantineDataURLKey as String] = nil
         props[kLSQuarantineOriginURLKey as String] = nil
@@ -1309,20 +1576,27 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        downloadViews.removeObject(forKey: download)
         privateDownloads.remove(ObjectIdentifier(download))
-        let dest = downloadDestinations.removeValue(forKey: ObjectIdentifier(download))
-        let cancelled = (error as NSError).code == NSURLErrorCancelled
-        if let r = record(for: download) {
-            r.state = .failed
-            r.cancelled = r.cancelled || cancelled
-            r.observation = nil
-            r.finished = Date()
+        downloadDestinations.removeValue(forKey: ObjectIdentifier(download))
+        if rejectedDownloads.contains(download) {
+            rejectedDownloads.remove(download)
+            return
+        }
+        let downloadRecord = record(for: download)
+        if let downloadRecord {
+            downloadRecord.state = .failed
+            downloadRecord.observation = nil
+            downloadRecord.finished = Date()
             NotificationCenter.default.post(name: .sorrelDownloads, object: nil)
         }
-        if cancelled {
+        if downloadRecord?.cancelled == true {
             onToast?("Download cancelled")
         } else {
-            onToast?("Download failed: \(dest?.lastPathComponent ?? error.localizedDescription)")
+            let error = error as NSError
+            let stopped = error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled
+            let reason = stopped ? "The transfer stopped before it finished." : error.localizedDescription
+            onToast?("Download failed: \(reason)")
         }
     }
 }

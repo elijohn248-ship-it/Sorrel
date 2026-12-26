@@ -2,7 +2,7 @@
 // toggle, Clear Browsing Data and Forget This Site (app/site_controls.h,
 // app/clear_data.h). A message counts only when it names the tab the sidebar
 // was last shown the controls for and that is still the selected one; the
-// address and the site come from Birch's own record of that tab, never from
+// address and the site come from Aureo's own record of that tab, never from
 // the message. Clearing is not available in private windows (their storage
 // is in memory and leaves with the window).
 #include "ui/main_window.h"
@@ -68,16 +68,16 @@ bool MainWindow::RunBrowserCommand(const std::string& id) {
     return true;
   }
   if (id == "tab.print") {
-    // The selected page (or focused split pane); never one of Birch's own
+    // The selected page (or focused split pane); never one of Aureo's own
     // pages and never a preview.
     engine::Page* page = peek_open() ? nullptr : FindPage();
     const std::string& url = page ? page->committed_url() : std::string();
-    if (!page || url.empty() || url.rfind("birch:", 0) == 0) return false;
+    if (!page || url.empty() || url.rfind("aureo:", 0) == 0) return false;
     return page->Print();
   }
   if (id == "tab.openInFallback") {
     // The Backup browser (Settings ▸ General) gets the page's address as its
-    // one argument; never from a private window (its pages stay in Birch).
+    // one argument; never from a private window (its pages stay in Aureo).
     if (ctx_.is_private || peek_open()) return false;
     engine::Page* page = FindPage();
     const std::string url = page ? page->committed_url() : std::string();
@@ -91,7 +91,7 @@ bool MainWindow::RunBrowserCommand(const std::string& id) {
         Toast(name + " isn\u2019t installed");
         return false;
       case platform::BrowserLaunch::kFailed:
-        Toast("Birch can't open " + name + ".");
+        Toast("Aureo can't open " + name + ".");
         return false;
     }
     return false;
@@ -105,7 +105,7 @@ bool MainWindow::RunBrowserCommand(const std::string& id) {
     }
     // The file manager action opens the folder of the path it is given.
     if (!platform::ShowInFileManager(core::JoinPath(platform::ProfileDir(), "settings.json"))) {
-      Toast("Birch can't open the settings folder.");
+      Toast("Aureo can't open the settings folder.");
       return false;
     }
     return true;
@@ -249,7 +249,7 @@ void MainWindow::SiteControl(const core::ui_channel::Message& m) {
               return;
             }
             self->sidebar_->site_controls().set_busy(false);
-            self->Toast("Birch forgot " + key);
+            self->Toast("Aureo forgot " + key);
             self->RefreshHistory();
             if (self->settings_) {
               self->settings_->Refresh();

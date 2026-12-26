@@ -266,7 +266,7 @@ final class SplitCell: NSTableCellView {
         let sameSplit = self.split === split
         self.split = split
         // Pinned split view: "−" while any of its tabs is loaded, then "×" (close and unpin).
-        let pinned = Store.shared.isPinned(split)
+        let pinned = (split.children.first.map(Store.owning) ?? .normal).isPinned(split)
         let mode: TabActionButton.Mode = pinned && split.children.contains { $0.page != nil } ? .unload : .close
         closeButton.setMode(mode, animated: sameSplit && window != nil)
         closeButton.toolTip = mode == .unload ? "Unload Split View" : (pinned ? "Close and Unpin Split View" : "Close Split View")

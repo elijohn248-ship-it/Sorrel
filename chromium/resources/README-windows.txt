@@ -1,7 +1,7 @@
-Birch (Chromium) for Windows - test build from GitHub Actions
+Aureo (Chromium) for Windows - test build from GitHub Actions
 ==============================================================
 
-This is an early, unsigned test build of the Chromium edition of Birch.
+This is an early, unsigned test build of the Chromium edition of Aureo.
 It is not a release and does not update itself yet.
 
 To run it:
@@ -9,10 +9,10 @@ To run it:
    Desktop). Keep all the files together.
 2. Double-click birch.exe.
 3. Windows will say "Windows protected your PC". Click "More info", then
-   "Run anyway". (Birch is not code-signed; that is expected.)
+   "Run anyway". (Aureo is not code-signed; that is expected.)
 
 Your browsing data is kept in %LOCALAPPDATA%\Birch. Downloads go to your
 Downloads folder. Ctrl+T new tab, Ctrl+W close tab, Ctrl+L address box,
 Ctrl+Shift+N private window.
 
-Licences for Birch and the parts it includes are in the "licenses" folder.
+Licences for Aureo and the parts it includes are in the "licenses" folder.

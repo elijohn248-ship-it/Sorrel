@@ -1,6 +1,6 @@
 # CEF patches (Linux test builds only, owner-approved 2026-11-30)
 
-Birch normally builds against the **stock** CEF minimal distribution pinned in
+Aureo normally builds against the **stock** CEF minimal distribution pinned in
 `chromium/deps.json` / `chromium/THIRD_PARTY.md`, and still does in CI and on
 Windows. This folder holds the small patches for an optional, locally built
 CEF that lets the sidebar slide run on the compositor. Nothing here is wired
@@ -23,11 +23,11 @@ switching to it are owner decisions that have not been made.
 - **Unchanged:** `0` (the default, "unset") and every opaque or partly
   transparent value behave exactly as before; `CefSettings.background_color`
   never opts in; windowless browsers are untouched. No header, C API, API
-  hash, sandbox, network or privacy code changes. Birch only asks for it on
+  hash, sandbox, network or privacy code changes. Aureo only asks for it on
   the sidebar UI page (`engine/cef/ui_page.cc`, `UiPage::Create(..., true)`);
   web pages never set `background_color` and stay opaque.
 
-## How Birch detects it
+## How Aureo detects it
 
 - **Build time:** the patch is committed on a local CEF branch named
   `birch-transparent-ui`, so CEF's own version tool (`tools/cef_version.py`,
@@ -36,7 +36,7 @@ switching to it are owner decisions that have not been made.
   in the distribution's `include/cef_version.h`. `engine/cef/ui_page.cc`
   checks for `-birch-transparent-ui` at compile time; stock CEF never has it,
   so stock builds never send the see-through colour (no white fallback).
-- **Run time:** after creating the sidebar's BrowserView, Birch reads its
+- **Run time:** after creating the sidebar's BrowserView, Aureo reads its
   background back; only alpha 0 turns on the compositor slide
   (`UiPage::transparent()`). Anything else restores the opaque colour and
   keeps the native slide (`ui/sidebar/features.cc`, `motion::Tween`), the
@@ -54,7 +54,7 @@ python3 automate-git.py --download-dir=$PWD/dl --depot-tools-dir=$PWD/dl/depot_t
 # 2. Patch on the marker branch (the branch name is the version marker)
 cd dl/chromium/src/cef && git checkout -b birch-transparent-ui && \
   git apply <birch>/chromium/cef-patches/0001-windowed-transparent-background.patch && \
-  git commit -am "Birch: windowed browsers may opt in to a transparent background"
+  git commit -am "Aureo: windowed browsers may opt in to a transparent background"
 # 3. PGO profiles as the official build: set 'checkout_pgo_profiles': True in
 #    dl/chromium/.gclient, then `gclient runhooks` in dl/chromium
 # 4. Configure, build, package (cef-build/build.sh does 3-4)
@@ -72,7 +72,7 @@ python3 dl/cef/tools/automate/automate-git.py --download-dir=$PWD/dl \
 GN defines are CEF's documented official Linux x64 set
 (`docs/automated_build_setup.md` at 8c29be2) with PGO profiles; CEF adds its
 required args (`enable_widevine=true` as in every official CEF build — the
-CDM itself is not included and Birch never downloads it — `optimize_webui`,
+CDM itself is not included and Aureo never downloads it — `optimize_webui`,
 no Chrome clang plugins). `proprietary_codecs` stays off (default), as in the
 stock build. Generated `out/Release_GN_x64/args.gn`:
 
@@ -90,7 +90,7 @@ use_qt6=false use_sysroot=true
 
 Output: `dl/chromium/src/cef/binary_distrib/cef_binary_158.0.4-birch-transparent-ui.3746+g3c07100+chromium-158.0.8127.18_linux64_minimal.tar.bz2`
 (SHA-256 and size: see "Built" below). Unpack it anywhere outside the repo
-and build Birch against it exactly like stock CEF:
+and build Aureo against it exactly like stock CEF:
 
 ```bash
 cmake -S chromium -B build/out-patched -DBIRCH_DEPS=<deps> -DCEF_ROOT=<unpacked distribution>
@@ -113,6 +113,6 @@ cmake --build build/out-patched -j8
 
 Every CEF update (including security updates) needs this patch rebased onto
 the new CEF commit (`git apply --3way`; it touches one function that has
-been stable for years), CEF rebuilt (about 2-2.5 h here) and Birch re-tested.
+been stable for years), CEF rebuilt (about 2-2.5 h here) and Aureo re-tested.
 Until the owner decides to host and pin a custom build, stock CEF stays the
 default and the native slide its fallback.

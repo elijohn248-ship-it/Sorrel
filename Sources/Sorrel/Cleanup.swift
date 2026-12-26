@@ -47,7 +47,7 @@ enum Cleanup {
     /// Private windows are left out: their store lives only as long as the window.
     static var stores: [WKWebsiteDataStore] {
         var out = [Engine.store(for: nil)]
-        for space in Store.shared.spaces {
+        for space in Store.normal.spaces {
             guard let id = space.profileID else { continue }
             let s = Engine.store(for: id)
             if !out.contains(where: { $0 === s }) { out.append(s) }
@@ -63,13 +63,13 @@ enum Cleanup {
             if since == .distantPast {
                 History.shared.clear()
                 Engine.shared.clearFinishedDownloads()
-                Store.shared.clearArchive()
+                Store.normal.clearArchive()
             } else {
                 History.shared.remove(since: since)
                 for r in Engine.shared.downloads where r.state != .running && (r.finished ?? r.started) >= since {
                     Engine.shared.removeDownload(r)
                 }
-                Store.shared.clearArchive(since: since)
+                Store.normal.clearArchive(since: since)
             }
         }
         var types = Set<String>()
@@ -81,6 +81,11 @@ enum Cleanup {
         }
         guard !types.isEmpty else { completion(); return }
         let group = DispatchGroup()
+        if kinds.contains(.siteData), since == .distantPast {
+            // Logins of spaces deleted before Aureo removed them with the space.
+            group.enter()
+            RetiredLogins.retireLeftovers { group.leave() }
+        }
         for s in stores {
             group.enter()
             s.removeData(ofTypes: types, modifiedSince: since) { group.leave() }
@@ -92,7 +97,7 @@ enum Cleanup {
     /// icon and zoom, in every space. Open tabs stay open.
     static func forget(site: String, completion: @escaping () -> Void) {
         History.shared.remove(site: site)
-        Store.shared.clearArchive(site: site)
+        Store.normal.clearArchive(site: site)
         FaviconStore.shared.forget(site: site)
         ZoomStore.shared.forget(site: site)
         fetchSites { all in
@@ -107,7 +112,7 @@ enum Cleanup {
         History.shared.remove(olderThan: Date().addingTimeInterval(-days * 86400))
     }
 
-    /// Settings ▸ Memory & Storage ▸ "Empty the cache when Birch quits". Calls back on the main thread, at the
+    /// Settings ▸ Memory & Storage ▸ "Empty the cache when Aureo quits". Calls back on the main thread, at the
     /// latest after a few seconds so a stuck WebKit can never hold up quitting. Answers through the run loop, not
     /// the main dispatch queue: while the app waits in "terminate later", AppKit runs a nested run loop where
     /// main-queue blocks don't run (same as Updater.installOnQuit).
@@ -283,6 +288,14 @@ enum Cleanup {
         return (used, ProcessInfo.processInfo.physicalMemory)
     }
 
+    private static var privateStores: [Store] { AppDelegate.shared.privateWindows.map(\.store) }
+
+    /// Puts idle tabs to sleep in every window. A private tab's history stays in memory, like the tab itself.
+    @discardableResult
+    static func sleepIdleTabs(olderThanMinutes minutes: Double) -> Int {
+        ([Store.normal] + privateStores).reduce(0) { $0 + $1.sleepIdleTabs(olderThanMinutes: minutes) }
+    }
+
     /// Reclaim idle background pages when macOS needs memory, rather than waiting for the normal timer.
     /// Keep recently used pages warm: five minutes at warning, one minute at critical. The user's shorter
     /// sleep interval still wins, and "Never" still disables automatic sleeping. Store applies the same
@@ -295,7 +308,7 @@ enum Cleanup {
         let configured = Settings.current.sleepTabsAfterMinutes
         guard configured > 0 else { return 0 }
         let minutes = min(configured, event.contains(.critical) ? 1 : 5)
-        return Store.profile.sleepIdleTabs(olderThanMinutes: minutes)
+        return sleepIdleTabs(olderThanMinutes: minutes)
     }
 
     /// Zen's "unload all tabs", plus emptying the caches WebKit keeps in memory: every tab not on screen goes
@@ -304,7 +317,7 @@ enum Cleanup {
     /// (nil when it didn't measurably fall: other apps move the number too).
     static func freeMemory(completion: @escaping (_ slept: Int, _ freed: UInt64?) -> Void) {
         let before = memoryInUse()?.used
-        let slept = Store.shared.sleepTabs()
+        let slept = Store.normal.sleepTabs() + privateStores.reduce(0) { $0 + $1.sleepTabs() }
         FaviconStore.shared.trimMemory()
         URLCache.shared.removeAllCachedResponses()
         let group = DispatchGroup()
@@ -330,5 +343,71 @@ enum Cleanup {
         let tabs = "\(slept) tab\(slept == 1 ? "" : "s") asleep"
         guard let freed, freed > 0 else { return tabs }
         return tabs + " · about " + memory(freed) + " of memory freed"
+    }
+}
+
+/// The separate cookies and site data of spaces that were deleted, or that went back to the shared logins.
+/// They are emptied at once. The empty store itself goes later: WebKit refuses to delete one that this run of the
+/// app has used ("Data store is in use", even long after its pages closed), so each is written down first
+/// (retired-logins.json) and deleted at the next launch.
+enum RetiredLogins {
+    private static var file: URL { Paths.support.appendingPathComponent("retired-logins.json") }
+    private static var busy: Set<UUID> = []
+
+    static var waiting: [UUID] {
+        (try? JSONDecoder().decode([UUID].self, from: Data(contentsOf: file))) ?? []
+    }
+    private static func save(_ ids: [UUID]) {
+        if ids.isEmpty { try? FileManager.default.removeItem(at: file); return }
+        if let data = try? JSONEncoder().encode(ids) { try? data.write(to: file, options: .atomic) }
+    }
+
+    /// Deletes a store. Test runs keep everything in memory and must never delete a real one: they set their own.
+    static var remove: (UUID, @escaping (Error?) -> Void) -> Void = { id, done in
+        if isTestProfile { done(nil); return }
+        _ = WKWebsiteDataStore.default()   // starts WebKit: before that, deleting a store crashes the app
+        WKWebsiteDataStore.remove(forIdentifier: id) { error in DispatchQueue.main.async { done(error) } }
+    }
+
+    /// Empties a store that may still be in use. Tests: see `remove`.
+    static var empty: (UUID) -> Void = { id in
+        if isTestProfile { return }
+        WKWebsiteDataStore(forIdentifier: id).removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
+    }
+
+    static func retire(_ id: UUID) {
+        guard !inUse(id) else { return }   // imported spaces can share one set of logins
+        if !waiting.contains(id) { save(waiting + [id]) }
+        empty(id)
+        // Again once the pages that were just closed have written their last.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { if !inUse(id) { empty(id) } }
+    }
+
+    private static func inUse(_ id: UUID) -> Bool { Store.profile.state.spaces.contains { $0.profileID == id } }
+
+    static func sweep() {
+        for id in waiting where !busy.contains(id) {
+            // Aureo stopped before the space's removal was saved: the space is back, and keeps its logins.
+            if inUse(id) { save(waiting.filter { $0 != id }); continue }
+            busy.insert(id)
+            remove(id) { error in
+                busy.remove(id)
+                if error == nil { save(waiting.filter { $0 != id }) }
+            }
+        }
+    }
+
+    /// Clear Browsing Data ▸ cookies, all time: also every store no space uses any more.
+    static func retireLeftovers(completion: @escaping () -> Void) {
+        if isTestProfile { completion(); return }
+        _ = WKWebsiteDataStore.default()   // as in `remove`
+        WKWebsiteDataStore.fetchAllDataStoreIdentifiers { ids in
+            DispatchQueue.main.async {
+                let old = ids.filter { !inUse($0) && !waiting.contains($0) }
+                if !old.isEmpty { save(waiting + old) }
+                sweep()
+                completion()
+            }
+        }
     }
 }

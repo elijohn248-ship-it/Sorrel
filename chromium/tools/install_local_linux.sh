@@ -116,9 +116,9 @@ cp "$app/birch.png" "$data/icons/hicolor/256x256/apps/birch.png"
 cat >"$data/applications/birch.desktop.new" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Birch
+Name=Aureo
 GenericName=Web Browser
-Comment=Browse the web with Birch (Chromium edition, local build of main)
+Comment=Browse the web with Aureo (Chromium edition, local build of main)
 Exec=$bin/birch %U
 Icon=birch
 Terminal=false
@@ -132,7 +132,7 @@ command -v update-desktop-database >/dev/null && update-desktop-database "$data/
 command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t "$data/icons/hicolor" || true
 
 if pgrep -x birch >/dev/null 2>&1; then
-  echo "install: done. Birch is running: quit and reopen it to use the new build."
+  echo "install: done. Aureo is running: quit and reopen it to use the new build."
 else
-  echo "install: done. Open Birch from the app menu, or run: $bin/birch"
+  echo "install: done. Open Aureo from the app menu, or run: $bin/birch"
 fi

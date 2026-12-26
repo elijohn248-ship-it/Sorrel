@@ -1,4 +1,4 @@
-# Birch — Claude entry point
+# Aureo — Claude entry point
 
 Read `AGENTS.md` first. It is the shared mandatory instruction set. Do not recursively import the reference library; open only the sections relevant to the task. Existing owner decisions, task-specific branch permissions and stricter safeguards remain binding.
 
@@ -26,6 +26,10 @@ The topical reference files once planned (`mac-*.md`, `chromium-*.md`, `ui-polis
 Everything the branches added after the snapshot (Chromium wave 3: command bar, navigation policy, Library, Peek, pop-ups, split view, find, memory, motion, Linux frame/sidebar work, CEF patch) is in `docs/agent-reference/archive/branches-2026-11-30/` (`CLAUDE.md` ▸ Chromium edition there is the current Chromium reference; open only the heading you need). `docs/agent-reference/archive/CLAUDE.md` and `AGENTS.md` there are the complete originals (git `HEAD` at the migration, 50bfb7b), since updated with `main`'s changes through 3abaf43 (2026-12-04: Settings redesign, site panel, location, pop-ups; the archived `BUGS.md`/`PROGRESS.md` too); the condensed `AGENTS.md` rules above them are authoritative where stricter. Verify branch status live: archived text is evidence, not current state. Later entries may supersede older status descriptions, never silently supersede safety rules.
 
 Prefer Sonnet for bounded implementation and integration; escalate genuine architecture blockers to a stronger model. Do not spawn parallel agents by default. Use concise reports and batched tool output. Preserve required verification even when optimizing token use.
+
+## Mac WebKit downloads
+
+The navigation delegate supplies the tab for the download approval sheet. On a download targeted at a temporary tab, WebKit can report its detached opener on `WKDownload.webView`. The approval rules still use WebKit’s gesture flag and the existing site grant. Hidden tabs and additional requests while a sheet is open cannot ask. Allow supplies a destination to the same download. WebKit’s subsequent failure callback leaves Aureo’s block or denial message in place when Aureo declined to supply a destination.
 
 ## Chromium edition
 

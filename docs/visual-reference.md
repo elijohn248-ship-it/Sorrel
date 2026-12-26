@@ -17,7 +17,7 @@ Same pattern as `SORREL_SPECDUMP`: the Mac app produces the reference from its r
 
 ### 1. Mac: `SORREL_LOOKDUMP=<scratch dir>` (Mac session, on the Mac)
 
-Test build only, fresh `SORREL_HOME` under `/private/tmp`, synthetic content (`birch://spec-*` tabs, made-up titles, generated favicons; no network, no real profile). Window 1320×860 pt, sidebar width default unless the state says otherwise.
+Test build only, fresh `SORREL_HOME` under `/private/tmp`, synthetic content (`aureo://spec-*` tabs, made-up titles, generated favicons; no network, no real profile). Window 1320×860 pt, sidebar width default unless the state says otherwise.
 
 For each **named state** (list below) it sets the state up through the real code paths, waits for animations to finish, then writes `look-<state>.json`: the window's view tree, top-left origin, points:
 

@@ -4,7 +4,7 @@
 #
 #   tools/look-screenshots.sh [--dry-run] [--no-shadow] [--only <prefix,...>] <output folder>
 #
-# Runs build/SorrelTest.app (never Birch.app) on a fresh scratch profile with SORREL_LOOKDUMP and
+# Runs build/SorrelTest.app (never Aureo.app) on a fresh scratch profile with SORREL_LOOKDUMP and
 # SORREL_LOOKSHOTS: the app sets up each state, then waits while this script captures its window with
 # `screencapture -l <window id>` and shrinks the picture to 1x. The test window opens behind your other
 # windows and takes no focus; a capture by window id works while it is covered. The Customize Space popover,

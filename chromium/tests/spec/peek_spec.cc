@@ -83,7 +83,7 @@ std::vector<CaseOut> RunPeek(const Json& doc) {
   in.link = "sms:123";
   in.modifier = peek::Modifier::kCommand;
   Add(&out, "extra: an app scheme asks even with a modifier", "ask to open another app", outcome(in));
-  // Links other apps hand Birch on the command line.
+  // Links other apps hand Aureo on the command line.
   auto launch = [](const std::string& a) {
     auto link = peek::LaunchLink(a);
     return link ? *link : std::string("<ignored>");
@@ -92,7 +92,7 @@ std::vector<CaseOut> RunPeek(const Json& doc) {
   Add(&out, "extra: http argument opens", "http://b.example/", launch("http://b.example/"));
   Add(&out, "extra: scheme case ignored", "HTTPS://B.EXAMPLE/", launch("HTTPS://B.EXAMPLE/"));
   for (const char* bad : {"", "file:///etc/passwd", "javascript:alert(1)", "data:text/html,x",
-                          "birch://welcome/", "chrome-extension://a/b.html", "mailto:a@b.example",
+                          "aureo://welcome/", "chrome-extension://a/b.html", "mailto:a@b.example",
                           "/home/x/page.html", "https://", "https:///nohost",
                           "https://a.example/ x", "https://a.example/\n", "--flag", "about:blank"}) {
     Add(&out, std::string("extra: launch argument ignored: ") + bad, "<ignored>", launch(bad));

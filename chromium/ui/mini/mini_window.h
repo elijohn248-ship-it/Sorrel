@@ -1,7 +1,7 @@
-// A mini window: a link opened from another app (Birch started with an
+// A mini window: a link opened from another app (Aureo started with an
 // address, or started again with one) shown in a small separate window, the
 // Mac's mini window. The strip above the page (the same HTML page as Peek's,
-// ui/web/peek/, in "mini" mode) shows where it is and has "Open in Birch",
+// ui/web/peek/, in "mini" mode) shows where it is and has "Open in Aureo",
 // which moves the live page into the sidebar as a tab of the current space.
 //
 // Rules: the page is a normal engine::Page in the current space's storage
@@ -33,7 +33,7 @@ class MiniWindow;
 class MiniHost {
  public:
   virtual ~MiniHost() = default;
-  // "Open in Birch": the host takes the live page into a normal window.
+  // "Open in Aureo": the host takes the live page into a normal window.
   virtual void MiniOpenInBirch(MiniWindow* window) = 0;
   virtual void MiniDestroyed(MiniWindow* window) = 0;
   virtual std::string MiniDestination(const std::string& text) const = 0;
@@ -55,7 +55,7 @@ class MiniWindow : public CefWindowDelegate, public engine::UiPageObserver, publ
   // The live page (nullptr after it was taken or while closing).
   engine::Page* page() const { return page_ ? page_->page.get() : nullptr; }
   engine::UiPage* strip() const { return strip_.get(); }
-  // Takes the live page out of the window (Open in Birch); the caller owns it.
+  // Takes the live page out of the window (Open in Aureo); the caller owns it.
   std::unique_ptr<engine::Page> ReleasePage();
   // The address to save for it as a tab.
   std::string CurrentUrl() const;

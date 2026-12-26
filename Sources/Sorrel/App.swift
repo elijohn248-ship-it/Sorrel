@@ -5,20 +5,49 @@ import ScreenTime
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     static var shared: AppDelegate!
 
+    /// The normal windows. Whatever is saved, restored or shown to extensions goes by this list, so private
+    /// windows are kept in a list of their own.
     private(set) var windows: [MainWindowController] = []
+    private(set) var privateWindows: [MainWindowController] = []
+    private var allWindows: [MainWindowController] { windows + privateWindows }
     private weak var focusedMain: MainWindowController?
-    var main: MainWindowController! { focusedMain ?? windows.first }
+    private weak var focusedNormal: MainWindowController?
+    /// The browser window commands act on: the last one in front, normal or private.
+    var main: MainWindowController! { focusedMain ?? normalMain ?? privateWindows.last }
+    /// The last normal window in front.
+    var normalMain: MainWindowController? { focusedNormal ?? windows.first }
+
+    private func noteFocus(_ controller: MainWindowController) {
+        focusedMain = controller
+        if !controller.store.isPrivate { focusedNormal = controller }
+    }
+
+    /// A full browser window whose tabs share one in-memory store: no history, cookies or session is kept, and
+    /// everything is forgotten when it closes (`Store.endPrivateSession`).
+    @discardableResult
+    func newPrivateWindow(url: URL? = nil, present: Bool = true) -> MainWindowController {
+        let front = main?.window
+        let controller = MainWindowController(store: Store(privateData: .nonPersistent(), sidebarWidth: Store.normal.sidebarWidth))
+        // Like the window in front, a little down and to the right, so both can be seen.
+        if let front, let window = controller.window, !front.styleMask.contains(.fullScreen) {
+            window.setFrame(front.frame.offsetBy(dx: 28, dy: -28), display: false)
+        }
+        privateWindows.append(controller)
+        if let url { controller.store.newTab(url: url.absoluteString) }
+        if present { focus(controller) }
+        return controller
+    }
 
     @discardableResult
     func newWindow(restoring saved: BrowserWindowState? = nil, present: Bool = true) -> MainWindowController {
         main?.store.endTabCycle()
-        let snapshot = saved ?? BrowserWindowState(id: UUID(), currentSpaceID: main?.store.currentSpace.id ?? Store.profile.currentSpace.id, selections: [:])
+        let snapshot = saved ?? BrowserWindowState(id: UUID(), currentSpaceID: normalMain?.store.currentSpace.id ?? Store.profile.currentSpace.id, selections: [:])
         let controller = MainWindowController(store: Store(windowState: snapshot))
         if saved == nil, let previous = main?.window, let window = controller.window {
             window.cascadeTopLeft(from: NSPoint(x: previous.frame.minX + 24, y: previous.frame.maxY - 24))
         }
         windows.append(controller)
-        focusedMain = controller
+        noteFocus(controller)
         if launched { Extensions.shared.windowReady(controller) }
         if present { focus(controller) }
         controller.store.scheduleSave()
@@ -27,7 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func focus(_ controller: MainWindowController) {
         if controller !== main { main?.store.endTabCycle() }
-        focusedMain = controller
+        noteFocus(controller)
         if isQuietTest {
             controller.window?.orderBack(nil)
         } else {
@@ -40,8 +69,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func windowFocused(_ controller: MainWindowController) {
         if controller !== main { main?.store.endTabCycle() }
-        focusedMain = controller
-        Extensions.shared.controller.didFocusWindow(controller.extensionWindow)
+        noteFocus(controller)
+        // To extensions, a private window in front is no window in front.
+        Extensions.shared.controller.didFocusWindow(controller.store.isPrivate ? nil : controller.extensionWindow)
     }
 
     private var isTerminating = false
@@ -49,10 +79,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func windowClosed(_ controller: MainWindowController) {
         // AppKit closes windows one by one during quit. Preserve the complete session snapshot.
         guard !isTerminating else { return }
-        // Keep the last normal window's selection for reopening; never include private mini windows.
+        if controller.store.isPrivate {
+            privateWindows.removeAll { $0 === controller }
+            if focusedMain === controller { focusedMain = nil }
+            controller.store.endPrivateSession()
+            return
+        }
+        // Keep the last normal window's selection for reopening; private windows are never included.
         Store.profile.saveNow()
         let tabs = controller.extensionWindow.items
         windows.removeAll { $0 === controller }
+        if focusedNormal === controller { focusedNormal = windows.last }
         if focusedMain === controller { focusedMain = windows.last }
         if let target = windows.first {
             for (index, item) in tabs.enumerated() {
@@ -67,8 +104,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func window(for page: Page?) -> MainWindowController? {
         guard let page else { return nil }
         if let owner = page.webView.window?.windowController as? MainWindowController { return owner }
-        return windows.first { controller in controller.peek?.page === page || page.item.map { controller.store.displays($0) } == true }
-            ?? windows.first { $0.store.windowID == page.item?.browserWindowID }
+        return allWindows.first { controller in controller.peek?.page === page || page.item.map { controller.store.displays($0) } == true }
+            ?? allWindows.first { $0.store.windowID == page.item?.browserWindowID }
     }
     private var pendingURLs: [URL] = []
     private var launched = false
@@ -97,13 +134,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { event in
             if !event.modifierFlags.contains(.control) {
-                for controller in self.windows { controller.store.endTabCycle() }
+                for controller in self.allWindows { controller.store.endTabCycle() }
             }
             guard event.type == .keyDown else { return event }
             guard let w = event.window,
                   w.windowController is MainWindowController || w.windowController is MiniWindowController,
                   w.attachedSheet == nil else {
-                for controller in self.windows { controller.store.endTabCycle() }
+                for controller in self.allWindows { controller.store.endTabCycle() }
                 return event
             }
             if let controller = w.windowController as? MainWindowController, controller !== self.main {
@@ -122,7 +159,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 return nil
             }
             // Sorrel's own shortcuts first, then the ones extensions declare (their manifest `commands`).
-            return (Keybindings.shared.handle(event) || Extensions.shared.handleKey(event)) ? nil : event
+            if Keybindings.shared.handle(event) { return nil }
+            let isPrivate = (w.windowController as? MainWindowController)?.store.isPrivate == true
+            return !isPrivate && Extensions.shared.handleKey(event) ? nil : event
         }
 
         for controller in windows {
@@ -141,6 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Put away long-unused tabs shortly after launch, then keep checking.
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.archiveStaleTabs() }
         Cleanup.applyAutomaticRules()
+        RetiredLogins.sweep()
         let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
         pressure.setEventHandler { [weak self] in
             guard let self, !self.isTerminating, let event = self.memoryPressureSource?.data else { return }
@@ -150,8 +190,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pressure.resume()
         archiveTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
             self?.archiveStaleTabs()
-            Store.shared.sleepIdleTabs(olderThanMinutes: Settings.current.sleepTabsAfterMinutes)
+            Cleanup.sleepIdleTabs(olderThanMinutes: Settings.current.sleepTabsAfterMinutes)
             Cleanup.applyAutomaticRules()
+            // Aureo can stay open for weeks: each of these decides for itself whether it is due.
+            Blocker.shared.refreshIfDue()
+            Extensions.shared.updateBlockerIfNeeded()
+            Extensions.shared.updateChromeExtensionsIfNeeded()
         }
         if !pendingURLs.isEmpty {
             open(pendingURLs)
@@ -182,7 +226,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         isTerminating = true
-        // Settings ▸ Memory & Storage ▸ "Empty the cache when Birch quits" (Cleanup.swift), then the update.
+        // Settings ▸ Memory & Storage ▸ "Empty the cache when Aureo quits" (Cleanup.swift), then the update.
         if Settings.current.emptyCacheOnQuit, !cacheEmptiedForQuit {
             cacheEmptiedForQuit = true
             Cleanup.emptyCacheBeforeQuitting { [weak self] in
@@ -204,18 +248,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func archiveStaleTabs() {
-        let n = store.archiveStaleTabs(olderThanHours: Settings.current.archiveAfterHours)
+        let n = Store.normal.archiveStaleTabs(olderThanHours: Settings.current.archiveAfterHours)
         if n > 0 { main?.showToast("Archived \(n) unused tab\(n == 1 ? "" : "s") · Tabs ▸ Archived Tabs") }
     }
 
     /// Called by the Settings window after a change.
     func settingsChanged(blocking: Bool) {
-        for controller in windows { controller.root.trackWhenInactive = Settings.current.sidebarHoverWhenInactive }
+        for controller in allWindows { controller.root.trackWhenInactive = Settings.current.sidebarHoverWhenInactive }
         if blocking { Blocker.shared.settingsChanged() }
     }
 
+    /// The window in front, private or not.
     func showMainWindow() {
-        if let main { focus(main) } else {
+        if let main { focus(main) } else { showNormalWindow() }
+    }
+
+    /// A normal window: for links from other apps, extensions, and anything that is saved.
+    func showNormalWindow() {
+        if let normalMain { focus(normalMain) } else {
             let saved = Store.profile.state.windows?.first
             newWindow(restoring: saved)
         }
@@ -227,7 +277,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if Settings.current.externalLinksOpenInMiniWindow {
                 MiniWindowController.present(url: url)
             } else {
-                showMainWindow()
+                showNormalWindow()
                 store.newTab(url: url.absoluteString)
             }
         }
@@ -239,14 +289,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let engine = Engine.shared
         engine.onNewPage = { [weak self] newPage, source in
             guard let self else { return }
-            let store = self.window(for: source)?.store ?? self.store
+            // A private page's window stays private, whatever became of the window it came from.
+            let store = self.window(for: source)?.store ?? (newPage.isPrivate ? self.newPrivateWindow().store : Store.normal)
             if let item = source?.item {
                 let space = store.space(containing: item)
                 store.newTab(url: "", in: space, after: item, page: newPage)
             } else if let source, self.window(for: source)?.peek?.page === source {
                 store.newTab(url: "", page: newPage)
-            } else if source != nil {
-                MiniWindowController.present(url: nil, page: newPage, isPrivate: newPage.isPrivate)
+            } else if source != nil, !newPage.isPrivate {
+                MiniWindowController.present(url: nil, page: newPage)
             } else {
                 store.newTab(url: "", page: newPage)
             }
@@ -254,20 +305,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         engine.onOpenInBackground = { [weak self] url, source in
             guard let self else { return }
             // From a private window, the link stays private: it must not become a normal tab with history and cookies.
-            if source?.isPrivate == true {
-                MiniWindowController.present(url: url, isPrivate: true)
+            guard let store = self.window(for: source)?.store ?? (source?.isPrivate == true ? nil : Store.normal) else {
+                self.newPrivateWindow(url: url)
                 return
             }
-            let store = self.window(for: source)?.store ?? self.store
             let item = source?.item
             let created = store.newTab(url: url.absoluteString, in: item.flatMap { store.space(containing: $0) },
                               after: item, select: false)
             // Background tabs start loading right away, as they do in other browsers.
             _ = Engine.shared.ensurePage(for: created)
         }
-        engine.onPageClosed = { [weak self] page in
+        engine.onPageClosed = { page in
             if let item = page.item {
-                self?.store.close(item)
+                Store.owning(item).close(item)
             } else {
                 MiniWindowController.all.first { $0.page === page }?.close()
             }
@@ -301,6 +351,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let mini = keyMini { return (mini.findBar, mini.page.webView) }
         guard let main, let wv = main.currentWebView else { return nil }
         return (main.card.findBar, wv)
+    }
+
+    /// Spaces, folders, pinned tabs and favorites are all things Aureo keeps, and a private window keeps nothing.
+    private func refusedInPrivate(_ what: String) -> Bool {
+        guard main?.store.isPrivate == true else { return false }
+        main.showToast("\(what) in a private window")
+        return true
     }
 
     private func revealSidebarForEditing() {
@@ -338,9 +395,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         c.register("tab.reload", "Reload Page") { [unowned self] in self.activeWebView?.reload() }
         c.register("tab.hardReload", "Reload Page Ignoring Cache") { [unowned self] in self.activeWebView?.reloadFromOrigin() }
         c.register("tab.togglePin", "Pin or Unpin Tab") { [unowned self] in
+            if self.refusedInPrivate("Tabs can’t be pinned") { return }
             if let sel = self.store.selected { self.store.togglePin(sel) }
         }
         c.register("tab.toggleFavorite", "Add to or Remove from Favorites") { [unowned self] in
+            if self.refusedInPrivate("Tabs can’t be favorites") { return }
             if let sel = self.store.selected { self.store.toggleFavorite(sel) }
         }
         c.register("tab.copyURL", "Copy Link") { [unowned self] in
@@ -438,25 +497,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         c.register("space.new", "New Space") { [unowned self] in
+            if self.refusedInPrivate("Spaces can’t be added") { return }
             self.revealSidebarForEditing()
             self.store.addSpace()
             self.main.sidebar.renameCurrentSpace()
         }
         c.register("folder.new", "New Folder") { [unowned self] in
+            if self.refusedInPrivate("Folders can’t be added") { return }
             self.revealSidebarForEditing()
             self.main.sidebar.createFolderAndRename()
         }
         c.register("theme.edit", "Edit Space Theme") { [unowned self] in
+            if self.refusedInPrivate("The theme can’t be changed") { return }
             self.revealSidebarForEditing()
             self.main.sidebar.showThemeEditor()
         }
 
         c.register("mini.new", "New Mini Window") { MiniWindowController.present(url: nil) }
-        c.register("private.new", "New Private Window") { MiniWindowController.present(url: nil, isPrivate: true) }
+        c.register("private.new", "New Private Window") { [unowned self] in
+            self.newPrivateWindow().commandBar.present(.newTab)
+        }
         c.register("mini.expand", "Open Preview or Mini Window as a Full Tab") { [unowned self] in
             if self.frontPeek != nil { self.main.expandPeek() } else { self.keyMini?.expand() }
         }
-        c.register("window.show", "Show Main Window") { [unowned self] in self.showMainWindow() }
+        c.register("window.show", "Show Main Window") { [unowned self] in self.showNormalWindow() }
 
         c.register("settings.open", "Settings…") { SettingsWindowController.shared.show() }
         c.register("config.open", "Open Settings Folder") { NSWorkspace.shared.open(Paths.support) }
@@ -473,7 +537,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.main.sidebar.openLibrary(.downloads)
         }
         c.register("import.browser", "Import from Another Browser…") { [unowned self] in
-            self.showMainWindow()
+            self.showNormalWindow()
             self.main.showImporter()
         }
         c.register("history.show", "Show History") { [unowned self] in
@@ -509,16 +573,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.main.sidebar.openLibrary(.archive)
         }
         c.register("blocking.toggleSite", "Turn Ad Blocking Off or On for This Site") { [unowned self] in
-            // With uBlock Origin Lite running, its own pop-up is where a site is switched off.
-            if let ubol = Extensions.shared.blocker, ubol.isLoaded {
-                self.showMainWindow()
-                Extensions.shared.performAction(ubol)
-            } else {
-                self.toggleBlockingForSite()
-            }
+            self.toggleBlockingForSite()
         }
         c.register("extensions.manage", "Manage Extensions…") { SettingsWindowController.shared.show(tabNamed: "Extensions") }
         c.register("extensions.menu", "Show Extensions") { [unowned self] in
+            if self.refusedInPrivate("Extensions don’t run") { return }
             self.showMainWindow()
             if self.main.mode == .hidden { self.main.toggleSidebar() }
             self.main.sidebar.showExtensionsMenu()
@@ -566,19 +625,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func toggleBlockingForSite() {
-        guard let wv = activeWebView, let host = wv.url?.host, let site = Site.key(host) else { return }
-        var sites = Settings.current.blockingDisabledSites
-        let wasOff = Site.host(host, isIn: sites)
-        if wasOff {
-            sites.removeAll { Site.host(host, isIn: [$0]) }
-        } else {
-            sites.append(site)
+        guard let page = (activeWebView as? SorrelWebView)?.page, let url = page.webView.url,
+              url.scheme?.hasPrefix("http") == true, let site = Site.display(url.host) else { return }
+        guard Settings.current.blockAds else { main.showToast("Ad blocking is off in Settings"); return }
+        let off = !SiteRules.applies(.blockingOff, to: page)
+        BlockerLink.shared.setBlocking(off: off, on: page) { [weak self] ok in
+            self?.main.showToast(!ok ? "Couldn’t change blocking on \(site)" : off ? "Ad blocking is off for \(site)" : "Ad blocking is on for \(site)")
         }
-        Settings.current.blockingDisabledSites = sites
-        Settings.current.save()
-        Blocker.shared.willNavigate(toHost: host, controller: wv.configuration.userContentController)
-        wv.reload()
-        main.showToast(wasOff ? "Ad blocking is on for \(site)" : "Ad blocking is off for \(site)")
     }
 
     // MARK: Archived tabs menu
@@ -681,8 +734,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return m
         }
 
-        _ = add("Birch", [
-            std("About Birch", "orderFrontStandardAboutPanel:", ""),
+        _ = add("Aureo", [
+            std("About Aureo", "orderFrontStandardAboutPanel:", ""),
             {
                 let mi = item("updates.check", title: Updater.shared.menuTitle)
                 updateMenuItem = mi
@@ -696,14 +749,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item("history.clear"),
             item("data.clear"),
             .separator(),
-            std("Hide Birch", "hide:", "h"),
+            std("Hide Aureo", "hide:", "h"),
             std("Hide Others", "hideOtherApplications:", "h", [.command, .option]),
             std("Show All", "unhideAllApplications:", ""),
             .separator(),
-            std("Quit Birch", "terminate:", "q"),
+            std("Quit Aureo", "terminate:", "q"),
         ])
         _ = add("File", [
-            item("window.new"), item("tab.new"), item("mini.new"), item("private.new"), item("folder.new"), item("space.new"),
+            item("window.new"), item("private.new"), item("tab.new"), item("mini.new"), item("folder.new"), item("space.new"),
             .separator(),
             item("tab.close"), item("window.close"), item("tab.reopen"),
             .separator(),
@@ -928,23 +981,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 func privateStep() {
                     guard env["SORREL_POPUPPRIVATE"] != nil, let url = fixturePage.webView.url else { log("popup: done"); return }
                     Settings.current.popupAllowedSites = []
-                    let mini = MiniWindowController.present(url: url, isPrivate: true)
+                    let normal = self.store, priv = self.newPrivateWindow(url: url)
                     later(3) {
-                        let wv = mini.page.webView, tabs = self.store.currentSpace.today.count, minis = MiniWindowController.all.count
+                        guard let source = priv.store.selected?.page else { check("private page", false); return }
+                        let wv = source.webView, tabs = normal.allTabs.count
                         click("open-after-1500", in: wv) {
                             later(2.6) {
-                                guard let panel = SitePanel.showing(mini.page) else { check("private panel", false); log("popup: done"); return }
+                                guard let panel = SitePanel.showing(source) else { check("private panel", false); log("popup: done"); return }
                                 check("private panel", true)
                                 let f = panel.convert(panel.bounds, to: nil)
                                 let a = panel.anchorFrameInWindow ?? .zero
-                                check("private panel hangs below address", abs(f.maxY - (a.minY - 6)) < 1.5 && abs(f.midX - a.midX) < 1.5 && panel.window === mini.window)
+                                check("private panel hangs below address", abs(f.maxY - (a.minY - 6)) < 1.5 && abs(f.minX - a.minX) < 1.5 && panel.window === priv.window)
                                 panel.debugOpen(0)
                                 later(1.5) {
-                                    let opened = MiniWindowController.all.last
-                                    check("private opens private window", MiniWindowController.all.count == minis + 1 && opened?.isPrivate == true && opened?.page.webView.url?.query == "case=open-after-1500")
-                                    check("private same throwaway store", opened?.page.webView.configuration.websiteDataStore === wv.configuration.websiteDataStore && !wv.configuration.websiteDataStore.isPersistent)
-                                    check("private no sidebar tab", self.store.currentSpace.today.count == tabs)
-                                    MiniWindowController.all.forEach { $0.close() }
+                                    let opened = priv.store.selected?.page
+                                    check("private opens private tab", priv.store.allTabs.count == 2 && opened !== source && opened?.isPrivate == true && opened?.webView.url?.query == "case=open-after-1500")
+                                    check("private same throwaway store", opened?.webView.configuration.websiteDataStore === wv.configuration.websiteDataStore && !wv.configuration.websiteDataStore.isPersistent)
+                                    check("private no normal tab", normal.allTabs.count == tabs)
+                                    priv.close()
                                     log("popup: done")
                                 }
                             }
@@ -1346,6 +1400,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let shot = URL(fileURLWithPath: out).deletingLastPathComponent().appendingPathComponent("find.png")
                 self.main.debugFindTest(shot: shot, log: log)
             }
+        }
+
+        if let urls = env["SORREL_ADPROBE"] { debugAdProbe(urls, env: env, log: log) }
+        if let base = env["SORREL_SHIELDTEST"] { debugBlockingTest(base, log: log) }
+        if let part = env["SORREL_YOUTUBETEST"] { debugYouTubeTest(part, log: log) }
+        if let asks = env["SORREL_BLOCKERASK"] { debugBlockerAsk(asks, at: Double(env["SORREL_ASKAT"] ?? "") ?? 12, log: log) }
+
+        if env["SORREL_PRIVATETEST"] != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.debugPrivateTest(shot: env["SORREL_SNAPSHOT_PRIVATE"], log: log) }
         }
 
         if let mode = env["SORREL_WINDOWTEST"] {
@@ -1757,6 +1820,71 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let handled = Extensions.shared.handleKey(event)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                     log("action: pressed \(Extensions.shortcutText(for: c) ?? "?") for \(c.id) handled=\(handled) popupOpen=\(Extensions.shared.isPopupOpen)")
+                }
+            }
+        }
+        if let path = env["SORREL_CRXSIGTEST"] {
+            // Signed, tampered and mismatched packages from tools/chrome-signature-fixtures.py.
+            struct Case: Decodable { let name: String; let id: String; let accept: Bool }
+            do {
+                let root = URL(fileURLWithPath: path)
+                let cases = try JSONDecoder().decode([Case].self, from: Data(contentsOf: root.appendingPathComponent("cases.json")))
+                for test in cases {
+                    let data = try Data(contentsOf: root.appendingPathComponent(test.name + ".crx"))
+                    let accepted = (try? ChromePackage.archive(data, expectedID: test.id)) != nil
+                    log("crxsig: \(test.name) expected=\(test.accept) got=\(accepted)")
+                }
+            } catch { log("crxsig: fixtures readable expected=true got=false") }
+            let asked = URLComponents(url: Extensions.chromeStoreSource(for: String(repeating: "a", count: 32)), resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "prodversion" }?.value ?? "none"
+            log("crxsig: store sees the companion-site Chrome version expected=true got=\(Engine.chromeUserAgent.contains("Chrome/\(asked) ")) (\(asked))")
+        }
+        if env["SORREL_ROWHOVERTEST"] != nil {
+            for i in 0..<60 { store.newTab(url: "", select: false).title = "Tab \(i)" }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.main.sidebar.debugRowHoverTest(log: log) }
+        }
+        if env["SORREL_RETIRETEST"] != nil {
+            // Which separate logins are deleted, and when. The deletion itself is a stand-in: tests keep no store on disk.
+            var gone: [UUID] = [], emptied: [UUID] = [], refuse = true
+            RetiredLogins.empty = { emptied.append($0) }
+            RetiredLogins.remove = { id, done in
+                if refuse { done(CocoaError(.fileLocking)) } else { gone.append(id); done(nil) }
+            }
+            let a = store.addSpace(name: "A"), b = store.addSpace(name: "B"), c = store.addSpace(name: "C")
+            let shared = UUID(), own = UUID()
+            a.profileID = shared; b.profileID = shared; c.profileID = own
+            store.removeSpace(a)
+            log("retire: logins another space shares are kept expected=true got=\(RetiredLogins.waiting.isEmpty)")
+            store.setSeparateLogins(false, for: b)
+            store.removeSpace(c)
+            log("retire: both sets written down expected=true got=\(Set(RetiredLogins.waiting) == [shared, own])")
+            log("retire: both emptied at once expected=true got=\(emptied == [shared, own])")
+            RetiredLogins.sweep()
+            log("retire: still in use, kept for later expected=2 got=\(RetiredLogins.waiting.count)")
+            b.profileID = shared
+            refuse = false
+            RetiredLogins.sweep()
+            log("retire: only the unused set deleted expected=true got=\(gone == [own])")
+            log("retire: nothing left waiting expected=true got=\(RetiredLogins.waiting.isEmpty)")
+        }
+        if let dir = env["SORREL_LIST_DIR"], env["SORREL_LISTTEST"] != nil {
+            // Filter lists while Aureo stays open: SORREL_LIST_DIR starts empty; <dir>-ready holds the files.
+            let b = Blocker.shared
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                log("lists: first download failed expected=true got=\(b.lists.isEmpty && !b.isUpdating)")
+                for f in (try? FileManager.default.contentsOfDirectory(atPath: dir + "-ready")) ?? [] {
+                    try? FileManager.default.copyItem(atPath: dir + "-ready/" + f, toPath: dir + "/" + f)
+                }
+                b.refreshIfDue(now: Date().addingTimeInterval(60))
+                log("lists: no retry after a minute expected=false got=\(b.isUpdating)")
+                b.refreshIfDue(now: Date().addingTimeInterval(300))
+                log("lists: retry after five minutes expected=true got=\(b.isUpdating)")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+                    log("lists: loaded by the retry expected=true got=\(!b.lists.isEmpty)")
+                    b.refreshIfDue(now: Date().addingTimeInterval(3 * 86400))
+                    log("lists: 3 days old, left alone expected=false got=\(b.isUpdating)")
+                    b.refreshIfDue(now: Date().addingTimeInterval(5 * 86400))
+                    log("lists: 5 days old, refreshed expected=true got=\(b.isUpdating)")
                 }
             }
         }
@@ -2197,7 +2325,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if env["SORREL_GEOPROVIDERTEST"] != nil {
             // Website location end to end, without macOS's own prompt: the tab is made to count as on screen (test
-            // windows are otherwise hidden, and WebKit holds a hidden page's question), Birch's question is answered
+            // windows are otherwise hidden, and WebKit holds a hidden page's question), Aureo's question is answered
             // by the test, and positions come from SORREL_FAKE_LOCATION=<lat>,<lon> instead of CoreLocation. Quiet
             // test runs never start CoreLocation. Logs `geoprov:` expected/got.
             var failures = 0
@@ -2234,7 +2362,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                 let fake = env["SORREL_FAKE_LOCATION"] ?? ""
                 let want = fake.split(separator: ",").compactMap { Double($0) }
-                let wantText = want.count == 2 ? String(format: "position %.4f,%.4f", want[0], want[1]) : "error 2"
+                // SORREL_FAKE_MACOS_LOCATION: macOS's own answer about Aureo. Refused = the page is told no (error 1).
+                let mac = env["SORREL_FAKE_MACOS_LOCATION"] ?? ""
+                let macRefuses = mac == "off" || mac.hasSuffix(":no")
+                let wantText = macRefuses ? "error 1"
+                    : want.count == 2 ? String(format: "position %.4f,%.4f", want[0], want[1]) : "error 2"
                 load(answer: true) { got in
                     let parts = got.split(separator: "|", maxSplits: 1).map(String.init)
                     check("page visible", "visible", parts.first ?? "")
@@ -2242,10 +2374,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     check("asked first", "Allow example.org", Engine.shared.lastLocationPrompt ?? "none")
                     // The site panel shows how this page stands, and only for as long as WebKit keeps the yes.
                     if let page = self.store.selected?.page {
-                        check("panel: allowed this page", "allowed", "\(page.locationStatus)")
-                        check("address box: location button", "location", "\(self.main?.sidebar.siteButtonState ?? .none)")
+                        check("panel: allowed this page", macRefuses ? "denied" : "allowed", "\(page.locationStatus)")
+                        if !macRefuses {
+                            check("address box: location button", "location", "\(self.main?.sidebar.siteButtonState ?? .none)")
+                        }
                         let panel = SitePanel.present(for: page, byItself: false)
-                        check("panel: says allowed", "Allowed until you leave or reload", panel?.locationLabel?.stringValue ?? "no panel")
+                        check("panel: says allowed", macRefuses ? "Not allowed this time" : "Allowed until you leave or reload",
+                              panel?.locationLabel?.stringValue ?? "no panel")
                         panel?.close(animated: false)
                         page.webView.reload()
                     }
@@ -2260,7 +2395,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         let first = self.store.currentSpace.today.first { $0.page?.webView.url?.host == "example.org" && $0 !== self.store.selected }
                         check("reload forgets the yes", "none", "\(first?.page?.locationStatus ?? .denied)")
                         check("provider installed", "true", "\(GeolocationProvider.shared.isInstalled)")
-                        check("provider started only after a yes", "1", "\(GeolocationProvider.shared.starts)")
+                        check("provider started only after a yes", macRefuses ? "0" : "1", "\(GeolocationProvider.shared.starts)")
+                        check("macOS asked at most once", mac.hasPrefix("ask") ? "1" : "0", "\(GeolocationProvider.shared.fakeMacPrompts)")
                         log("geoprov: summary failed=\(failures)")
                         NSApp.terminate(nil)
                     }
@@ -2371,12 +2507,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     js(up.page?.webView, "location.href='mailto:someone@example.com'; 'sent'") { _ in }
                 }
                 // ⌘-click inside a private window.
-                let priv = MiniWindowController.present(url: URL(string: "https://example.com/private-src"), isPrivate: true)
-                let before = MiniWindowController.all.count
-                Engine.shared.onOpenInBackground?(URL(string: "https://example.org/from-private")!, priv.page)
-                let leakedTab = self.store.allTabs.contains { $0.item.url == "https://example.org/from-private" }
-                let newPrivate = MiniWindowController.all.count == before + 1 && MiniWindowController.all.last?.isPrivate == true
-                log("sec: private cmd-click -> normal tab leaked=\(leakedTab) opened in new private window=\(newPrivate)")
+                let priv = self.newPrivateWindow(url: URL(string: "https://example.com/private-src"), present: false)
+                Engine.shared.onOpenInBackground?(URL(string: "https://example.org/from-private")!, priv.store.selected?.page)
+                let leakedTab = Store.normal.allTabs.contains { $0.item.url == "https://example.org/from-private" }
+                let newPrivate = priv.store.allTabs.contains { $0.item.url == "https://example.org/from-private" && $0.item.page?.isPrivate == true }
+                log("sec: private cmd-click -> normal tab leaked=\(leakedTab) opened as private tab=\(newPrivate)")
                 // Download quarantine.
                 if let wv = up.page?.webView, let f = URL(string: "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf") {
                     Engine.shared.startDownload(f, in: wv)
@@ -2397,11 +2532,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // Download marking: the same file from a normal tab and a private window. Both must end with Safari's
             // quarantine flags (0083: downloaded, by a sandboxed app, without the hard 0x0004 bit); only the normal
             // one may record where it came from. Logs flags and booleans only.
-            let priv = MiniWindowController.present(url: URL(string: "https://example.com/"), isPrivate: true)
+            let priv = self.newPrivateWindow(url: URL(string: "https://example.com/"), present: false)
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                 if let wv = self.activeWebView { Engine.shared.startDownload(file, in: wv) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                    Engine.shared.startDownload(file, in: priv.page.webView)
+                    if let wv = priv.currentWebView { Engine.shared.startDownload(file, in: wv) }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
                         func check(_ what: String, _ ok: Bool) { log("qtn: \(what) expected=true got=\(ok) -> \(ok ? "PASS" : "FAIL")") }
                         let records = Engine.shared.downloads
@@ -2411,13 +2546,127 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                             let kind = r.isPrivate ? "private" : "normal"
                             check("\(kind) finished", r.state == .done)
                             check("\(kind) flags 0083 (got \(Engine.quarantineFlags(r.file)))", Engine.quarantineFlags(r.file) == "0083")
-                            // Under the sandbox macOS doesn't hand the address back (or keep it) even when Birch sets
+                            // Under the sandbox macOS doesn't hand the address back (or keep it) even when Aureo sets
                             // it, so for normal downloads this is information only; private ones must never have it.
                             if r.isPrivate { check("private source address left out", !hasURL) } else { log("qtn: normal source address recorded=\(hasURL) (info)") }
                         }
                         check("one normal and one private download", records.filter(\.isPrivate).count == 1 && records.count == 2)
                         let left = (try? FileManager.default.contentsOfDirectory(atPath: dir))?.filter { $0.hasPrefix(".birch-") } ?? ["?"]
                         check("no temporary files left", left.isEmpty)
+                        NSApp.terminate(nil)
+                    }
+                }
+            }
+        }
+        if let base = env["SORREL_CTXDOWNLOADTEST"].flatMap(URL.init(string:)), let dir = env["SORREL_DOWNLOADS"] {
+            // Right-click ▸ Download Image / Download Linked File through WebKit's real page menu (a search results
+            // page's images), then a downloaded .html opened in Aureo (the Library's Open, or Finder) must show its
+            // page, not a blank tab, reaching nothing outside its folder. Serve SORREL_CTXDOWNLOADTEST's folder
+            // (page.html with #img and #link) from 127.0.0.1; SORREL_CTXOTHER = a folder under /private/tmp holding
+            // pic.png, which the opened file must not load. Logs `ctxdl:` expected/got booleans.
+            func check(_ what: String, _ ok: Bool) { log("ctxdl: \(what) expected=true got=\(ok) -> \(ok ? "PASS" : "FAIL")") }
+            let folder = URL(fileURLWithPath: dir, isDirectory: true)
+            func rightClick(_ wv: WKWebView, at p: NSPoint, pick: String) {
+                SorrelWebView.testMenuPick = pick
+                let inWindow = wv.convert(p, to: nil)
+                for type in [NSEvent.EventType.rightMouseDown, .rightMouseUp] {
+                    if let e = NSEvent.mouseEvent(with: type, location: inWindow, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: wv.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                        wv.window?.sendEvent(e)
+                    }
+                }
+            }
+            func files() -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { !$0.hasPrefix(".") }.sorted() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                guard let wv = self.activeWebView else { check("page open", false); NSApp.terminate(nil); return }
+                rightClick(wv, at: NSPoint(x: 60, y: 150), pick: "WKMenuItemIdentifierDownloadImage")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                    log("ctxdl: menu items \(SorrelWebView.testMenuSeen.joined(separator: ","))")
+                    check("image menu offered Download Image", SorrelWebView.testMenuSeen.contains("WKMenuItemIdentifierDownloadImage"))
+                    let image = files().first { $0.hasSuffix(".png") }
+                    let original = try? Data(contentsOf: base.appendingPathComponent("pic.png"))
+                    check("image saved to Downloads", image != nil)
+                    check("image bytes match", image.flatMap { try? Data(contentsOf: folder.appendingPathComponent($0)) } == original && original != nil)
+                    check("no allow-downloads question", Engine.shared.lastDownloadPrompt == nil)
+                    SorrelWebView.testMenuSeen = []
+                    rightClick(wv, at: NSPoint(x: 330, y: 150), pick: "WKMenuItemIdentifierDownloadLinkedFile")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                        check("link menu offered Download Linked File", SorrelWebView.testMenuSeen.contains("WKMenuItemIdentifierDownloadLinkedFile"))
+                        check("linked file saved", files().contains("notes.txt"))
+                        SorrelWebView.testMenuPick = nil
+                        // A downloaded page, opened the way the Library's Open / Finder hands it to Aureo.
+                        let html = folder.appendingPathComponent("saved page.html")
+                        let other = "/private/tmp/" + (ProcessInfo.processInfo.environment["SORREL_CTXOTHER"] ?? "x") + "/pic.png"
+                        try? (#"<html><body><p id=t>local-page-ok</p><img id=s src="sibling.png"><img id=o src="file://"# + other + #""></body></html>"#).write(to: html, atomically: true, encoding: .utf8)
+                        try? FileManager.default.copyItem(at: folder.appendingPathComponent(image ?? "pic.png"), to: folder.appendingPathComponent("sibling.png"))
+                        self.open([html])
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                            // "Links from other apps" opens it in a mini window by default, else a tab.
+                            let opened = Settings.current.externalLinksOpenInMiniWindow
+                                ? MiniWindowController.all.last?.page : self.store.selected.flatMap({ $0.page })
+                            guard let page = opened else { check("file tab opened", false); NSApp.terminate(nil); return }
+                            check("file tab shows the file's address", page.webView.url?.isFileURL == true)
+                            page.webView.callAsyncJavaScript("const r = await fetch('sibling.png').then(() => 'read', () => 'blocked'); return [document.getElementById('t')?.textContent ?? '', document.getElementById('o')?.naturalWidth ?? -1, r]",
+                                                             arguments: [:], in: nil, in: .page) { result in
+                                let got = (try? result.get()) as? [Any]
+                                check("file page content shown (not blank)", got?.first as? String == "local-page-ok")
+                                check("file outside its folder not loaded", (got?[1] as? NSNumber)?.intValue == 0)
+                                check("script can't read the file beside it", got?.last as? String == "blocked")
+                                NSApp.terminate(nil)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let base = env["SORREL_SAMENAMETEST"], let dir = env["SORREL_DOWNLOADS"] {
+            // Six downloads offered under one name at the same moment (tools/same-name-server.py holds its answers
+            // until all six have asked; each body is its own number). Every one must be saved, whole, under its own name.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                guard let opener = self.store.selected?.page else { log("samename: opener expected=true got=false"); return }
+                Engine.shared.testAllowDownloads(from: "127.0.0.1")
+                for i in 1...6 { Engine.shared.openBlockedPopup(URLRequest(url: URL(string: base + "/file?" + String(i))!), from: opener) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+                    let files = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.lowercased().hasPrefix("report") }.sorted()
+                    let bodies = files.compactMap { try? String(contentsOfFile: dir + "/" + $0, encoding: .utf8) }.sorted()
+                    log("samename: saved expected=6 got=\(files.count)")
+                    log("samename: each file its own expected=123456 got=\(bodies.joined())")
+                    log("samename: failed downloads expected=0 got=\(Engine.shared.downloads.filter { $0.state == .failed }.count) | \(files)")
+                }
+            }
+        }
+        if let base = env["SORREL_DLTABTEST"].flatMap(URL.init(string:)), let dir = env["SORREL_DOWNLOADS"] {
+            // A tab a page opens only to deliver a file (D2L's downloads) closes once the download has its answer,
+            // as in Safari; one showing a page stays; a tab the person opened stays; a refused download's tab closes
+            // too. Serve SORREL_DLTABTEST (with "Lecture Notes.docx" and page.html) from 127.0.0.1. Logs `dltab:`.
+            func check(_ what: String, _ ok: Bool) { log("dltab: \(what) expected=true got=\(ok) -> \(ok ? "PASS" : "FAIL")") }
+            let docx = base.appendingPathComponent("Lecture Notes.docx"), html = base.appendingPathComponent("page.html")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                guard let opener = self.store.selected, let openerPage = opener.page else { check("opener", false); NSApp.terminate(nil); return }
+                let space = self.store.currentSpace
+                func ids() -> Set<ObjectIdentifier> { Set(space.today.map(ObjectIdentifier.init)) }
+                let before = ids()
+                Engine.shared.testAllowDownloads(from: "127.0.0.1")
+                Engine.shared.openBlockedPopup(URLRequest(url: docx), from: openerPage)
+                Engine.shared.openBlockedPopup(URLRequest(url: html), from: openerPage)
+                let typed = self.store.newTab(url: docx.absoluteString, select: false)
+                _ = Engine.shared.ensurePage(for: typed)
+                let opened = ids().subtracting(before)
+                check("three new tabs opened", opened.count == 3)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                    let left = space.today.filter { opened.contains(ObjectIdentifier($0)) }
+                    let saved = ((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".docx") }
+                    check("both docx files saved", saved.count == 2)
+                    check("page-opened download tab closed", left.count == 2)
+                    check("page-opened tab showing a page stays", left.contains { $0.url?.hasSuffix("page.html") == true })
+                    check("tab the person opened stays", left.contains { $0 === typed })
+                    check("opener still there", space.today.contains { $0 === opener } || space.pinned.contains { $0 === opener })
+                    // Refused (no approval in a test): the empty tab still closes.
+                    let before2 = ids()
+                    if let p = opener.page { Engine.shared.openBlockedPopup(URLRequest(url: URL(string: "http://localhost:" + (base.port.map(String.init) ?? "80") + "/Lecture%20Notes.docx")!), from: p) }
+                    let opened2 = ids().subtracting(before2)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                        check("refused download's empty tab closed", opened2.count == 1 && !space.today.contains { opened2.contains(ObjectIdentifier($0)) })
                         NSApp.terminate(nil)
                     }
                 }
@@ -2867,12 +3116,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 log("archive: never (0h) archives \(self.store.archiveStaleTabs(olderThanHours: 0))")
 
                 // Private window
-                let mini = MiniWindowController.present(url: URL(string: "https://example.com/private-test"), isPrivate: true)
+                let priv = self.newPrivateWindow(url: URL(string: "https://example.com/private-test"), present: false)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
                     let inHistory = History.shared.search("private-test", limit: 5).count
-                    mini.expand()
-                    log("private: isPrivate=\(mini.isPrivate) persistent=\(mini.page.webView.configuration.websiteDataStore.isPersistent) loaded=\(mini.page.webView.url?.absoluteString ?? "nil") historyEntries=\(inHistory) stillAWindowAfterExpandAttempt=\(MiniWindowController.all.contains { $0 === mini })")
-                    if let out = env["SORREL_SNAPSHOT_PRIVATE"], let v = mini.window?.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+                    let page = priv.store.selected?.page
+                    log("private: isPrivate=\(page?.isPrivate ?? false) persistent=\(page?.webView.configuration.websiteDataStore.isPersistent ?? true) loaded=\(page?.webView.url?.absoluteString ?? "nil") historyEntries=\(inHistory)")
+                    if let out = env["SORREL_SNAPSHOT_PRIVATE"], let v = priv.window?.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
                         v.cacheDisplay(in: v.bounds, to: rep)
                         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
                     }
@@ -3067,6 +3316,108 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 p.waitUntilExit()
             }
             NSApp.terminate(nil)
+        }
+    }
+}
+
+// MARK: - Private window test (SORREL_PRIVATETEST)
+
+extension AppDelegate {
+    /// Opens a private window with the real shortcut and checks that it is a full window whose tabs share one
+    /// in-memory store, that nothing of it reaches normal windows, extensions or the disk, and that closing it
+    /// ends the session. Local pages only. Logs `priv:` lines.
+    fileprivate func debugPrivateTest(shot: String?, log: @escaping (String) -> Void) {
+        func check(_ name: String, _ passed: Bool) { log("priv: \(name) expected=true got=\(passed)") }
+        func later(_ s: Double, _ body: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: body) }
+        let marker = "priv-marker"
+        let normal = main!, normalTabs = normal.store.allTabs.count, normalSelected = normal.store.selected
+        let minis = MiniWindowController.all.count
+
+        guard let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .shift],
+                                         timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: normal.window?.windowNumber ?? 0,
+                                         context: nil, characters: "N", charactersIgnoringModifiers: "N", isARepeat: false, keyCode: 45)
+        else { check("key event", false); return }
+        check("cmd-shift-n handled", Keybindings.shared.handle(key))
+        guard let priv = privateWindows.first, let window = priv.window else { check("opens a private window", false); return }
+        let store = priv.store
+        check("one full window, no mini window", privateWindows.count == 1 && windows.count == 1 && MiniWindowController.all.count == minis && main === priv)
+        check("sidebar and new tab bar", priv.mode == .pinned && !priv.commandBar.isHidden)
+        check("own private space", store.isPrivate && store.spaces.count == 1 && store.currentSpace.name == "Private" && store.allTabs.isEmpty)
+        check("no saved frame", window.frameAutosaveName.isEmpty && !window.isRestorable)
+        priv.commandBar.dismiss()
+
+        let a = store.newTab(url: "about:blank"), b = store.newTab(url: "about:blank")
+        let pageA = Engine.shared.ensurePage(for: a), pageB = Engine.shared.ensurePage(for: b)
+        let site = URL(string: "https://\(marker).test/")!
+        for page in [pageA, pageB] { page.webView.loadHTMLString("<title>\(marker)</title><p>Private page</p>", baseURL: site) }
+        let shared = pageA.webView.configuration.websiteDataStore
+        check("tabs share one in-memory store", !shared.isPersistent && shared === pageB.webView.configuration.websiteDataStore)
+        check("not the normal logins", shared !== Engine.store(for: nil))
+        check("no extensions on its pages", pageA.webView.configuration.webExtensionController == nil && a.extensionTab.owner == nil)
+        check("normal window untouched", normal.store.allTabs.count == normalTabs && normal.store.selected === normalSelected)
+
+        later(1.5) {
+            pageA.webView.evaluateJavaScript("document.cookie='k=\(marker); max-age=9999'; localStorage.setItem('k','\(marker)'); 1") { _, _ in }
+            later(0.7) {
+                pageB.webView.evaluateJavaScript("document.cookie + '|' + localStorage.getItem('k')") { value, _ in
+                    check("signed in across its tabs", value as? String == "k=\(marker)|\(marker)")
+                }
+                check("title hides the page", window.title == "Private Window")
+                // Links and Peek stay in the window.
+                Engine.shared.onOpenInBackground?(URL(string: "aureo://welcome")!, pageA)
+                check("cmd-click opens a tab here", store.allTabs.count == 3 && store.selected === b && store.allTabs.allSatisfy { $0.item.isPrivate && $0.item.page?.isPrivate == true })
+                Engine.shared.onPeek?(URL(string: "aureo://welcome")!, pageB)
+                check("peek is private", priv.peek?.page.isPrivate == true && priv.peek?.page.webView.configuration.websiteDataStore === shared && normal.peek == nil)
+                priv.expandPeek()
+                check("peek becomes a private tab", store.allTabs.count == 4 && store.selected?.isPrivate == true)
+                // Close, reopen, split.
+                let peeked = store.selected!
+                store.close(peeked)
+                Commands.shared.run("tab.reopen")
+                check("reopen closed tab stays here", store.allTabs.count == 4 && normal.store.allTabs.count == normalTabs)
+                store.select(a)
+                check("split view", store.makeSplit(a, with: b) != nil && priv.card.panes.count == 2)
+                // Nothing here can be kept.
+                for id in ["tab.togglePin", "tab.toggleFavorite", "space.new", "folder.new"] { Commands.shared.run(id) }
+                check("nothing to keep tabs in", store.spaces.count == 1 && store.currentSpace.pinned.isEmpty && store.favorites.isEmpty)
+                check("normal spaces untouched", normal.store.spaces.count == Store.profile.spaces.count && normal.store.favorites.isEmpty)
+                a.lastActive = .distantPast
+                check("never archived", store.archiveStaleTabs(olderThanHours: 1) == 0)
+                // Another private window is another session.
+                let other = self.newPrivateWindow(url: URL(string: "aureo://welcome"), present: false)
+                check("second window is separate", other.store.selected?.page?.webView.configuration.websiteDataStore !== shared && self.privateWindows.count == 2)
+                other.close()
+                // What extensions, saving and links from other apps use while it is in front.
+                check("saving uses the normal window", self.main === priv && self.normalMain === normal && Store.normal === normal.store)
+                if let shot, let view = window.contentView {
+                    view.layoutSubtreeIfNeeded()
+                    if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                        view.cacheDisplay(in: view.bounds, to: rep)
+                        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: shot))
+                    }
+                }
+                later(0.5) {
+                    Store.profile.saveNow()
+                    History.shared.saveNow()
+                    priv.close()
+                    check("closing ends the session", self.privateWindows.isEmpty && store.allTabs.isEmpty && self.main === normal && a.page == nil && pageA.webView.superview == nil)
+                    later(1.5) {
+                        shared.httpCookieStore.getAllCookies { check("cookies forgotten", $0.isEmpty) }
+                        check("not in history", History.shared.search(marker, limit: 5).isEmpty)
+                        // Everything this profile wrote, searched for the private site's name and the window's id.
+                        let needles = [marker, store.windowID.uuidString].map { Data($0.utf8) }
+                        var files = 0, hits = 0
+                        for case let file as URL in FileManager.default.enumerator(at: Paths.support, includingPropertiesForKeys: nil) ?? .init() {
+                            guard !file.path.contains("Extensions/"), let data = try? Data(contentsOf: file) else { continue }
+                            files += 1
+                            if needles.contains(where: { data.range(of: $0) != nil }) { hits += 1 }
+                        }
+                        check("nothing on disk (\(files) files searched)", files > 0 && hits == 0)
+                        check("no window frame in preferences", !UserDefaults.standard.dictionaryRepresentation().keys.contains { $0.contains(store.windowID.uuidString) })
+                        log("priv: done")
+                    }
+                }
+            }
         }
     }
 }

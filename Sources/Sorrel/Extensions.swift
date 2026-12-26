@@ -47,7 +47,7 @@ final class ExtensionEntry {
 
     var sourceText: String {
         switch source {
-        case .bundled: return "Included with Birch"
+        case .bundled: return "Included with Aureo"
         case .safariApp(_, let app): return "From \(app)"
         case .folder(let url):
             return url.lastPathComponent.hasPrefix("chrome-") ? "From the Chrome Web Store" : "Added by you"
@@ -69,7 +69,7 @@ extension ExtensionTab: WKWebExtensionTab {
     }
 
     var owner: MainWindowController? {
-        guard let item else { return nil }
+        guard let item, !item.isPrivate else { return nil }
         let windows = AppDelegate.shared.windows
         return windows.first { $0.store.displays(item) }
             ?? windows.first { $0.store.windowID == item.browserWindowID }
@@ -85,7 +85,7 @@ extension ExtensionTab: WKWebExtensionTab {
 
     func isPinned(for context: WKWebExtensionContext) -> Bool {
         guard let item else { return false }
-        return Store.shared.isPinned(item) || Store.shared.isFavorite(item)
+        return Store.normal.isPinned(item) || Store.normal.isFavorite(item)
     }
 
     func url(for context: WKWebExtensionContext) -> URL? {
@@ -130,7 +130,7 @@ extension ExtensionTab: WKWebExtensionTab {
     }
 
     func close(for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {
-        if let item { Store.shared.close(item) }
+        if let item { Store.normal.close(item) }
         completionHandler(nil)
     }
 }
@@ -224,6 +224,11 @@ final class Extensions: NSObject {
         return Date() >= at
     }
     var blocker: ExtensionEntry? { entries.first { $0.id == Self.blockerID } }
+    /// Where the uBlock Origin Lite in use is unpacked, whether or not it is switched on.
+    var blockerFolder: URL? {
+        guard case .bundled(let url)? = blocker?.source else { return nil }
+        return url
+    }
     var loaded: [ExtensionEntry] { entries.filter { $0.isLoaded } }
     var isPopupOpen: Bool { openPopover?.isShown ?? false }
 
@@ -285,6 +290,11 @@ final class Extensions: NSObject {
         return installed.first?.url
     }
 
+    /// A check that never got an answer (no connection) is due again in 6 hours, not in 3 days.
+    private static func checkAgainSoon(_ stamp: URL) {
+        try? FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(6 * 3600 - 3 * 86400)], ofItemAtPath: stamp.path)
+    }
+
     /// Looks for a newer official uBlock Origin Lite release and fetches it. It is used from the next launch.
     func updateBlockerIfNeeded(force: Bool = false, completion: ((String) -> Void)? = nil) {
         // Test runs never reach outside services on their own (see CLAUDE.md, Testing).
@@ -304,10 +314,13 @@ final class Extensions: NSObject {
         let session = URLSession(configuration: .ephemeral)
         var request = URLRequest(url: URL(string: "https://api.github.com/repos/uBlockOrigin/uBOL-home/releases/latest")!, timeoutInterval: 30)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        session.dataTask(with: request) { data, _, _ in
+        session.dataTask(with: request) { data, _, error in
+            if error != nil { Self.checkAgainSoon(stamp) }
             func finish(_ message: String) { DispatchQueue.main.async { completion?(message) } }
             guard let data, let release = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let tag = release["tag_name"] as? String, let assets = release["assets"] as? [[String: Any]] else {
+                  let tag = release["tag_name"] as? String,
+                  tag.range(of: #"^[0-9]+(\.[0-9]+)*$"#, options: .regularExpression) != nil,
+                  let assets = release["assets"] as? [[String: Any]] else {
                 finish("Couldn’t check for a uBlock Origin Lite update")
                 return
             }
@@ -315,14 +328,20 @@ final class Extensions: NSObject {
                 finish("uBlock Origin Lite is up to date (\(have))")
                 return
             }
+            // Fetched earlier, and waiting for the next launch.
+            if Self.manifestVersion(at: self.blockerHome.appendingPathComponent("ubol-\(tag)", isDirectory: true)) == tag {
+                finish("uBlock Origin Lite \(tag) is ready and will be used the next time Aureo opens")
+                return
+            }
             // Only the official release location is accepted.
             let prefix = "https://github.com/uBlockOrigin/uBOL-home/releases/download/"
             guard let link = assets.compactMap({ $0["browser_download_url"] as? String })
                     .first(where: { $0.hasPrefix(prefix) && $0.hasSuffix(".safari.zip") }), let url = URL(string: link) else {
-                finish("The new uBlock Origin Lite release has no build Birch can use yet")
+                finish("The new uBlock Origin Lite release has no build Aureo can use yet")
                 return
             }
-            session.downloadTask(with: url) { file, response, _ in
+            session.downloadTask(with: url) { file, response, error in
+                if error != nil { Self.checkAgainSoon(stamp) }
                 guard let file, (response as? HTTPURLResponse)?.statusCode == 200 else {
                     finish("Couldn’t download the uBlock Origin Lite update")
                     return
@@ -347,7 +366,7 @@ final class Extensions: NSObject {
                 try? fm.removeItem(at: final)
                 do {
                     try fm.moveItem(at: partial, to: final)
-                    finish("uBlock Origin Lite \(tag) is ready and will be used the next time Birch opens")
+                    finish("uBlock Origin Lite \(tag) is ready and will be used the next time Aureo opens")
                 } catch {
                     try? fm.removeItem(at: partial)
                     finish("Couldn’t save the uBlock Origin Lite update")
@@ -358,11 +377,11 @@ final class Extensions: NSObject {
 
     /// Where a Chrome Web Store extension is fetched from. Tests point SORREL_CRX_DIR at a folder of <id>.crx files
     /// (the store itself is off limits to tests).
-    private static func chromeStoreSource(for id: String) -> URL {
+    static func chromeStoreSource(for id: String) -> URL {
         if let dir = ProcessInfo.processInfo.environment["SORREL_CRX_DIR"] {
             return URL(fileURLWithPath: dir).appendingPathComponent("\(id).crx")
         }
-        return URL(string: "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=131.0.0.0&acceptformat=crx2,crx3&x=id%3D\(id)%26installsource%3Dondemand%26uc")!
+        return URL(string: "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=\(Engine.chromeVersion)&acceptformat=crx2,crx3&x=id%3D\(id)%26installsource%3Dondemand%26uc")!
     }
 
     /// Fetches a Chrome Web Store extension and unpacks it into `dest` (replacing whatever is there).
@@ -376,21 +395,23 @@ final class Extensions: NSObject {
         let source = Self.chromeStoreSource(for: id)
         // Second safeguard: whatever asks (update check or a new install), a test run never contacts the store.
         if isTestProfile && !source.isFileURL { fail("Test runs never contact the Chrome Web Store (use SORREL_CRX_DIR)"); return }
-        URLSession(configuration: .ephemeral).dataTask(with: source) { data, response, _ in
+        URLSession(configuration: .ephemeral).dataTask(with: source) { data, response, error in
+            if let error, !source.isFileURL {
+                DispatchQueue.main.async { completion(.failure(error)) }   // no connection: its own words say so
+                return
+            }
             let status = (response as? HTTPURLResponse)?.statusCode ?? (source.isFileURL ? 200 : 0)
             guard let data, status == 200, data.count > 16, data.prefix(4) == Data("Cr24".utf8) else {
                 fail("The Chrome Web Store didn’t return that extension. It may have been removed, or need a paid account.")
                 return
             }
-            // A .crx file is a zip with a signed header in front. Skip the header to reach the zip.
-            func u32(_ offset: Int) -> Int { Int(data.subdata(in: offset..<offset + 4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }.littleEndian) }
-            let version = u32(4)
-            let zipStart = version == 2 ? 16 + u32(8) + u32(12) : 12 + u32(8)
-            guard zipStart < data.count else { fail("That extension file couldn’t be read."); return }
+            let archive: Data
+            do { archive = try ChromePackage.archive(data, expectedID: id) }
+            catch { fail("The extension’s publisher or signature couldn’t be verified."); return }
             let fm = FileManager.default
             let zip = fm.temporaryDirectory.appendingPathComponent("sorrel-\(id)-\(UUID().uuidString).zip")
             do {
-                try data.subdata(in: zipStart..<data.count).write(to: zip)
+                try archive.write(to: zip)
                 defer { try? fm.removeItem(at: zip) }
                 try? fm.removeItem(at: dest)
                 try fm.createDirectory(at: dest, withIntermediateDirectories: true)
@@ -405,6 +426,10 @@ final class Extensions: NSObject {
                     try? fm.removeItem(at: dest)
                     fail("That download wasn’t a usable extension.")
                     return
+                }
+                // Retain authenticated bytes for re-verification and fresh extraction at activation.
+                if dest.pathExtension == "update" {
+                    try data.write(to: dest.appendingPathComponent(".sorrel-package.crx"), options: .atomic)
                 }
                 DispatchQueue.main.async { completion(.success(got)) }
             } catch {
@@ -457,6 +482,25 @@ final class Extensions: NSObject {
                running.isLoaded {
                 continue   // next launch
             }
+            // Discard legacy unsigned staging folders. Reconstruct from verified bytes so neither
+            // stale staged files nor an archive modified after download can become an update.
+            do {
+                let id = String(name.dropFirst("chrome-".count))
+                guard name.hasPrefix("chrome-") else { throw ChromePackage.Invalid.package }
+                let data = try Data(contentsOf: pending.appendingPathComponent(".sorrel-package.crx"))
+                let archive = try ChromePackage.archive(data, expectedID: id)
+                let zip = fm.temporaryDirectory.appendingPathComponent("sorrel-activate-\(UUID().uuidString).zip")
+                try archive.write(to: zip)
+                defer { try? fm.removeItem(at: zip) }
+                try fm.removeItem(at: pending)
+                try fm.createDirectory(at: pending, withIntermediateDirectories: true)
+                let unzip = Process()
+                unzip.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+                unzip.arguments = ["-x", "-k", zip.path, pending.path]
+                try unzip.run(); unzip.waitUntilExit()
+                guard unzip.terminationStatus == 0 else { throw ChromePackage.Invalid.package }
+                try? fm.removeItem(at: pending.appendingPathComponent("_metadata"))
+            } catch { try? fm.removeItem(at: pending); continue }
             guard let newVersion = Self.manifestVersion(at: pending) else { try? fm.removeItem(at: pending); continue }
             if let old = Self.manifestVersion(at: live), !Self.version(newVersion, isNewerThan: old) {
                 try? fm.removeItem(at: pending)   // already current (reinstalled by hand, say)
@@ -511,10 +555,11 @@ final class Extensions: NSObject {
                 defer { group.leave() }
                 switch result {
                 case .failure(let error):
+                    if (error as NSError).domain == NSURLErrorDomain { Self.checkAgainSoon(stamp) }
                     results.append("\(entry.name): \(error.localizedDescription)")
                 case .success(let got):
                     if Self.version(got, isNewerThan: newest) {
-                        results.append("\(entry.name) \(got) is ready and will be used the next time Birch opens")
+                        results.append("\(entry.name) \(got) is ready and will be used the next time Aureo opens")
                         self.changed()
                     } else {
                         if got == have { try? FileManager.default.removeItem(at: pending) }
@@ -617,6 +662,10 @@ final class Extensions: NSObject {
                     entry.companionSites = ChromeCompat.exactHostPatterns(matches).compactMap { try? WKWebExtension.MatchPattern(string: $0) }
                 }
                 context.isInspectable = true
+                // Testing: test pages keep their data in memory, which WebKit treats as private, so extensions' page
+                // scripts never reach them. SORREL_EXTPAGES=1 lets them in, as on the persistent store of the real app.
+                // Aureo's own private windows have no extension controller at all, with or without this.
+                if isTestProfile, ProcessInfo.processInfo.environment["SORREL_EXTPAGES"] != nil { context.hasAccessToPrivateData = true }
 
                 // Switching an extension on grants what its manifest requires; the person agreed to that then, and
                 // it is recorded. Extensions update themselves, so a later version that requires more (every
@@ -725,12 +774,14 @@ final class Extensions: NSObject {
                     blockerTakeoverAt = Date().addingTimeInterval(Self.blockerHandoverDelay)
                     DispatchQueue.main.asyncAfter(deadline: .now() + Self.blockerHandoverDelay + 0.1) {
                         Blocker.shared.extensionBlockerChanged()
+                        BlockerLink.shared.exchange()
                         // By now the extension's rules are loaded; give back what that work used.
                         releaseFreedMemory()
                     }
                 }
             } else {
                 blockerTakeoverAt = nil
+                BlockerLink.shared.reset()
             }
             Blocker.shared.extensionBlockerChanged()
         }
@@ -820,7 +871,7 @@ final class Extensions: NSObject {
         }
         return await withCheckedContinuation { done in
             ask("\(name) was updated and now wants more access",
-                "The new version asks for: \(Self.describe(added)).\n\nIf you don’t allow it, Birch switches the extension off. You can switch it back on in Settings ▸ Extensions to see this again.",
+                "The new version asks for: \(Self.describe(added)).\n\nIf you don’t allow it, Aureo switches the extension off. You can switch it back on in Settings ▸ Extensions to see this again.",
                 completion: { done.resume(returning: $0) })
         }
     }
@@ -855,15 +906,18 @@ final class Extensions: NSObject {
 
     // MARK: Telling extensions about tabs
 
-    func tabOpened(_ item: Item) { controller.didOpenTab(item.extensionTab) }
-    func tabClosed(_ item: Item) { controller.didCloseTab(item.extensionTab, windowIsClosing: false) }
+    // Private windows' tabs are never announced: extensions don't know they exist.
+
+    func tabOpened(_ item: Item) { if !item.isPrivate { controller.didOpenTab(item.extensionTab) } }
+    func tabClosed(_ item: Item) { if !item.isPrivate { controller.didCloseTab(item.extensionTab, windowIsClosing: false) } }
 
     func tabActivated(_ item: Item?, previous: Item?) {
-        guard let item, item !== previous else { return }
+        guard let item, item !== previous, !item.isPrivate else { return }
         controller.didActivateTab(item.extensionTab, previousActiveTab: previous?.extensionTab)
     }
 
     func tabChanged(_ item: Item) {
+        if item.isPrivate { return }
         controller.didChangeTabProperties([.URL, .title, .loading], for: item.extensionTab)
     }
 
@@ -877,7 +931,7 @@ final class Extensions: NSObject {
     /// Runs an extension's toolbar button: opens its pop-up, or sends it a click.
     func performAction(_ entry: ExtensionEntry) {
         guard let context = entry.context else { return }
-        let tab = Store.shared.selected?.extensionTab
+        let tab = Store.normal.selected?.extensionTab
         wakeBackground(of: entry, context: context) { context.performAction(for: tab) }
     }
 
@@ -921,7 +975,7 @@ final class Extensions: NSObject {
 
     /// The extension's toolbar button as it stands for a tab (the selected one unless told otherwise):
     /// its current icon, badge, label and enabled state. Extensions change these per site.
-    func action(for entry: ExtensionEntry, in item: Item? = Store.shared.selected) -> WKWebExtension.Action? {
+    func action(for entry: ExtensionEntry, in item: Item? = Store.normal.selected) -> WKWebExtension.Action? {
         entry.context?.action(for: item?.extensionTab)
     }
 
@@ -959,8 +1013,8 @@ final class Extensions: NSObject {
 
     func openOptions(_ entry: ExtensionEntry) {
         guard let url = entry.context?.optionsPageURL else { return }
-        AppDelegate.shared.showMainWindow()
-        Store.shared.newTab(url: url.absoluteString, title: entry.name)
+        AppDelegate.shared.showNormalWindow()
+        Store.normal.newTab(url: url.absoluteString, title: entry.name)
     }
 
     /// A pop-up is only ever on screen while its popover is shown, so it must never count as hidden.
@@ -1064,7 +1118,7 @@ final class Extensions: NSObject {
         alert.informativeText = detail
         alert.addButton(withTitle: allow)
         alert.addButton(withTitle: "Don’t Allow")
-        if let window = AppDelegate.shared.main?.window {
+        if let window = AppDelegate.shared.normalMain?.window {
             alert.beginSheetModal(for: window) { completion($0 == .alertFirstButtonReturn) }
         } else {
             completion(alert.runModal() == .alertFirstButtonReturn)
@@ -1080,7 +1134,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
     }
 
     func webExtensionController(_ controller: WKWebExtensionController, focusedWindowFor extensionContext: WKWebExtensionContext) -> (any WKWebExtensionWindow)? {
-        AppDelegate.shared.main?.extensionWindow
+        AppDelegate.shared.main.flatMap { $0.store.isPrivate ? nil : $0.extensionWindow }
     }
 
     func webExtensionController(_ controller: WKWebExtensionController, openNewTabUsing configuration: WKWebExtension.TabConfiguration,
@@ -1089,8 +1143,8 @@ extension Extensions: WKWebExtensionControllerDelegate {
         if ProcessInfo.processInfo.environment["SORREL_EXTDIAG"] != nil {
             FileHandle.standardError.write("extlog[sorrel]: extension asked for a new tab: \(configuration.url?.absoluteString ?? "blank")\n".data(using: .utf8)!)
         }
-        AppDelegate.shared.showMainWindow()
-        let target = (configuration.window as? ExtensionWindow)?.controller ?? AppDelegate.shared.main!
+        AppDelegate.shared.showNormalWindow()
+        let target = (configuration.window as? ExtensionWindow)?.controller ?? AppDelegate.shared.normalMain!
         let item = target.store.newTab(url: configuration.url?.absoluteString ?? "", select: configuration.shouldBeActive)
         if !configuration.shouldBeActive { _ = Engine.shared.ensurePage(for: item) }
         completionHandler(item.extensionTab, nil)
@@ -1160,7 +1214,7 @@ extension Extensions: WKWebExtensionControllerDelegate {
 
     func webExtensionController(_ controller: WKWebExtensionController, presentActionPopup action: WKWebExtension.Action,
                                 for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {
-        guard let popover = action.popupPopover, let main = (action.associatedTab as? ExtensionTab)?.owner ?? AppDelegate.shared.main else {
+        guard let popover = action.popupPopover, let main = (action.associatedTab as? ExtensionTab)?.owner ?? AppDelegate.shared.normalMain else {
             completionHandler(nil)
             return
         }
@@ -1219,6 +1273,6 @@ extension Extensions: WKWebExtensionControllerDelegate {
         }
         // Messages to a companion Mac app are not available outside Safari.
         replyHandler(nil, NSError(domain: "Sorrel", code: 10, userInfo: [NSLocalizedDescriptionKey:
-            "Birch can’t pass messages to the extension’s companion app."]))
+            "Aureo can’t pass messages to the extension’s companion app."]))
     }
 }

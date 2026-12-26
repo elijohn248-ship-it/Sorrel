@@ -1,13 +1,18 @@
 import CoreLocation
 import Foundation
+import os
 import WebKit
+
+/// Local diagnostics only (the Mac's own log, never sent anywhere): what happened to a location request, never where
+/// the person is. Read with `log show --last 1h --predicate 'subsystem == "app.sorrel.browser" AND category == "location"'`.
+private let locationLog = Logger(subsystem: "app.sorrel.browser", category: "location")
 
 /// Where WebKit gets positions for websites the person allowed (`Engine.askForLocation`).
 ///
 /// On the Mac, WebKit has no position source of its own: it builds a CoreLocation provider only on iOS, and
 /// Safari supplies its own. Without one, a page that was allowed waited forever and then timed out (BUGS.md).
 /// This installs a provider through WebKit's C API (`WKGeolocationManagerSetProvider`, exported, looked up at
-/// run time) and feeds it from one `CLLocationManager`. WebKit calls `start` only after Birch's own question was
+/// run time) and feeds it from one `CLLocationManager`. WebKit calls `start` only after Aureo's own question was
 /// answered yes, and `stop` when no allowed page is watching any more, so CoreLocation runs only while a page
 /// that the person allowed is waiting for a position.
 ///
@@ -87,11 +92,93 @@ final class GeolocationProvider: NSObject, CLLocationManagerDelegate {
 
     var isInstalled: Bool { !installedPools.isEmpty }
 
+    /// Called after the person chose Allow in Aureo's own question, before WebKit hears it: `done(true)` once macOS
+    /// lets Aureo use location, `done(false)` if macOS refuses (the page is then told no, and a toast says where to
+    /// change it). WebKit starts the page's own timeout the moment it hears yes, so answering while macOS's one-time
+    /// "Allow Aureo to use your location?" was still on screen let pages like Top Hat run out of time and report that
+    /// they couldn't find you (BUGS.md, 2026-12-07). Asks macOS only if it has never been asked.
+    func prepare(_ done: @escaping (Bool) -> Void) {
+        let status = isQuietTest ? fakeMacStatus : locationManager().authorizationStatus
+        locationLog.log("allowed by the person; macOS status \(status.rawValue, privacy: .public)")
+        switch status {
+        case .denied, .restricted:
+            Engine.shared.warnMacLocationOff()
+            done(false)
+        case .notDetermined:
+            waitingForMac.append(done)
+            guard waitingForMac.count == 1 else { return }   // one macOS question at a time
+            macAsk += 1
+            let ask = macAsk
+            if isQuietTest {
+                fakeMacPrompt { [weak self] ok in self?.answerWaiting(ok) }
+            } else {
+                locationManager().requestWhenInUseAuthorization()
+            }
+            // If macOS never answers (no prompt appeared), don't leave the page waiting on Aureo for ever.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in
+                if self?.macAsk == ask { self?.answerWaiting(false) }
+            }
+        default:
+            done(true)
+        }
+    }
+
+    /// Answers waiting on macOS's location prompt (`prepare`).
+    private var waitingForMac: [(Bool) -> Void] = []
+    private var macAsk = 0
+
+    private func answerWaiting(_ ok: Bool) {
+        let waiting = waitingForMac
+        waitingForMac = []
+        macAsk += 1
+        locationLog.log("macOS answered \(ok ? "allow" : "no answer or refused", privacy: .public)")
+        if !ok && !waiting.isEmpty { Engine.shared.warnMacLocationOff() }
+        waiting.forEach { $0(ok) }
+    }
+
+    private func locationManager() -> CLLocationManager {
+        if let manager { return manager }
+        let lm = CLLocationManager()
+        lm.delegate = self
+        manager = lm
+        return lm
+    }
+
+    // MARK: Test stand-in for macOS's own answer
+
+    /// Tests never ask macOS. `SORREL_FAKE_MACOS_LOCATION=ask:<seconds>[:no]` plays macOS's one-time "Allow Aureo
+    /// to use your location?" being answered (yes unless `:no`) that many seconds after it shows; `off` = macOS
+    /// already refused Aureo. Unset = macOS already allows Aureo.
+    private lazy var fakeMac: [String] = (ProcessInfo.processInfo.environment["SORREL_FAKE_MACOS_LOCATION"] ?? "")
+        .split(separator: ":").map(String.init)
+    private lazy var fakeMacStatus: CLAuthorizationStatus = {
+        switch fakeMac.first { case "ask": return .notDetermined; case "off": return .denied; default: return .authorizedAlways }
+    }()
+    /// Test runs: how many times the stand-in macOS prompt was shown.
+    private(set) var fakeMacPrompts = 0
+
+    private func fakeMacPrompt(_ done: @escaping (Bool) -> Void) {
+        fakeMacPrompts += 1
+        let delay = fakeMac.count > 1 ? Double(fakeMac[1]) ?? 0 : 0
+        let yes = fakeMac.count < 3 || fakeMac[2] != "no"
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            self?.fakeMacStatus = yes ? .authorizedAlways : .denied
+            done(yes)
+        }
+    }
+
     private func start(_ m: Ref?) {
         guard let m else { return }
         starts += 1
         if !active.contains(m) { active.append(m) }
         if isQuietTest {
+            if fakeMacStatus == .notDetermined {
+                // Stand-in for macOS's own prompt, still up when WebKit started the page's timeout.
+                fakeMacPrompt { [weak self] ok in if ok { self?.start(m) } else { self?.fail("Location Services are off for Aureo in System Settings.") } }
+                starts -= 1
+                return
+            }
+            if fakeMacStatus == .denied { fail("Location Services are off for Aureo in System Settings."); return }
             let fake = ProcessInfo.processInfo.environment["SORREL_FAKE_LOCATION"]?
                 .split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) } ?? []
             if fake.count == 2 {
@@ -102,20 +189,16 @@ final class GeolocationProvider: NSObject, CLLocationManagerDelegate {
             }
             return
         }
-        let lm = manager ?? {
-            let lm = CLLocationManager()
-            lm.delegate = self
-            manager = lm
-            return lm
-        }()
+        let lm = locationManager()
         lm.desiredAccuracy = highAccuracy ? kCLLocationAccuracyBest : kCLLocationAccuracyHundredMeters
+        locationLog.log("WebKit started; macOS status \(lm.authorizationStatus.rawValue, privacy: .public)")
         switch lm.authorizationStatus {
         case .denied, .restricted:
-            fail("Location Services are off for Birch in System Settings.")
+            fail("Location Services are off for Aureo in System Settings.")
             Engine.shared.warnMacLocationOff()
             return
         case .notDetermined:
-            // macOS asks once whether Birch may use location at all (after the site was allowed in Birch).
+            // macOS asks once whether Aureo may use location at all (after the site was allowed in Aureo).
             lm.requestWhenInUseAuthorization()
         default:
             break
@@ -137,6 +220,7 @@ final class GeolocationProvider: NSObject, CLLocationManagerDelegate {
 
     private func deliver(_ loc: CLLocation) {
         guard let api else { return }
+        if lastPosition == nil { locationLog.log("first position, ±\(Int(loc.horizontalAccuracy), privacy: .public) m") }
         lastPosition = loc
         let altitudeKnown = loc.verticalAccuracy >= 0
         let pos = api.makePosition(loc.timestamp.timeIntervalSince1970,
@@ -149,6 +233,7 @@ final class GeolocationProvider: NSObject, CLLocationManagerDelegate {
 
     private func fail(_ message: String) {
         guard let api else { return }
+        locationLog.log("failed: \(message, privacy: .public)")
         let text = message.withCString { api.makeString($0) }
         for m in active { api.didFail(m, text) }
         api.release(text)
@@ -162,16 +247,22 @@ final class GeolocationProvider: NSObject, CLLocationManagerDelegate {
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         // "Location unknown" is temporary: CoreLocation keeps trying, and the page's own timeout decides.
+        locationLog.log("CoreLocation error \((error as NSError).code, privacy: .public)")
         if (error as? CLError)?.code == .locationUnknown { return }
-        if !active.isEmpty { fail("Birch couldn’t determine your location.") }
+        if !active.isEmpty { fail("Aureo couldn’t determine your location.") }
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        switch manager.authorizationStatus {
+        case .notDetermined: break
+        case .denied, .restricted: if !waitingForMac.isEmpty { answerWaiting(false) }
+        default: if !waitingForMac.isEmpty { answerWaiting(true) }
+        }
         guard !active.isEmpty else { return }
         switch manager.authorizationStatus {
         case .denied, .restricted:
             manager.stopUpdatingLocation()
-            fail("Location Services are off for Birch in System Settings.")
+            fail("Location Services are off for Aureo in System Settings.")
             Engine.shared.warnMacLocationOff()
         case .notDetermined:
             break

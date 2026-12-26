@@ -26,7 +26,7 @@ from package_linux_test import (
 )
 
 WORKFLOW = ".github/workflows/linux-test-updater.yml"
-ARTIFACT = "Birch Chromium Test for Zorin and Ubuntu"
+ARTIFACT = "Aureo Chromium Test for Zorin and Ubuntu"
 PUBLIC_KEY = RESOURCES / "update-public-key.pem"
 SIGNER = Path(__file__).with_name("linux-update-sign.swift")
 LOCAL_CONFIG = Path.home() / ".config/sorrel"
@@ -392,7 +392,7 @@ def publish_package(client, package, claims):
                 "Existing Linux test tag refers to a different commit")
     if release is None:
         release = client.create_release(
-            release_tag, revision, f"Birch Chromium Test for Linux build {build}",
+            release_tag, revision, f"Aureo Chromium Test for Linux build {build}",
             "Interface test for Ubuntu 24.04 and Zorin OS 18.1. Install the .deb "
             "with Software. Uses a separate test profile with in-memory logins.",
             draft=True,
@@ -421,7 +421,7 @@ def publish_feed(client, file, claims):
     release = client.release(FEED_TAG)
     if release is None:
         release = client.create_release(
-            FEED_TAG, claims["revision"], "Birch Chromium Test for Linux update feed",
+            FEED_TAG, claims["revision"], "Aureo Chromium Test for Linux update feed",
             "Signed update metadata for the isolated Linux test package.", draft=False,
         )
     require(not release.get("immutable", False), "The Linux test feed release must allow asset updates")

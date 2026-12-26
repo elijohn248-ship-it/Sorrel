@@ -1,13 +1,13 @@
 import AppKit
 import CryptoKit
 
-/// SORREL_SPECDUMP=<scratch dir>: the fixtures in spec/fixtures/ (spec/README.md). Runs Birch's real Swift functions
+/// SORREL_SPECDUMP=<scratch dir>: the fixtures in spec/fixtures/ (spec/README.md). Runs Aureo's real Swift functions
 /// on synthetic inputs (example.* hosts, made-up spaces) inside the test build's scratch profile and writes one JSON
 /// file per area. A few decisions live inside WebKit delegate callbacks that can't be called on their own; those
 /// cases say "transcribed" in their `source` and still use the real helper functions for every comparison. Never
 /// reads a real profile; logs file names and case counts only.
 enum SpecDump {
-    static let specVersion = "3.0.0"
+    static let specVersion = "5.0.0"
 
     private typealias Case = [String: Any]
     private typealias Log = (String) -> Void
@@ -119,7 +119,7 @@ enum SpecDump {
     }
 
     private static func savedState(_ dir: URL, seed: [String: Any], _ log: Log) {
-        // A file as Birch writes it (Store.saveNow): every kind of item, theme and window record.
+        // A file as Aureo writes it (Store.saveNow): every kind of item, theme and window record.
         let a1 = tab(11, "Docs", "https://docs.example/start", pinned: true)
         let f = Item.folder(named: "Reading"); f.id = uuid(12); f.lastActive = date("2026-11-20T09:30:00Z"); f.expanded = false
         let a2 = tab(13, "Paper", "https://journal.example/paper/1", pinned: true)
@@ -132,7 +132,7 @@ enum SpecDump {
         let t1 = tab(18, "Search", "https://search.example/?q=birch")
         let us = Item(); us.id = uuid(19); us.lastActive = date("2026-11-20T09:30:00Z")
         us.split = SplitLayout()
-        us.children = [tab(20, "Left", "https://left.example/"), tab(21, "Right", "https://right.example/"), tab(22, "", "birch://welcome")]
+        us.children = [tab(20, "Left", "https://left.example/"), tab(21, "Right", "https://right.example/"), tab(22, "", "aureo://welcome")]
         let spA = Space(name: "Study", icon: "📚", theme: Theme(colors: ["#8978F9", "#6CBAD9"], angle: 315, intensity: 0.8, grain: 0.5, brightness: 0.25))
         spA.id = uuid(1)
         spA.pinned = [a1, f, ps]
@@ -141,7 +141,7 @@ enum SpecDump {
         spA.selectedID = t1.id
         let spB = Space(name: "Home", icon: "🏠", theme: Theme(colors: ["#34E895"], angle: 300, intensity: 0.8))
         spB.id = uuid(2)
-        spB.today = [tab(23, "Welcome to Birch", "birch://welcome")]
+        spB.today = [tab(23, "Welcome to Aureo", "aureo://welcome")]
         let fav = tab(30, "Favorite", "https://fav.example/", pinned: true)
         let w1 = BrowserWindowState(id: uuid(80), currentSpaceID: spA.id, selections: [spA.id: t1.id])
         let w2 = BrowserWindowState(id: uuid(81), currentSpaceID: spB.id, selections: [spB.id: uuid(23)])
@@ -239,7 +239,7 @@ enum SpecDump {
         let sources = ["Models.swift AppState/Space/Item/SplitLayout/BrowserWindowState Codable (JSONDecoder, iso8601 dates)",
                        "store_on_launch: transcribed from Store.init (Models.swift): decode failure or no spaces -> seed + backup"]
         write("state-decode", area: "saved-data", sources: sources,
-              notes: ["reencoded uses sorted keys; Birch writes the same keys unsorted and pretty-printed (Store.saveNow)."],
+              notes: ["reencoded uses sorted keys; Aureo writes the same keys unsorted and pretty-printed (Store.saveNow)."],
               cases: cases, extra: ["written_by_birch": base], to: dir, log)
 
         // Derived values from the real types.
@@ -269,7 +269,7 @@ enum SpecDump {
             derived.append(["name": "SplitLayout.normalized \(fr) count \(n)", "input": ["fractions": fr, "count": n],
                             "expected": ["normalized": l.normalized(count: n)]])
         }
-        for u in ["birch://welcome", "sorrel://welcome", "drift://welcome", "birch://", "Birch://welcome", "https://birch.example/", "sorrel-insecure:continue"] {
+        for u in ["aureo://welcome", "birch://welcome", "sorrel://welcome", "drift://welcome", "aureo://", "Aureo://welcome", "https://birch.example/", "sorrel-insecure:continue"] {
             derived.append(["name": "BundledPage \(u)", "input": ["address": u],
                             "expected": ["isBundled": BundledPage.isBundled(u), "current": BundledPage.current(u)]])
         }
@@ -338,7 +338,7 @@ enum SpecDump {
         }
         if let original { try? original.write(to: Paths.settings, options: .atomic) }
         write("settings-decode", area: "saved-data", sources: ["Support.swift Settings.init(from:) and Settings.load() against the scratch profile's settings.json (real)"],
-              notes: ["loaded is what Birch runs with; file_after_load is settings.json afterwards (Settings.load rewrites it when it migrates or cannot read it)."],
+              notes: ["loaded is what Aureo runs with; file_after_load is settings.json afterwards (Settings.load rewrites it when it migrates or cannot read it)."],
               cases: cases, to: dir, log)
     }
 
@@ -416,11 +416,11 @@ enum SpecDump {
                                 "last_is_imported_date": merged.map { abs($0.last.timeIntervalSince(ago(0.1))) < 1 } ?? false,
                                 "count_after": h.count]])
         h.record(url: URL(string: "file:///tmp/x.html")!, title: "File")
-        h.record(url: URL(string: "birch://welcome")!, title: "Welcome")
+        h.record(url: URL(string: "aureo://welcome")!, title: "Welcome")
         h.record(url: URL(string: "https://news.example/today")!, title: "")
         let news = h.list(matching: "news.example/today", limit: 1).first
         hc.append(["name": "record: only http(s), visits +1, empty title keeps the old one",
-                   "input": ["record": ["file:///tmp/x.html", "birch://welcome", "https://news.example/today (title \"\")"]],
+                   "input": ["record": ["file:///tmp/x.html", "aureo://welcome", "https://news.example/today (title \"\")"]],
                    "expected": ["count": h.count, "news_visits": value(news?.visits), "news_title": value(news?.title)]])
         hc.append(["name": "remove site (registrable part)", "input": ["site": "bbc.co.uk"],
                    "expected": ["removed": h.remove(site: "bbc.co.uk"), "count_after": h.count]])
@@ -586,7 +586,7 @@ enum SpecDump {
     private static let typed = [
         "example.com", "Example.COM/Path?q=1#x", "  example.com  ", "example", "localhost", "localhost:3000/x", "LOCALHOST",
         "localhost.example", "192.168.1.1", "192.168.1.1:8080/admin", "999.1.1.1", "10.0.0.1/", "1.2.3", "http://foo",
-        "HTTPS://Example.com", "https://example.com/a b", "file:///etc/hosts", "birch://welcome", "sorrel://welcome",
+        "HTTPS://Example.com", "https://example.com/a b", "file:///etc/hosts", "aureo://welcome", "birch://welcome", "sorrel://welcome",
         "drift://welcome", "about:blank", "about:config", "javascript:alert(1)", "data:text/html,hi", "mailto:a@b.example",
         "user@example.com", "sub.domain.co.uk", "xn--bcher-kva.de", "bücher.de", "example.c", "example.com:8080",
         "foo.bar:99999", "what is swift", "swift.org docs", "1.5", "3.14", "a.b", "node.js", "readme.md", "my-site.dev/",
@@ -637,7 +637,7 @@ enum SpecDump {
                           "expected": ["cleaned": value(URL(string: u).flatMap(URLCleaner.clean)?.absoluteString)]])
         }
         write("url-cleaner", area: "address-and-search", sources: ["Data.swift URLCleaner.clean (real)"],
-              notes: ["cleaned null = nothing to remove (Birch then loads the address unchanged)."],
+              notes: ["cleaned null = nothing to remove (Aureo then loads the address unchanged)."],
               cases: cases, to: dir, log)
     }
 
@@ -670,13 +670,13 @@ enum SpecDump {
         // What the address box shows (Sidebar refreshNavigation, transcribed) from the tab's saved address,
         // using the real Item.host (Foundation URL), Site.display and BundledPage.
         for u in ["https://www.example.com/a?b=c", "http://example.com/", "https://аpple.example/", "https://bücher.example/x",
-                  "https://xn--bcher-kva.example/", "https://paypal.com.secure-login.evil.example/", "birch://welcome",
+                  "https://xn--bcher-kva.example/", "https://paypal.com.secure-login.evil.example/", "aureo://welcome",
                   "sorrel://welcome", "about:blank", "file:///tmp/a.html", "https://WWW.EXAMPLE.COM/", "http://192.168.1.1:8080/",
                   "https://user:pass@example.com/", "https://例え.jp/", "https://www.xn--80ak6aa92e.com/"] {
             let item = Item(url: u, title: "")
             let text: String?
             var copy = false, insecure = false
-            if BundledPage.isBundled(u) { text = "Birch" } else {
+            if BundledPage.isBundled(u) { text = "Aureo" } else {
                 text = Site.display(item.host) ?? item.url
                 copy = u.hasPrefix("http")
                 insecure = item.host != nil && u.lowercased().hasPrefix("http://")
@@ -833,7 +833,7 @@ enum SpecDump {
 
     // MARK: - Live store scenarios
 
-    /// A throwaway space in the scratch profile; tabs are labelled by title and use birch://spec-<label>, which
+    /// A throwaway space in the scratch profile; tabs are labelled by title and use aureo://spec-<label>, which
     /// names no bundled page, so nothing loads and nothing touches the network.
     private final class Lab {
         let store: Store
@@ -847,7 +847,7 @@ enum SpecDump {
         @discardableResult
         func tabs(_ labels: [String], url: ((String) -> String)? = nil) -> [Item] {
             for l in labels.reversed() {
-                items[l] = store.newTab(url: url?(l) ?? "birch://spec-\(l)", title: l, in: space, select: false)
+                items[l] = store.newTab(url: url?(l) ?? "aureo://spec-\(l)", title: l, in: space, select: false)
             }
             return labels.compactMap { items[$0] }
         }
@@ -879,7 +879,7 @@ enum SpecDump {
             let ages: [String: Double] = ["old": 25, "old-birch": 25, "recent": 1, "old-selected": 25, "s1": 25, "s2": 25, "s3": 25, "s4": 1,
                                           "old-pinned": 25, "old-favorite": 25, "old-in-folder": 25]
             lab.tabs(["old", "old-birch", "recent", "old-selected", "s1", "s2", "s3", "s4", "old-pinned", "old-favorite", "old-in-folder"]) { l in
-                l == "old-birch" ? "birch://spec-\(l)" : "https://\(l).example/"
+                l == "old-birch" ? "aureo://spec-\(l)" : "https://\(l).example/"
             }
             store.makeSplit(lab["s1"], with: lab["s2"], focus: lab["s1"])
             store.makeSplit(lab["s3"], with: lab["s4"], focus: lab["s3"])
@@ -1160,7 +1160,7 @@ enum SpecDump {
             ("mailto link", "mailto:a@b.example", "https://a.example/", nil, "unpinned", true, "link click", nil, d, "all tabs (default)"),
             ("javascript: link", "javascript:void(0)", "https://a.example/", nil, "unpinned", true, "link click", nil, d, "all tabs (default)"),
             ("link with no host", "https:///nohost", "https://a.example/", nil, "unpinned", true, "link click", nil, d, "all tabs (default)"),
-            ("from a bundled page", "https://b.example/", "birch://welcome", nil, "unpinned", true, "link click", nil, d, "all tabs (default)"),
+            ("from a bundled page", "https://b.example/", "aureo://welcome", nil, "unpinned", true, "link click", nil, d, "all tabs (default)"),
             ("IP address to a name", "https://b.example/", "http://192.168.1.1/", nil, "unpinned", true, "link click", nil, d, "all tabs (default)"),
         ]
         for r in rows {

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Birch's birch-leaf icon for the Chromium edition, made at build time from
+"""Aureo's icon for the Chromium edition, made at build time from
 the Mac app's Resources/AppIcon.icns (read only; never modified).
 
   python3 -I make_icons.py <AppIcon.icns> <out dir>
 
 Writes birch.png (256 px, the window icon), birch-<size>.png for every size
-in the .icns, and birch.ico (16, 32, 64, 128 and 256 px, PNG-compressed
+in the .icns, and birch.ico (those of 16, 32, 64, 128 and 256 px that the .icns
+has; it has no 16 since 2026-12-24, so Windows scales the 32. PNG-compressed
 entries, which Windows supports since Vista). Standard library only.
 """
 import os

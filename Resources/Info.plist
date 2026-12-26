@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>Birch</string>
+	<string>Aureo</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -25,11 +25,11 @@
 	<key>CFBundleIdentifier</key>
 	<string>app.sorrel.browser</string>
 	<key>CFBundleName</key>
-	<string>Birch</string>
+	<string>Aureo</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.7.0</string>
+	<string>0.7.2</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -45,7 +45,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>12</string>
+	<string>14</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>LSEnvironment</key>

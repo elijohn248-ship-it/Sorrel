@@ -1,11 +1,12 @@
 // Linux entry point. The same executable runs every process type; Chromium's
 // sandbox (user namespaces or the setuid chrome-sandbox helper, plus
-// seccomp-bpf) is set up by CEF itself, and Birch never switches it off.
+// seccomp-bpf) is set up by CEF itself, and Aureo never switches it off.
 #include "app/shell.h"
 #include "engine/engine.h"
 #include "platform/platform.h"
 
 int main(int argc, char* argv[]) {
+  birch::platform::StripTestEnv();
   CefMainArgs main_args(argc, argv);
   birch::engine::AppCallbacks callbacks;
   callbacks.on_ready = [] { birch::app::Shell::Get().OnEngineReady(); };

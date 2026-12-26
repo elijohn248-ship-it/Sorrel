@@ -29,8 +29,8 @@ std::optional<std::string> UrlFromTyped(const std::string& typed) {
   if (text.empty() || text.find(' ') != std::string::npos) {
     return std::nullopt;
   }
-  for (const char* prefix : {"http://", "https://", "file://", "birch://",
-                             "sorrel://", "about:"}) {
+  for (const char* prefix : {"http://", "https://", "file://", "aureo://",
+                             "birch://", "sorrel://", "about:"}) {
     if (StartsWithNoCase(text, prefix)) {
       return NormalizeUrl(text);
     }

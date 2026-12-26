@@ -1,4 +1,4 @@
-// Birch.icon(name): an <svg class="ic"> that draws a symbol from the one
+// Aureo.icon(name): an <svg class="ic"> that draws a symbol from the one
 // same-origin sprite, shared/icons.svg (16 px box, currentColor). Built with
 // createElementNS, never innerHTML. Static pages write the same markup by hand:
 //   <svg class="ic"><use href="shared/icons.svg#name"/></svg>

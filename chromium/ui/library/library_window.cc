@@ -8,7 +8,7 @@
 //  * Messages carry row ids only. The window made them for the snapshot it
 //    last sent (a fresh UUID per row each time); an id it did not send, or
 //    one from an older snapshot, is refused. Addresses and file paths are
-//    taken from Birch's own records, never from a message.
+//    taken from Aureo's own records, never from a message.
 //  * Forget This Site goes through app::ForgetSite with the address from the
 //    window's own record of that row.
 #include "ui/main_window.h"
@@ -351,10 +351,10 @@ void MainWindow::LibraryAction(const uc::Message& m) {
         case R::kOpened: library_message_.clear(); break;
         case R::kShownInFolder:
           library_message_ = m.kind == uc::Kind::kDownloadOpen
-              ? "Programs and scripts aren't opened from Birch. Shown in its folder." : "";
+              ? "Programs and scripts aren't opened from Aureo. Shown in its folder." : "";
           break;
         case R::kMissing: library_message_ = "That file isn't there any more."; break;
-        case R::kRefused: library_message_ = "Birch can't open that file."; break;
+        case R::kRefused: library_message_ = "Aureo can't open that file."; break;
       }
       SendDownloads(false);
       return;

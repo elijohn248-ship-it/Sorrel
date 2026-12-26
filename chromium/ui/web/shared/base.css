@@ -1,4 +1,4 @@
-/* Shared tokens and type for Birch's UI pages: the only stylesheet with colour
+/* Shared tokens and type for Aureo's UI pages: the only stylesheet with colour
    literals (tests/harness ui_lint enforces it). Space colours arrive from the
    app and are set on :root by each page (--tint-a, --tint-b, --surround).
    Variants: light (default), `.dark` (set by shared/theme.js with the sidebar's

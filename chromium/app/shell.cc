@@ -4,19 +4,24 @@
 #include "app/site_controls.h"
 
 #include <algorithm>
+#include <optional>
+#include <set>
 
 #include "include/cef_app.h"
 #include "include/cef_task.h"
 
 #include "core/codec.h"
 #include "core/peek.h"
+#include "core/retired_logins.h"
 #include "core/settings_edit.h"
 #include "engine/clear_data.h"
 #include "core/state_file.h"
 #include "engine/engine.h"
 #include "engine/extensions/bundled.h"
 #include "platform/platform.h"
+#ifdef BIRCH_TEST_HOOKS
 #include "tests/hooks/hooks.h"
+#endif
 
 namespace birch::app {
 
@@ -103,6 +108,13 @@ void Shell::OnEngineReady() {
   platform::RegisterUrlHandler();
   engine::extensions::SetCookieNoticeBlocking(settings_.blockCookieNotices,
                                               /*startup=*/true);
+  // The engine is up, so this is the only Aureo on the profile, and no Space
+  // has opened its storage yet.
+  std::set<std::string> logins_in_use;
+  for (const auto& space : store_->state().spaces) {
+    if (space.profile_id) logins_in_use.insert(*space.profile_id);
+  }
+  core::DeleteRetiredLogins(profile_dir_, logins_in_use);
   std::vector<core::WindowSession> sessions = store_->RestoreWindows();
   for (const auto& session : sessions) {
     ui::WindowContext ctx;
@@ -111,7 +123,7 @@ void Shell::OnEngineReady() {
     CefRefPtr<ui::MainWindow> w = new ui::MainWindow(ctx);
     windows_.push_back(w); w->Open();
   }
-  // Links other apps hand Birch: this launch's address arguments, and those
+  // Links other apps hand Aureo: this launch's address arguments, and those
   // of later launches (forwarded here by CEF).
   engine::SetLinkHandler([this](const std::vector<std::string>& links) { OpenLinks(links); });
   OpenLinks(engine::LaunchLinks());
@@ -130,9 +142,11 @@ void Shell::OnEngineReady() {
     SchedulePressureCheck(platform::IsTestRun() ? 1000 : 10000);
   }
 #endif
+#ifdef BIRCH_TEST_HOOKS
   if (platform::IsTestRun()) {
     tests::StartTests();
   }
+#endif
 }
 
 void Shell::OnRelaunch() {
@@ -274,7 +288,7 @@ void Shell::WindowDestroyed(ui::MainWindow* window) {
                 (was_private ? "yes" : "no") +
                 " open=" + std::to_string(windows_.size()));
   if (!main_window() && !quitting_) {
-    // The last normal window closed: Birch quits (private windows too).
+    // The last normal window closed: Aureo quits (private windows too).
     Quit("last window closed");
   }
   MaybeQuit();
@@ -286,7 +300,7 @@ void Shell::Quit(const std::string& why) {
   }
   if(UpdateInstalling()) return;
   if (settings_.emptyCacheOnQuit && !cache_emptied_) {
-    // Settings ▸ Empty the cache when Birch quits: the HTTP cache of every
+    // Settings ▸ Empty the cache when Aureo quits: the HTTP cache of every
     // storage context is emptied first (the whole cache: CEF cannot do less),
     // then the quit goes on. Never waits longer than 3 s.
     if (quit_cache_pending_) return;
@@ -443,12 +457,23 @@ void Shell::EvictTab(const std::string& id) {
   for(const auto& window:windows_) window->SleepPage(id);
 }
 
+// Separate logins no Space uses any more: deleted at the next launch.
+void Shell::RetireLogins(const std::optional<std::string>& profile_id) {
+  if (!profile_id) return;
+  for (const auto& space : store_->state().spaces) {
+    if (space.profile_id == profile_id) return;
+  }
+  core::RetireLogins(profile_dir_, *profile_id);
+}
+
 void Shell::DeleteSpace(ui::MainWindow* origin, const std::string& id) {
   if (origin->is_private()) return;
   const auto tabs = store_->SpaceTabIds(id);
+  const auto* space = store_->FindSpace(id);
+  const auto logins = space ? space->profile_id : std::nullopt;
   std::string replacement;
   if (!store_->DeleteSpace(id, &replacement)) return;
-  // Like macOS, removing a Space closes its pages and keeps its login data.
+  RetireLogins(logins);  // like macOS: a Space's separate logins go with it
   for (const auto& window : windows_) {
     if (!window->is_private()) window->SpaceDeleted(id, replacement, tabs);
   }
@@ -459,8 +484,10 @@ void Shell::SetSpaceLogins(ui::MainWindow* origin, const std::string& id,
                            bool separate) {
   if (origin->is_private()) return;
   const auto* space = store_->FindSpace(id);
-  if (!space || space->profile_id.has_value() == separate ||
-      !store_->SetSeparateLogins(id, separate)) return;
+  if (!space || space->profile_id.has_value() == separate) return;
+  const auto logins = space->profile_id;
+  if (!store_->SetSeparateLogins(id, separate)) return;
+  RetireLogins(logins);
   const auto tabs = store_->SpaceTabIds(id);
   for (const auto& window : windows_) {
     if (!window->is_private()) window->ReloadSpacePages(id, tabs);
@@ -586,7 +613,7 @@ void Shell::MiniOpenInBirch(ui::MiniWindow* window) {
   const std::string url = window->CurrentUrl();
   std::unique_ptr<engine::Page> page = window->ReleasePage();
   if (!page) return;
-  platform::Log("mini: Open in Birch");
+  platform::Log("mini: Open in Aureo");
   main->AdoptPage(std::move(page), url);
   main->Activate();
   window->Close();

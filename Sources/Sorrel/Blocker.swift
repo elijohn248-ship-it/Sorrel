@@ -345,7 +345,8 @@ final class Blocker {
     var statusText: String {
         if !Settings.current.blockAds { return "Off" }
         if Extensions.shared.hasActiveBlocker, !lists.isEmpty {
-            return "uBlock Origin Lite does the blocking. These lists cover private windows and the first moments after launch."
+            if BlockerLink.shared.level == 0 { return "Switched off in uBlock Origin Lite’s own settings. Private windows are still covered." }
+            return "On, with uBlock Origin Lite. Aureo’s own lists cover private windows and the first moments after launch."
         }
         if isUpdating { return lists.isEmpty ? "Downloading filter lists…" : "Updating filter lists…" }
         if lists.isEmpty { return lastError ?? "Not loaded yet" }
@@ -379,6 +380,14 @@ final class Blocker {
         // Remove only Sorrel's own lists. Extensions (uBlock Origin Lite) attach their rules to the
         // same controller, and clearing everything would silently switch them off.
         for list in lists + previousLists { controller.remove(list) }
+        for list in youTubeLists { controller.remove(list) }
+        if let youTubeList { controller.add(youTubeList) }
+        if privateControllers.contains(controller) {
+            // A private page carries no scripts but this one (extensions stay out of private windows), so clearing
+            // them all is safe here. Never do it on an ordinary page: it would strip the extensions' scripts.
+            controller.removeAllUserScripts()
+            if Settings.current.blockAds, !disabled, let script = YouTube.adScript() { controller.addUserScript(script) }
+        }
         // When uBlock Origin Lite is running it does the blocking on ordinary pages; doing it twice is wasted work.
         if Extensions.shared.blockerInCharge, !privateControllers.contains(controller) { return }
         if Settings.current.blockAds, !disabled {
@@ -394,13 +403,11 @@ final class Blocker {
         }
     }
 
-    func isDisabled(forHost host: String?) -> Bool {
-        Site.host(host, isIn: Settings.current.blockingDisabledSites)
-    }
-
     /// Called as a tab starts loading a page, so blocking can be off for sites the user exempted.
-    func willNavigate(toHost host: String?, controller: WKUserContentController) {
-        let want = isDisabled(forHost: host)
+    func willNavigate(toHost host: String?, webView: WKWebView) {
+        let controller = webView.configuration.userContentController
+        let privateStore = SiteRules.privateStore(of: webView, isPrivate: privateControllers.contains(controller))
+        let want = SiteRules.applies(.blockingOff, to: host, privateStore: privateStore)
         let have = controllers.object(forKey: controller)?.boolValue
         if have == nil || have != want {
             controllers.setObject(NSNumber(value: want), forKey: controller)
@@ -413,13 +420,35 @@ final class Blocker {
         if Settings.current.blockAds, lists.isEmpty || Set(meta.sources) != Set(wantedSources.map { $0.id }) {
             start()
         }
+        loadYouTubeList()
         applyToAll()
         changed()
+    }
+
+    // MARK: YouTube tidying (YouTube.swift)
+
+    private var youTubeList: WKContentRuleList?
+    /// Every version made since launch, so an older one can be taken off pages that still carry it.
+    private var youTubeLists: [WKContentRuleList] = []
+
+    /// Compiles the hiding rules the settings ask for. Separate from the ad lists: they apply whoever does the blocking.
+    private func loadYouTubeList() {
+        let id = YouTube.hidingListID
+        if youTubeList?.identifier == id { return }
+        youTubeList = youTubeLists.first { $0.identifier == id }
+        guard let id, youTubeList == nil, let json = encode(YouTube.hidingRules) else { applyToAll(); return }
+        store.compileContentRuleList(forIdentifier: id, encodedContentRuleList: json) { [weak self] list, _ in
+            guard let self, let list else { return }
+            self.youTubeLists.append(list)
+            if YouTube.hidingListID == id { self.youTubeList = list }
+            self.applyToAll()
+        }
     }
 
     // MARK: Loading and updating
 
     func start() {
+        loadYouTubeList()
         guard Settings.current.blockAds else { return }
         let wanted = Set(wantedSources.map { $0.id })
         if lists.isEmpty, !meta.identifiers.isEmpty, Set(meta.sources) == wanted {
@@ -436,6 +465,21 @@ final class Blocker {
                 }
             }
         } else if lists.isEmpty || Set(meta.sources) != wanted {
+            update()
+        }
+    }
+
+    /// Failed downloads in a row, and when the next try is due.
+    private var failures = 0
+    private var retryAt = Date.distantPast
+
+    /// Called every few minutes: fetches lists that never arrived, and refreshes old ones while Aureo stays open.
+    /// After a failure it waits 4 minutes, then 8, 16, … up to 6 hours.
+    func refreshIfDue(now: Date = Date()) {
+        guard Settings.current.blockAds, !isUpdating, now >= retryAt else { return }
+        if lists.isEmpty || Set(meta.sources) != Set(wantedSources.map { $0.id }) {
+            start()
+        } else if now.timeIntervalSince(meta.updated ?? .distantPast) > 4 * 86400 {
             update()
         }
     }
@@ -468,11 +512,15 @@ final class Blocker {
     }
 
     private func download(_ sources: ArraySlice<Source>, texts: [String], completion: @escaping ([String]) -> Void) {
-        guard let source = sources.first, let url = URL(string: source.url) else { completion(texts); return }
+        guard let source = sources.first, var url = URL(string: source.url) else { completion(texts); return }
+        // Testing: <id>.txt files in a folder stand in for the list servers.
+        if isTestProfile, let dir = ProcessInfo.processInfo.environment["SORREL_LIST_DIR"] {
+            url = URL(fileURLWithPath: dir).appendingPathComponent(source.id + ".txt")
+        }
         var req = URLRequest(url: url, timeoutInterval: 60)
         req.httpShouldHandleCookies = false
         session.dataTask(with: req) { [weak self] data, response, _ in
-            let ok = (response as? HTTPURLResponse)?.statusCode == 200
+            let ok = (response as? HTTPURLResponse)?.statusCode == 200 || (url.isFileURL && data != nil)
             let text = (ok ? data : nil).flatMap { String(data: $0, encoding: .utf8) }
             DispatchQueue.main.async {
                 // A real list is tens of thousands of lines; anything tiny is an error page.
@@ -566,6 +614,8 @@ final class Blocker {
     private func finish(error: String?, completion: ((Bool) -> Void)?) {
         isUpdating = false
         lastError = error
+        failures = error == nil ? 0 : failures + 1
+        retryAt = error == nil ? .distantPast : Date().addingTimeInterval(min(6 * 3600, 240 * pow(2, Double(min(failures, 10) - 1))))
         changed()
         completion?(error == nil)
     }

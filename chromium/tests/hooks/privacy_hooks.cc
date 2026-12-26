@@ -1,5 +1,5 @@
 // Prompt 7 (cx-privacy-extensions) scenarios: the navigation policy.
-// BIRCH_TEST=privacy checks HTTPS-first and Birch's "not secure" warning
+// BIRCH_TEST=privacy checks HTTPS-first and Aureo's "not secure" warning
 // (S4, S5), tracking-parameter removal, refused main-frame data: (S12) and
 // dialogs from hidden pages (S14). The upgradable test name
 // nohttps.birch-fixture.example.com is mapped to the local fixture servers
@@ -44,7 +44,7 @@ std::string TabAddress() {
 }
 
 bool IsWarning(const std::string& u) {
-  return StartsWith(u, "birch://insecure/");
+  return StartsWith(u, "aureo://insecure/");
 }
 
 // Loads |url| (as if typed) and waits |ms|; for loads that must not commit.
@@ -78,7 +78,7 @@ BIRCH_TEST_SCENARIO(privacy) {
   });
 
   // An upgradable http address is tried over https first; that fails, so
-  // Birch's warning shows under the http address.
+  // Aureo's warning shows under the http address.
   LoadStep("upgradable http address", M, NoHttps("/page2.html"), IsWarning);
   EvalStep("warning page", M, "warn",
            "document.body.dataset.birchInsecure+'|'+"
@@ -102,8 +102,8 @@ BIRCH_TEST_SCENARIO(privacy) {
     Expect("https-first", "address box marks it not secure", "yes",
            YesNo(M()->not_secure_shown()));
     g_continue_href = Value("cont");
-    Expect("https-first", "continue is Birch's own address", "yes",
-           YesNo(StartsWith(g_continue_href, "birch://insecure/continue?n=")));
+    Expect("https-first", "continue is Aureo's own address", "yes",
+           YesNo(StartsWith(g_continue_href, "aureo://insecure/continue?n=")));
   });
 
   // A stale Continue (the warning is no longer showing) does nothing, even
@@ -118,9 +118,9 @@ BIRCH_TEST_SCENARIO(privacy) {
     Expect("https-first", "nothing allowed", "0",
            std::to_string(engine::Stats().insecure_continues));
   });
-  // A web page can't reach it either (birch:// is display-isolated).
+  // A web page can't reach it either (aureo:// is display-isolated).
   EvalStep("page navigates to continue", M, "forge",
-           "(location.href='birch://insecure/continue?n=0',"
+           "(location.href='aureo://insecure/continue?n=0',"
            "'sent')", true);
   Sleep(2000);
   Then("page cannot continue", [a] {
@@ -160,7 +160,7 @@ BIRCH_TEST_SCENARIO(privacy) {
   Then("continue", [] {
     Expect("https-first", "continue allowed once", "1",
            std::to_string(engine::Stats().insecure_continues));
-    Expect("https-first", "the http page itself", "Birch fixture page 2",
+    Expect("https-first", "the http page itself", "Aureo fixture page 2",
            Value("title"));
   });
   LoadStep("same host again", M, NoHttps("/page1.html"),
@@ -188,7 +188,7 @@ BIRCH_TEST_SCENARIO(privacy) {
   Sleep(2000);
   Then("data refused", [a] {
     Expect("data", "page stays put", a + "?id=5", Committed());
-    Expect("data", "Birch refused it", "yes",
+    Expect("data", "Aureo refused it", "yes",
            YesNo(engine::Stats().data_navigations_blocked >= 1));
   });
 
@@ -213,7 +213,7 @@ BIRCH_TEST_SCENARIO(privacy) {
   Then("hidden dialogs", [] {
     Expect("dialog", "hidden tab's dialogs answered Cancel", "false|null|true",
            Value("dialogs"));
-    Expect("dialog", "Birch cancelled them", "yes",
+    Expect("dialog", "Aureo cancelled them", "yes",
            YesNo(engine::Stats().hidden_dialogs_cancelled >= 3));
   });
 }
@@ -270,7 +270,7 @@ BIRCH_TEST_SCENARIO(blocking) {
            Value("pplain"));
     Expect("blocking", "private cookie-notice host loads while off", "loaded",
            Value("pcookie_off"));
-    Expect("blocking", "Birch's built-in list did it", "yes",
+    Expect("blocking", "Aureo's built-in list did it", "yes",
            YesNo(engine::extensions::BuiltInBlockedCount() >= 1));
     Expect("blocking", "built-in list has thousands of domains", "yes",
            YesNo(engine::extensions::BuiltInListSize() > 10000));

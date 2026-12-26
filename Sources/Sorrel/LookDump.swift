@@ -1,7 +1,7 @@
 import AppKit
 import WebKit
 
-/// Synthetic sidebar content for the visual reference: made-up titles on `birch://spec-*` tabs (which load
+/// Synthetic sidebar content for the visual reference: made-up titles on `aureo://spec-*` tabs (which load
 /// nothing), three spaces, shared favorites, pinned folders and today's tabs. Never touches the network.
 final class VisualFixture {
     let spaces: [Space]
@@ -18,7 +18,7 @@ final class VisualFixture {
         let before = store.spaces
         for f in store.favorites { store.closeAndUnpin(f) }
         func tab(_ label: String, _ title: String, in space: Space) -> Item {
-            store.newTab(url: "birch://spec-\(label)", title: title, in: space, select: false)
+            store.newTab(url: "aureo://spec-\(label)", title: title, in: space, select: false)
         }
         let a = store.addSpace(name: "Studying", icon: "📚", theme: Theme.presets[0])
         let b = store.addSpace(name: "Personal", icon: "🌿", theme: Theme.presets[1])
@@ -69,11 +69,8 @@ enum LookDump {
 
     /// The id of a window's content view, and the prefix for its controller's properties.
     static func rootID(for window: NSWindow) -> (String, String) {
-        if window.windowController is MainWindowController { return ("window", "") }
-        if let mini = window.windowController as? MiniWindowController {
-            let id = mini.isPrivate ? "private" : "mini"
-            return (id, id)
-        }
+        if let main = window.windowController as? MainWindowController { return main.store.isPrivate ? ("private", "private") : ("window", "") }
+        if window.windowController is MiniWindowController { return ("mini", "mini") }
         if window.windowController is SettingsWindowController { return ("settings", "settings") }
         if NSStringFromClass(type(of: window)).contains("Popover") { return ("popover", "popover") }
         return ("window-" + String(describing: type(of: window)), "other")
@@ -101,7 +98,10 @@ enum LookDump {
         let states = makeStates(m, fx).filter { s in only.map { $0.contains { s.name.hasPrefix($0) } } ?? true }
         var queue: [(TimeInterval, () -> Void)] = []
         var written = 0
-        for appearance in ["light", "dark"] {
+        // The private window comes after everything else: a window that opens and closes makes the main sidebar
+        // draw again, which must not touch the other states.
+        let others = states.filter { $0.name != "window/private" }, last = states.filter { $0.name == "window/private" }
+        for (appearance, states) in [("light", others), ("dark", others), ("light", last), ("dark", last)] {
             queue.append((0.2, {
                 NSApp.appearance = NSAppearance(named: appearance == "dark" ? .darkAqua : .aqua)
                 m.applyTheme(animated: false)
@@ -261,10 +261,6 @@ enum LookDump {
         add("window/fullscreen-pinned", setup: { m.windowWillEnterFullScreen(enter) }, teardown: { m.windowDidExitFullScreen(exit) })
         add("window/fullscreen-hidden", setup: { m.debugSetSidebar("hidden"); m.windowWillEnterFullScreen(enter) },
             teardown: { m.windowDidExitFullScreen(exit); m.debugSetSidebar("pinned") })
-        var privateWindow: MiniWindowController?
-        add("window/private", windows: { privateWindow?.window.map { [$0] } ?? [] }, setup: {
-            privateWindow = MiniWindowController.present(url: URL(string: "birch://spec-private"), isPrivate: true)
-        }, teardown: { privateWindow?.close(); privateWindow = nil })
 
         // Theme
         for (i, p) in Theme.presets.enumerated() { add("theme/preset-\(i)", setup: theme(p)) }
@@ -314,7 +310,7 @@ enum LookDump {
             m.tabSwitcher.show([fx.selected, fx.other] + fx.pinned + [fx.today[4]], selected: fx.other)
         }, teardown: { m.tabSwitcher.show([], selected: nil) })
         add("overlay/peek", wait: 1.2, setup: {
-            m.showPeek(URL(string: "birch://spec-peek")!, profileID: nil)
+            m.showPeek(URL(string: "aureo://spec-peek")!, profileID: nil)
         }, teardown: { m.dismissPeek(refocus: false, animated: false) })
         add("overlay/find-bar", setup: {
             if let wv = fx.selected.page?.webView { m.card.findBar.open(for: wv) }
@@ -376,7 +372,7 @@ enum LookDump {
         // Settings: every page, then a search
         let settings = SettingsWindowController.shared
         let settingsWindows: () -> [NSWindow] = { settings.window.map { [$0] } ?? [] }
-        let pages = ["General", "Privacy", "Websites", "Tabs", "Sidebar", "Memory & Storage", "Extensions", "Shortcuts", "Updates"]
+        let pages = ["General", "Privacy", "Blocking", "Websites", "Tabs", "Sidebar", "Memory & Storage", "Extensions", "Shortcuts", "Updates"]
         for page in pages {
             let slug = page.lowercased().replacingOccurrences(of: " & ", with: "-").replacingOccurrences(of: " ", with: "-")
             add("settings/\(slug)", wait: 1.2, windows: settingsWindows, setup: { settings.show(tabNamed: page) },
@@ -395,6 +391,13 @@ enum LookDump {
             }, teardown: { store.unsplit(store.unit(fx.selected)); store.select(fx.selected) })
         }
         todayOrder = fx.space.today
+
+        var privateWindow: MainWindowController?
+        add("window/private", windows: { privateWindow?.window.map { [$0] } ?? [] }, setup: {
+            privateWindow = AppDelegate.shared.newPrivateWindow(url: URL(string: "aureo://spec-private"), present: false)
+            privateWindow?.window?.setContentSize(size)
+            privateWindow?.window?.orderBack(nil)
+        }, teardown: { privateWindow?.close(); privateWindow = nil })
         return states
     }
 }

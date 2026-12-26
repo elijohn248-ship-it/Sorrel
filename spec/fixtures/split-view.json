@@ -515,8 +515,8 @@
           ]
         },
         "pinnedURL" : {
-          "a" : "birch://spec-a",
-          "d" : "birch://spec-d"
+          "a" : "aureo://spec-a",
+          "d" : "aureo://spec-d"
         }
       },
       "input" : {
@@ -528,7 +528,7 @@
     {
       "expected" : {
         "a_has_page" : true,
-        "a_url" : "birch://spec-a",
+        "a_url" : "aureo://spec-a",
         "after" : {
           "favorites" : [
             "f"
@@ -562,7 +562,7 @@
     {
       "expected" : {
         "a_has_page" : false,
-        "a_url" : "birch://spec-a",
+        "a_url" : "aureo://spec-a",
         "after" : {
           "favorites" : [
             "f"
@@ -932,5 +932,5 @@
   "sources" : [
     "Models.swift Store makeSplit/close/removeFromSplit/unsplit/togglePin/toggleFavorite/move/setSplitFractions/rotatePanes/focusPane/closeAndUnpin (real, live scratch store)"
   ],
-  "spec_version" : "3.0.0"
+  "spec_version" : "5.0.0"
 }

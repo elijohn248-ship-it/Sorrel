@@ -22,6 +22,8 @@ private enum Look {
     static let hover = pair(NSColor(white: 0, alpha: 0.045), NSColor(white: 1, alpha: 0.055))
     static let selection = pair(NSColor(white: 0, alpha: 0.085), NSColor(white: 1, alpha: 0.11))
     static let keycap = pair(NSColor(white: 0, alpha: 0.06), NSColor(white: 1, alpha: 0.1))
+    static let fieldBorder = pair(NSColor(white: 0, alpha: 0.2), NSColor(white: 1, alpha: 0.2))
+    static let fieldFill = pair(.white, NSColor(white: 1, alpha: 0.07))
     static let track = pair(NSColor(white: 0, alpha: 0.08), NSColor(white: 1, alpha: 0.1))
 
     /// A rounded colour tile with a white symbol, like the ones in System Settings' sidebar.
@@ -372,8 +374,60 @@ private final class UsageBar: Surface {
 }
 
 /// A list of sites as tokens that wraps onto as many lines as it needs.
+/// AppKit's own rounded field holds a single line, so this one draws its box itself.
 private final class SitesField: NSTokenField {
+    /// Keeps the sites clear of the box's edge.
+    private final class Cell: NSTokenFieldCell {
+        static let inset = NSSize(width: 5, height: 4)
+        override func drawingRect(forBounds rect: NSRect) -> NSRect {
+            super.drawingRect(forBounds: rect.insetBy(dx: Self.inset.width, dy: Self.inset.height))
+        }
+        override func cellSize(forBounds rect: NSRect) -> NSSize {
+            var inner = rect
+            inner.size.width -= Self.inset.width * 2
+            let s = super.cellSize(forBounds: inner)
+            return NSSize(width: s.width + Self.inset.width * 2, height: s.height + Self.inset.height * 2)
+        }
+    }
+    override class var cellClass: AnyClass? {
+        get { Cell.self }
+        set {}
+    }
+
+    private static let radius: CGFloat = 6
     private var measuredWidth: CGFloat = 0
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        isEditable = true
+        isSelectable = true
+        isBezeled = false
+        isBordered = false
+        drawsBackground = false
+        wantsLayer = true
+        layer?.cornerRadius = Self.radius
+        layer?.borderWidth = 0.5
+        recolor()
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// The box, not its text, lines up with the row's title.
+    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsetsZero }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        recolor()
+    }
+    private func recolor() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.borderColor = Look.fieldBorder.cgColor
+            layer?.backgroundColor = Look.fieldFill.cgColor
+        }
+    }
+
+    override func drawFocusRingMask() {
+        NSBezierPath(roundedRect: bounds, xRadius: Self.radius, yRadius: Self.radius).fill()
+    }
 
     override var intrinsicContentSize: NSSize {
         guard let cell, bounds.width > 1 else { return NSSize(width: NSView.noIntrinsicMetric, height: 24) }
@@ -620,6 +674,11 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
 
     // Privacy
     private var blockerStatus = NSTextField(labelWithString: "")
+    private var blockerSwitch: RowView?
+    private var blockerStrength: RowView?
+    private var blockerCookies: RowView?
+    private var blockerLists: [(row: RowView, ids: [String])] = []
+    private weak var blockerSites: NSTokenField?
 
     // Websites
     private var zoomRow: RowView?
@@ -663,7 +722,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 600),
                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                          backing: .buffered, defer: false)
-        w.title = "Birch Settings"
+        w.title = "Aureo Settings"
         w.titleVisibility = .hidden
         w.titlebarAppearsTransparent = true
         w.backgroundColor = Look.background
@@ -685,7 +744,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Opens Settings on a page by its id ("General", "Privacy", "Websites", "Tabs", "Sidebar", "Memory & Storage",
+    /// Opens Settings on a page by its id ("General", "Privacy", "Blocking", "Websites", "Tabs", "Sidebar", "Memory & Storage",
     /// "Extensions", "Shortcuts", "Updates").
     func show(tabNamed name: String) {
         show(tab: panes.firstIndex { $0.id == name })
@@ -695,6 +754,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
         if let tab, panes.indices.contains(tab) { select(tab, animated: false) }
         Extensions.shared.discover()
         refreshStatus()
+        BlockerLink.shared.exchange()   // answers through refreshStatus
         reloadShortcuts()
         let wasVisible = window?.isVisible == true
         showWindow(nil)
@@ -742,7 +802,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
         noResults.isHidden = true
 
         let info = Updater.shared.current
-        let version = NSTextField(labelWithString: "Birch \(info?.version ?? "")")
+        let version = NSTextField(labelWithString: "Aureo \(info?.version ?? "")")
         version.font = .systemFont(ofSize: 11)
         version.textColor = .tertiaryLabelColor
 
@@ -853,7 +913,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
             pageBody.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
         ])
 
-        panes = [generalPane(), privacyPane(), websitesPane(), tabsPane(), sidebarPane(), storagePane(),
+        panes = [generalPane(), privacyPane(), blockingPane(), websitesPane(), tabsPane(), sidebarPane(), storagePane(),
                  extensionsPane(), shortcutsPane(), updatesPane()]
         for (i, pane) in panes.enumerated() {
             let item = SidebarItem(index: i, title: pane.title, image: Look.tile(pane.symbol, pane.tint, size: 20))
@@ -924,7 +984,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
         pane.onShow()
         applyQuery(to: pane, animated: false)
         if animated { animateIn(pane) }
-        window?.setAccessibilityTitle("Birch Settings – \(pane.title)")
+        window?.setAccessibilityTitle("Aureo Settings – \(pane.title)")
     }
 
     private func animateIn(_ pane: Pane) {
@@ -1138,7 +1198,9 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
         f.cell?.isScrollable = false
         fieldCommits[ObjectIdentifier(f)] = { [weak f] _ in
             let words = (f?.objectValue as? [Any])?.map { "\($0)" } ?? []
-            commit(Self.splitList(words.joined(separator: ",")))
+            let names = Self.siteNames(words.joined(separator: ","))
+            if names != words { f?.objectValue = names }
+            commit(names)
         }
         return f
     }
@@ -1278,23 +1340,11 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
     // MARK: Privacy
 
     private func privacyPane() -> Pane {
-        makePane("Privacy", "Privacy & Security", "Blocking, secure connections and what sites keep",
+        makePane("Privacy", "Privacy & Security", "Secure connections, tracking codes and what sites keep",
                  symbol: "hand.raised.fill", tint: .systemBlue, keywords: "security tracking") {
             let s = Settings.current
-            let blockRow = toggle("Block ads and trackers", Blocker.shared.statusText, s.blockAds, layout: .top,
-                                  extras: [button("Update Lists Now", small: true) { Blocker.shared.update() }],
-                                  keywords: "adblock content blocker ublock easylist easyprivacy") { [weak self] on in
-                self?.mutate(blocking: true) { $0.blockAds = on }
-            }
-            blockerStatus = blockRow.detailLabel ?? blockerStatus
             return [
                 section("Protection", [
-                    blockRow,
-                    toggle("Hide cookie notices",
-                           "Uses an extra filter list. It can occasionally break a site; add that site under Exceptions if so.",
-                           s.blockCookieNotices, keywords: "consent banner gdpr") { [weak self] on in
-                        self?.mutate(blocking: true) { $0.blockCookieNotices = on }
-                    },
                     toggle("Remove tracking codes from links",
                            "Strips utm_…, fbclid, gclid and similar tags from the addresses you open.",
                            s.stripTrackingParameters, keywords: "url cleaner parameters") { [weak self] on in
@@ -1305,14 +1355,10 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
                            s.httpsFirst, keywords: "secure connection encryption ssl tls") { [weak self] on in
                         self?.mutate { $0.httpsFirst = on }
                     },
-                ], footer: "Birch never sends analytics, crash reports or usage data."),
+                ], footer: "Aureo never sends analytics, crash reports or usage data."),
                 section("Exceptions", [
-                    row("Blocking is off on", "Pages on these sites aren’t filtered. Use this for a site that breaks.",
-                        sites(s.blockingDisabledSites, placeholder: "example.com") { [weak self] list in
-                            self?.mutate(blocking: true) { $0.blockingDisabledSites = list }
-                        }, layout: .stacked, keywords: "allow whitelist"),
                     row("Pop-ups allowed on",
-                        "Pages on these sites may open new tabs a moment after your click (for example after loading). Elsewhere Birch blocks those and offers to open them.",
+                        "Pages on these sites may open new tabs a moment after your click (for example after loading). Elsewhere Aureo blocks those and offers to open them.",
                         sites(s.popupAllowedSites, placeholder: "example.com") { [weak self] list in
                             self?.mutate { $0.popupAllowedSites = list }
                         }, layout: .stacked, keywords: "popup windows"),
@@ -1325,6 +1371,104 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
                 ]),
             ]
         }
+    }
+
+    // MARK: Ad blocking
+
+    /// One page for both blockers: Aureo's own lists (Blocker.swift) and uBlock Origin Lite (BlockerLink.swift).
+    private func blockingPane() -> Pane {
+        makePane("Blocking", "Ad Blocking", "Ads, trackers and other clutter, on every site and on YouTube",
+                 symbol: "shield.lefthalf.filled", tint: .systemGreen, keywords: "shields adblock ublock") {
+            let s = Settings.current
+            let block = toggle("Block ads and trackers", Blocker.shared.statusText, s.blockAds, layout: .top,
+                               extras: [button("Update Lists Now", small: true) { Blocker.shared.update() }],
+                               keywords: "adblock content blocker ublock easylist easyprivacy video") { [weak self] on in
+                self?.mutate(blocking: true) { $0.blockAds = on }
+                BlockerLink.shared.setLevel(on ? BlockerLink.shared.strength : 0)
+            }
+            blockerStatus = block.detailLabel ?? blockerStatus
+            let strength = choice("Strength", "Aggressive also hides the empty boxes ads leave behind. It can break a site; switch blocking off there if so.",
+                                  ["Standard", "Aggressive"], selected: 0, keywords: "filtering mode complete") { i in
+                BlockerLink.shared.setLevel(i == 0 ? BlockerLink.standard : BlockerLink.aggressive)
+            }
+            let cookies = toggle("Hide cookie notices", "It can occasionally break a site; add that site under Exceptions if so.",
+                                 s.blockCookieNotices, keywords: "consent banner gdpr") { [weak self] on in
+                self?.mutate(blocking: true) { $0.blockCookieNotices = on }
+                BlockerLink.shared.setLists([BlockerLink.cookieList], on: on)
+            }
+            func extra(_ title: String, _ detail: String, _ ids: [String], keywords: String) -> RowView {
+                let r = toggle(title, detail, false, keywords: keywords) { on in BlockerLink.shared.setLists(ids, on: on) }
+                blockerLists.append((r, ids))
+                return r
+            }
+            blockerLists = []
+            let overlays = extra("Hide newsletter and sign-up pop-overs", "The boxes that cover a page to ask for your email.",
+                                 [BlockerLink.overlayList], keywords: "overlay annoyances email")
+            let widgets = extra("Hide chat bubbles and share buttons", "Floating chat windows, and buttons for social networks.",
+                                BlockerLink.widgetLists, keywords: "social widgets facebook annoyances")
+            let prompts = extra("Hide “turn on notifications” prompts", "The boxes some sites draw over the page to ask.",
+                                [BlockerLink.promptList], keywords: "push annoyances")
+            blockerSwitch = block
+            blockerStrength = strength
+            blockerCookies = cookies
+            let exceptions = sites(s.blockingDisabledSites, placeholder: "example.com") { [weak self] list in
+                self?.mutate(blocking: true) { $0.blockingDisabledSites = list }
+                BlockerLink.shared.sitesEdited()
+            }
+            blockerSites = exceptions
+            return [
+                section("Everywhere", [block, strength, cookies, overlays, widgets, prompts]),
+                section("YouTube", [
+                    toggle("Keep playing in the background",
+                           "Videos in other tabs don’t stop to ask “Continue watching?”. One you paused stays paused.",
+                           s.youtubeKeepPlaying, keywords: "youtube music audio pause") { [weak self] on in
+                        self?.mutate { $0.youtubeKeepPlaying = on }
+                    },
+                    toggle("Hide Shorts", "On the home page, in search, subscriptions and the menu.",
+                           s.youtubeHideShorts, keywords: "youtube reels") { [weak self] on in
+                        self?.mutate(blocking: true) { $0.youtubeHideShorts = on }
+                    },
+                    toggle("Hide suggested videos", "Beside a video, and the tiles over its last seconds.",
+                           s.youtubeHideSuggested, keywords: "youtube recommendations related end screen") { [weak self] on in
+                        self?.mutate(blocking: true) { $0.youtubeHideSuggested = on }
+                    },
+                ], footer: "Ads in videos are blocked by “Block ads and trackers”, in private windows too. Reload open YouTube tabs after a change."),
+                section("Exceptions", [
+                    row("Blocking is off on", "Pages on these sites aren’t filtered. The site button in the address box adds one too.",
+                        exceptions, layout: .stacked, keywords: "allow whitelist"),
+                    row("JavaScript is off on", "These sites can’t run their own scripts. Many stop working without them.",
+                        sites(s.scriptsBlockedSites, placeholder: "example.com") { [weak self] list in
+                            self?.mutate { $0.scriptsBlockedSites = list }
+                        }, layout: .stacked, keywords: "noscript scripts block"),
+                ]),
+                section("More", [
+                    action("All filter lists and custom rules", "Regional lists, your own rules and per-site strength, in uBlock Origin Lite.",
+                           button: "Open…", keywords: "ublock dashboard language element picker") {
+                        if let ubol = Extensions.shared.blocker, ubol.isLoaded { Extensions.shared.openOptions(ubol) }
+                        else { SettingsWindowController.shared.show(tabNamed: "Extensions") }
+                    },
+                ]),
+            ]
+        }
+    }
+
+    /// Puts the blockers' real state in the controls: uBlock Origin Lite's own pop-up and dashboard can change it too.
+    private func refreshBlocking() {
+        let link = BlockerLink.shared, on = Settings.current.blockAds
+        func control<T: NSControl>(_ row: RowView?, _ type: T.Type) -> T? { row?.control as? T }
+        control(blockerSwitch, NSSwitch.self)?.state = on ? .on : .off
+        control(blockerCookies, NSSwitch.self)?.state = Settings.current.blockCookieNotices ? .on : .off
+        control(blockerCookies, NSSwitch.self)?.isEnabled = on
+        let ready = on && link.isAvailable && link.level != nil
+        control(blockerStrength, NSPopUpButton.self)?.isEnabled = ready
+        // A choice still on its way stays as the person left it.
+        if !link.isChanging { control(blockerStrength, NSPopUpButton.self)?.selectItem(at: link.strength == BlockerLink.aggressive ? 1 : 0) }
+        for (row, ids) in blockerLists {
+            control(row, NSSwitch.self)?.isEnabled = ready
+            if !link.isChanging { control(row, NSSwitch.self)?.state = link.lists.isSuperset(of: ids) ? .on : .off }
+        }
+        // Not while it is being typed in.
+        if let blockerSites, blockerSites.currentEditor() == nil { blockerSites.objectValue = Settings.current.blockingDisabledSites }
     }
 
     // MARK: Websites
@@ -1453,7 +1597,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
                         slider(s.sidebarAnimationDuration, 0.05, 0.5, unit: " s", digits: 2) { [weak self] v in
                             self?.mutate { $0.sidebarAnimationDuration = (v * 100).rounded() / 100 }
                         }, keywords: "animation duration"),
-                    toggle("Reveal while Birch is in the background",
+                    toggle("Reveal while Aureo is in the background",
                            "Hovering the edge shows the sidebar even when another app is in front.",
                            s.sidebarHoverWhenInactive, keywords: "inactive") { [weak self] on in
                         self?.mutate { $0.sidebarHoverWhenInactive = on }
@@ -1466,7 +1610,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
     // MARK: Memory & Storage
 
     private func storagePane() -> Pane {
-        let pane = makePane("Memory & Storage", "Memory & Storage", "What Birch is using, and keeping it tidy",
+        let pane = makePane("Memory & Storage", "Memory & Storage", "What Aureo is using, and keeping it tidy",
                             symbol: "memorychip.fill", tint: NSColor(srgbRed: 0.86, green: 0.6, blue: 0.1, alpha: 1),
                             keywords: "ram disk space") {
             let s = Settings.current
@@ -1514,7 +1658,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
                         Cleanup.applyAutomaticRules()
                         self?.refreshStorage()
                     },
-                    toggle("Empty the cache when Birch quits",
+                    toggle("Empty the cache when Aureo quits",
                            "Frees disk space each time; pages load a little slower the first time after. Cookies and logins are kept.",
                            s.emptyCacheOnQuit) { [weak self] on in self?.mutate { $0.emptyCacheOnQuit = on } },
                 ]),
@@ -1526,7 +1670,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
 
     /// Fills in the live numbers on Memory & Storage.
     func refreshStorage() {
-        let (awake, asleep) = Store.shared.tabCounts
+        let (awake, asleep) = Store.normal.tabCounts
         var mem = "\(awake) tab\(awake == 1 ? "" : "s") awake · \(asleep) asleep"
         if let m = Cleanup.memoryInUse() {
             mem += "\nThis Mac: \(Cleanup.memory(m.used)) of \(Cleanup.memory(m.total)) in use"
@@ -1561,7 +1705,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
                 section("Installed", card: extensionCard,
                         footer: "Safari extensions already on this Mac are listed switched off until you turn them on. Many Chrome extensions work; ones that lean on Chrome-only features may not. Extensions never run in private windows."),
                 section("Maintenance", [
-                    action("Updates", "Web Store extensions and uBlock Origin Lite update themselves; an update is used the next time Birch opens.",
+                    action("Updates", "Web Store extensions and uBlock Origin Lite update themselves; an update is used the next time Aureo opens.",
                            button: "Check Now") { Commands.shared.run("extensions.update") },
                     action("Extensions folder", "Where added extensions are kept.", button: "Show in Finder") {
                         NSWorkspace.shared.open(Extensions.shared.folder)
@@ -1582,8 +1726,8 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
             var detail = entry.sourceText
             if entry.isLoading { detail += " · starting…" } else if entry.isLoaded { detail += " · on" }
             if !entry.summary.isEmpty, entry.isLoaded { detail += "\n" + entry.summary }
-            if ext.hasPendingUpdate(entry) { detail += "\nAn update is ready and will be used the next time Birch opens." }
-            // Its keyboard shortcuts, so they can be discovered (and clashes with Birch's own noticed).
+            if ext.hasPendingUpdate(entry) { detail += "\nAn update is ready and will be used the next time Aureo opens." }
+            // Its keyboard shortcuts, so they can be discovered (and clashes with Aureo's own noticed).
             let shortcuts = ext.commands(for: entry).compactMap { c in Extensions.shortcutText(for: c).map { "\(c.title) \($0)" } }
             if !shortcuts.isEmpty { detail += "\nShortcuts: " + shortcuts.joined(separator: " · ") }
 
@@ -1702,21 +1846,34 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
             .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }.filter { !$0.isEmpty }
     }
 
+    /// Sites as typed or pasted, as host names: "https://www.example.com/page" is example.com. Names without a dot
+    /// ("google") stay; what can't be a site is dropped.
+    private static func siteNames(_ text: String) -> [String] {
+        var names: [String] = []
+        for word in splitList(text) {
+            let address = word.contains("://") ? word : "https://" + word
+            guard let host = Site.display(URL(string: address)?.host), !host.isEmpty, !host.contains("*"),
+                  !names.contains(host) else { continue }
+            names.append(host)
+        }
+        return names
+    }
+
     // MARK: Updates
 
     private func updatesPane() -> Pane {
-        makePane("Updates", "Updates", "Which Birch you have, and how it stays current",
+        makePane("Updates", "Updates", "Which Aureo you have, and how it stays current",
                  symbol: "arrow.down.circle.fill", tint: NSColor(srgbRed: 0.16, green: 0.5, blue: 0.36, alpha: 1),
                  keywords: "version software update release") {
             let s = Settings.current
             let info = Updater.shared.current
             let check = button("Check Now") { Updater.shared.checkOrRelaunch() }
             updateButton = check
-            let hero = row("Birch \(info?.version ?? "?")", Updater.shared.statusText, check, icon: NSApp.applicationIconImage,
+            let hero = row("Aureo \(info?.version ?? "?")", Updater.shared.statusText, check, icon: NSApp.applicationIconImage,
                            iconSize: 44, badge: "build \(info?.build ?? 0)")
             updateStatus = hero.detailLabel ?? updateStatus
             let autoRow = toggle("Install updates automatically",
-                                 "A downloaded update installs quietly the next time you quit Birch, instead of showing a card at the bottom of the sidebar.",
+                                 "A downloaded update installs quietly the next time you quit Aureo, instead of showing a card at the bottom of the sidebar.",
                                  s.installUpdatesAutomatically) { on in Updater.shared.setInstallAutomatically(on) }
             autoInstallSwitch = autoRow.control as? NSSwitch
             refreshUpdateStatus()
@@ -1726,7 +1883,7 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
                     toggle("Check for updates automatically", "Looks every few hours. Checking by hand works either way.",
                            s.checkForUpdates) { [weak self] on in self?.mutate { $0.checkForUpdates = on } },
                     autoRow,
-                ], footer: "Updates come from Birch’s GitHub releases and are signed; one that fails the check is never installed."),
+                ], footer: "Updates come from Aureo’s GitHub releases and are signed; one that fails the check is never installed."),
             ]
         }
     }
@@ -1743,10 +1900,11 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
 
     @objc private func refreshStatus() {
         blockerStatus.stringValue = Blocker.shared.statusText
+        refreshBlocking()
         let handler = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!)
         let isDefault = handler.flatMap { Bundle(url: $0)?.bundleIdentifier } == Bundle.main.bundleIdentifier
         let name = handler?.deletingPathExtension().lastPathComponent ?? "another app"
-        defaultBrowserStatus.stringValue = isDefault ? "Birch is your default browser." : "Links currently open in \(name)."
+        defaultBrowserStatus.stringValue = isDefault ? "Aureo is your default browser." : "Links currently open in \(name)."
         defaultSeal.isHidden = !isDefault
         makeDefaultButton?.isHidden = isDefault
     }
@@ -2025,8 +2183,8 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
         }
         func row(_ title: String) -> RowView? { panes[current].rows.first { $0.title == title } }
 
-        check("nine-pages", panes.count == 9)
-        check("named-pages-exist", ["General", "Privacy", "Memory & Storage", "Extensions", "Tabs", "Sidebar", "Shortcuts",
+        check("ten-pages", panes.count == 10)
+        check("named-pages-exist", ["General", "Privacy", "Blocking", "Memory & Storage", "Extensions", "Tabs", "Sidebar", "Shortcuts",
                                     "Websites", "Updates"].allSatisfy { id in panes.contains { $0.id == id } })
         // Every page lays out: rows span their card and no wrapped text is cut short.
         for pane in panes {
@@ -2100,6 +2258,29 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
         pick("Preview links to other sites", 0)
         check("previews-back", previews?.isHidden == false && Settings.current.peekLinksFromAllTabs)
 
+        // A long list of sites is shown whole.
+        if let list = previews?.control as? NSTokenField {
+            let kept = list.objectValue
+            list.objectValue = ["example.org"]; list.invalidateIntrinsicContentSize(); layout()
+            let one = list.frame.height
+            list.objectValue = (0..<24).map { "site-number-\($0).example.com" }; list.invalidateIntrinsicContentSize(); layout()
+            check("long-site-list-wraps", list.frame.height > one * 3 && list.isEditable && list.cell?.wraps == true)
+            list.objectValue = kept; list.invalidateIntrinsicContentSize(); layout()
+        } else { check("long-site-list-wraps", false) }
+        // Typing an address into a list saves its site and shows it.
+        debugSelect("Blocking")
+        layout()
+        let scripts = row("JavaScript is off on")?.control as? NSTokenField
+        w.makeFirstResponder(scripts)
+        scripts?.currentEditor()?.insertText("https://www.typed.example/page")
+        w.makeFirstResponder(nil)
+        check("typed-site-saves", Settings.current.scriptsBlockedSites == ["typed.example"]
+              && (scripts?.objectValue as? [String]) == ["typed.example"])
+        mutate { $0.scriptsBlockedSites = [] }
+        scripts?.objectValue = [String]()
+        check("pasted-addresses-become-sites", Self.siteNames("https://www.Example.com/a?b=1, google mail.example.org:8080 *.bad www.example.com")
+              == ["example.com", "google", "mail.example.org"])
+
         // Shortcuts lists every command; searching for a command finds that page and filters its list.
         debugSelect("Shortcuts")
         check("shortcuts-listed", table.numberOfRows == Commands.shared.all.count && table.numberOfRows > 20)
@@ -2125,6 +2306,12 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
                     layout()
                     let name = pane.id.replacingOccurrences(of: " & ", with: "-").replacingOccurrences(of: " ", with: "-")
                     capture(content, to: dir.appendingPathComponent("settings-\(i)-\(name)-\(look == .aqua ? "light" : "dark").png"))
+                    // A page longer than the window: its lower end too.
+                    let more = pageBody.frame.height - scroll.contentView.bounds.height
+                    guard !pane.fills, more > 1 else { continue }
+                    scroll.contentView.setBoundsOrigin(NSPoint(x: 0, y: more))
+                    layout()
+                    capture(content, to: dir.appendingPathComponent("settings-\(i)-\(name)-end-\(look == .aqua ? "light" : "dark").png"))
                 }
             }
             w.appearance = NSAppearance(named: .aqua)

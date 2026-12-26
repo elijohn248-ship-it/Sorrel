@@ -1,9 +1,11 @@
 #include <algorithm>
 #include <cstdio>
+#include <filesystem>
 
 #include "core/codec.h"
 #include "core/lifecycle.h"
 #include "core/memory_pressure.h"
+#include "core/retired_logins.h"
 #include "core/state_file.h"
 #include "core/store.h"
 
@@ -137,7 +139,7 @@ void SplitEditingAndArchive() {
   };
   const Item first = tab("https://first.example/");
   const Item second = tab("https://second.example/");
-  const Item bundled = tab("birch://welcome");
+  const Item bundled = tab("aureo://welcome");
   const Item protected_tab = tab("https://protected.example/");
   Item split;
   split.id = NewUuid();
@@ -200,7 +202,7 @@ void SleepGuards() {
   }
   page.url = "chrome-extension://abc/index.html";
   Check("extension page does not sleep", !sleep(SleepTrigger::kManual, 0, 0));
-  page.url = "birch://welcome";
+  page.url = "aureo://welcome";
   Check("bundled page does not sleep", !sleep(SleepTrigger::kManual, 0, 0));
   page.url = "https://example.test/";
   Check("web page sleeps", sleep(SleepTrigger::kManual, 0, 0));
@@ -264,11 +266,11 @@ void RowMenuStoreHelpers() {
   Check("AddTabAfter on pinned tab inserts at top of today",
         store.FindSpace(home)->today.front().id == dup_pinned);
   Check("SetPinnedUrl updates pinned_url and normalizes bundled url",
-        store.SetPinnedUrl(b, "birch://welcome/") &&
-        store.FindItem(b)->pinned_url == "birch://welcome");
+        store.SetPinnedUrl(b, "aureo://welcome/") &&
+        store.FindItem(b)->pinned_url == "aureo://welcome");
   store.UpdatePage(b, "https://moved.example/", "Moved");
   Check("ResetToPinnedUrl restores pinned_url",
-        store.ResetToPinnedUrl(b) && store.FindItem(b)->url == "birch://welcome");
+        store.ResetToPinnedUrl(b) && store.FindItem(b)->url == "aureo://welcome");
   const auto rows = store.SidebarRows(home);
   const auto pinned_row = std::find_if(rows.begin(), rows.end(),
                                        [&](const SidebarRow& r) { return r.item_id == b; });
@@ -396,7 +398,37 @@ void SpaceDeletion() {
 
 }  // namespace
 
+namespace {
+
+// Separate logins of deleted Spaces (core/retired_logins.h).
+void RetiredSpaceLogins() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / ("birch-retired-" + NewUuid());
+  const std::string profile = dir.string();
+  const std::string gone = NewUuid(), kept = NewUuid(), other = NewUuid();
+  for (const std::string& id : {gone, kept, other}) {
+    fs::create_directories(dir / "Chromium" / ("Space-" + id) / "Network");
+  }
+  Check("nothing retired, nothing deleted", DeleteRetiredLogins(profile, {}) == 0);
+  Check("a name that is no UUID is refused", !RetireLogins(profile, "../../x"));
+  Check("two sets of logins retired",
+        RetireLogins(profile, gone) && RetireLogins(profile, kept));
+  Check("only the unused set is deleted", DeleteRetiredLogins(profile, {kept}) == 1 &&
+        !fs::exists(dir / "Chromium" / ("Space-" + gone)) &&
+        fs::exists(dir / "Chromium" / ("Space-" + kept)));
+  Check("logins never retired are untouched",
+        fs::exists(dir / "Chromium" / ("Space-" + other)));
+  Check("the list is finished", !fs::exists(dir / "retired-logins.txt") &&
+        DeleteRetiredLogins(profile, {}) == 0 &&
+        fs::exists(dir / "Chromium" / ("Space-" + kept)));
+  std::error_code error;
+  fs::remove_all(dir, error);
+}
+
+}  // namespace
+
 int main() {
+  RetiredSpaceLogins();
   FreeUpMemoryAndPressure();
   SidebarEditing();
   SpaceDeletion();

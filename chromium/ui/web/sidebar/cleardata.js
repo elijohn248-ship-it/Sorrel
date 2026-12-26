@@ -216,7 +216,7 @@
     pendingForgetSite = site;
     forgetTitle.textContent = "Forget " + site + "?";
     forgetInfo.textContent =
-      "Birch removes its history, archived tabs, cookies, site data, cached files and zoom level, in every space. You will be signed out of it. Open tabs stay open.";
+      "Aureo removes its history, archived tabs, cookies, site data, cached files and zoom level, in every space. You will be signed out of it. Open tabs stay open.";
     forgetDialog.showModal();
     BirchMotion.enter(forgetDialog);
   });

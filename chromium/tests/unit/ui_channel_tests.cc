@@ -309,7 +309,7 @@ int main() {
   }
 
 
-  // The question card's answer: an id Birch made, two booleans, short text.
+  // The question card's answer: an id Aureo made, two booleans, short text.
   {
     const std::string ok = "{\"id\":" + id + ",\"allow\":false,\"silence\":true,\"text\":\"typed\"}";
     uc::ParseResult r = Parse("ask.answer", ok);
@@ -606,7 +606,7 @@ int main() {
     auto yn = [](bool b) { return std::string(b ? "yes" : "no"); };
     Check("web page to extension page", "no", yn(ExtensionNavigationAllowed("https://a.example/", x, false)));
     Check("web page to web page", "yes", yn(ExtensionNavigationAllowed("https://a.example/", "https://b.example/", false)));
-    Check("Birch's own load to extension page", "yes", yn(ExtensionNavigationAllowed("https://a.example/", x, true)));
+    Check("Aureo's own load to extension page", "yes", yn(ExtensionNavigationAllowed("https://a.example/", x, true)));
     Check("extension page to its own page", "yes",
           yn(ExtensionNavigationAllowed(x, "chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html?a=1", false)));
     Check("extension page to another extension", "no",

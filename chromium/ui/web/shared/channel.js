@@ -1,5 +1,5 @@
 // Birch.send(name, args) / Birch.on(name, fn) over the native `birchUI`
-// object, which exists only in Birch's own UI pages (engine/cef/
+// object, which exists only in Aureo's own UI pages (engine/cef/
 // ui_renderer.cc). Names and argument types are fixed in
 // core/ui_channel.cc; the app refuses anything else. Data from the app
 // arrives already parsed from JSON.

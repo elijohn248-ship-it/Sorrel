@@ -304,7 +304,7 @@ BIRCH_TEST_SCENARIO(clear) {
                   "return done(t+'|'+i);"
                   "}setTimeout(go,100)})()})");
   Do("wait for site.forget toast", [] {}, [] {
-    return M()->last_toast() == "Birch forgot siteb.example";
+    return M()->last_toast() == "Aureo forgot siteb.example";
   }, 15000);
   Then("site.forget history cleared", [] {
     Expect("clear", "site.forget removed site b history", "no",
@@ -314,14 +314,14 @@ BIRCH_TEST_SCENARIO(clear) {
   EvalStep("b after site.forget command", M, "b_cmd", Holds("b", "n2"));
   Then("site.forget command result", [] {
     Expect("clear", "site.forget dialog shows site and Mac wording",
-           "Forget siteb.example?|Birch removes its history, archived tabs, cookies, site data, cached files and zoom level, in every space. You will be signed out of it. Open tabs stay open.",
+           "Forget siteb.example?|Aureo removes its history, archived tabs, cookies, site data, cached files and zoom level, in every space. You will be signed out of it. Open tabs stay open.",
            Value("forget_dialog"));
     Expect("clear", "site.forget removed site b cookie and storage", "no-cookie/no-storage",
            Value("b_cmd"));
   });
   // On a non-http page, site.forget shows "Open a website first".
-  LoadStep("load bundled welcome page", M, "birch://welcome/",
-           [](const std::string& u) { return StartsWith(u, "birch://welcome"); });
+  LoadStep("load bundled welcome page", M, "aureo://welcome/",
+           [](const std::string& u) { return StartsWith(u, "aureo://welcome"); });
   Then("site.forget on non-http page", [] {
     Expect("clear", "site.forget handles non-http tab", "yes",
            YesNo(M()->RunCommand("site.forget")));

@@ -933,7 +933,7 @@
         "modifier" : null,
         "navigation" : "link click",
         "page_is_a_tab" : true,
-        "page_url" : "birch://welcome",
+        "page_url" : "aureo://welcome",
         "peekExcludedSites" : [
           "google",
           "bing",
@@ -1005,5 +1005,5 @@
   "sources" : [
     "transcribed Engine.shouldPeek (WKNavigationAction can't be built outside WebKit); real Site helpers and Settings defaults"
   ],
-  "spec_version" : "3.0.0"
+  "spec_version" : "5.0.0"
 }

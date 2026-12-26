@@ -4,7 +4,7 @@
 // draws it under the address box (ui/web/sidebar/sitepanel.js); this file
 // decides what it says and acts on its few messages. A message counts only
 // when the panel was shown for the tab that is still selected; the site and
-// every address come from Birch's own record of that tab, never from the
+// every address come from Aureo's own record of that tab, never from the
 // message. Pop-ups always open as tabs in the current space, never windows.
 // A private window's allowances live in memory and go with the window.
 #include <chrono>

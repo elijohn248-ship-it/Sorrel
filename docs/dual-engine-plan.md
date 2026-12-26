@@ -1,4 +1,4 @@
-# One Birch, two browser engines
+# One Aureo, two browser engines
 
 Planning checkpoint: 2026-11-19. No second engine has been implemented.
 
@@ -6,13 +6,13 @@ Planning checkpoint: 2026-11-19. No second engine has been implemented.
 
 ## What the owner approved
 
-Birch will keep its WebKit edition and gain a Chromium edition, with availability beyond the Mac. Both should feel like the same browser: the same spaces, sidebar, tabs, commands, settings and privacy expectations wherever the platforms allow. Start with two builds; switching engines inside a running browser is outside the initial scope.
+Aureo will keep its WebKit edition and gain a Chromium edition, with availability beyond the Mac. Both should feel like the same browser: the same spaces, sidebar, tabs, commands, settings and privacy expectations wherever the platforms allow. Start with two builds; switching engines inside a running browser is outside the initial scope.
 
 The owner approved replacing the WebKit-only rule. That approval does not authorize weaker protections, paid services, new runtime network destinations, changes to protected build/security/updater files, access to real profiles, merging, pushing or publication. The existing daily browser remains supported throughout.
 
 ## The recommendation in plain language
 
-Share the rules for how Birch behaves. Put a small translation layer between those rules and each website engine. Keep operating-system work, such as windows and file pickers, separate too.
+Share the rules for how Aureo behaves. Put a small translation layer between those rules and each website engine. Keep operating-system work, such as windows and file pickers, separate too.
 
 First prove that a Chromium foundation can meet the important requirements, especially protection from hostile websites, blocking and Proton Pass. Then gradually connect the existing Mac browser to shared controls. Avoid rewriting the whole interface before those difficult parts work.
 
@@ -34,7 +34,7 @@ These are planning targets, not announced support. Only the existing Apple Silic
 
 WebKit is a family of platform ports, not one package that runs everywhere. Its documentation identifies Apple ports and Linux ports with regular releases/security advisories; its Windows port serves development and testing. That is why a production Windows WebKit edition is not promised. [WebKit port documentation](https://docs.webkit.org/Ports/Introduction.html)
 
-Do not assume the desktop extension host carries over to Linux or mobile. A WebKitGTK rendering surface does not establish support for Birch's WKWebExtension-based extension implementation.
+Do not assume the desktop extension host carries over to Linux or mobile. A WebKitGTK rendering surface does not establish support for Aureo's WKWebExtension-based extension implementation.
 
 Apple's documented EU alternative-engine route requires specific entitlements and ongoing qualification. It is not an ordinary drop-in route for a worldwide Chromium iPhone edition. Mobile distribution must also fit the owner's no-paid-account rule; no paid account or entitlement request is authorized here. Recheck requirements when mobile work begins. [Apple alternative browser engines](https://developer.apple.com/support/alternative-browser-engines/)
 
@@ -49,7 +49,7 @@ Apple's documented EU alternative-engine route requires specific entitlements an
 | Extensions and blocking | `Extensions.swift` uses WKWebExtension; `Blocker.swift` produces WKContentRuleList rules | Separate engine implementations meeting the same permission/blocking policy |
 | Packaging and updates | `Package.swift` declares macOS 15.4; the updater uses macOS XPC | New platform packaging and update implementations; protected-file review first |
 
-An engine interface alone will not make this AppKit application cross-platform. Likewise, adopting Chromium alone will not supply Birch's interface or prove Chrome extension compatibility.
+An engine interface alone will not make this AppKit application cross-platform. Likewise, adopting Chromium alone will not supply Aureo's interface or prove Chrome extension compatibility.
 
 ## How the pieces should fit
 
@@ -57,7 +57,7 @@ An engine interface alone will not make this AppKit application cross-platform. 
 |---|---|---|
 | Shared browser core | Spaces, tab/folder order, pinning, window selections, commands, portable settings, safe persistence and policy decisions | WKWebView, CEF objects, native colors/windows and engine-specific cookie files |
 | Engine implementation | Create/close pages; navigate; report committed URL/loading/title; manage isolated website storage; enforce engine-side permissions, downloads and blocking | Independent copies of space/tab rules or arbitrary access from websites to app commands |
-| Platform interface and services | Draw Birch, host the engine view, handle keyboard/accessibility, file pickers, notifications and installation | Security decisions that silently differ from the shared policy |
+| Platform interface and services | Draw Aureo, host the engine view, handle keyboard/accessibility, file pickers, notifications and installation | Security decisions that silently differ from the shared policy |
 
 Start the page controls with load/back/forward/reload/stop, committed URL and loading changes, focus/zoom/find, new-page requests, close and teardown. Add typed permission/download/error events as the real implementation requires them. UI labels must follow the committed navigation and real origin, not a page-provided display string.
 
@@ -69,14 +69,14 @@ Do not add a website-to-app command bridge to share the interface. Native engine
 
 | Option | Why consider it | What needs proving |
 |---|---|---|
-| CEF with Birch's own browser core/interface | Embedding approach with desktop distributions; preserves freedom to host native surfaces | Sandboxing, Mac App Sandbox compatibility, safe self-signed packaging, extension APIs, blocking, update workload and real Proton Pass behavior |
+| CEF with Aureo's own browser core/interface | Embedding approach with desktop distributions; preserves freedom to host native surfaces | Sandboxing, Mac App Sandbox compatibility, safe self-signed packaging, extension APIs, blocking, update workload and real Proton Pass behavior |
 | Qt WebEngine and a shared Qt interface | Potential shared desktop interface and Chromium integration | A maintained WebKit integration for the other edition, extension gaps, Mac protections, motion/accessibility and dependency/update cost |
 | A full Chromium fork | More direct access to Chromium's browser implementation | Much larger build/patch/security-update responsibility, and a second integration path for the WebKit edition |
 | Electron | Desktop framework to compare for completeness | Documented partial extension compatibility; would still need a WebKit integration and interface/security work |
 
-CEF's Chromium subprocess sandbox and Birch's macOS App Sandbox are different protections. CEF documents platform-specific setup; it does not prove our existing whole-app confinement works unchanged. Failure to retain required protection is a stop condition, not permission to use `--no-sandbox` or drop App Sandbox. [CEF sandbox setup](https://chromiumembedded.github.io/cef/sandbox_setup)
+CEF's Chromium subprocess sandbox and Aureo's macOS App Sandbox are different protections. CEF documents platform-specific setup; it does not prove our existing whole-app confinement works unchanged. Failure to retain required protection is a stop condition, not permission to use `--no-sandbox` or drop App Sandbox. [CEF sandbox setup](https://chromiumembedded.github.io/cef/sandbox_setup)
 
-CEF packaging also has executable-specific signing and entitlement requirements. Inspect the pinned release before proposing exact protected-file changes. Never apply an example's entitlement list to Birch automatically. [CEF signing documentation](https://chromiumembedded.github.io/cef/code_signing.html)
+CEF packaging also has executable-specific signing and entitlement requirements. Inspect the pinned release before proposing exact protected-file changes. Never apply an example's entitlement list to Aureo automatically. [CEF signing documentation](https://chromiumembedded.github.io/cef/code_signing.html)
 
 Qt 6.10 documents local Manifest V3 extension installation/loading, with no loading into off-the-record profiles. That is a candidate capability, not proof that Proton Pass, uBOL or Chrome Store installation work. [Qt extension manager](https://doc.qt.io/qt-6.10/qwebengineextensionmanager.html)
 
@@ -110,7 +110,7 @@ Establish minimal Windows and Linux builds before porting the full feature set. 
 
 Exit: matching small browser behavior in both Mac engines and documented build/runtime results for the non-Mac prototypes. Split the extraction, second-engine hookup and each platform proof into separate chats if needed.
 
-### 4. Bring over the Birch experience in groups
+### 4. Bring over the Aureo experience in groups
 
 Suggested chat-sized groups: (a) spaces/favorites/pins/folders and restore, (b) command bar/shortcuts and sidebar, (c) Peek/splits/mini windows, (d) Library/downloads/import, (e) media/PiP/sleep/memory handling. Each group gets matching behavior checks in both editions and appropriate OS-specific checks. Preserve current WebKit regression coverage throughout.
 

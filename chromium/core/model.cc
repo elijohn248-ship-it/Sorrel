@@ -94,7 +94,7 @@ Item Item::NewTab(const std::string& url, const std::string& title) {
 namespace bundled_page {
 
 namespace {
-const char* const kOldPrefixes[] = {"sorrel://", "drift://"};
+const char* const kOldPrefixes[] = {"birch://", "sorrel://", "drift://"};
 }
 
 bool IsBundled(const std::string& address) {

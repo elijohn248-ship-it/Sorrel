@@ -1,4 +1,4 @@
-/* Birch's motion, the same three curves as the Mac (Support.swift Motion):
+/* Aureo's motion, the same three curves as the Mac (Support.swift Motion):
    settle (arriving), leave (going), glide (a state change). Every UI page
    animates through these tokens or BirchMotion (motion.js), never ad-hoc
    durations. Reduce Motion keeps fades and drops movement. */

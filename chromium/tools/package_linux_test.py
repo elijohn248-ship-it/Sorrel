@@ -82,11 +82,11 @@ def main():
     write(work / "debian/control", f"""Source: {NAME}
 Section: web
 Priority: optional
-Maintainer: Birch contributors <noreply@users.noreply.github.com>
+Maintainer: Aureo contributors <noreply@users.noreply.github.com>
 
 Package: {NAME}
 Architecture: amd64
-Description: Early Birch Chromium interface test
+Description: Early Aureo Chromium interface test
 """)
     elfs = []
     for path in app.rglob("*"):
@@ -108,11 +108,11 @@ Version: {version}
 Architecture: amd64
 Section: web
 Priority: optional
-Maintainer: Birch contributors <noreply@users.noreply.github.com>
+Maintainer: Aureo contributors <noreply@users.noreply.github.com>
 Depends: {dependencies}
 Installed-Size: {(size + 1023) // 1024}
 Homepage: https://github.com/elijohn248-ship-it/Sorrel
-Description: Early Birch Chromium interface test for Ubuntu 24.04 and Zorin 18
+Description: Early Aureo Chromium interface test for Ubuntu 24.04 and Zorin 18
  Basic tabs and HTML sidebar. Browser privacy features are incomplete.
  Uses a separate test profile and leaves your default browser setting intact.
 """)

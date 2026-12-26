@@ -2,11 +2,11 @@
 // toggle and the text for Clear Browsing Data results). The toggle follows
 // spec S7 and the Mac's toggleBlockingForSite: the site key of the tab's host
 // goes into settings.json's blockingDisabledSites (normal windows, saved) or
-// into a list that lives until Birch quits (private windows, never saved),
+// into a list that lives until Aureo quits (private windows, never saved),
 // and the engine's built-in blocker reads it (engine/extensions/
 // site_blocking.h). Never a global switch.
 //
-// Honest limit: this covers Birch's built-in list only (private windows and
+// Honest limit: this covers Aureo's built-in list only (private windows and
 // separate-login spaces). uBlock Origin Lite, which blocks in the normal
 // profile, can't be told to skip a site from outside its own package, so it
 // keeps blocking there.

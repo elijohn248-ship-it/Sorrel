@@ -1,4 +1,4 @@
-// Birch's own UI pages (chromium/ui/web/), compiled into the app by
+// Aureo's own UI pages (chromium/ui/web/), compiled into the app by
 // tools/embed_ui.py. Only engine/cef/ui_scheme.cc reads them.
 #ifndef BIRCH_ENGINE_CEF_UI_RESOURCES_H_
 #define BIRCH_ENGINE_CEF_UI_RESOURCES_H_

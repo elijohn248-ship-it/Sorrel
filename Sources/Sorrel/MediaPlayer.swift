@@ -98,9 +98,14 @@ enum TabMedia {
     }
 }
 
-/// A small player above the space icons. Only normal sidebar tabs can become sources; nothing is saved.
+/// A small player above the space icons. Its sources are its own window's kind of tabs: the normal tabs, or in a
+/// private window that window's. Nothing is saved.
 final class SidebarMediaPlayer: NSView {
-    private var store: Store { (window?.windowController as? MainWindowController)?.store ?? .shared }
+    private var store: Store { (window?.windowController as? MainWindowController)?.store ?? .normal }
+    private var sources: [Item] {
+        let home = store.isPrivate ? store : Store.normal
+        return home.allTabs.map(\.item).filter { $0.page != nil && $0.page?.isPrivate == home.isPrivate }
+    }
     var isSuppressed = false { didSet { render() } }
     private(set) weak var source: Item?
     private var states: [UUID: WKMediaPlaybackState] = [:]
@@ -206,7 +211,7 @@ final class SidebarMediaPlayer: NSView {
     /// One native state request per loaded tab per second; a stalled request cannot accumulate more polls.
     func refresh() {
         guard !polling else { return }
-        let tabs = Store.shared.allTabs.map(\.item).filter { $0.page != nil && $0.page?.isPrivate == false }
+        let tabs = sources
         let live = Set(tabs.map(\.id))
         previouslyPlaying.formIntersection(live)
         audible.formIntersection(live)
@@ -241,8 +246,8 @@ final class SidebarMediaPlayer: NSView {
     }
 
     private var candidates: [Item] {
-        Store.shared.allTabs.map(\.item).filter {
-            $0.page != nil && $0.page?.isPrivate == false && previouslyPlaying.contains($0.id)
+        sources.filter {
+            previouslyPlaying.contains($0.id)
                 && states[$0.id] != WKMediaPlaybackState.none && states[$0.id] != nil
         }
     }

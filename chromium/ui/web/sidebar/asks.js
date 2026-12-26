@@ -64,7 +64,7 @@
         title: "Open another app?",
         body: `${site} wants to open a “${q.scheme}” link in another app on this computer.`,
         allow: "Open", deny: "Don’t Open",
-        note: q.remembers ? `Birch remembers a yes for ${site} and this kind of link until you quit.` : "Private window: Birch asks every time.",
+        note: q.remembers ? `Aureo remembers a yes for ${site} and this kind of link until you quit.` : "Private window: Aureo asks every time.",
       };
     }
     if (q.kind === "download") {
@@ -72,7 +72,7 @@
         title: `Allow ${site} to download files?`,
         body: `It wants to save “${q.file || "a file"}” to your Downloads folder. You didn’t click a download link.`,
         allow: "Allow", deny: "Don’t Allow",
-        note: q.remembers ? `Birch remembers a yes for ${site} until you quit.` : "Private window: Birch asks every time.",
+        note: q.remembers ? `Aureo remembers a yes for ${site} until you quit.` : "Private window: Aureo asks every time.",
       };
     }
     if (q.kind === "permission") {
@@ -81,8 +81,8 @@
       return {
         title: `Allow ${site} to use your ${location ? "location" : String(q.what || "camera or microphone")}?`,
         body: part + (location
-          ? "It can use your location until you leave or reload the page. Birch will ask again next time."
-          : q.remembers ? "Birch remembers this choice until you quit." : "In a private window Birch asks every time."),
+          ? "It can use your location until you leave or reload the page. Aureo will ask again next time."
+          : q.remembers ? "Aureo remembers this choice until you quit." : "In a private window Aureo asks every time."),
         allow: "Allow", deny: "Don’t Allow",
         note: "",
       };

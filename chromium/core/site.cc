@@ -268,7 +268,7 @@ AddressBox AddressBoxFor(const std::optional<std::string>& url) {
     box.host = UrlHost(*url);
   }
   if (url && bundled_page::IsBundled(*url)) {
-    box.text = "Birch";
+    box.text = "Aureo";
     box.is_bundled = true;
     return box;
   }
