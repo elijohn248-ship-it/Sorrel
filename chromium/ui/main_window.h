@@ -234,6 +234,9 @@ class MainWindow : public CefWindowDelegate,
   const std::string& peek_source() const { return peek_source_; }
   double peek_scale_for_test() const { return peek_ ? peek_->ScaleForTest() : 1; }
   bool peek_animating_for_test() const { return peek_ && peek_->AnimatingForTest(); }
+  engine::UiPage* sidebar_resize_page_for_test() const {
+    return sidebar_resize_handle_ ? sidebar_resize_handle_->page() : nullptr;
+  }
   int peek_corner_masks_for_test() const { return peek_ ? peek_->CornerMasksForTest() : 0; }
   static int peek_corner_radius_for_test() { return PeekHost::CornerRadius(); }
   void PeekClickOutsideForTest() { if (peek_) peek_->PressOutsideForTest(); }
@@ -404,6 +407,8 @@ class MainWindow : public CefWindowDelegate,
 
   // SplitActions
   void SplitDragged(size_t divider, const std::string& phase, double delta) override;
+  void SplitResizeDone() override;
+  bool FocusSplitDivider();
   void SplitPieceClosed() override { if (closing_window_ && window_ && !destroyed_) window_->Close(); }
 
   // FindHost
@@ -582,12 +587,15 @@ class MainWindow : public CefWindowDelegate,
     void BeginClose();
     bool closed() const { return page_->closed(); }
     CefRect bounds() const;
+    void PushStyle(bool force = false);
+    // Puts the keyboard on the edge (its arrow keys resize).
+    bool Focus();
+    engine::UiPage* page() const { return page_.get(); }
 
    private:
     void OnUiMessage(const core::ui_channel::Message& message) override;
     void OnUiCrashed() override;
     void OnUiClosed() override;
-    void PushStyle(bool force = false);
 
     MainWindow* window_;
     std::unique_ptr<engine::UiPage> page_;
@@ -774,7 +782,6 @@ class MainWindow : public CefWindowDelegate,
  private:
   std::string ask_tab_, ask_id_;  // the tab asking, the question showing
   bool ask_open_ = false;         // keeps a hidden sidebar out while it shows
-  bool ask_has_keyboard_ = false; // the card took it from the page; give it back
   std::string pending_forget_site_;  // site offered in the Forget This Site dialog
   int64_t sidebar_outside_since_ = 0;
   std::map<std::string, Live> pages_;

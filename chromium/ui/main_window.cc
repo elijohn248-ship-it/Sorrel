@@ -394,6 +394,10 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
   } else if (id == "sidebar.toggle") {
     core::ui_channel::Message message;message.action="sidebar.mode";
     message.text=sidebar_mode_=="pinned"?"hidden":"pinned";SidebarAction(message);
+  } else if (id == "sidebar.resize") {
+    if (!sidebar_resize_handle_ || !sidebar_resize_handle_->Focus()) {
+      Toast("Show the sidebar first to resize it");
+    }
   } else if (id == "data.clear" || id == "data.clearRecent" || id == "history.clear") {
     if (ctx_.is_private) return false;
     ShowClearData();
@@ -498,6 +502,8 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
   } else if (id == "split.rotate") {
     if (selected_split().empty()) return false;
     SwitchSplitLayout();
+  } else if (id == "split.resize") {
+    if (!FocusSplitDivider()) return false;
   } else if (id == "split.swap") {
     if (selected_split().empty()) return false;
     SwapPanes();

@@ -8,11 +8,15 @@
   --tint-b: #d4ecf3;
   --surround: #ece9f7;
 
-  /* Text: the Mac's label colours as AppKit resolves them (labelColor,
-     secondaryLabelColor, tertiaryLabelColor; spec/visual look files). */
+  /* Text. --text is the Mac's labelColor. The secondary and faint labels are
+     stronger than the Mac's (50 and 26 %), so they reach 4.5:1 on the overlay
+     surfaces; the --side pair does the same on a space's colours (every
+     preset theme) and replaces them in the sidebar (sidebar.css). */
   --text: rgba(0, 0, 0, 0.847);
-  --text-soft: rgba(0, 0, 0, 0.5);
-  --text-faint: rgba(0, 0, 0, 0.26);
+  --text-soft: rgba(0, 0, 0, 0.65);
+  --text-faint: rgba(0, 0, 0, 0.6);
+  --side-soft: rgba(0, 0, 0, 0.74);
+  --side-faint: rgba(0, 0, 0, 0.7);
 
   /* Sidebar rows and controls (the Mac's SidebarRowView values). */
   --hover: rgba(0, 0, 0, 0.06);
@@ -52,7 +56,10 @@
   --danger: #b3261e;
   --danger-strong: #ad3838;
   --good: #1f7a3d;
-  --not-secure: #b85400;
+  --not-secure: #a34a00;
+  /* A warning on a space's colour carries its own background. */
+  --warning-fill: #ffefdc;
+  --warning-text: #8a3800;
   --focus-ring: #0062cc;
   --scrim: rgba(0, 0, 0, 0.2);
   --grip: rgba(40, 36, 70, 0.34);
@@ -104,7 +111,7 @@
   --set-selection: rgba(0, 0, 0, 0.085);
   --set-keycap: rgba(0, 0, 0, 0.06);
   --set-item-text: rgba(0, 0, 0, 0.7);
-  --set-faint: #bfbfbf;
+  --set-faint: #666666;
   --set-match: rgba(0, 122, 255, 0.11);
   --set-field: rgba(0, 0, 0, 0.055);
   --set-switch: rgba(0, 0, 0, 0.1);
@@ -162,8 +169,10 @@
 :root.dark,
 :root.private {
   --text: rgba(255, 255, 255, 0.847);
-  --text-soft: rgba(255, 255, 255, 0.55);
-  --text-faint: rgba(255, 255, 255, 0.25);
+  --text-soft: rgba(255, 255, 255, 0.65);
+  --text-faint: rgba(255, 255, 255, 0.6);
+  --side-soft: rgba(255, 255, 255, 0.8);
+  --side-faint: rgba(255, 255, 255, 0.78);
   --hover: rgba(255, 255, 255, 0.08);
   --selected: rgba(255, 255, 255, 0.2);
   --selected-shadow: none;
@@ -182,6 +191,8 @@
   --danger: #ff8a80;
   --good: #7be0a0;
   --not-secure: #ff9f4a;
+  --warning-fill: #4a2606;
+  --warning-text: #ffc48a;
   --focus-ring: #4da3ff;
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23d8d6e2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
   --scrim: rgba(0, 0, 0, 0.4);
@@ -203,7 +214,7 @@
   --set-selection: rgba(255, 255, 255, 0.11);
   --set-keycap: rgba(255, 255, 255, 0.1);
   --set-item-text: rgba(255, 255, 255, 0.9);
-  --set-faint: #414141;
+  --set-faint: #a3a3a3;
   --set-field: rgba(255, 255, 255, 0.05);
   --set-switch: rgba(255, 255, 255, 0.1);
   --set-field-line: rgba(255, 255, 255, 0.12);

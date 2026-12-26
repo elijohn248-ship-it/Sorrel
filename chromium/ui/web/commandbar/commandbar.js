@@ -172,8 +172,12 @@
       const li = document.createElement("li");
       li.className = "tile" + (t.id === selectedTab ? " chosen" : "");
       li.dataset.id = t.id;
+      li.id = "tile-" + t.id;
+      li.setAttribute("role", "option");
+      li.setAttribute("aria-selected", String(t.id === selectedTab));
       const av = BirchIcons.siteIcon(siteIcons.get(t.host), t.host, t.title);
       av.classList.add("avatar");
+      av.setAttribute("aria-hidden", "true");
       const name = document.createElement("span");
       name.className = "name";
       name.textContent = t.title || t.host;
@@ -185,6 +189,8 @@
       tiles.appendChild(li);
     }
     const on = tiles.querySelector(".chosen");
+    if (on) tiles.setAttribute("aria-activedescendant", on.id);
+    else tiles.removeAttribute("aria-activedescendant");
     if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest", inline: "center" });
     // The Mac's caption: the chosen tab's title and its place in the order.
     const index = switcherTabs.findIndex((t) => t.id === selectedTab);
@@ -286,6 +292,7 @@
     selectedTab = msg.selected || "";
     drawSwitcher();
     window.focus();
+    tiles.focus({ preventScroll: true });
   });
   Birch.send("ui.ready", {});
 })();

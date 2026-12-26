@@ -102,4 +102,12 @@ const std::vector<CommandInfo>& AllCommands() {
   return commands;
 }
 
+const std::vector<CommandInfo>& ChromiumCommands() {
+  static const std::vector<CommandInfo> commands = {
+    {"sidebar.resize", "Resize Sidebar with the Arrow Keys"},
+    {"split.resize", "Resize Split View with the Arrow Keys"},
+  };
+  return commands;
+}
+
 }  // namespace birch::core
