@@ -149,6 +149,7 @@
     }
   });
   text.addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return; // the input method's key, not ours
     if (e.key === "ArrowDown") {
       e.preventDefault();
       move(1);

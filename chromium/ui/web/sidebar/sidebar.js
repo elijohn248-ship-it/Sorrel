@@ -225,6 +225,7 @@
     input.select();
   });
   input.addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return; // the input method's key, not ours
     if (e.key === "Enter") {
       e.preventDefault();
       const text = input.value.trim();

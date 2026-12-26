@@ -127,13 +127,27 @@ void MainWindow::ClosePeek() {
   }
 }
 
+// The person closes the preview (Esc, its x, a click beside it): what they
+// typed into it is asked about first.
+void MainWindow::DismissPeek() {
+  engine::Page* page = peek_open() ? peek_->page() : nullptr;
+  if (!page) return;
+  page->ConfirmLeave([self = CefRefPtr<MainWindow>(this), page](bool ok) {
+    if (ok && self->peek_open() && self->peek_->page() == page) self->ClosePeek();
+  });
+}
+
 bool MainWindow::HandleEscape() {
+  if (!fullscreen_tab_.empty()) {
+    LeaveFullscreen();
+    return true;
+  }
   if (site_panel_open_) {
     CloseSitePanel();
     return true;
   }
   if (peek_open()) {
-    ClosePeek();
+    DismissPeek();
     return true;
   }
   if (find_open()) {

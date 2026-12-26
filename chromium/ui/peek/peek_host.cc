@@ -281,7 +281,7 @@ void PeekHost::Open(CefRefPtr<CefWindow> window,
   if (page_) {
     // A new preview replaces the old one.
     if (page_->page->view()) page_->page->view()->SetVisible(false);
-    page_->page->Close();
+    page_->page->Close(/*force=*/true);
     closing_.push_back(std::move(page_));
     page_.reset();
   }
@@ -306,7 +306,7 @@ void PeekHost::Close() {
   if (!page_) return;
   SendStrip("peek.hide", "{}");
   if (page_->page->view()) page_->page->view()->SetVisible(false);
-  page_->page->Close();
+  page_->page->Close(/*force=*/true);
   closing_.push_back(std::move(page_));
   page_.reset();
   SetShown(false, false);

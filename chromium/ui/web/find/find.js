@@ -101,6 +101,7 @@
     timer = setTimeout(sendQuery, DEBOUNCE_MS);
   });
   text.addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return; // the input method's key, not ours
     if (e.key === "Escape") {
       e.preventDefault();
       Birch.send("find.close", {});

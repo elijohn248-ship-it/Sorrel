@@ -15,6 +15,7 @@
 #ifndef BIRCH_UI_POPUP_POPUP_WINDOW_H_
 #define BIRCH_UI_POPUP_POPUP_WINDOW_H_
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -48,6 +49,12 @@ class PopupWindow : public CefWindowDelegate, public engine::UiPageObserver, pub
 
   void Open();
   void Close();
+  // Whether the page may go (unsaved changes are asked about); nothing is
+  // taken apart before the answer. CloseNow doesn't ask.
+  void ConfirmClose(std::function<void(bool ok)> done);
+  void CloseNow();
+  // The page fills the screen (its own fullscreen) or gives it back.
+  void PageFullscreen(bool on);
   bool destroyed() const { return destroyed_; }
   // The live page (nullptr while closing).
   engine::Page* page() const { return page_ ? page_->page.get() : nullptr; }
@@ -70,6 +77,7 @@ class PopupWindow : public CefWindowDelegate, public engine::UiPageObserver, pub
 
   // CefWindowDelegate (and its CefPanelDelegate base)
   void OnWindowCreated(CefRefPtr<CefWindow> window) override;
+  void OnWindowFullscreenTransition(CefRefPtr<CefWindow> window, bool is_completed) override;
   void OnWindowDestroyed(CefRefPtr<CefWindow> window) override;
   bool CanClose(CefRefPtr<CefWindow> window) override;
   CefRect GetInitialBounds(CefRefPtr<CefWindow> window) override;
@@ -100,6 +108,8 @@ class PopupWindow : public CefWindowDelegate, public engine::UiPageObserver, pub
   std::unique_ptr<FindBar> find_;
   std::unique_ptr<Slot> page_;
   bool destroyed_ = false;
+  bool close_ok_ = false;  // the page agreed to close
+  bool fullscreen_ = false, fullscreen_before_ = false, fullscreen_changing_ = false;
   bool closing_ = false;
   IMPLEMENT_REFCOUNTING(PopupWindow);
 };

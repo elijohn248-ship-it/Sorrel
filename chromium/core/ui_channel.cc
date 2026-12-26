@@ -18,7 +18,7 @@ namespace {
 
 enum class Type { kUuid, kText, kBool, kShortText, kSection, kNumber, kPhase, kImportSource,
                   kSettingBool, kSettingNumber, kSearchName, kSearchTemplate, kSite, kCommand, kStroke,
-                  kSettingsSection, kSettingList };
+                  kSettingsSection, kSettingList, kPassword };
 
 struct Field {
   const char* key;
@@ -48,6 +48,9 @@ const std::vector<Schema>& Schemas() {
       {"address.cancel", Kind::kAddressCancel, {}},
       {"address.blur", Kind::kAddressBlur, {}},
       {"ask.answer", Kind::kAskAnswer, {{"id", Type::kUuid}, {"allow", Type::kBool}, {"silence", Type::kBool}, {"text", Type::kText}}},
+      // A website's sign-in: the name (text) and password go straight to the
+      // page's engine callback; never logged, kept or sent back.
+      {"ask.signin", Kind::kAskSignIn, {{"id", Type::kUuid}, {"text", Type::kText}, {"password", Type::kPassword}}},
       {"siteblock.set", Kind::kSiteBlockSet, {{"id", Type::kUuid}, {"enabled", Type::kBool}}},
       {"clear.run", Kind::kClearRun, {{"range", Type::kText}, {"history", Type::kBool}, {"siteData", Type::kBool}, {"cache", Type::kBool}}},
       {"clear.forget", Kind::kClearForget, {{"id", Type::kUuid}}},
@@ -441,6 +444,10 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
           return Refuse(std::string("'") + f.key + "' too long or has control characters");
         }
         m.text = v;
+        break;
+      case Type::kPassword:
+        if (v.size() > kMaxShortTextBytes || !TextOk(v)) return Refuse("bad password field");
+        m.extra = v;
         break;
       case Type::kShortText:
         if (v.size() > kMaxShortTextBytes || !TextOk(v)) {

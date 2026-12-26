@@ -39,6 +39,11 @@ void PrivateStrip::Place(const CefRect& bounds) {
   }
 }
 
+void PrivateStrip::Hide() {
+  if (shown_ && overlay_ && overlay_->IsValid()) overlay_->SetVisible(false);
+  shown_ = false;
+}
+
 bool PrivateStrip::ready() const { return page_ && page_->ready(); }
 
 void PrivateStrip::BeginWindowClose() {

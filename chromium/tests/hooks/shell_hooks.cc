@@ -214,7 +214,7 @@ BIRCH_TEST_SCENARIO(shell) {
   EvalStep("error page reason", M, "crashreason",
            "document.body.dataset.birchError");
   Then("crash handled", [] {
-    Expect("shell", "crash shows Aureo's error page", "Aureo",
+    Expect("shell", "the error page keeps the site's address", "xn--pple-43d.birch.test",
            M()->address_text());
     Expect("shell", "error page reason", "crash", Value("crashreason"));
   });
@@ -668,7 +668,7 @@ BIRCH_TEST_SCENARIO(tls) {
            YesNo(engine::Stats().certificate_errors > 0));
     Expect("tls", "Aureo's error page, not the site", "cert|no-content",
            Value("tls"));
-    Expect("tls", "address box", "Aureo", M()->address_text());
+    Expect("tls", "address box keeps the site", "bad.birch.test", M()->address_text());
   });
 }
 

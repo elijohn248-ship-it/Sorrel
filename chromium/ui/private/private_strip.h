@@ -36,6 +36,7 @@ class PrivateStrip : public engine::UiPageObserver {
   void Attach(CefRefPtr<CefWindow> window);
   // |bounds| in window coordinates.
   void Place(const CefRect& bounds);
+  void Hide();  // a page fills the screen; Place shows it again
   // What the strip shows: the address box text for the selected tab.
   void Update(core::ui_channel::PeekState state);
   // Ctrl+L: the strip's own address field takes the full address.

@@ -45,6 +45,7 @@ enum class Kind {
   kAddressCancel,   // address.cancel  {}            (Escape: back to the page)
   kAddressBlur,     // address.blur    {}            (focus left the field)
   kAskAnswer,       // ask.answer      {id: uuid, allow: bool, silence: bool, text}
+  kAskSignIn,         // ask.signin {id, text, password}      a website's sign-in (HTTP Basic, Digest, NTLM)
   kSiteBlockSet,    // siteblock.set   {id: uuid, enabled: bool}  (tab shown; enabled = blocking on)
   kClearRun,        // clear.run       {range: text, history, siteData, cache: bool}
   kClearForget,     // clear.forget    {id: uuid}                 (tab shown: Forget This Site)
@@ -144,7 +145,7 @@ struct Message {
   std::string name;
   std::string id;    // tab.select / tab.close: an item id, uppercase UUID
   std::string text;  // address.submit
-  std::string action, target, extra;
+  std::string action, target, extra;  // ask.signin: |extra| is the password
   size_t index = 0;
   double value = 0;
   bool enabled = false;

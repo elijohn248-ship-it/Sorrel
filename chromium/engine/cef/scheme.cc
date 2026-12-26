@@ -1,7 +1,8 @@
 // aureo:// pages: Aureo's own welcome and error pages. Fixed HTML; nothing
 // from a web page is ever placed into them (error pages carry only a reason
-// word and a number, both re-checked here).
+// word, a number, the site's host and a nonce, all re-checked here).
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 
 #include "include/cef_parser.h"
@@ -38,19 +39,97 @@ std::string WelcomePage() {
          "</main>";
 }
 
-std::string ErrorPage(const std::string& reason, const std::string& code) {
-  std::string what = "Aureo couldn't open this page.";
-  if (reason == "cert") {
-    what = "This site's security certificate isn't valid, so Aureo didn't "
-           "open it.";
-  } else if (reason == "crash") {
-    what = "This page stopped working. Reload to try again.";
+// The buttons of the warning and error pages.
+const char kActionsStyle[] =
+    "<style>.actions{display:flex;gap:.6em;margin-top:1.6em;"
+    "flex-wrap:wrap}.actions a{padding:.5em 1.1em;border-radius:8px;"
+    "text-decoration:none;font-weight:500}"
+    ".primary{background:#3b3850;color:#fff}"
+    ".secondary{color:inherit;border:1px solid rgba(127,127,140,.45)}"
+    ".code{opacity:.65;font-size:.87em}"
+    "@media (prefers-color-scheme:dark){.primary{background:#ecebf2;"
+    "color:#1d1d24}}</style>";
+
+// Chromium's names for the failures people meet, each with what to say.
+struct NetError {
+  int code;
+  const char* name;
+  const char* text;  // after the site's name
+};
+const NetError kNetErrors[] = {
+    {-7, "ERR_TIMED_OUT", " took too long to answer."},
+    {-10, "ERR_ACCESS_DENIED", " could not be opened: access was denied."},
+    {-15, "ERR_SOCKET_NOT_CONNECTED", " ended the connection."},
+    {-20, "ERR_BLOCKED_BY_CLIENT", " was blocked by Aureo or an extension."},
+    {-21, "ERR_NETWORK_CHANGED", " did not load because the network changed."},
+    {-27, "ERR_BLOCKED_BY_RESPONSE", " does not allow this page to be shown here."},
+    {-100, "ERR_CONNECTION_CLOSED", " ended the connection without answering."},
+    {-101, "ERR_CONNECTION_RESET", " ended the connection."},
+    {-102, "ERR_CONNECTION_REFUSED", " refused the connection."},
+    {-104, "ERR_CONNECTION_FAILED", " could not be reached."},
+    {-105, "ERR_NAME_NOT_RESOLVED", " could not be found. Check the address for a typing mistake."},
+    {-106, "ERR_INTERNET_DISCONNECTED", " did not load because this computer is not connected to the internet."},
+    {-107, "ERR_SSL_PROTOCOL_ERROR", " did not offer a working secure connection."},
+    {-108, "ERR_ADDRESS_INVALID", " has an address that does not work."},
+    {-109, "ERR_ADDRESS_UNREACHABLE", " could not be reached."},
+    {-113, "ERR_SSL_VERSION_OR_CIPHER_MISMATCH", " only offers an outdated kind of secure connection."},
+    {-118, "ERR_CONNECTION_TIMED_OUT", " took too long to answer."},
+    {-130, "ERR_PROXY_CONNECTION_FAILED", " did not load because the proxy server could not be reached."},
+    {-137, "ERR_NAME_RESOLUTION_FAILED", " could not be found. Check the internet connection."},
+    {-138, "ERR_NETWORK_ACCESS_DENIED", " did not load because network access was denied."},
+    {-200, "ERR_CERT_COMMON_NAME_INVALID", ""},
+    {-201, "ERR_CERT_DATE_INVALID", ""},
+    {-202, "ERR_CERT_AUTHORITY_INVALID", ""},
+    {-206, "ERR_CERT_REVOKED", ""},
+    {-207, "ERR_CERT_INVALID", ""},
+    {-208, "ERR_CERT_WEAK_SIGNATURE_ALGORITHM", ""},
+    {-300, "ERR_INVALID_URL", " has an address that is not valid."},
+    {-310, "ERR_TOO_MANY_REDIRECTS", " redirected too many times."},
+    {-312, "ERR_UNSAFE_PORT", " uses a port that is not allowed for websites."},
+    {-320, "ERR_INVALID_RESPONSE", " sent an answer that is not valid."},
+    {-324, "ERR_EMPTY_RESPONSE", " did not send any data."},
+    {-337, "ERR_HTTP2_PROTOCOL_ERROR", " sent an answer that is not valid."},
+    {-338, "ERR_INVALID_AUTH_CREDENTIALS", " needs a name and password."},
+    {-356, "ERR_QUIC_PROTOCOL_ERROR", " sent an answer that is not valid."},
+    {-400, "ERR_CACHE_MISS", " needs the form to be sent again."},
+};
+
+// |code| is "102" or, for Chromium's negative codes, "m102" (Clean keeps no
+// sign). |host| is limited to [a-z0-9.-] and |nonce| to [a-z0-9-], so both
+// are plain text in the HTML. Try Again is an aureo:// address, honoured by
+// the page's client only while this exact error is showing. No script runs.
+std::string ErrorPage(const std::string& reason, const std::string& code,
+                      const std::string& host, const std::string& nonce) {
+  const bool negative = !code.empty() && code[0] == 'm';
+  const int number = (negative ? -1 : 1) * std::atoi(code.c_str() + (negative ? 1 : 0));
+  const std::string site = host.empty() ? std::string("This site") : host;
+  std::string what = site + " could not be opened.";
+  std::string shown = "Error " + std::to_string(number);
+  std::string heading = "Aureo can&rsquo;t open this page";
+  for (const NetError& e : kNetErrors) {
+    if (e.code != number || reason == "crash") continue;
+    shown = std::string(e.name) + " (" + std::to_string(number) + ")";
+    if (*e.text) what = site + e.text;
   }
-  return std::string("<!doctype html><meta charset=utf-8>"
-                     "<title>Can't open this page</title>") +
-         kStyle + "<body data-birch-error='" + reason + "' data-code='" +
-         code + "'><main><h1>Can't open this page</h1><p>" + what +
-         "</p><p>Error " + code + "</p></main>";
+  if (reason == "cert") {
+    what = "The security certificate of " + (host.empty() ? "this site" : host) +
+           " isn&rsquo;t valid, so Aureo didn&rsquo;t open it.";
+  } else if (reason == "crash") {
+    heading = "This page stopped working";
+    what = "Something went wrong while showing " + (host.empty() ? "this page" : host) + ".";
+    shown.clear();
+  }
+  std::string html =
+      std::string("<!doctype html><meta charset=utf-8>"
+                  "<title>Can't open this page</title>") +
+      kStyle + kActionsStyle + "<body data-birch-error='" + reason + "' data-code='" + code +
+      "'><main><h1>" + heading + "</h1><p>" + what + "</p>";
+  if (!nonce.empty()) {
+    html += "<div class=actions><a id=retry class=primary href='aureo://error/retry?n=" + nonce +
+            "'>Try Again</a></div>";
+  }
+  if (!shown.empty()) html += "<p class=code>" + shown + "</p>";
+  return html + "</main>";
 }
 
 // HTTPS-first's "not secure" page (spec/address-and-search.md ▸ HTTPS-first).
@@ -63,15 +142,8 @@ std::string InsecurePage(const std::string& host, const std::string& nonce) {
   const std::string shown = host.empty() ? std::string("This site") : host;
   return std::string("<!doctype html><meta charset=utf-8>"
                      "<title>Not secure</title>") +
-         kStyle +
-         "<style>.actions{display:flex;gap:.6em;margin-top:1.6em;"
-         "flex-wrap:wrap}.actions a{padding:.5em 1.1em;border-radius:8px;"
-         "text-decoration:none;font-weight:500}"
-         "#back{background:#3b3850;color:#fff}"
-         "#continue{color:inherit;border:1px solid rgba(127,127,140,.45)}"
-         ".lock{font-size:2.2em;line-height:1;color:#d9822b}"
-         "@media (prefers-color-scheme:dark){#back{background:#ecebf2;"
-         "color:#1d1d24}}</style>"
+         kStyle + kActionsStyle +
+         "<style>.lock{font-size:2.2em;line-height:1;color:#d9822b}</style>"
          "<body data-birch-insecure='" + host + "'><main>"
          "<div class=lock aria-hidden=true>&#x1F513;</div>"
          "<h1>" + shown + " doesn't offer a secure connection</h1>"
@@ -79,8 +151,8 @@ std::string InsecurePage(const std::string& host, const std::string& nonce) {
          "securely. If you continue, what you send and see on it can be read "
          "or changed by others on the network.</p>"
          "<div class=actions>"
-         "<a id=back href='aureo://insecure/back?n=" + nonce + "'>Go Back</a>"
-         "<a id=continue href='aureo://insecure/continue?n=" + nonce +
+         "<a id=back class=primary href='aureo://insecure/back?n=" + nonce + "'>Go Back</a>"
+         "<a id=continue class=secondary href='aureo://insecure/continue?n=" + nonce +
          "'>Continue to " + shown + "</a></div></main>";
 }
 
@@ -195,10 +267,17 @@ class BirchSchemeFactory : public CefSchemeHandlerFactory {
           200);
     }
     if (name == "error") {
+      std::string path = CefString(&parts.path).ToString();
+      if (path != "/" && !path.empty()) {  // /retry is the client's to take
+        return new StringHandler("<!doctype html><title>Not found</title>",
+                                 404);
+      }
       std::string query = CefString(&parts.query).ToString();
       return new StringHandler(
           ErrorPage(Clean(QueryValue(query, "reason")),
-                    Clean(QueryValue(query, "code"))),
+                    Clean(QueryValue(query, "code")),
+                    CleanHost(QueryValue(query, "host")),
+                    Clean(QueryValue(query, "n"))),
           200);
     }
     return new StringHandler("<!doctype html><title>Not found</title>", 404);
@@ -225,9 +304,11 @@ void RegisterBirchSchemeHandler(CefRefPtr<CefRequestContext> context) {
   }
 }
 
-std::string ErrorPageUrl(const std::string& reason, int code) {
+std::string ErrorPageUrl(const std::string& reason, int code,
+                         const std::string& host, const std::string& nonce) {
   return "aureo://error/?reason=" + Clean(reason) + "&code=" +
-         (code < 0 ? "m" + std::to_string(-code) : std::to_string(code));
+         (code < 0 ? "m" + std::to_string(-code) : std::to_string(code)) +
+         "&host=" + CleanHost(host) + "&n=" + Clean(nonce);
 }
 
 bool IsErrorPageUrl(const std::string& url) {

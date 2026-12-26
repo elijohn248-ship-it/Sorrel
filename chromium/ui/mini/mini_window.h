@@ -12,6 +12,7 @@
 #ifndef BIRCH_UI_MINI_MINI_WINDOW_H_
 #define BIRCH_UI_MINI_MINI_WINDOW_H_
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -48,6 +49,12 @@ class MiniWindow : public CefWindowDelegate, public engine::UiPageObserver, publ
 
   void Open();
   void Close();
+  // Whether the page may go (unsaved changes are asked about); nothing is
+  // taken apart before the answer. CloseNow doesn't ask.
+  void ConfirmClose(std::function<void(bool ok)> done);
+  void CloseNow();
+  // The page fills the screen (its own fullscreen) or gives it back.
+  void PageFullscreen(bool on);
   void Activate();
   bool destroyed() const { return destroyed_; }
 
@@ -79,6 +86,7 @@ class MiniWindow : public CefWindowDelegate, public engine::UiPageObserver, publ
 
   // CefWindowDelegate (and its CefPanelDelegate base)
   void OnWindowCreated(CefRefPtr<CefWindow> window) override;
+  void OnWindowFullscreenTransition(CefRefPtr<CefWindow> window, bool is_completed) override;
   void OnWindowDestroyed(CefRefPtr<CefWindow> window) override;
   bool CanClose(CefRefPtr<CefWindow> window) override;
   CefRect GetInitialBounds(CefRefPtr<CefWindow> window) override;
@@ -111,6 +119,8 @@ class MiniWindow : public CefWindowDelegate, public engine::UiPageObserver, publ
   std::unique_ptr<Slot> page_;
   std::string url_;
   bool destroyed_ = false;
+  bool close_ok_ = false;  // the page agreed to close
+  bool fullscreen_ = false, fullscreen_before_ = false, fullscreen_changing_ = false;
   bool closing_ = false;
   bool expansion_blocked_ = false;
   IMPLEMENT_REFCOUNTING(MiniWindow);

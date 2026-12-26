@@ -1417,6 +1417,81 @@ def test_asks():
            [f"files in the scratch Downloads folder at exit: {files}"])
 
 
+def test_leave():
+    """Closing without losing anything (leave_hooks.cc): unsaved changes,
+    running downloads, pinned tabs, and the window left whole by Cancel."""
+    scratch, home = new_home()
+    run = run_app("leave", {"BIRCH_TEST": "leave", "BIRCH_DOWNLOADS": os.path.join(scratch, "Downloads")},
+                  300, home=home, scratch=scratch)
+    last = run_app("leave-last", {"BIRCH_TEST": "leave_last"}, 120)
+    record("closing: unsaved changes and running downloads are asked about, Cancel leaves all as it was",
+           "PASS" if passed(run) and passed(last) else "FAIL",
+           check_lines(run) + check_lines(last) + grep(run, "window:", 20) + grep(last, "app:", 20))
+
+    if (A.platform == "linux" and os.environ.get("BIRCH_TEST_WAYLAND") != "1"
+            and shutil.which("xdotool")):
+        test_leave_mini()
+
+
+def test_leave_mini():
+    """A mini window has no card: Chromium's own dialog, answered by keys."""
+    def answer(proc):
+        for marker, key in (("hold: mini cancel", "Escape"), ("hold: mini leave", "Return")):
+            if not wait_marker(proc, proc.birch_log, marker, timeout=60):
+                return {"ok": False, "error": f"missing {marker}"}
+            time.sleep(1.5)
+            subprocess.run(["xdotool", "key", key], check=True, timeout=3)
+        return {"ok": True}
+
+    run = run_app("leave_mini", {"BIRCH_TEST": "leave_mini", "BIRCH_HOLD": "4"}, 120,
+                  marker="hold: mini fullscreen", during=answer)
+    record("a mini window asks before losing changes, and can be asked again after Cancel",
+           "PASS" if passed(run) and (run["during"] or {}).get("ok") else "FAIL",
+           check_lines(run) + [f"xdotool: {run['during']}"])
+
+
+def test_pagefull():
+    run = run_app("pagefull", {"BIRCH_TEST": "pagefull"}, 180)
+    record("page fullscreen fills the screen and gives it back", "PASS" if passed(run) else "FAIL",
+           check_lines(run) + grep(run, "page: fullscreen", 20))
+
+
+def test_errorpage():
+    run = run_app("errorpage", {"BIRCH_TEST": "errorpage"}, 180)
+    record("error pages: address kept, Reload and Try Again, readable codes", "PASS" if passed(run) else "FAIL",
+           check_lines(run) + grep(run, "load:", 20))
+
+
+def test_pagemenu():
+    scratch, home = new_home()
+    run = run_app("pagemenu", {"BIRCH_TEST": "pagemenu",
+                               "BIRCH_DOWNLOADS": os.path.join(scratch, "Downloads")},
+                  180, home=home, scratch=scratch)
+    record("right-click menu: link, image and search rows", "PASS" if passed(run) else "FAIL",
+           check_lines(run))
+
+
+def test_signin():
+    """HTTP Basic sign-in on the card. The fixture's password must appear in
+    no log and in no file of the profile."""
+    run = run_app("signin", {"BIRCH_TEST": "signin", "BIRCH_PERSIST": "1"}, 180)
+    found = []
+    for root, _, names in os.walk(run["scratch"]):
+        for name in names:
+            with open(os.path.join(root, name), "rb") as f:
+                if b"nest-fixture" in f.read():
+                    found.append(os.path.relpath(os.path.join(root, name), run["scratch"]))
+    record("website sign-in (HTTP Basic) on the card; the password is kept nowhere",
+           "PASS" if passed(run) and not found else "FAIL",
+           check_lines(run) + grep(run, "signin:", 20) + [f"files holding the password: {found}"])
+
+
+def test_ime():
+    run = run_app("ime", {"BIRCH_TEST": "ime"}, 120)
+    record("Enter that belongs to an input method acts on nothing", "PASS" if passed(run) else "FAIL",
+           check_lines(run))
+
+
 def test_netlog():
     d = tempfile.mkdtemp(prefix="birch-netlog.")
     netlog = os.path.join(d, "netlog.json")
@@ -1778,6 +1853,18 @@ def main():
             test_sitecontrols()
         if want("asks"):
             test_asks()
+        if want("leave"):
+            test_leave()
+        if want("pagefull"):
+            test_pagefull()
+        if want("errorpage"):
+            test_errorpage()
+        if want("pagemenu"):
+            test_pagemenu()
+        if want("signin"):
+            test_signin()
+        if want("ime"):
+            test_ime()
         if want("netlog"):
             test_netlog()
         if want("sandbox"):

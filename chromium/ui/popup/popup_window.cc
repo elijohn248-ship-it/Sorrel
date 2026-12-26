@@ -1,6 +1,8 @@
 #include "ui/popup/popup_window.h"
 
 #include <algorithm>
+#include <memory>
+#include <utility>
 
 #include "include/cef_image.h"
 #include "include/cef_task.h"
@@ -26,6 +28,7 @@ class FnTask : public CefTask {
   IMPLEMENT_REFCOUNTING(FnTask);
 };
 constexpr int kStripHeight = 44;
+constexpr int kFullscreenEscape = 3;  // Esc, only while the page fills the screen
 constexpr int kFindBase = 10;  // FindBar::kAcceleratorCount ids
 int Clamp(int v, int lo, int hi) { return std::max(lo, std::min(hi, v)); }
 }  // namespace
@@ -46,7 +49,11 @@ class PopupWindow::PageWatcher : public engine::PageObserver {
       window_->host_->PopupLoaded(url, title);
     }
   }
-  void OnPageCrashed() override { window_->PushState(); }
+  void OnPageCrashed() override {
+    window_->PageFullscreen(false);
+    window_->PushState();
+  }
+  void OnPageFullscreen(bool on) override { window_->PageFullscreen(on); }
   // window.close() (or the engine closing the page): the window goes too.
   void OnPageClosed() override {
     window_->closing_ = true;
@@ -110,9 +117,11 @@ void PopupWindow::Lay() {
   if (!root_ || !page_) return;
   const CefSize size = root_->GetSize();
   if (size.width <= 0 || size.height <= 0) return;
+  const int top = fullscreen_ ? 0 : kStripHeight;
+  strip_->view()->SetVisible(!fullscreen_);
   strip_->view()->SetBounds(CefRect(0, 0, size.width, kStripHeight));
   if (CefRefPtr<CefView> view = page_->page->view()) {
-    view->SetBounds(CefRect(0, kStripHeight, size.width, std::max(1, size.height - kStripHeight)));
+    view->SetBounds(CefRect(0, top, size.width, std::max(1, size.height - top)));
   }
   if (find_) find_->Place();
 }
@@ -125,6 +134,10 @@ void PopupWindow::FindLook(std::vector<std::string>* colors, std::string* backgr
 void PopupWindow::FindOpenChanged(bool open) { FindBar::SetEscape(window_, kFindBase, open); }
 
 bool PopupWindow::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
+  if (command_id == kFullscreenEscape) {
+    PageFullscreen(false);
+    return true;
+  }
   if (command_id < kFindBase || command_id >= kFindBase + FindBar::kAcceleratorCount) return false;
   return find_ && !closing_ && find_->HandleAccelerator(command_id, kFindBase);
 }
@@ -162,6 +175,31 @@ void PopupWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   page_->page->Focus();
 }
 
+void PopupWindow::PageFullscreen(bool on) {
+  if (!window_ || closing_ || destroyed_ || on == fullscreen_) return;
+  if (on && find_) find_->Close(false);
+  fullscreen_ = on;
+  if (on) {
+    fullscreen_before_ = window_->IsFullscreen();
+    window_->SetAccelerator(kFullscreenEscape, 0x1B, false, false, false, true);
+  } else {
+    window_->RemoveAccelerator(kFullscreenEscape);
+    if (page_) page_->page->ExitFullscreen();
+  }
+  if (!fullscreen_before_) {
+    fullscreen_changing_ = true;
+    window_->SetFullscreen(on);
+    fullscreen_changing_ = false;
+  }
+  Lay();
+}
+
+void PopupWindow::OnWindowFullscreenTransition(CefRefPtr<CefWindow>, bool is_completed) {
+  if (is_completed && !fullscreen_changing_ && fullscreen_ && window_ && !window_->IsFullscreen()) {
+    PageFullscreen(false);
+  }
+}
+
 void PopupWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
   destroyed_ = true;
   find_.reset();
@@ -173,7 +211,30 @@ void PopupWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
   CefPostTask(TID_UI, new FnTask([self] { self->host_->PopupDestroyed(self.get()); }));
 }
 
+void PopupWindow::ConfirmClose(std::function<void(bool ok)> done) {
+  if (!page_ || closing_ || close_ok_ || destroyed_) {
+    done(true);
+    return;
+  }
+  page_->page->ConfirmLeave(std::move(done));
+}
+
+void PopupWindow::CloseNow() {
+  close_ok_ = true;
+  Close();
+}
+
 bool PopupWindow::CanClose(CefRefPtr<CefWindow>) {
+  if (!closing_ && !close_ok_) {
+    auto now = std::make_shared<bool>(true);
+    ConfirmClose([self = CefRefPtr<PopupWindow>(this), now](bool ok) {
+      if (!ok) return;
+      self->close_ok_ = true;
+      if (!*now && self->window_) self->window_->Close();
+    });
+    *now = false;
+    if (!close_ok_) return false;
+  }
   closing_ = true;
   bool ready = true;
   if (page_) ready = page_->page->TryCloseForWindow() && ready;

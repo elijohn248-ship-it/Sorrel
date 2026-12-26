@@ -152,6 +152,8 @@ void Shell::OnEngineReady() {
 void Shell::OnRelaunch() {
   if (ui::MainWindow* w = main_window()) {
     w->Activate();
+  } else {
+    OpenNormal();  // only a private or mini window was left open
   }
 }
 
@@ -287,11 +289,79 @@ void Shell::WindowDestroyed(ui::MainWindow* window) {
   platform::Log(std::string("app: window closed private=") +
                 (was_private ? "yes" : "no") +
                 " open=" + std::to_string(windows_.size()));
-  if (!main_window() && !quitting_) {
+  if (!main_window()) {
     // The last normal window closed: Aureo quits (private windows too).
-    Quit("last window closed");
+    LastWindowClosed();
   }
   MaybeQuit();
+}
+
+void Shell::LastWindowClosed() {
+  if (quitting_ || quit_asking_ || main_window()) return;
+  if (quit_held_ && !(windows_.empty() && minis_.empty() && popups_.empty())) return;
+  quit_asking_ = true;
+  AskRemaining();
+}
+
+void Shell::AskRemaining() {
+  auto left = std::make_shared<int>(1);
+  auto agreed = std::make_shared<bool>(true);
+  const auto answer = [this, left, agreed](bool ok) {
+    if (!ok) *agreed = false;
+    if (--*left > 0) return;
+    quit_asking_ = false;
+    if (quitting_ || main_window()) return;  // a new window opened meanwhile
+    if (*agreed) {
+      Quit("last window closed");
+    } else {
+      quit_held_ = true;
+      platform::Log("app: quit cancelled; the remaining windows stay open");
+      LastWindowClosed();  // in case the last of them closed while this was asked
+    }
+  };
+  const auto windows = windows_;
+  const auto minis = minis_;
+  const auto popups = popups_;
+  *left += static_cast<int>(windows.size() + minis.size() + popups.size());
+  for (const auto& w : windows) w->ConfirmClose(answer, /*ask_downloads=*/false);
+  for (const auto& m : minis) m->ConfirmClose(answer);
+  for (const auto& p : popups) p->ConfirmClose(answer);
+  answer(true);
+}
+
+int Shell::DownloadsLostByClosing(ui::MainWindow* window) const {
+  bool normal = false, priv = false;  // is another such window open?
+  for (const auto& other : windows_) {
+    if (other.get() == window || other->destroyed()) continue;
+    (other->is_private() ? priv : normal) = true;
+  }
+  const core::DownloadList& list = library::Downloads();
+  const bool quits = !normal && (!window->is_private() || !(priv || !minis_.empty() || !popups_.empty()));
+  if (quits) return list.RunningCount(false) + list.RunningCount(true);
+  return window->is_private() && !priv ? list.RunningCount(true) : 0;
+}
+
+void Shell::FindUnsavedTabs(const std::vector<std::string>& ids,
+                            std::function<void(std::set<std::string>)> done) {
+  auto unsaved = std::make_shared<std::set<std::string>>();
+  auto left = std::make_shared<int>(1);
+  const auto one = [left, unsaved, done] {
+    if (--*left == 0) done(*unsaved);
+  };
+  for (const auto& window : std::vector<CefRefPtr<ui::MainWindow>>(windows_)) {
+    for (const std::string& id : ids) {
+      engine::Page* page = window->destroyed() ? nullptr : window->PageFor(id);
+      if (!page) continue;
+      ++*left;
+      page->ConfirmLeave(
+          [unsaved, id, one](bool ok) {
+            if (!ok) unsaved->insert(id);
+            one();
+          },
+          /*quiet=*/true);
+    }
+  }
+  one();
 }
 
 void Shell::Quit(const std::string& why) {
@@ -328,15 +398,15 @@ void Shell::Quit(const std::string& why) {
   platform::Log("app: shutdown (" + why + ")");
   std::vector<CefRefPtr<ui::MainWindow>> windows = windows_;
   for (auto& w : windows) {
-    w->Close();
+    w->CloseNow();
   }
   std::vector<CefRefPtr<ui::MiniWindow>> minis = minis_;
   for (auto& m : minis) {
-    m->Close();
+    m->CloseNow();
   }
   std::vector<CefRefPtr<ui::PopupWindow>> popups = popups_;
   for (auto& p : popups) {
-    p->Close();
+    p->CloseNow();
   }
   Post(
       [this] {
@@ -511,6 +581,7 @@ size_t Shell::SleepSpace(ui::MainWindow* origin, const std::string& id) {
 namespace birch::app {
 ui::MainWindow* Shell::OpenNormal() {
   if(quitting_) return nullptr;
+  quit_held_ = false;
   ui::WindowContext ctx;
   ctx.store=store_.get();ctx.session.id=core::NewUuid();
   ctx.session.current_space_id=store_->state().spaces.front().id;
@@ -650,6 +721,7 @@ void Shell::PopupDestroyed(ui::PopupWindow* window) {
                                }),
                 popups_.end());
   platform::Log("popup: window closed open=" + std::to_string(popups_.size()));
+  if (quit_held_) LastWindowClosed();
   MaybeQuit();
 }
 
@@ -660,6 +732,7 @@ void Shell::MiniDestroyed(ui::MiniWindow* window) {
                               }),
                minis_.end());
   platform::Log("mini: window closed open=" + std::to_string(minis_.size()));
+  if (quit_held_) LastWindowClosed();
   MaybeQuit();
 }
 

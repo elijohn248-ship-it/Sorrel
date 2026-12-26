@@ -120,6 +120,9 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   // One check now: |text| is /proc/pressure/memory's content; returns tabs slept.
   size_t ApplyPressureText(const std::string& text);
   bool TabShownElsewhere(ui::MainWindow* window, const std::string& id) const override;
+  int DownloadsLostByClosing(ui::MainWindow* window) const override;
+  void FindUnsavedTabs(const std::vector<std::string>& ids,
+                       std::function<void(std::set<std::string>)> done) override;
   void WindowClosing(ui::MainWindow* window) override;
   void WindowDestroyed(ui::MainWindow* window) override;
 
@@ -132,6 +135,11 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   void SchedulePressureCheck(int64_t delay_ms);
   void SnapshotOpenWindows(ui::MainWindow* closing);
   void MaybeQuit();
+  // The last normal window is gone: Aureo quits, once every private, mini and
+  // sign-in window still open agrees (a page with unsaved changes is asked
+  // about). Cancel keeps those windows, and Aureo, open until they close.
+  void LastWindowClosed();
+  void AskRemaining();
 
   std::unique_ptr<ui::UpdateHost> updater_;
   std::string profile_dir_;
@@ -152,6 +160,7 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   size_t pressure_slept_ = 0;
   bool save_pending_ = false;
   bool quitting_ = false;
+  bool quit_asking_ = false, quit_held_ = false;  // LastWindowClosed: under way; cancelled
   bool quit_posted_ = false;
   bool quit_cache_pending_ = false, cache_emptied_ = false;
 };

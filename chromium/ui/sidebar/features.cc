@@ -102,6 +102,17 @@ void MainWindow::OnLayoutChanged(CefRefPtr<CefView> view, const CefRect&) {
 }
 void MainWindow::LayoutSidebar() {
   if (!window_ || !sidebar_spacer_ || !sidebar_overlay_) return;
+  if (!fullscreen_tab_.empty()) {
+    // A page fills the screen: no sidebar, not even its edge strip.
+    sidebar_spacer_->SetVisible(false);
+    sidebar_overlay_->SetVisible(false);
+    PlaceSidebarResizeHandle(CefRect());
+    PlaceFloatShadow(CefRect(), false);
+    ApplyDragRegions();
+    PlaceHoverSensor();
+    return;
+  }
+  if (!sidebar_overlay_->IsVisible()) sidebar_overlay_->SetVisible(true);
   int width = SidebarWidth();
   int reserved = sidebar_mode_ == "pinned" ? width : HoverInset();
   if (sidebar_spacer_->GetSize().width != reserved) sidebar_spacer_->InvalidateLayout();
@@ -167,6 +178,10 @@ void MainWindow::ApplyDragRegions() {
 #if defined(__linux__)
   if (!window_ || !sidebar_overlay_) return;
   std::vector<CefDraggableRegion> out;
+  if (!fullscreen_tab_.empty()) {
+    window_->SetDraggableRegions(out);
+    return;
+  }
   if (sidebar_mode_ != "hidden" && !sidebar_sliding_) {
     const CefRect view = sidebar_overlay_->GetBounds();
     const CefRect page = sidebar_->view() ? sidebar_->view()->GetBounds() : CefRect();
@@ -391,7 +406,9 @@ void MainWindow::PlaceHoverSensor() {
   const int height = std::max(1, window_->GetBounds().height - top);
   bool show = false, at_edge = false;
   CefRect bounds;
-  if (sidebar_mode_ == "hidden" && !sidebar_sliding_) {
+  if (!fullscreen_tab_.empty()) {
+    // nowhere: the page has the whole screen
+  } else if (sidebar_mode_ == "hidden" && !sidebar_sliding_) {
     bounds = CefRect(start, top, std::max(2, edge - start), height);
     show = at_edge = true;
   } else if (sidebar_mode_ == "peeking" && !sidebar_hiding_ && tolerance > 0) {
@@ -420,7 +437,7 @@ void MainWindow::PlaceHoverSensor() {
   if (!page_sensor_overlay_) return;
   const int page_x = FloatInset() + width + tolerance;
   const int page_width = window_->GetBounds().width - page_x;
-  const bool page_show = sidebar_mode_ == "peeking" && !sidebar_hiding_ && !sidebar_hold_ &&
+  const bool page_show = fullscreen_tab_.empty() && sidebar_mode_ == "peeking" && !sidebar_hiding_ && !sidebar_hold_ &&
                          !ask_open_ && !site_panel_open_ && page_width > 0;
   if (page_show) {
     const CefRect page(page_x, top, page_width, height);
@@ -518,7 +535,7 @@ void MainWindow::SpaceDeleted(const std::string& id, const std::string& replacem
 
   for (const auto& tab : tabs) {
     recency_.Forget(tab);
-    SleepPage(tab, /*force=*/true);
+    SleepPage(tab);
   }
   if (was_current) {
     ClosePeek();
@@ -541,7 +558,7 @@ void MainWindow::ReloadSpacePages(const std::string& id, const std::vector<std::
   if (destroyed_ || closing_window_) return;
   const auto selected = selected_id();
   if (std::find(tabs.begin(), tabs.end(), peek_source_) != tabs.end()) ClosePeek();
-  for (const auto& tab : tabs) SleepPage(tab, /*force=*/true);
+  for (const auto& tab : tabs) SleepPage(tab);
   if (ctx_.session.current_space_id == id && selected &&
       std::find(tabs.begin(), tabs.end(), *selected) != tabs.end()) {
     ShowPage(*selected);
@@ -872,7 +889,7 @@ void MainWindow::WatchSidebar() {
     const auto bounds=self->window_->GetBoundsInScreen();
     const auto& settings=*self->ctx_.settings;
     bool allowed=settings.sidebarHoverWhenInactive || self->window_->IsActive();
-    if(cursor && allowed && !self->window_->IsMinimized()) {
+    if(cursor && allowed && self->fullscreen_tab_.empty() && !self->window_->IsMinimized()) {
       int x=cursor->x-bounds.x,y=cursor->y-bounds.y;
       double reach=std::clamp(settings.sidebarOvershootReach,0.0,300.0);
       bool beside=y>=-1 && y<=bounds.height+1;
@@ -983,9 +1000,13 @@ bool MainWindow::CopyTabUrl(const std::string& item_id) {
     url = UrlOf(item_id);
   }
   if (!url || url->empty() || !core::AddressBoxFor(*url).can_copy) return false;
-  if (!sidebar_ || !sidebar_->page()->ready()) return false;
+  return CopyLinkText(*url);
+}
+
+bool MainWindow::CopyLinkText(const std::string& url) {
+  if (destroyed_ || closing_window_ || !sidebar_ || !sidebar_->page()->ready()) return false;
   pending_copy_ = true;
-  sidebar_->CopyText(*url);
+  sidebar_->CopyText(url);
   Toast("Link copied");
   return true;
 }
@@ -1033,6 +1054,17 @@ bool MainWindow::MoveItemToSpace(const std::string& item_id,
 }
 
 void MainWindow::SleepItem(const std::string& item_id) {
+  const core::Item* item = ctx_.store->FindItem(item_id);
+  if (!item || item->is_folder) return;
+  std::vector<std::string> tabs = {item_id};
+  if (item->IsSplit()) {
+    tabs.clear();
+    for (const core::Item& pane : item->children) tabs.push_back(pane.id);
+  }
+  ConfirmTabs(tabs, [this, item_id] { SleepItemNow(item_id); });
+}
+
+void MainWindow::SleepItemNow(const std::string& item_id) {
   const core::Item* item = ctx_.store->FindItem(item_id);
   if (!item || item->is_folder) return;
   if (item->IsSplit()) {
@@ -1113,7 +1145,7 @@ void MainWindow::SleepOtherTabs(const std::string& item_id) {
   size_t slept = 0;
   for (const std::string& cid : candidates) {
     if (protected_ids.count(cid) == 0 && TabCanSleepNow(cid)) {
-      SleepPage(cid);
+      SleepPageIfSaved(cid);
       ++slept;
     }
   }

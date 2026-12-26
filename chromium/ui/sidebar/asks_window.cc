@@ -2,19 +2,46 @@
 // which question the sidebar shows, and the rule that an answer counts only
 // for that question (an id Aureo itself made and showed), never for anything
 // a page or the card names.
-#include "ui/main_window.h"
+#include <utility>
 
+#include "core/codec.h"
 #include "platform/platform.h"
+#include "ui/main_window.h"
 
 namespace birch::ui {
 
 bool MainWindow::PageAsk(const std::string& tab_id,
                          const core::asks::Request& request) {
-  if (destroyed_ || closing_window_ || !sidebar_ || !ask_id_.empty() ||
-      !sidebar_->asks().Show(request)) {
-    return false;
+  if (destroyed_ || closing_window_ || !sidebar_) return false;
+  if (request.kind == core::asks::Kind::kDialog && selected_id() != tab_id &&
+      (request.dialog == "leave" || request.dialog == "reload")) {
+    // A tab in the background is being closed: show what is being asked about.
+    SelectTab(tab_id);
   }
+  if (!ask_id_.empty() || !sidebar_->asks().Show(request)) return false;
   ask_tab_ = tab_id;
+  ShowAskCard(request);
+  return true;
+}
+
+// The window's own question, on the same card. It replaces a page's.
+bool MainWindow::AskInWindow(core::asks::Request request, std::function<void(bool)> done) {
+  if (destroyed_ || closing_window_ || !sidebar_) return false;
+  if (engine::Page* asking = PageFor(ask_tab_)) asking->ExpireAsks();
+  if (!ask_id_.empty()) ClearAsk();
+  request.id = core::NewUuid();
+  if (!sidebar_->asks().Show(request)) return false;
+  window_ask_ = std::move(done);
+  ShowAskCard(request);
+  return true;
+}
+
+void MainWindow::ShowAskCard(const core::asks::Request& request) {
+  LeaveFullscreen();  // the card is in the sidebar
+  // A sign-in is for typing into, as the Mac's sheet is; the card's own page
+  // puts the cursor in the name field.
+  ask_signin_ = request.kind == core::asks::Kind::kSignIn;
+  if (ask_signin_) sidebar_->page()->Focus();
   ask_id_ = request.id;
   ask_open_ = true;
   PlaceHoverSensor();  // the page is the ask's to click while it shows
@@ -26,7 +53,6 @@ bool MainWindow::PageAsk(const std::string& tab_id,
     message.text = "peeking";
     SidebarAction(message);
   }
-  return true;
 }
 
 void MainWindow::PageAskEnded(const std::string& tab_id,
@@ -45,6 +71,8 @@ void MainWindow::ClearAsk() {
   ask_open_ = false;
   PlaceHoverSensor();
   UpdateSensorHide();
+  // A question of the window's own that goes unanswered is a no.
+  if (std::function<void(bool)> done = std::exchange(window_ask_, nullptr)) done(false);
 }
 
 void MainWindow::AskAnswer(const core::ui_channel::Message& m) {
@@ -54,9 +82,15 @@ void MainWindow::AskAnswer(const core::ui_channel::Message& m) {
   }
   engine::Page* page = PageFor(ask_tab_);
   const std::string id = ask_id_;
+  const bool sign_in = m.kind == core::ui_channel::Kind::kAskSignIn;
+  const std::function<void(bool)> own = std::exchange(window_ask_, nullptr);
   ClearAsk();
-  if (page) {
-    page->AnswerAsk(id, m.enabled, m.silence, m.text);
+  if (own) {
+    own(m.enabled);
+  } else if (page) {
+    if (ask_signin_) page->Focus();  // the card had the keyboard
+    ask_signin_ = false;
+    page->AnswerAsk(id, sign_in || m.enabled, m.silence, m.text, sign_in ? m.extra : std::string());
   }
 }
 

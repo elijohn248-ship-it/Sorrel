@@ -874,7 +874,7 @@
     const host = t.slice(8).split(/[/?#:]/)[0].toLowerCase().slice(0, 48);
     Birch.send("settings.search", { name: host, template: t });
   }
-  $("engine-url").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveEngine(); } });
+  $("engine-url").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveEngine(); } });
   $("engine-url").addEventListener("change", saveEngine);
 
   // Link Previews: the Mac's one menu is two settings.
@@ -898,6 +898,7 @@
     }
   }
   $("excluded-add").addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return; // the input method's key, not ours
     if (e.key === "Enter" || e.key === "," || e.key === " ") {
       e.preventDefault();
       addExcluded();
@@ -922,6 +923,7 @@
     }
   }
   $("popups-add").addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return; // the input method's key, not ours
     if (e.key === "Enter" || e.key === "," || e.key === " ") {
       e.preventDefault();
       addPopupSite();
