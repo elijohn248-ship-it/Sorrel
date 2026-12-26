@@ -159,6 +159,9 @@ void ApplyProfilePrefs(CefRefPtr<CefRequestContext> context,
       Bool(false));
   Set(context, label, "credentials_enable_service", Bool(false));
   Set(context, label, "omnibox.ai_mode_settings", Int(1));
+  // Session cookies end with the quit. On only while developer tools are open
+  // (page.cc DevToolsOpened).
+  Set(context, label, "session.restore_on_startup", Int(5));
   // Chromium's own HTTPS-Upgrades and HTTPS-First modes: Aureo's HTTPS-first
   // replaces them (engine.h ▸ navigation policy; the Mac's behaviour).
   // Chromium's version retries every plain http load over https by itself,

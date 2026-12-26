@@ -100,6 +100,8 @@ class Profile {
     if (private_) private_http_hosts_.insert(host);
   }
 
+  int devtools_open = 0;  // developer tools windows (page.cc DevToolsOpened)
+
   Profile(bool is_private, CefRefPtr<CefRequestContext> context)
       : private_(is_private), context_(context) {}
 

@@ -2789,18 +2789,45 @@ bool Page::Print() {
   return true;
 }
 namespace {
+// CEF opens developer tools as a Chrome-style window whatever style is asked
+// for. When a profile's last Chrome window closes, Chromium deletes the
+// profile's session cookies, unless it is set to continue where it left off,
+// so closing the tools signed people out of sites. The setting is on only
+// while the profile has tools open: it would also bring session cookies back
+// after a quit. (privacy.cc turns it off at every start, should a crash leave
+// it on.)
+void DevToolsOpened(Profile* profile, int change) {
+  if (!profile || !profile->context()) return;
+  profile->devtools_open += change;
+  CefRefPtr<CefValue> value = CefValue::Create();
+  value->SetInt(profile->devtools_open > 0 ? 1 : 5);  // 1: the last session; 5: a new tab
+  CefString error;
+  if (!profile->context()->SetPreference("session.restore_on_startup", value, error)) {
+    platform::Log("devtools: session cookie setting not changed: " + error.ToString());
+  }
+}
+
 // The developer tools' own browser: counted like every browser (quitting waits
 // for it) and never given the page's handlers. A link followed in the tools
 // opens as a tab.
 class DevToolsClient : public CefClient,
                        public CefLifeSpanHandler {
  public:
-  explicit DevToolsClient(std::function<void(const std::string&)> open) : open_(std::move(open)) {}
+  DevToolsClient(std::shared_ptr<Profile> profile, std::function<void(const std::string&)> open)
+      : profile_(std::move(profile)), open_(std::move(open)) {}
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
-  void OnAfterCreated(CefRefPtr<CefBrowser>) override { NoteBrowserCreated(); }
+  void OnAfterCreated(CefRefPtr<CefBrowser>) override {
+    NoteBrowserCreated();
+    DevToolsOpened(profile_.get(), 1);
+  }
   void OnBeforeClose(CefRefPtr<CefBrowser>) override {
     open_ = nullptr;
-    NoteBrowserClosed();
+    // Chromium looks at the setting once the window is gone, just after this.
+    // The browser counts as closed only then, so a quit waits for it too.
+    PostUI([profile = std::move(profile_)] {
+      DevToolsOpened(profile.get(), -1);
+      NoteBrowserClosed();
+    }, 250);
   }
   bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int, const CefString& target_url,
                      const CefString&, cef_window_open_disposition_t, bool user_gesture,
@@ -2813,6 +2840,7 @@ class DevToolsClient : public CefClient,
   }
 
  private:
+  std::shared_ptr<Profile> profile_;
   std::function<void(const std::string&)> open_;
   IMPLEMENT_REFCOUNTING(DevToolsClient);
 };
@@ -2832,7 +2860,7 @@ bool Page::ToggleDevTools() {
   CefRefPtr<Client> client = client_;
   CefWindowInfo info;
   CefString(&info.window_name) = "Developer Tools";
-  host->ShowDevTools(info, new DevToolsClient([client](const std::string& url) {
+  host->ShowDevTools(info, new DevToolsClient(profile_, [client](const std::string& url) {
                        if (client->observer()) client->observer()->OnPageWantsNewTab(url, true);
                      }),
                      CefBrowserSettings(), CefPoint());
