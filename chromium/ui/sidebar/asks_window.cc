@@ -21,13 +21,14 @@ bool MainWindow::PageAsk(const std::string& tab_id,
   if (!ask_id_.empty() || !sidebar_->asks().Show(request)) return false;
   ask_tab_ = tab_id;
   ShowAskCard(request);
-  // Return and Esc answer a page's own dialog: the page waits for it anyway.
-  // Only the page's keyboard moves (someone typing in the address box or the
-  // command bar keeps theirs), and never for the other questions, which a
-  // page could time to catch a Return meant for its text.
+  // The card takes the keyboard from the page that asks, and only from it
+  // (someone typing in the address box or the command bar keeps theirs).
+  // asks.js decides what is focused, and gives the keyboard back. A sign-in
+  // is for typing into, as the Mac's sheet is: it always takes it.
   engine::Page* page = PageFor(tab_id);
-  if (request.kind == core::asks::Kind::kDialog && page && page->HasFocus()) {
-    ask_has_keyboard_ = true;
+  if (request.kind == core::asks::Kind::kSignIn) {
+    sidebar_->page()->Focus();
+  } else if (page && page->HasFocus()) {
     sidebar_->asks().Focus();
   }
   return true;
@@ -47,10 +48,6 @@ bool MainWindow::AskInWindow(core::asks::Request request, std::function<void(boo
 
 void MainWindow::ShowAskCard(const core::asks::Request& request) {
   LeaveFullscreen();  // the card is in the sidebar
-  // A sign-in is for typing into, as the Mac's sheet is; the card's own page
-  // puts the cursor in the name field.
-  ask_signin_ = request.kind == core::asks::Kind::kSignIn;
-  if (ask_signin_) sidebar_->page()->Focus();
   ask_id_ = request.id;
   ask_open_ = true;
   PlaceHoverSensor();  // the page is the ask's to click while it shows
@@ -82,16 +79,6 @@ void MainWindow::ClearAsk() {
   UpdateSensorHide();
   // A question of the window's own that goes unanswered is a no.
   if (std::function<void(bool)> done = std::exchange(window_ask_, nullptr)) done(false);
-  if (!ask_has_keyboard_) return;
-  ask_has_keyboard_ = false;
-  // Back to the page, unless the person has moved on to something else.
-  if (destroyed_ || closing_window_ || !sidebar_ || !sidebar_->page()->HasFocus()) return;
-  if (std::optional<std::string> sel = selected_id()) {
-    if (engine::Page* page = PageFor(*sel)) {
-      NoteFocusRequest(*sel);
-      page->Focus();
-    }
-  }
 }
 
 void MainWindow::AskAnswer(const core::ui_channel::Message& m) {
@@ -107,8 +94,6 @@ void MainWindow::AskAnswer(const core::ui_channel::Message& m) {
   if (own) {
     own(m.enabled);
   } else if (page) {
-    if (ask_signin_) page->Focus();  // the card had the keyboard
-    ask_signin_ = false;
     page->AnswerAsk(id, sign_in || m.enabled, m.silence, m.text, sign_in ? m.extra : std::string());
   }
 }

@@ -643,7 +643,8 @@ std::string FindCountText(bool query_empty, int active, int total) {
 }
 
 std::string SplitStateJson(const SplitState& s) {
-  return Dump({{"stacked", s.stacked}, {"private", s.is_private}, {"background", s.background}});
+  return Dump({{"stacked", s.stacked}, {"private", s.is_private}, {"background", s.background},
+               {"value", s.value}, {"min", s.min}, {"max", s.max}});
 }
 
 namespace {

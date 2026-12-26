@@ -22,8 +22,8 @@ class AsksHost {
 
   // Shows |request|; false when another question is showing.
   bool Show(const core::asks::Request& request);
-  // Gives the card the keyboard (a page's own dialog only: the card ignores
-  // it for any other question).
+  // Gives the card the keyboard: a page's own dialog its OK or its field, any
+  // other question only the card itself.
   void Focus();
   // Removes the card if |id| is the question showing.
   void Clear(const std::string& id);

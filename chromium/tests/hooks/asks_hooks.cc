@@ -142,9 +142,24 @@ BIRCH_TEST_SCENARIO(asks) {
     Snap();
     g_first = M()->selected_id().value_or("");
   });
+  Do("the page has the keyboard", [] { SelectedPage(M())->Focus(); },
+     [] { return SelectedPage(M())->HasFocus(); }, 5000);
   EvalStep("page opens zoommtg: (no click)", M, "n1",
            Navigate("zoommtg://join/123"));
   WaitCard("card appears", M, "card1");
+  Do("the sidebar takes the keyboard from the asking page", [] {},
+     [] { return !SelectedPage(M())->HasFocus(); }, 5000);
+  // Return and Space on the card itself must not answer.
+  SidebarEvalStep("the card's name, focus and stray keys", M, "cardfocus",
+                  "(()=>{const c=document.getElementById('ask-card');"
+                  "const named=c.getAttribute('aria-labelledby').split(' ').map(i=>document.getElementById(i).textContent).join('');"
+                  "const focused=document.activeElement===c;"
+                  "for(const key of ['Enter',' '])c.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));"
+                  "return [c.getAttribute('role'),named===document.getElementById('ask-title').textContent&&named!=='',focused,!c.hidden].join('|')})()");
+  Then("the card is announced and holds the keyboard", [] {
+    Expect("asks", "alertdialog, named by its title, focused itself, stray keys ignored",
+           "alertdialog|true|true|true", Value("cardfocus"));
+  });
   Then("asked first", [] {
     const engine::EngineStats& s = engine::Stats();
     Expect("asks", "a question was raised", "1",
@@ -180,6 +195,8 @@ BIRCH_TEST_SCENARIO(asks) {
   });
   SidebarClickStep("Don't Open", M, "c1", "#ask-deny");
   WaitNoCard("card goes", M, "gone1");
+  Do("the page gets the keyboard back", [] {},
+     [] { return SelectedPage(M())->HasFocus(); }, 5000);
   Sleep(500);
   Then("refused", [] {
     Expect("asks", "card gone after the answer", "none", Value("gone1"));

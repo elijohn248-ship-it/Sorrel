@@ -210,6 +210,23 @@ void MainWindow::SplitDragged(size_t divider, const std::string& phase, double d
   }
 }
 
+bool MainWindow::FocusSplitDivider() {
+  const std::optional<std::string> sel = selected_id();
+  if (!sel || selected_split().empty() || !split_ || !split_->shown()) return false;
+  const std::vector<std::string> panes = ctx_.store->PanesOf(*sel);
+  const auto at = std::find(panes.begin(), panes.end(), *sel);
+  if (panes.size() < 2 || at == panes.end()) return false;
+  // The divider after the focused pane; the last pane has only the one before.
+  const size_t index = static_cast<size_t>(at - panes.begin());
+  return split_->FocusDivider(std::min(index, panes.size() - 2));
+}
+
+void MainWindow::SplitResizeDone() {
+  if (destroyed_ || closing_window_) return;
+  if (const std::optional<std::string> sel = selected_id()) NoteFocusRequest(*sel);
+  CancelAddress();
+}
+
 // ---- focus ---------------------------------------------------------------------------------
 
 void MainWindow::NoteFocusRequest(const std::string& item_id) {
