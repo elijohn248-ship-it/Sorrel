@@ -10,6 +10,10 @@ namespace birch::ui {
 
 bool MainWindow::PageAsk(const std::string& tab_id,
                          const core::asks::Request& request) {
+  // The card takes the keyboard only from the page that asks, never from the
+  // address box, the command bar or another pane (asks.js gives it back).
+  engine::Page* asking = PageFor(tab_id);
+  const bool page_had_focus = asking && asking->HasFocus();
   if (destroyed_ || closing_window_ || !sidebar_ || !ask_id_.empty() ||
       !sidebar_->asks().Show(request)) {
     return false;
@@ -26,6 +30,7 @@ bool MainWindow::PageAsk(const std::string& tab_id,
     message.text = "peeking";
     SidebarAction(message);
   }
+  if (page_had_focus) sidebar_->page()->Focus();
   return true;
 }
 

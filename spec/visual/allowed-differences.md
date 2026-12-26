@@ -7,6 +7,9 @@ The Mac files in this folder are the reference (`README.md`). This list is the C
 | Fonts | SF Pro (`system`) | the platform's UI font through CSS `system-ui` | No SF Pro off Apple platforms. Sizes, weights and line heights follow the Mac's. |
 | Window buttons | traffic lights in the sidebar's top row | Linux: close / minimize / maximize icons in the same place (`#window-controls`); Windows: the native frame's | Platform window controls. The sidebar toggle sits right after them and back / forward / reload at the row's end, as on the Mac. |
 | Card inset on Linux | 8 pt on every side | 4 px (`ui::kCardBorder`) on Linux; 8 on Windows | The frameless Linux window's visible border is also Chromium's 4 px edge-resize zone (2026-11-29, `cx-ui-fixes`). Owner may choose 8 instead. |
+| Secondary and faint labels | `secondaryLabelColor` / `tertiaryLabelColor` (50 / 26 %, dark 55 / 25 %) | stronger: 74 / 70 % in the sidebar (dark 80 / 78 %), 65 / 60 % on overlays | 4.5:1 text contrast on every preset theme (2026-12-26, `cx-accessibility`). |
+| "Not secure" | orange text | a filled badge | An orange readable on every space colour does not exist; the badge brings its own ground. |
+| Sidebar Actions (⋯) | no button | always shown beside the space's name | It has to be findable without a pointer. |
 | Window corners | 16 pt, with the system shadow | X11: 16 px hard-edged shape; Wayland: square | Owner decision 2026-11-30 (BUGS.md). |
 | Card line | 0.5 pt border drawn inside the card, over the page's outermost half point | the same line drawn just outside the card (native backdrop strips and corner masks, and the pinned sidebar's canvas) | A CEF browser view can't be drawn over; the line lands half a point further out. |
 | Vibrancy | `NSVisualEffectView` materials (command bar, find bar, switcher, Settings) | flat `--surface` colours, or the patched CEF's see-through overlays | No behind-window blur in CEF. |

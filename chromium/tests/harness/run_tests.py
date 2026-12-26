@@ -17,6 +17,7 @@ sandbox-disabling switches stripped), zip (the CI artifact unpacked fresh).
 """
 import argparse
 import json
+import math
 import os
 import re
 import secrets
@@ -413,6 +414,11 @@ def test_sidebar_resize():
                 if not wait_marker(proc, proc.birch_log, f"sidebarresize: width {current}", timeout=8):
                     raise ValueError(f"width {current} did not settle")
                 drag(x + current - 3, y, dx)
+            for marker, keys in (("keys", ("Right", "Right", "shift+Right")),
+                                 ("width 260", ("End",)), ("keyed 420", ("Home", "Escape"))):
+                if not wait_marker(proc, proc.birch_log, f"sidebarresize: {marker}", timeout=12):
+                    raise ValueError(f"no {marker}")
+                pointer("key", "--delay", 120, *keys)
             x, y, w, h = bounds("sidebarresize: window edge")
             drag(x + w - 2, y + h // 2, -60)
             x, y, _, h = bounds("sidebarresize: hover edge")
@@ -1267,6 +1273,107 @@ def ui_lint():
     return problems, files
 
 
+def contrast_lint():
+    """Text contrast (WCAG AA, 4.5:1) of the shared/base.css label tokens: the
+    sidebar's on every preset theme's gradient (the maths of core/theme.cc,
+    without grain), the overlays' on their surface, plain, hovered and chosen.
+    Returns (problems, checks)."""
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    css = open(os.path.join(root, "ui", "web", "shared", "base.css"), encoding="utf-8").read()
+    model = open(os.path.join(root, "core", "model.cc"), encoding="utf-8").read()
+    light_css, dark_css = css.split(":root.dark,", 1)
+
+    def token(name, dark):
+        found = re.search(rf"{name}: ([^;]+);", dark_css if dark else light_css).group(1)
+        if found.startswith("#"):
+            return [int(found[i:i + 2], 16) / 255 for i in (1, 3, 5)], 1.0
+        r, g, b, a = (float(v) for v in re.findall(r"[\d.]+", found))
+        return [r / 255, g / 255, b / 255], a
+
+    def linear(v):
+        return v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4
+
+    def encode(v):
+        v = min(1, max(0, v))
+        return 12.92 * v if v <= .0031308 else 1.055 * v ** (1 / 2.4) - .055
+
+    def over(colour, under):
+        rgb, a = colour
+        return [c * a + u * (1 - a) for c, u in zip(rgb, under)]
+
+    def ratio(a, b):
+        la, lb = (.2126 * linear(c[0]) + .7152 * linear(c[1]) + .0722 * linear(c[2]) for c in (a, b))
+        return (max(la, lb) + .05) / (min(la, lb) + .05)
+
+    def lab(c):
+        r, g, b = map(linear, c)
+        l, m, s = (x ** (1 / 3) for x in (.4122214708 * r + .5363325363 * g + .0514459929 * b,
+                                          .2119034982 * r + .6806995451 * g + .1073969566 * b,
+                                          .0883024619 * r + .2817188376 * g + .6299787005 * b))
+        return [.2104542553 * l + .7936177850 * m - .0040720468 * s,
+                1.9779984951 * l - 2.4285922050 * m + .4505937099 * s,
+                .0259040371 * l + .7827717662 * m - .8086757660 * s]
+
+    def rgb(v):
+        bright, a, b = min(1, max(0, v[0])), v[1], v[2]
+        for _ in range(25):
+            l, m, s = ((bright + p * a + q * b) ** 3 for p, q in (
+                (.3963377774, .2158037573), (-.1055613458, -.0638541728), (-.0894841775, -1.2914855480)))
+            c = [4.0767416621 * l - 3.3077115913 * m + .2309699292 * s,
+                 -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s,
+                 -.0041960863 * l - .7034186147 * m + 1.7076147010 * s]
+            if all(-.0005 <= x <= 1.0005 for x in c):
+                break
+            a, b = a * .92, b * .92
+        return [encode(x) for x in c]
+
+    def mix(p, q, t):
+        return [x + (y - x) * t for x, y in zip(p, q)]
+
+    def stops(colours, intensity, dark):
+        base, labs = lab([.12, .12, .14]) if dark else [1, 0, 0], []
+        for colour in colours:
+            v = lab([int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)])
+            chroma = math.hypot(v[1], v[2])
+            soft = .15 * math.tanh(chroma / .15) * .9 / chroma if chroma > .0001 else 1
+            v = [min(v[0], .3 + .2 * v[0]) if dark else v[0], v[1] * soft, v[2] * soft]
+            labs.append(mix(base, v, intensity))
+        if len(labs) == 1:
+            (bright, a, b), = labs
+            labs = [[min(1, bright + .025), a, b], [max(0, bright - .025), a, b]]
+        return [rgb(mix(labs[0], labs[1], .5 * f + .5 * f * f * (3 - 2 * f))) for f in (k / 15 for k in range(16))]
+
+    problems, checks = [], 0
+
+    def need(what, text, under):
+        nonlocal checks
+        checks += 1
+        got = ratio(over(text, under), under)
+        if got < 4.5:
+            problems.append(f"{what}: {got:.2f}:1")
+
+    presets = re.findall(r"t\(\{([^}]+)\}, \d+, ([\d.]+)", model.split("Theme::Presets()", 1)[1].split("return kPresets", 1)[0])
+    if len(presets) != 10:
+        problems.append(f"read {len(presets)} preset themes, not 10")
+    for number, (colours, intensity) in enumerate(presets):
+        for system_dark in (False, True):
+            ground = stops(re.findall(r"#\w{6}", colours), float(intensity), system_dark)
+            mean = sum(.2126 * c[0] + .7152 * c[1] + .0722 * c[2] for c in ground) / 16
+            dark = mean < .55  # sidebar.js applyColours
+            for name in ("--side-soft", "--side-faint"):
+                for c in ground:
+                    need(f"{name} on preset {number} {'dark' if system_dark else 'light'}", token(name, dark), c)
+    for dark in (False, True):
+        surface = token("--surface", dark)[0]
+        for name in ("--text-soft", "--text-faint"):
+            for state in (None, "--hover", "--chosen"):
+                need(f"{name} on --surface {state or ''} dark={dark}", token(name, dark),
+                     over(token(state, dark), surface) if state else surface)
+        need(f"--warning-text dark={dark}", token("--warning-text", dark), token("--warning-fill", dark)[0])
+        need(f"--set-faint dark={dark}", token("--set-faint", dark), token("--set-sidebar", dark)[0])
+    return problems, checks
+
+
 def test_motion():
     """Motion (motion_hooks.cc, cx-peek-split-library): every animated piece
     uses the shared curves and durations (computed transition and animation
@@ -1298,9 +1405,10 @@ def test_motion():
                   home=home, scratch=scratch)
     problems, files = motion_lint()
     design, design_files = ui_lint()
-    problems += design
+    contrast, contrast_checks = contrast_lint()
+    problems += design + contrast
     ev = check_lines(run) + grep(run, "motion:", 14)
-    ev.append(f"lint: {files} motion + {design_files} design UI files, {len(problems)} problems {problems[:6]}")
+    ev.append(f"lint: {files} motion + {design_files} design UI files, {contrast_checks} contrast checks, {len(problems)} problems {problems[:6]}")
     ev.append(f"screenshots: {[os.path.basename(p) for p in shots.values() if os.path.exists(p)]}")
     ev.append(f"exit={run['exit']} clean={run['clean_exit']}")
     record("motion (shared curves and durations, Reduce Motion, command bar spring, typing during animation, "

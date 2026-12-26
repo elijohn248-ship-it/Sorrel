@@ -430,6 +430,11 @@ core::SuggestInput MainWindow::BarSuggestInput(const std::string& text) {
     size_t gap = hint.find("   ");
     in.commands.push_back({c.id, id == "tab.openInFallback" ? "Open Page in " + ctx_.settings->fallbackBrowser : std::string(c.title), gap == std::string::npos ? hint : hint.substr(0, gap)});
   }
+  for (const core::CommandInfo& c : core::ChromiumCommands()) {
+    if (std::string_view(c.id) == "sidebar.resize" ? sidebar_mode_ == "pinned" : split_shown()) {
+      in.commands.push_back({c.id, c.title, std::string()});
+    }
+  }
   return in;
 }
 

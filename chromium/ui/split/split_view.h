@@ -39,6 +39,8 @@ class SplitActions {
   virtual void SplitDragged(size_t divider, const std::string& phase, double delta) = 0;
   // A divider page finished closing (the window retries closing).
   virtual void SplitPieceClosed() {}
+  // Escape or Return on a divider: the keyboard goes back to the page.
+  virtual void SplitResizeDone() {}
 };
 
 class SplitView {
@@ -73,6 +75,9 @@ class SplitView {
   // The area along the split's axis minus the gaps (what fractions share).
   int UsableLength() const;
   bool stacked() const { return stacked_; }
+
+  // Puts the keyboard on a divider (its arrow keys resize).
+  bool FocusDivider(size_t index);
 
   // The window is closing: the dividers' pages go (OnUiClosed follows).
   void BeginClose();

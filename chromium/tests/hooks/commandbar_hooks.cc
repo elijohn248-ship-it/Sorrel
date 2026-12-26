@@ -129,6 +129,15 @@ BIRCH_TEST_SCENARIO(commandbar) {
   BarEval("switcher tiles", "tiles", WaitFor("document.querySelectorAll('#tiles .tile').length>=4", kTileIds));
   BarEval("switcher selection caption", "switch-caption",
           "document.getElementById('switch-caption').textContent.endsWith('4 of 4')");
+  BarEval("switcher list for screen readers", "switch-list",
+          "(()=>{const l=document.getElementById('tiles'),o=[...l.querySelectorAll('[role=option]')];"
+          "const on=o.filter(e=>e.getAttribute('aria-selected')==='true');"
+          "return [l.getAttribute('role'),o.length===l.children.length,on.length,"
+          "on[0]&&on[0].id===l.getAttribute('aria-activedescendant'),document.activeElement===l].join('|')})()");
+  Then("the switcher is a list of choices", [] {
+    Expect("commandbar", "a focused listbox, every tile an option, one selected and active",
+           "listbox|true|1|true|true", Value("switch-list"));
+  });
   Then("the switcher shows the order; the never-opened tab is left out", [ids] {
     Expect("commandbar", "switcher mode", "switcher", M()->command_bar_mode());
     Expect("commandbar", "tiles in recently used order, background tab left out", ids->order_join,

@@ -10,6 +10,7 @@
   flex: 0 0 auto;
 }
 .ask-card[hidden] { display: none; }
+.ask-card:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
 .ask-title { display: block; font-size: var(--font-md); overflow-wrap: anywhere; }
 .ask-body { margin: 5px 0; line-height: 1.4; overflow-wrap: anywhere; }
 .ask-message {

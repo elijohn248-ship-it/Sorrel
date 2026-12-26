@@ -6,6 +6,8 @@
 // answer carries back only the question's id and the person's choice
 // (ask.answer); what it acts on (which app, which file, the dialog's
 // callback) never leaves the app.
+// The card itself takes the keyboard, never one of its buttons: a page picks
+// the moment it asks, so a key already on its way must not answer.
 "use strict";
 (() => {
   const el = (tag, className, text) => {
@@ -20,6 +22,9 @@
   card.hidden = true;
   card.setAttribute("role", "alertdialog");
   card.setAttribute("aria-live", "assertive");
+  card.setAttribute("aria-labelledby", "ask-title");
+  card.setAttribute("aria-describedby", "ask-body ask-note");
+  card.tabIndex = -1;
   const title = el("strong", "ask-title");
   title.id = "ask-title";
   const body = el("p", "ask-body");
@@ -30,6 +35,7 @@
   input.autocomplete = "off";
   input.spellcheck = false;
   input.hidden = true;
+  input.setAttribute("aria-labelledby", "ask-title ask-body");
   const silenceRow = el("label", "ask-silence");
   silenceRow.id = "ask-silence-row";
   const silence = el("input");
@@ -107,10 +113,28 @@
     silence.checked = false;
     card.hidden = false;
     BirchMotion.enter(card); // also cancels a leave still playing
+    takeFocus();
+  }
+
+  // Not while the person is typing in the sidebar (address box, a rename).
+  function takeFocus() {
+    const at = document.activeElement;
+    const typing = document.hasFocus() && at && !card.contains(at) &&
+      at.matches("input, textarea, select, [contenteditable]");
+    if (!typing) (input.hidden ? card : input).focus();
+  }
+
+  // The keyboard goes back to the page if the card had it.
+  function giveFocusBack() {
+    if (!card.contains(document.activeElement)) return;
+    const had = document.hasFocus();
+    document.activeElement.blur();
+    if (had) Birch.send("address.cancel", {});
   }
 
   function hide() {
     current = null;
+    giveFocusBack();
     if (card.hidden) return;
     BirchMotion.leave(card, () => {
       if (!current) card.hidden = true;
