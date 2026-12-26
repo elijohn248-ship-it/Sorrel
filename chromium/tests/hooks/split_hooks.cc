@@ -3,7 +3,7 @@
 // first run's state.json): split view (prompt 8 part 3, spec/split-view.md;
 // the store rules are the split-view fixture in birch_spec_tests).
 //
-//  * Ctrl+Shift+= opens the command bar to pick a tab beside the selected
+//  * Alt+= opens the command bar to pick a tab beside the selected
 //    one; picking makes ONE sidebar row holding both, both pages on screen in
 //    two cards with an 8 px gap, the picked tab focused;
 //  * focus follows the pane that takes the keyboard; the address box, Ctrl+L
@@ -95,10 +95,10 @@ BIRCH_TEST_SCENARIO(split) {
   Sleep(600);
   Then("note the rows", [st] { st->rows = Rows(M()); });
 
-  // ---- Ctrl+Shift+= picks a tab beside the current one --------------------------------------
-  Then("press Ctrl+Shift+=", [] { M()->HandleStroke("ctrl+shift+="); });
+  // ---- Alt+= picks a tab beside the current one --------------------------------------------
+  Then("press Alt+=", [] { M()->HandleStroke("alt+="); });
   Then("the bar asks for a tab", [] {
-    Expect("split", "Ctrl+Shift+= opens the command bar in pick mode", "new|yes",
+    Expect("split", "Alt+= opens the command bar in pick mode", "new|yes",
            M()->command_bar_mode() + "|" + YesNo(M()->split_pick()));
   });
   Then("pick B", [st] { M()->BarSelectTab(st->b); });

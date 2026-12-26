@@ -503,6 +503,9 @@ void UiPage::Focus() {
     client_->view_->RequestFocus();
   }
 }
+bool UiPage::HasFocus() const {
+  return client_->view_ && client_->view_->HasFocus();
+}
 void UiPage::Copy() {
   if (!client_->browser_ || client_->closed_) {
     return;

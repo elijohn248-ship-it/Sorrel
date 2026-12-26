@@ -9,8 +9,12 @@
 #include <cstdlib>
 #include <set>
 
+#include <sys/stat.h>
+
 #include "app/shell.h"
+#include "app/site_controls.h"
 #include "core/codec.h"
+#include "engine/engine.h"
 #include "core/json.h"
 #include "engine/ui_page.h"
 #include "platform/platform.h"
@@ -418,6 +422,92 @@ BIRCH_TEST_SCENARIO(commandbar) {
     (*priv)->Close();
     app::Shell::Get().ChangeSettingBool("searchSuggestions", false);
   });
+  // ---- commands the Mac has that make sense here (cx-commands) -------------------------------
+  // Each is listed in the bar (found by its title) and runs. The fallback
+  // browser is a fake script in the test profile, put first on PATH (the
+  // platform layer refuses to start anything outside the profile under test).
+  Then("a fake backup browser on PATH", [] {
+    const std::string bin = core::JoinPath(platform::ProfileDir(), "fakebin");
+    core::MakeDirectories(bin);
+    const std::string script = core::JoinPath(bin, "fakebrowser");
+    core::WriteFileAtomic(script, "#!/bin/sh\nprintf '%s' \"$1\" > \"" +
+                                      core::JoinPath(platform::ProfileDir(), "fallback.out") + "\"\n");
+    chmod(script.c_str(), 0755);
+    const char* old_path = std::getenv("PATH");
+    setenv("PATH", (bin + ":" + (old_path ? old_path : "")).c_str(), 1);
+    Check("the backup browser name is saved", app::Shell::Get().ChangeFallbackBrowser("Fakebrowser").empty());
+  });
+  struct Listed { const char* id; const char* title; };
+  static const Listed kListed[] = {
+      {"tab.openInFallback", "Open Page in Fakebrowser"}, {"tab.print", "Print Page…"}, {"window.show", "Show Main Window"},
+      {"config.open", "Open Settings Folder"}, {"cache.empty", "Empty Cache"},
+      {"blocking.toggleSite", "Turn Ad Blocking Off or On for This Site"},
+      {"extensions.manage", "Manage Extensions…"},
+#if defined(__linux__)
+      {"updates.check", "Check for Updates…"},
+#endif
+      {"data.clear", "Clear Cookies and Website Data…"},
+      {"history.clear", "Clear Browsing History…"}};
+  Then("open the bar for the listing check", [] { M()->RunCommand("tab.new"); });
+  for (const Listed& c : kListed) {
+    const std::string id = c.id, title = c.title;
+    BarEval("type " + id, "ct_" + id, Type(title));
+    BarEval("row for " + id, "cr_" + id,
+            WaitFor("[].some.call(document.querySelectorAll('#results .row .title'),function(e){return e.textContent===" +
+                        core::ui_channel::JsonQuote(title) + "})",
+                    "[].some.call(document.querySelectorAll('#results .row .title'),function(e){return e.textContent===" +
+                        core::ui_channel::JsonQuote(title) + "})?'yes':'no'"));
+    Then("listed " + id, [id] { Expect("commandbar", id + " is listed in the bar", "yes", Value("cr_" + id)); });
+  }
+  Then("close the bar", [] { M()->CloseCommandBar(false); });
+  Then("tab.openInFallback starts the backup browser with the address", [] {
+    Check("tab.openInFallback runs", M()->RunCommand("tab.openInFallback"));
+  });
+  Do("the fake browser received the address", [] {}, [] {
+    std::string got;
+    return core::ReadFileUtf8Path(core::JoinPath(platform::ProfileDir(), "fallback.out"), &got) &&
+           got == SelectedPage(M())->committed_url();
+  });
+  Then("a browser that is not installed", [] {
+    Check("the name is saved", app::Shell::Get().ChangeFallbackBrowser("Nonexistent Browser").empty());
+    Check("tab.openInFallback refuses", !M()->RunCommand("tab.openInFallback"));
+    Expect("commandbar", "the toast names the browser", "Nonexistent Browser isn\u2019t installed", M()->last_toast());
+  });
+  Then("tab.print asks Chromium to print the page", [] {
+    const int before = engine::PrintRequestsForTest();
+    Check("tab.print runs", M()->RunCommand("tab.print"));
+    Expect("commandbar", "one print request recorded", std::to_string(before + 1),
+           std::to_string(engine::PrintRequestsForTest()));
+  });
+  Then("window.show and config.open", [] {
+    Check("window.show runs", M()->RunCommand("window.show"));
+    Check("config.open runs", M()->RunCommand("config.open") && M()->last_action() == "folder");
+  });
+  Then("cache.empty", [] { Check("cache.empty runs", M()->RunCommand("cache.empty")); });
+  Do("cache.empty reports", [] {}, [] { return M()->last_toast() == "Cache emptied"; });
+  Then("blocking.toggleSite switches the site off and on", [] {
+    const std::string url = SelectedPage(M())->committed_url();
+    Check("the site starts with blocking on", !app::site_controls::IsOff(url, false));
+    Check("blocking.toggleSite runs", M()->RunCommand("blocking.toggleSite"));
+    Check("the site is off", app::site_controls::IsOff(url, false));
+    Check("the toast says off", M()->last_toast().find("Ad blocking is off for ") == 0);
+    Check("blocking.toggleSite runs again", M()->RunCommand("blocking.toggleSite"));
+    Check("the site is on again", !app::site_controls::IsOff(url, false));
+    Check("the toast says on", M()->last_toast().find("Ad blocking is on for ") == 0);
+  });
+  Then("extensions.manage opens Settings", [] {
+    Check("extensions.manage runs", M()->RunCommand("extensions.manage") && M()->settings_open());
+  });
+#if defined(__linux__)
+  Then("updates.check opens Settings", [] {
+    Check("updates.check runs", M()->RunCommand("updates.check") && M()->settings_open());
+  });
+#endif
+  Then("data.clear and history.clear", [] {
+    Check("data.clear runs", M()->RunCommand("data.clear"));
+    Check("history.clear runs", M()->RunCommand("history.clear"));
+  });
+
   Then("hold for the owner", [] { platform::Log("commandbar: hold"); });
 }
 

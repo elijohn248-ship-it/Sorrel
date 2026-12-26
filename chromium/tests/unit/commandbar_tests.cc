@@ -1,5 +1,6 @@
 // The command bar's engine-free parts: the Windows/Linux shortcut table,
-// chords, suggestions and the JSON the page receives (no CEF).
+// chords, suggestions and the JSON the page receives, and the names downloads
+// are saved under (no CEF).
 //   birch_commandbar_tests   -> "commandbar: <what> expected=… got=… -> PASS|FAIL"
 #include <cstdio>
 #include <set>
@@ -7,7 +8,9 @@
 
 #include "core/bangs.h"
 #include "core/commands.h"
+#include "core/file_name.h"
 #include "core/keybindings.h"
+#include "core/settings_edit.h"
 #include "core/suggest.h"
 #include "core/ui_channel.h"
 
@@ -55,6 +58,12 @@ int main() {
           kb.CommandOnStroke("ctrl+shift+tab").value_or("-"));
     Check("Ctrl+1 is the first favorite or pinned tab", "tab.select.1", kb.CommandOnStroke("ctrl+1").value_or("-"));
     Check("Alt+1 is the first space", "space.1", kb.CommandOnStroke("alt+1").value_or("-"));
+    for (const char* stroke : {"ctrl+=", "ctrl++", "ctrl+shift+="}) {
+      Check(std::string(stroke) + " zooms in", "view.zoomIn", kb.CommandOnStroke(stroke).value_or("-"));
+    }
+    Check("Split View keeps its own stroke", "Alt+=", kb.DisplayAll("split.add", StrokeStyle::kPc));
+    Check("the plus key's stroke can be recorded in Settings", "yes",
+          birch::core::settings_edit::ValidStrokeForm("ctrl++") ? "yes" : "no");
     Check("Windows/Super is never used by a default", "0", N([&] {
             size_t n = 0;
             for (const auto& d : Keybindings::PcDefaults()) n += d.first.find("cmd") != std::string::npos;
@@ -181,6 +190,40 @@ int main() {
     int bang_sugs = 0;
     for (const auto& x : sr) if (x.subtitle == "Suggestion") ++bang_sugs;
     Check("bang input shows no search suggestions", "0", N(bang_sugs));
+  }
+
+  // ---- file names of downloads (core/file_name) -------------------------------------
+  {
+    using birch::core::FileNameType;
+    using birch::core::SafeFileName;
+    using birch::core::ShortenFileName;
+    Check("a file's type", ".pdf", FileNameType("report.pdf"));
+    Check("a compressed tar's type is both parts", ".TAR.gz", FileNameType("a.b.TAR.gz"));
+    Check("no type", "|||", FileNameType("README") + "|" + FileNameType(".bashrc") + "|" +
+          FileNameType("end.") + "|" + FileNameType("Mr. Smith goes to town"));
+    Check("a short name is left alone", "report (1).tar.gz", SafeFileName("report (1).tar.gz"));
+    Check("a path can't get through", "_.._.._etc_passwd", SafeFileName("/../../etc/passwd"));
+    Check("a hidden file gets a name", "download.bashrc", SafeFileName(".bashrc"));
+    // U+202E, U+2066, U+200F and U+061C turn text round; U+0085 is a control.
+    Check("characters that disguise a type are dropped", "photogpj.exe",
+          SafeFileName("photo\xE2\x80\xAE" "gpj\xE2\x81\xA6\xE2\x80\x8F\xD8\x9C\xC2\x85.exe"));
+    Check("other scripts stay", "r\xC3\xA9sum\xC3\xA9 \xE6\x97\xA5.pdf",
+          SafeFileName("r\xC3\xA9sum\xC3\xA9 \xE6\x97\xA5.pdf"));
+    Check("a device name gets a prefix", "_CON.txt", SafeFileName("CON.txt"));
+    const std::string n(300, 'n');
+    Check("a long name keeps .pdf", std::string(196, 'n') + ".pdf", SafeFileName(n + ".pdf"));
+    Check("a long name keeps .tar.gz", std::string(193, 'n') + ".tar.gz", SafeFileName(n + ".tar.gz"));
+    Check("a long name without a type is cut", std::string(200, 'n'), SafeFileName(n));
+    Check("a long last part is no type", N(200), N(SafeFileName("a." + n).size()));
+    Check("the end that says what a program is stays", ".exe",
+          FileNameType(SafeFileName("invoice.pdf" + std::string(300, ' ') + ".exe")));
+    Check("shortening never makes a hidden file", "download.pdf", SafeFileName(std::string(300, ' ') + ".pdf"));
+    std::string snow;
+    for (int i = 0; i < 100; ++i) snow += "\xE2\x98\x83";  // 3 bytes each
+    std::string kept;
+    for (int i = 0; i < 65; ++i) kept += "\xE2\x98\x83";
+    Check("never cut inside a character", kept + ".pdf", SafeFileName(snow + ".pdf"));
+    Check("a type longer than the room gives way", "ab", ShortenFileName("abcdef.pdf", 2));
   }
 
   std::printf("commandbar: summary checks=%d failed=%d\n", g_checks, g_failed);

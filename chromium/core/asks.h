@@ -27,7 +27,7 @@ struct Request {
   Kind kind = Kind::kOpenApp;
   std::string site;         // the page's real host (punycode), "" if none
   std::string scheme;       // kOpenApp: "zoommtg"
-  std::string file_name;    // kDownload: the suggested name, shortened
+  std::string file_name;    // kDownload: the name it is saved as, shortened
   std::string dialog;       // kDialog: "alert", "confirm" or "prompt"
   std::string message;      // kDialog: the page's text (shown as text only)
   std::string default_text; // kDialog prompt: the field's starting text

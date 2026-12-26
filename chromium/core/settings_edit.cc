@@ -115,7 +115,7 @@ bool ParseStrokeForm(const std::string& stroke, StrokeForm* out) {
   static const std::set<std::string> named = {"tab", "enter", "escape", "space", "delete", "left",
                                               "right", "up", "down", "pageup", "pagedown", "home",
                                               "end", ",", "-", ".", "=", "[", "]", "\\", ";", "'",
-                                              "/", "`"};
+                                              "/", "`", "+"};
   if (key.size() >= 2 && key.size() <= 3 && key[0] == 'f' && key[1] >= '0' && key[1] <= '9') {
     const int n = std::atoi(key.c_str() + 1);
     out->function_key = n >= 1 && n <= 12;
@@ -187,6 +187,10 @@ bool ValidSearchName(const std::string& name) {
   size_t first = name.find_first_not_of(' ');
   return !name.empty() && name.size() <= kMaxSearchNameBytes && first != std::string::npos &&
          Printable(name);
+}
+
+bool ValidBrowserName(const std::string& name) {
+  return ValidSearchName(name) && name.find_first_of("/\\:\"<>|*?") == std::string::npos;
 }
 
 bool ValidSearchTemplate(const std::string& tmpl, std::string* why) {
@@ -291,6 +295,7 @@ std::string SettingsStateJson(const SettingsView& v) {
   for (const NumberSetting& n : kNumbers) values[n.name] = v.settings.*(n.member);
   values["searchEngineName"] = v.settings.searchEngineName;
   values["searchEngineURL"] = v.settings.searchEngineURL;
+  values["fallbackBrowser"] = v.settings.fallbackBrowser;
   Json blocked = Json::array();
   for (const std::string& site : v.settings.blockingDisabledSites) blocked.push_back(site);
   Json colors = Json::array();

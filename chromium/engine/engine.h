@@ -56,6 +56,8 @@ void SetLinkHandler(std::function<void(const std::vector<std::string>&)> handler
 
 // Browsers still alive (pages not yet torn down), for shutdown.
 int LiveBrowserCount();
+// Test runs: how many Page::Print requests were made (none opens a dialog).
+int PrintRequestsForTest();
 // Called (UI thread) each time a browser finishes closing.
 void SetBrowserClosedListener(std::function<void()> listener);
 
@@ -225,6 +227,10 @@ class Page {
   void Forward();
   void Reload(bool ignore_cache = false);
   void Stop();
+  // tab.print: Chromium's own print dialog for this page (CefBrowserHost::Print).
+  // Test runs record the request instead of opening a dialog. False when the
+  // page has no browser yet.
+  bool Print();
   void Focus();
   // The page's view has the keyboard (tests; the window decides focus).
   bool HasFocus() const;
@@ -249,6 +255,13 @@ class Page {
   // nothing returned to the app), as the Mac's TabMedia.
   void ToggleMediaPlayback();
   void SeekMedia(bool forward);
+  // Picture in Picture (the Mac's video.pictureInPicture): close the PiP
+  // window if this tab's video is in one; else open one for its best video
+  // (playing first, then the largest; same-origin frames too). Needs user
+  // activation, so one fixed, argument-free script runs in the main frame
+  // as if the person had clicked (Runtime.evaluate, userGesture); no page value
+  // is put into it. |done(false)| when the page has no video it can use.
+  void TogglePictureInPicture(std::function<void(bool opened_or_closed)> done);
   bool HasBrowser() const;
   const std::string& committed_url() const;
   // What the address box shows: committed_url(), except while Aureo's "not
