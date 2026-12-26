@@ -28,6 +28,7 @@
 #include "core/asks.h"
 #include "core/codec.h"
 #include "core/extension_id.h"
+#include "core/file_name.h"
 #include "core/https_first.h"
 #include "engine/cef/internal.h"
 #include "engine/engine.h"
@@ -1708,8 +1709,10 @@ class Page::Client : public CefClient,
     }
     PendingAsk ask;
     ask.request.kind = core::asks::Kind::kDownload;
-    ask.request.file_name =
-        core::asks::Shorten(suggested_name.ToString(), 120);
+    // The name the file will be saved under, so what is agreed to is what
+    // arrives: its type shows, and nothing can disguise it.
+    ask.request.file_name = core::ShortenFileName(
+        core::SafeFileName(suggested_name.ToString()), 120);
     ask.download_id = item->GetId();
     ask.download_name = suggested_name.ToString();
     ask.download_cb = callback;

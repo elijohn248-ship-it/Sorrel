@@ -6,8 +6,6 @@
 // answer carries back only the question's id and the person's choice
 // (ask.answer); what it acts on (which app, which file, the dialog's
 // callback) never leaves the app.
-// The card itself takes the keyboard, never one of its buttons: a page picks
-// the moment it asks, so a key already on its way must not answer.
 "use strict";
 (() => {
   const el = (tag, className, text) => {
@@ -113,19 +111,14 @@
     silence.checked = false;
     card.hidden = false;
     BirchMotion.enter(card); // also cancels a leave still playing
-    takeFocus();
+    // The sidebar already has the keyboard (its Reload was just clicked):
+    // the card takes it from there, unless a name or address is being typed.
+    if (document.hasFocus() && !document.activeElement?.matches("input, textarea")) takeKeyboard();
   }
 
-  // Not while the person is typing in the sidebar (address box, a rename).
-  function takeFocus() {
-    const at = document.activeElement;
-    const typing = document.hasFocus() && at && !card.contains(at) &&
-      at.matches("input, textarea, select, [contenteditable]");
-    if (!typing) (input.hidden ? card : input).focus();
-  }
-
-  // The keyboard goes back to the page if the card had it.
-  function giveFocusBack() {
+  // The keyboard goes back to the page if the card had it (not if the person
+  // has moved on, say to the address box).
+  function giveKeyboardBack() {
     if (!card.contains(document.activeElement)) return;
     const had = document.hasFocus();
     document.activeElement.blur();
@@ -134,7 +127,7 @@
 
   function hide() {
     current = null;
-    giveFocusBack();
+    giveKeyboardBack();
     if (card.hidden) return;
     BirchMotion.leave(card, () => {
       if (!current) card.hidden = true;
@@ -151,11 +144,30 @@
     hide();
   }
 
+  // Return and Esc answer a page's own dialog, so the card takes the keyboard
+  // for one: the field of a prompt, otherwise OK. For the other questions
+  // (another app, a download, the camera...) the card itself is focused, so a
+  // screen reader announces it, and never a button: a page could time one to
+  // catch a Return meant for its text. Tab goes on to the buttons.
+  function takeKeyboard() {
+    if (!current) return;
+    if (current.kind !== "dialog") {
+      card.focus({ preventScroll: true });
+    } else if (input.hidden) {
+      allow.focus({ preventScroll: true });
+    } else {
+      input.focus({ preventScroll: true });
+      input.select();
+    }
+  }
+
   allow.addEventListener("click", () => answer(true));
   deny.addEventListener("click", () => answer(false));
   card.addEventListener("keydown", (event) => {
     if (event.isComposing) return;
-    if (event.key === "Enter" && event.target === input) {
+    if (event.key === "Enter" && event.repeat) {
+      event.preventDefault(); // a Return still held from the page is no answer
+    } else if (event.key === "Enter" && (event.target === input || event.target === silence)) {
       event.preventDefault();
       answer(true);
     } else if (event.key === "Escape") {
@@ -166,5 +178,6 @@
 
   Birch.on("asks.show", show);
   Birch.on("asks.clear", hide);
+  Birch.on("asks.focus", takeKeyboard);
   document.getElementById("tabs").after(card);
 })();

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the Chromium edition from a clean `main` checkout and installs it for
-# the current user as the everyday Birch app (Linux, x86_64). No root, no
+# the current user as the everyday Aureo app (Linux, x86_64). No root, no
 # system changes, no updater. It is listed as able to open web links, but
 # becomes the default browser only if you choose it (Settings or the system).
 #
@@ -11,7 +11,7 @@
 # Installs:      ~/.local/opt/birch            the app (previous one kept as birch.old)
 #                ~/.local/bin/birch            launcher (clears every BIRCH_* test variable)
 #                ~/.local/share/applications/birch.desktop, hicolor icon
-# Profile:       ~/.local/share/birch (Birch's normal profile; never touched here).
+# Profile:       ~/.local/share/birch (Aureo's normal profile; never touched here).
 #
 # Chromium's sandbox needs unprivileged user namespaces. Zorin allows them
 # (kernel.apparmor_restrict_unprivileged_userns = 0); stock Ubuntu does not, and
@@ -78,7 +78,7 @@ if [ "$skip_tests" = 0 ]; then
   check import "$rel/birch_import_tests" chromium/tests/fixtures/import
 fi
 
-# Stage a fresh copy beside the live one, then swap folders. A Birch that is
+# Stage a fresh copy beside the live one, then swap folders. An Aureo that is
 # already running keeps working from birch.old until it quits.
 stage=$prefix/birch.new.$$
 trap 'rm -rf "$stage"' EXIT
@@ -103,7 +103,7 @@ trap - EXIT
 
 cat >"$bin/birch.new.$$" <<EOF
 #!/bin/sh
-# Birch (Chromium edition), everyday profile ~/.local/share/birch.
+# Aureo (Chromium edition), everyday profile ~/.local/share/birch.
 # Written by chromium/tools/install_local_linux.sh. Test variables are cleared
 # so the daily app never runs as a test (BIRCH_HOME would swap the profile).
 for v in \$(env | sed -n 's/^\(BIRCH_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "\$v"; done

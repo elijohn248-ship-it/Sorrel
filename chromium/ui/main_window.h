@@ -255,7 +255,7 @@ class MainWindow : public CefWindowDelegate,
   // (with a toast saying why) when refused.
   bool MakeSplitOf(const std::string& base, const std::string& other,
                    bool other_first = false, std::optional<bool> stacked = std::nullopt);
-  // Ctrl+Shift+=: the command bar picks a tab (or an address) to open beside
+  // Alt+=: the command bar picks a tab (or an address) to open beside
   // the selected tab.
   void OpenSplitPick();
   void SplitBesideNewTab(const std::string& url);
@@ -546,6 +546,8 @@ class MainWindow : public CefWindowDelegate,
   void ShowPage(const std::string& item_id);
   // Split view (ui/split/split_window.cc).
   void EnsurePage(const std::string& item_id);
+  // Starts a tab's page without showing it (a link opened in the background).
+  void LoadInBackground(const std::string& item_id);
   void LayoutPanes();
   void NoteFocusRequest(const std::string& item_id);
   void RetirePage(const std::string& item_id);

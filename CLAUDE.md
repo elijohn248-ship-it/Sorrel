@@ -41,8 +41,8 @@ its width in its own in-memory Store. The floating and hidden sidebar have no re
 Accessibility (`cx-accessibility`): `--text-soft` / `--text-faint` hold 4.5:1 on the overlay surfaces; the sidebar
 replaces them with `--side-soft` / `--side-faint`, which hold it on every preset theme, and a warning on a space's
 colour carries its own fill (`--warning-fill`). `contrast_lint` (harness group `motion`) checks them. The question card
-takes the keyboard only from the page that asks, and focuses itself, never a button, so a key already on its way
-cannot answer; closing gives the keyboard back (`address.cancel`). The resize separators take arrow keys (10 px, Shift
+takes the keyboard only from the page that asks. A page's own dialog focuses OK (or its field); every other question
+focuses the card itself, never a button, so a key already on its way cannot answer; closing gives the keyboard back (`address.cancel`). The resize separators take arrow keys (10 px, Shift
 50), Home and End, sent as whole `split.drag` drags; Escape or Return goes back to the page. The command bar's
 `sidebar.resize` and `split.resize` put the keyboard there: they live in `core::ChromiumCommands`, not in the shared
 command list, which must equal the spec's fixture.
