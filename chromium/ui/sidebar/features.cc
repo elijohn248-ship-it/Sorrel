@@ -599,9 +599,13 @@ void MainWindow::SelectSpace(const std::string& id) {
   for (auto& kv : pages_) if (auto view = kv.second.page->view()) view->SetVisible(false);
   if (auto sel = selected_id()) {
     const auto* owner=ctx_.store->SpaceOf(*sel);
-    if(ctx_.store->IsFavorite(*sel) || (owner && owner->id==id)) SelectTab(*sel);
+    // A tab on screen in another window stays there: this one shows nothing,
+    // as on the Mac, rather than bring that window forward.
+    if ((ctx_.store->IsFavorite(*sel) || (owner && owner->id==id)) &&
+        !ctx_.host->TabShownElsewhere(this, *sel)) SelectTab(*sel);
     else ctx_.session.SetSelected(id,std::nullopt);
   }
+  if (!selected_id()) LayoutPanes();
   ctx_.host->StoreChanged(this); Refresh();
 }
 void MainWindow::SpaceDeleted(const std::string& id, const std::string& replacement,
@@ -829,7 +833,8 @@ void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
       if (ctx_.store->ResetToPinnedUrl(m.id)) {
         const core::Item* it = ctx_.store->FindItem(m.id);
         if (it && it->url) {
-          if (engine::Page* p = PageFor(m.id)) {
+          MainWindow* other = OnlyElsewhere({m.id});
+          if (engine::Page* p = (other ? other : this)->PageFor(m.id)) {
             p->Load(core::bundled_page::Current(*it->url));
           }
         }
@@ -863,6 +868,8 @@ void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
     MaintainTabs(true,false);
   } else if (m.action == "tabs.sleepNow") {
     MaintainTabs(false,true);
+  } else if (m.action == "tabs.clearToday") {
+    ClearToday();
   } else if (m.action == "sidebar.hold") {
     // Bit 1: a dialog or drag holds the sidebar out. Bit 2: the pointer is
     // over the sidebar page (Wayland's only report of it; X11 and Windows
@@ -1159,6 +1166,10 @@ void MainWindow::SleepItem(const std::string& item_id) {
 void MainWindow::SleepItemNow(const std::string& item_id) {
   const core::Item* item = ctx_.store->FindItem(item_id);
   if (!item || item->is_folder) return;
+  if (MainWindow* other = OnlyElsewhere(ctx_.store->PanesOf(item_id))) {
+    other->SleepItemNow(item_id);
+    return;
+  }
   if (item->IsSplit()) {
     if (!ctx_.store->IsPinned(item_id)) return;
     std::set<std::string> gone;
@@ -1172,6 +1183,7 @@ void MainWindow::SleepItemNow(const std::string& item_id) {
     for (const std::string& pid : panes) {
       ctx_.store->ResetToPinnedUrl(pid);
       SleepPage(pid);
+      if (MainWindow* other = OnlyElsewhere({pid})) other->SleepPage(pid);
     }
     if (was_selected) {
       const auto has_page = [this](const std::string& id) {

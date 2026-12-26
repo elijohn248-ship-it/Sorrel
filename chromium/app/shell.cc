@@ -63,6 +63,16 @@ void Shell::Load(const std::string& profile_dir) {
   zoom_ = std::make_unique<core::ZoomStore>(core::JoinPath(profile_dir_, "zoom.json"));
   zoom_->Load();
   engine::SetZoomStore(zoom_.get());
+  site_origins_ = std::make_unique<core::SiteOrigins>(core::JoinPath(profile_dir_, "site-origins.json"));
+  site_origins_->Load();
+  engine::SetSiteOrigins(site_origins_.get());
+  SetLoginProfiles([this] {
+    std::vector<std::string> ids;
+    for (const auto& space : store_->state().spaces) {
+      if (space.profile_id) ids.push_back(*space.profile_id);
+    }
+    return ids;
+  });
   SetIconClearer([this](int64_t since, const std::string& site_key) -> size_t {
     // Forget This Site also forgets the site's own zoom (the Mac's ZoomStore.forget).
     if (!site_key.empty() && zoom_ && zoom_->Forget(site_key) > 0) {
@@ -520,22 +530,25 @@ std::set<std::string> Shell::ProtectedTabs(bool archive) const {
   }
   return ids;
 }
-bool Shell::FocusExistingTab(ui::MainWindow* source,const std::string& id) {
-  if (source->is_private()) return false;
-  for (const auto& window: windows_) if (window.get()!=source && !window->is_private() &&
-      !window->destroyed() && window->VisibleTabs().count(id)) {
-    window->Activate(); return true;
-  }
-  return false;
-}
-bool Shell::TabShownElsewhere(ui::MainWindow* window, const std::string& id) const {
+ui::MainWindow* Shell::OtherWindowWithPage(ui::MainWindow* window, const std::string& id) const {
+  if (window->is_private()) return nullptr;
   for (const auto& other : windows_) {
-    if (other.get() != window && !other->is_private() && !other->destroyed() &&
-        other->VisibleTabs().count(id)) {
-      return true;
+    if (other.get() != window && !other->is_private() && !other->closing() && other->PageFor(id)) {
+      return other.get();
     }
   }
-  return false;
+  return nullptr;
+}
+// A window shows a tab only while it has the tab's page: one that merely has
+// it selected (its page moved on, or is still to come) shows nothing.
+bool Shell::TabShownElsewhere(ui::MainWindow* window, const std::string& id) const {
+  ui::MainWindow* other = OtherWindowWithPage(window, id);
+  return other && other->VisibleTabs().count(id);
+}
+bool Shell::FocusExistingTab(ui::MainWindow* source,const std::string& id) {
+  if (!TabShownElsewhere(source, id)) return false;
+  OtherWindowWithPage(source, id)->Activate();
+  return true;
 }
 bool Shell::HasLiveTab(const std::string& id) const {
   for (const auto& window: windows_) if (window->PageFor(id)) return true;
@@ -555,6 +568,8 @@ void Shell::RetireLogins(const std::optional<std::string>& profile_id) {
     if (space.profile_id == profile_id) return;
   }
   core::RetireLogins(profile_dir_, *profile_id);
+  std::string id;
+  if (site_origins_ && core::ParseUuid(*profile_id, &id)) site_origins_->RemoveContext(id);
 }
 
 void Shell::DeleteSpace(ui::MainWindow* origin, const std::string& id) {
@@ -648,7 +663,12 @@ void Shell::OpenLinks(const std::vector<std::string>& links) {
     if (settings_.externalLinksOpenInMiniWindow) {
       OpenMini(*valid);
     } else {
-      ui::MainWindow* w = main_window();
+      // The window used last, not the one opened first.
+      ui::MainWindow* w = nullptr;
+      for (const auto& window : windows_) {
+        if (window->is_private() || window->closing()) continue;
+        if (!w || window->last_activated() > w->last_activated()) w = window.get();
+      }
       if (!w) w = OpenNormal();
       if (w) {
         w->NewTab(*valid, true);

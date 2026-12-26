@@ -12,6 +12,7 @@
 #include "core/favicon_store.h"
 #include "core/memory_pressure.h"
 #include "core/settings.h"
+#include "core/site_origins.h"
 #include "core/store.h"
 #include "ui/main_window.h"
 #include "ui/mini/mini_window.h"
@@ -105,6 +106,7 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   std::string MiniDestination(const std::string& text) const override;
   std::set<std::string> ProtectedTabs(bool archive = true) const override;
   bool FocusExistingTab(ui::MainWindow* source,const std::string& id) override;
+  ui::MainWindow* OtherWindowWithPage(ui::MainWindow* window, const std::string& id) const override;
   void EvictTab(const std::string& id) override;
   void DeleteSpace(ui::MainWindow* origin, const std::string& id) override;
   void RetireLogins(const std::optional<std::string>& profile_id);
@@ -149,6 +151,7 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   // Site icons for normal windows (never private ones).
   std::unique_ptr<core::FaviconStore> favicons_;
   std::unique_ptr<core::ZoomStore> zoom_;  // zoom.json: per-site zoom
+  std::unique_ptr<core::SiteOrigins> site_origins_;  // site-origins.json, for clearing site data
   // Private windows each have their own store, never saved.
   std::vector<std::unique_ptr<core::Store>> private_stores_;
   std::vector<CefRefPtr<ui::MainWindow>> windows_;

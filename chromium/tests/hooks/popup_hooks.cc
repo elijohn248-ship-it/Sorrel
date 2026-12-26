@@ -314,6 +314,9 @@ BIRCH_TEST_SCENARIO(popup) {
   Then("allow nothing for the clear check", [] {});
   SidebarClickStep("block pop-ups again (open the panel)", M, "sb2", "#site-button");
   SidebarClickStep("block pop-ups again (switch)", M, "sb3", "#sp-switch");
+  // The allowed pop-up's tab holds the name "x", so the next window.open would load in it.
+  EvalStep("the page closes the tab it opened", M, "cl5", "(window.ref.close(),'asked')", /*gesture=*/false);
+  Do("that tab is gone", [] {}, [pr] { return Tabs(M()) == pr->tabs; }, 10000);
   EvalStep("a blocked pop-up before navigating", M, "pn5", "openFeatured('?stay=1&e=1')", /*gesture=*/false);
   Do("it is held", [] {}, [] { return SelectedPage(M()) && SelectedPage(M())->blocked_popup_count() == 1; }, 10000);
   LoadStep("navigate away", M, rp + "/popup-opener.html?cleared=1",

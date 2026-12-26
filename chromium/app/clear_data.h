@@ -44,6 +44,9 @@ void SetHistoryClearer(ListClearer clearer);
 void SetDownloadsClearer(ListClearer clearer);
 // Site icons (core::FaviconStore): cleared with the cache and by Forget This Site.
 void SetIconClearer(ListClearer clearer);
+// The separate-login spaces' profile UUIDs: their storage is cleared and listed
+// as well, whether or not a tab of theirs is open.
+void SetLoginProfiles(std::function<std::vector<std::string>()> list);
 
 // UI thread; |done| runs on the UI thread. |now_seconds| lets tests pin the
 // clock (0 = the real time).

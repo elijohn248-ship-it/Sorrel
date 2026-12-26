@@ -70,6 +70,18 @@ class PeekHost::PageWatcher : public engine::PageObserver {
       host_->actions_->PeekNewTab(url, foreground);
     }
   }
+  NewPage OnPageWantsPage(const std::string& url, bool foreground, bool, bool) override {
+    if (!host_->page_ || host_->page_->watcher.get() != this) return NewPage::kNone;
+    return host_->actions_->PeekWantsPage(url, foreground);
+  }
+  void OnPageOpened(std::unique_ptr<engine::Page> page, const std::string& url,
+                    NewPage as) override {
+    host_->actions_->PeekPageOpened(std::move(page), url, as);
+  }
+  bool OnPageClosesItself() override {
+    host_->PageEnds(this);
+    return true;
+  }
 
  private:
   PeekHost* host_;
@@ -284,7 +296,8 @@ void PeekHost::SetShown(bool shown, bool immediately) {
 
 void PeekHost::Open(CefRefPtr<CefWindow> window,
                     std::shared_ptr<engine::Profile> profile,
-                    const std::string& url, const PeekLook& look) {
+                    const std::string& url, const PeekLook& look,
+                    std::unique_ptr<engine::Page> page) {
   if (!card_) Build(window);
   if (page_) {
     // A new preview replaces the old one.
@@ -296,7 +309,12 @@ void PeekHost::Open(CefRefPtr<CefWindow> window,
   look_ = look;
   auto slot = std::make_unique<Slot>();
   slot->watcher = std::make_unique<PageWatcher>(this, url);
-  slot->page = engine::Page::Create(std::move(profile), url, slot->watcher.get());
+  if (page) {
+    slot->page = std::move(page);
+    slot->page->SetObserver(slot->watcher.get());
+  } else {
+    slot->page = engine::Page::Create(std::move(profile), url, slot->watcher.get());
+  }
   card_->AddChildViewAt(slot->page->view(), 0);  // under the rail (LayChildren)
   page_ = std::move(slot);
   const bool was_shown = shown_ && !tween_.running();
@@ -372,6 +390,12 @@ void PeekHost::FlushPending() {
   std::vector<std::pair<std::string, std::string>> list;
   list.swap(pending_);
   for (const auto& p : list) strip_->Send(p.first, p.second);
+}
+
+void PeekHost::PageEnds(PageWatcher* watcher) {
+  PostDelayed([this, watcher, alive = alive_] {
+    if (*alive && page_ && page_->watcher.get() == watcher) actions_->PeekEnded();
+  }, 0);
 }
 
 void PeekHost::SlotClosed(PageWatcher* watcher) {

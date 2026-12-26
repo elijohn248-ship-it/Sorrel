@@ -399,6 +399,10 @@ void MainWindow::CloseAndUnpinItem(const std::string& item_id) {
 
 void MainWindow::CloseAndUnpinNow(const std::string& item_id) {
   const std::vector<std::string> gone = ctx_.store->PanesOf(item_id);
+  if (MainWindow* other = OnlyElsewhere(gone)) {
+    other->CloseAndUnpinNow(item_id);
+    return;
+  }
   const auto has_page = [this](const std::string& id) { return pages_.count(id) > 0; };
   const core::Store::SplitOutcome outcome =
       ctx_.store->CloseAndUnpin(ctx_.session, item_id, has_page);
@@ -409,6 +413,7 @@ void MainWindow::CloseAndUnpinNow(const std::string& item_id) {
     recency_.Forget(id);
     if (peek_source_ == id) ClosePeek();
     RetirePage(id);
+    if (MainWindow* other = OnlyElsewhere({id})) other->SleepPage(id);
   }
   if (outcome.select) {
     SelectTab(*outcome.select);

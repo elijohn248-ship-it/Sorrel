@@ -241,8 +241,8 @@ void CommandBarHost::OnUiMessage(const uc::Message& m) {
 
 void CommandBarHost::OnUiCrashed() {
   platform::Log("commandbar: page ended; reloading");
+  actions_->BarCancelled();  // while it still counts as open: this hides its overlay
   mode_ = Mode::kHidden;
-  actions_->BarCancelled();
 }
 
 }  // namespace birch::ui

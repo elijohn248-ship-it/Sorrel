@@ -468,16 +468,10 @@
     return result;
   }
 
-  // Clear: close every unpinned tab in this space (the Mac's clearToday), one
-  // tab.close each, the same message as a row's close button.
+  // Clear: close every unpinned tab in this space (the Mac's clearToday). One
+  // message: the app lists the tabs and asks about unsaved ones in turn.
   function clearToday() {
-    let today = false;
-    for (const row of state?.rows || []) {
-      if (row.kind === "separator") today = true;
-      if (today && (row.kind === "today" || row.kind === "split") && row.target) {
-        Birch.send("tab.close", { id: row.kind === "split" ? row.id : row.target });
-      }
-    }
+    action("tabs.clearToday");
   }
 
   // The 16 px leading slot: a monogram for a site (an Aureo mark for a bundled

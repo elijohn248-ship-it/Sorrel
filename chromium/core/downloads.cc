@@ -159,6 +159,8 @@ bool DownloadList::Finish(uint32_t engine_id, const std::string& path, bool ok,
       break;
     }
   }
+  // Refused, or cancelled before it had a file: it was never on the list.
+  if (!known && !ok && path.empty()) return false;
   if (!known) {
     DownloadRecord r;
     r.id = NewUuid();

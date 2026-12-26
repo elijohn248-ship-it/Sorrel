@@ -7,6 +7,7 @@
 // without a user gesture are blocked; another app is never launched (CEF's
 // default for external protocols is to refuse).
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <deque>
@@ -24,6 +25,7 @@
 #include "include/views/cef_browser_view.h"
 #include "include/views/cef_browser_view_delegate.h"
 #include "include/views/cef_panel.h"
+#include "include/wrapper/cef_stream_resource_handler.h"
 
 #include "core/json.h"
 #include "core/asks.h"
@@ -32,6 +34,7 @@
 #include "core/extension_id.h"
 #include "core/file_name.h"
 #include "core/https_first.h"
+#include "core/site_origins.h"
 #include "engine/cef/internal.h"
 #include "engine/engine.h"
 #include "engine/extensions/bundled.h"
@@ -49,6 +52,7 @@ EngineStats g_stats;
 NavigationPolicy g_policy;
 PageDisplay g_display;
 core::ZoomStore* g_zoom_store = nullptr;
+core::SiteOrigins* g_site_origins = nullptr;
 // Empties Chromium's own per-host zoom list of a context (see ApplyZoom).
 void ClearChromiumHostZooms(CefRefPtr<CefRequestContext> context) {
   if (!context) return;
@@ -123,9 +127,8 @@ std::string Origin(const std::string& url) {
   return port.empty() ? out : out + ":" + port;
 }
 
-// scheme://host[:port] of an http(s) address as Chromium parses it; "" for
-// anything else (no host, credentials in it, another scheme). What a
-// camera/microphone answer is remembered under and what a location reset names.
+}  // namespace
+
 std::string WebOrigin(const std::string& url) {
   CefURLParts parts;
   if (url.empty() || !CefParseURL(url, parts) ||
@@ -139,6 +142,8 @@ std::string WebOrigin(const std::string& url) {
   std::string port = CefString(&parts.port).ToString();
   return port.empty() ? out : out + ":" + port;
 }
+
+namespace {
 
 // Chromium stores what a prompt's Accept or Deny decided for a site, and a
 // location answer must never be remembered (the Mac asks every time). So after
@@ -341,6 +346,7 @@ void SetPageDisplay(const PageDisplay& display) {
 const PageDisplay& CurrentPageDisplay() { return g_display; }
 
 void SetZoomStore(core::ZoomStore* store) { g_zoom_store = store; }
+void SetSiteOrigins(core::SiteOrigins* store) { g_site_origins = store; }
 
 void ResetSiteZooms() {
   if (g_zoom_store) g_zoom_store->ResetAll();
@@ -447,6 +453,24 @@ std::shared_ptr<Profile> Profile::NewPrivate() {
   return profile;
 }
 
+void Profile::NoteOrigin(const std::string& url) {
+  if (private_) return;
+  const std::string origin = WebOrigin(url);
+  if (origin.empty()) return;
+  origins_.insert(origin);
+  if (g_site_origins) g_site_origins->Add(storage_id_, origin);
+}
+
+std::set<std::string> Profile::known_origins() const {
+  std::set<std::string> all = origins_;
+  if (!private_ && g_site_origins) all.merge(g_site_origins->Of(storage_id_));
+  return all;
+}
+
+void Profile::ForgetSavedOrigins(const std::set<std::string>& origins) {
+  if (!private_ && g_site_origins) g_site_origins->Remove(storage_id_, origins);
+}
+
 core::ZoomStore* Profile::zoom_store() {
   if (!private_) return g_zoom_store;
   if (!own_zoom_) own_zoom_ = std::make_unique<core::ZoomStore>();  // memory only
@@ -481,6 +505,7 @@ std::shared_ptr<Profile> Profile::ForSpace(const std::string& profile_id) {
   }
   auto profile = std::make_shared<Profile>(false, nullptr);
   profile->ready_ = !persist;
+  profile->storage_id_ = id;
   profile->context_ = CefRequestContext::CreateContext(
       settings, new PrivateContextHandler([weak = std::weak_ptr<Profile>(profile)] {
         if (auto initialized = weak.lock()) {
@@ -605,7 +630,7 @@ class Page::Client : public CefClient,
         if (observer_) observer_->OnPageMedia();
       }
     }
-    if (profile_) profile_->NoteOrigin(Origin(committed_url_));
+    if (profile_) profile_->NoteOrigin(committed_url_);
     ApplyZoom();
     if (IsShowingWarning()) {
       display_url_ = warning_http_url_;
@@ -755,6 +780,11 @@ class Page::Client : public CefClient,
 
   void OnLoadEnd(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
                  int http_status_code) override {
+    if (frame->IsMain() && hold_post_ && post_stood_in_) {
+      stand_in_loaded_ = true;  // not the site's page: nothing to record
+      ResendPost();
+      return;
+    }
     if (frame->IsMain() && http_status_code > 0) skip_failed_.clear();
     // An answer over https: the attempt worked; nothing more to watch.
     if (frame->IsMain() && attempt_ && http_status_code > 0 &&
@@ -845,6 +875,36 @@ class Page::Client : public CefClient,
                     (private_ ? " private" : " normal"));
       return false;
     }
+    const bool background = disposition == CEF_WOD_NEW_BACKGROUND_TAB;
+    const bool site_allowed = !user_gesture && !url.empty() && url != "about:blank" &&
+                              SchemeIsWeb(url) && popup_allowed_ &&
+                              popup_allowed_(committed_url_);
+    // Every other new page the person (or a site they allow pop-ups on) asks
+    // for becomes a tab or a preview. Chromium makes its browser, as for a
+    // sign-in window: only that keeps what a form sent, and gives the script
+    // that called window.open the window it opened.
+    if (observer_ && PopupUrlAllowed(url) &&
+        (site_allowed || (user_gesture && OpensNewTab(disposition)))) {
+      const PageObserver::NewPage as = observer_->OnPageWantsPage(
+          url, !background, user_gesture, disposition == CEF_WOD_NEW_WINDOW);
+      if (as != PageObserver::NewPage::kNone) {
+        if (site_allowed) g_stats.popups_site_allowed++;
+        CefRefPtr<Client> page = new Client(nullptr, private_, builtin_blocking_);
+        page->profile_ = profile_;
+        page->profile_owner_ = profile_owner_;
+        page->open_as_ = as;
+        page->open_url_ = url;
+        if (!url.empty()) page->NotePersonNavigation(url);
+        pending_popups_.push_back(page);
+        client = page;
+        platform::Log(std::string("popup: new ") +
+                      (as == PageObserver::NewPage::kPreview ? "preview" : "tab") +
+                      " origin=" + Origin(url) + (background ? " background" : " foreground"));
+        return false;
+      }
+    }
+    // The window can't take a page of this one's storage (a sign-in window, or
+    // a favorite in a space with other logins): the address alone opens.
     // A clicked target=_blank link (CEF 158 reports it here as a foreground
     // tab with no way to tell it from a featureless window.open made inside a
     // click handler) and Shift-click get the Peek decision. window.open with
@@ -855,9 +915,8 @@ class Page::Client : public CefClient,
       return true;
     }
     if (user_gesture && OpensNewTab(disposition) && !url.empty()) {
-      OpenInNewTab(url, disposition != CEF_WOD_NEW_BACKGROUND_TAB);
-    } else if (!url.empty() && url != "about:blank" && SchemeIsWeb(url) && popup_allowed_ &&
-               popup_allowed_(committed_url_)) {
+      OpenInNewTab(url, !background);
+    } else if (site_allowed) {
       // The person allowed pop-ups on this site (Settings ▸ Websites, or the
       // site panel): a tab, never a window.
       g_stats.popups_site_allowed++;
@@ -922,12 +981,18 @@ class Page::Client : public CefClient,
       if (observer_) observer_->OnPagePopupsChanged(false);
     }
   }
-  void OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
+  void OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                    TransitionType) override {
     // A reload or a new document: the location question starts over.
     if (frame->IsMain()) {
       EndLocation();
       MediaDocumentReplaced();
+      // The new document's title comes later, if it has one: until then the
+      // page before must not lend it its own. (Going back, Chromium still
+      // knows the entry's title and does not report it again.)
+      CefRefPtr<CefNavigationEntry> entry =
+          browser->GetHost()->GetVisibleNavigationEntry();
+      title_ = entry && entry->IsValid() ? entry->GetTitle().ToString() : std::string();
     }
     ApplyYouTubeTweaks(frame);
   }
@@ -967,6 +1032,10 @@ class Page::Client : public CefClient,
     page->profile_ = popup->profile_owner_;
     page->client_ = popup;
     if (page->profile_) page->profile_->live_pages().insert(page.get());
+    if (popup->open_as_ != PageObserver::NewPage::kNone) {
+      if (observer_) observer_->OnPageOpened(std::move(page), popup->open_url_, popup->open_as_);
+      return true;  // a page nobody took is closed as |page| goes
+    }
     g_stats.popups_opened++;
     if (!g_popup_handler || !g_popup_handler(page, popup->popup_info_) || page) {
       platform::Log("popup: no window took the sign-in window; closing it");
@@ -1001,8 +1070,14 @@ class Page::Client : public CefClient,
       }
       return true;
     }
-    if (!closing_single_ || window_closing_) {
-      return false;  // the window is closing; Views closes the browser with it
+    // The window is closing: Views closes the browser with it, but only while
+    // the page's view is still in it (a preview's has been taken out).
+    const bool in_window = view_ && view_->GetParentView();
+    if (window_closing_ && in_window) return false;
+    if (!closing_single_ && !window_closing_) {
+      // The page closed itself (window.close()). Its window closes the tab,
+      // preview or mini window; a sign-in window goes with its page.
+      return observer_ && observer_->OnPageClosesItself();
     }
     // One page closing on its own: take its view out of the window, which
     // destroys the browser (then OnBeforeClose).
@@ -1134,8 +1209,23 @@ class Page::Client : public CefClient,
     // BIRCH_TEST=identity: without this, a new tab's script sometimes saw the
     // real client-hint values). The held address is loaded again at once.
     if (!identity_ready_) {
-      held_url_ = url;
-      return true;
+      if (request->GetMethod().ToString() != "POST") {
+        held_url_ = url;
+        return true;
+      }
+      // A form sent to a new tab: loading its address again would lose what
+      // was sent. Chromium answers no DevTools call while a navigation waits,
+      // so an empty page stands in for this one (PostStandIn); once the
+      // override is there, Chromium sends the form (ResendPost).
+      hold_post_ = true;
+    } else if (!unsendable_form_.empty() && url == unsendable_form_ &&
+               request->GetMethod().ToString() == "POST" &&
+               ((request->GetTransitionType() & TT_FORWARD_BACK_FLAG) != 0 ||
+                (request->GetTransitionType() & TT_SOURCE_MASK) == TT_RELOAD)) {
+      hold_post_ = true;  // Reload, or back to it: the same explanation
+    } else {
+      hold_post_ = false;  // another navigation took over
+      post_unsendable_ = false;
     }
     const std::string scheme = SchemeOf(url);
     const int transition = request->GetTransitionType();
@@ -1841,7 +1931,7 @@ class Page::Client : public CefClient,
   }
   void NoteMediaMuted() { if (observer_) observer_->OnPageMedia(); }
   // Production calls: the fixed media subscriptions above, the identity
-  // override (privacy::ApplyIdentity) and Page::ClearOriginStorage
+  // override (privacy::ApplyIdentity), sending a held form (ResendPost) and Page::ClearOriginStorage
   // (Aureo-chosen origin, clearing data).
   // Arbitrary protocol calls below remain restricted to scratch-profile tests.
   void OnDevToolsMethodResult(CefRefPtr<CefBrowser>, int message_id,
@@ -1849,14 +1939,20 @@ class Page::Client : public CefClient,
                               size_t result_size) override {
     if (message_id == 1) { media_monitor_ = success; return; }
     if (message_id == 2) { audio_monitor_ = success; return; }
+    if (message_id == 4) {  // ResendPost
+      if (!success) platform::Log("nav: the held form could not be sent");
+      return;
+    }
     if (message_id == 3) {  // privacy::ApplyIdentity
       if (!success) platform::Log("identity: override FAILED");
       identity_ready_ = true;
       if (!held_url_.empty()) {  // the navigation held back in OnBeforeBrowse
         std::string url = std::move(held_url_);
         held_url_.clear();
+        hold_post_ = false;
         Replace(url);
       }
+      ResendPost();
       return;
     }
     auto it = pending_.find(message_id);
@@ -2329,11 +2425,41 @@ class Page::Client : public CefClient,
   // first navigation is held in |held_url_|.
   bool identity_ready_ = false;
   std::string held_url_;
+  // ... except a form's POST: an empty page stands in for its answer (these
+  // two are read and set on the IO thread as well). Nothing has reached the
+  // site while |post_stood_in_| is true.
+  std::atomic<bool> hold_post_{false};
+  std::atomic<bool> post_stood_in_{false};
+  bool stand_in_loaded_ = false;
+  // A form with a file its page made is not sent at all (LosesFile), nor by
+  // Reload or by going back to its address later.
+  std::atomic<bool> post_unsendable_{false};
+  std::string unsendable_form_;
+  // Chromium's reload of the entry the stand-in left sends the form as the
+  // page that opened it did: the same data, Origin and cookies. DevTools'
+  // reload, because CEF's asks first whether to send a form again, and this
+  // one was never sent.
+  void ResendPost() {
+    if (!hold_post_ || !identity_ready_ || !stand_in_loaded_ || closed_) return;
+    if (post_unsendable_) {
+      unsendable_form_ = committed_url_;
+      platform::Log("nav: a form with a file its page made was not sent to a new tab");
+      return;
+    }
+    hold_post_ = false;
+    PostUI([self = CefRefPtr<Client>(this)] {
+      if (self->closed_ || !self->browser_ || !self->post_stood_in_.exchange(false)) return;
+      platform::Log("nav: sending the form held for the identity override");
+      self->browser_->GetHost()->ExecuteDevToolsMethod(4, "Page.reload", nullptr);
+    });
+  }
   // Sign-in pop-ups this page opened that have not been handed over yet; the
   // size a pop-up asked for; the storage context the page lives in.
   std::vector<CefRefPtr<Client>> pending_popups_;
   CefRefPtr<Client> delegated_popup_;
   PopupInfo popup_info_;
+  PageObserver::NewPage open_as_ = PageObserver::NewPage::kNone;  // kNone: a sign-in window
+  std::string open_url_;
   std::shared_ptr<Profile> profile_owner_;
   bool fullscreen_ = false;
   // ConfirmLeave: who waits for the answer; set while CloseBrowser runs, when
@@ -2588,6 +2714,63 @@ class FaviconGuard : public CefResourceRequestHandler {
   IMPLEMENT_REFCOUNTING(FaviconGuard);
 };
 
+// Answers a form's POST to a new tab with an empty page, without asking the
+// site, until the identity override is in place (Page::Client::ResendPost).
+class PostStandIn : public CefResourceRequestHandler {
+ public:
+  PostStandIn(std::atomic<bool>* stood_in, std::atomic<bool>* unsendable,
+              CefRefPtr<Page::Client> client)
+      : stood_in_(stood_in), unsendable_(unsendable), client_(client) {}
+  CefRefPtr<CefResourceHandler> GetResourceHandler(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                                                   CefRefPtr<CefRequest> request) override {
+    *stood_in_ = true;
+    static char kEmpty[] = "<!doctype html>";
+    static char kNotSent[] =
+        "<!doctype html><meta name=\"color-scheme\" content=\"light dark\">"
+        "<title>Form not sent</title>"
+        "<body style=\"font:15px system-ui;max-width:34em;margin:15vh auto;padding:0 1em\">"
+        "<h1 style=\"font-size:20px\">This form was not sent</h1>"
+        "<p>The page tried to send a file it made itself to a new tab, and Aureo can&rsquo;t "
+        "do that without losing the file. Nothing reached the site.";
+    const bool lost = *unsendable_ || LosesFile(request->GetPostData());
+    *unsendable_ = lost;
+    return new CefStreamResourceHandler(
+        "text/html", lost ? CefStreamReader::CreateForData(kNotSent, sizeof(kNotSent) - 1)
+                          : CefStreamReader::CreateForData(kEmpty, sizeof(kEmpty) - 1));
+  }
+
+ private:
+  // A file the page made itself (not one from the disk) lives only in the
+  // first request: sent again, it would arrive empty. CEF shows it as an
+  // element without a type. So is a file box left blank, whose name is empty
+  // and which has nothing to lose.
+  static bool LosesFile(CefRefPtr<CefPostData> data) {
+    if (!data) return false;
+    if (data->HasExcludedElements()) return true;
+    CefPostData::ElementVector elements;
+    data->GetElements(elements);
+    std::string before;
+    for (const CefRefPtr<CefPostDataElement>& e : elements) {
+      if (e->GetType() == PDE_TYPE_BYTES) {
+        before.resize(e->GetBytesCount());
+        e->GetBytes(before.size(), before.data());
+        continue;
+      }
+      if (e->GetType() == PDE_TYPE_EMPTY) {
+        const size_t name = before.rfind("filename=\"");
+        if (name == std::string::npos || before.compare(name, 11, "filename=\"\"") != 0) return true;
+      }
+      before.clear();
+    }
+    return false;
+  }
+
+  std::atomic<bool>* stood_in_;  // these two are members of |client_|
+  std::atomic<bool>* unsendable_;
+  CefRefPtr<Page::Client> client_;
+  IMPLEMENT_REFCOUNTING(PostStandIn);
+};
+
 // Per-request handler: Aureo's built-in blocking (private and separate-login
 // pages) and the unknown-scheme hook (OnProtocolExecution, IO thread).
 class PageRequestHandler : public CefResourceRequestHandler {
@@ -2659,6 +2842,9 @@ CefRefPtr<CefResourceRequestHandler> Page::Client::GetResourceRequestHandler(
     if (request->GetResourceType() == RT_FAVICON) return new FaviconGuard(inner);
     return inner;
   }
+  if (hold_post_ && request->GetMethod().ToString() == "POST") {
+    return new PostStandIn(&post_stood_in_, &post_unsendable_, this);
+  }
   // Only a navigation to a scheme Chromium doesn't load itself can reach
   // OnProtocolExecution, so only those get the wrapper (giving every page
   // load a handler of its own stalled a restored tab's first load).
@@ -2684,6 +2870,8 @@ void Page::Client::FetchIcon(const std::string& host, const std::string& page,
 }
 
 // ---- Page ---------------------------------------------------------------------------------
+
+void PageObserver::OnPageOpened(std::unique_ptr<Page>, const std::string&, NewPage) {}
 
 std::unique_ptr<Page> Page::Create(std::shared_ptr<Profile> profile,
                                    const std::string& url,

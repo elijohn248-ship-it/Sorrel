@@ -46,8 +46,7 @@ void MainWindow::PeekNewTab(const std::string& url, bool foreground) {
   OpenLinkInNewTab(url, foreground);
 }
 
-bool MainWindow::PeekLinkClicked(const std::string& tab_id, const std::string& url,
-                                 bool shift) {
+bool MainWindow::WouldPeek(const std::string& tab_id, const std::string& url, bool shift) const {
   if (destroyed_ || closing_window_ || !content_ || !window_) return false;
   // Only the page on screen previews; a background tab navigates normally.
   if (selected_id() != tab_id) return false;
@@ -70,11 +69,44 @@ bool MainWindow::PeekLinkClicked(const std::string& tab_id, const std::string& u
   in.peek_links_from_pinned_tabs = ctx_.settings->peekLinksFromPinnedTabs;
   in.excluded_sites = ctx_.settings->peekExcludedSites;
   in.search_engine_url = ctx_.settings->searchEngineURL;
-  if (core::peek::Decide(in) != core::peek::Outcome::kPeek) return false;
+  return core::peek::Decide(in) == core::peek::Outcome::kPeek;
+}
+
+bool MainWindow::PeekLinkClicked(const std::string& tab_id, const std::string& url,
+                                 bool shift) {
+  if (!WouldPeek(tab_id, url, shift)) return false;
   // Open on the next turn: this runs inside the engine's navigation callback.
   CefRefPtr<MainWindow> self(this);
   CefPostTask(TID_UI, new FnTask([self, url] { self->OpenPeek(url); }));
   return true;
+}
+
+engine::PageObserver::NewPage MainWindow::WantsPage(const std::string& tab_id,
+                                                    const std::string& url, bool foreground,
+                                                    bool gesture, bool shift) const {
+  using NewPage = engine::PageObserver::NewPage;
+  if (closing() || !area_) return NewPage::kNone;
+  if (gesture && foreground && WouldPeek(tab_id, url, shift)) return NewPage::kPreview;
+  // The new tab goes into the current space, so the page must have its logins
+  // (a favorite's page has the shared ones).
+  if (!CanAdoptPage(PageFor(tab_id))) return NewPage::kNone;
+  return foreground ? NewPage::kTab : NewPage::kBackgroundTab;
+}
+
+engine::PageObserver::NewPage MainWindow::PeekWantsPage(const std::string&, bool foreground) {
+  using NewPage = engine::PageObserver::NewPage;
+  if (!CanAdoptPage(peek_page())) return NewPage::kNone;
+  return foreground ? NewPage::kTab : NewPage::kBackgroundTab;
+}
+
+void MainWindow::PageOpened(std::unique_ptr<engine::Page> page, const std::string& url,
+                            engine::PageObserver::NewPage as) {
+  if (as == engine::PageObserver::NewPage::kPreview) {
+    OpenPeek(url, std::move(page));
+    return;
+  }
+  AdoptPage(std::move(page), url.empty() ? "about:blank" : url,
+            as == engine::PageObserver::NewPage::kTab);
 }
 
 void MainWindow::PlacePeek() {
@@ -94,7 +126,7 @@ void MainWindow::SetPeekEscape(bool on) {
   }
 }
 
-void MainWindow::OpenPeek(const std::string& url) {
+void MainWindow::OpenPeek(const std::string& url, std::unique_ptr<engine::Page> page) {
   if (destroyed_ || closing_window_ || !window_ || !content_) return;
   std::optional<std::string> sel = selected_id();
   if (!sel) return;
@@ -107,7 +139,7 @@ void MainWindow::OpenPeek(const std::string& url) {
   peek_->SetSplitAvailable(ctx_.store->CanSplit(*sel));
   PlacePeek();
   platform::Log("peek: open origin=" + core::UrlHost(url).value_or(std::string()));
-  peek_->Open(window_, ProfileForTab(*sel), url, look);
+  peek_->Open(window_, ProfileForTab(*sel), url, look, std::move(page));
   PlacePeek();
   SetPeekEscape(true);
 }

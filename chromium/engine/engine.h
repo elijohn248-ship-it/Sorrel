@@ -25,6 +25,7 @@
 #include "include/views/cef_view.h"
 
 #include "core/asks.h"
+#include "core/site_origins.h"
 #include "core/zoom_store.h"
 
 namespace birch::engine {
@@ -82,10 +83,14 @@ class Profile {
   CefRefPtr<CefRequestContext> context() const { return context_; }
   // Every non-private context created so far (engine/clear_data.h).
   static std::vector<std::shared_ptr<Profile>> AllStored();
-  // Origins this run has loaded in this context, and its live pages; memory
-  // only, never kept for private contexts.
-  void NoteOrigin(const std::string& origin) { if (!private_) origins_.insert(origin); }
-  const std::set<std::string>& visited_origins() const { return origins_; }
+  // The web origin of a page loaded in this context is remembered, in the
+  // app's core::SiteOrigins too, so that its site storage can be cleared in a
+  // later run (engine/clear_data.h). Never for private contexts.
+  void NoteOrigin(const std::string& url);
+  // Those of this run and the saved ones.
+  std::set<std::string> known_origins() const;
+  // Their storage was cleared: they leave the saved list.
+  void ForgetSavedOrigins(const std::set<std::string>& origins);
   std::set<Page*>& live_pages() { return pages_; }
   // Per-site zoom for this profile's pages: the app's zoom.json store
   // (SetZoomStore) for normal and separate-login profiles; a store of its
@@ -111,6 +116,7 @@ class Profile {
   std::unique_ptr<core::ZoomStore> own_zoom_;
   std::set<std::string> private_http_hosts_;
   std::set<std::string> origins_;
+  std::string storage_id_ = core::SiteOrigins::kNormal;
   std::set<Page*> pages_;
   bool ready_ = true;
   std::vector<std::function<void()>> ready_callbacks_;
@@ -142,6 +148,19 @@ class PageObserver {
   // a user gesture are blocked and never reach this; a user-gesture
   // window.open WITH window features is a real pop-up (SetPopupHandler).
   virtual void OnPageWantsNewTab(const std::string& url, bool foreground) = 0;
+  // Chromium is about to make a page for the same kind of request (so that a
+  // form's data, or the opener's hold on it, is kept). How it would show here;
+  // kNone when this window can't take a page of that storage, and then only
+  // the address goes to OnPageWantsNewTab. |gesture|: the person clicked;
+  // |shift|: Shift-click. The page follows in OnPageOpened at once, or never.
+  enum class NewPage { kNone, kTab, kBackgroundTab, kPreview };
+  virtual NewPage OnPageWantsPage(const std::string& /*url*/, bool /*foreground*/,
+                                  bool /*gesture*/, bool /*shift*/) {
+    return NewPage::kNone;
+  }
+  virtual void OnPageOpened(std::unique_ptr<Page> page, const std::string& /*url*/, NewPage);
+  // The page called window.close(). True: this window closes it, soon.
+  virtual bool OnPageClosesItself() { return false; }
   // The page needs the person's answer (another app, a download nobody
   // clicked for, a JavaScript dialog; core/asks.h). Return true when the
   // window now shows the question; false (another question is showing, or
@@ -533,6 +552,9 @@ const PageDisplay& CurrentPageDisplay();
 // The store normal and separate-login profiles share (the app's zoom.json).
 // Set once, before the first page.
 void SetZoomStore(core::ZoomStore* store);
+// Which sites may have stored something, per normal storage context (the
+// app's site-origins.json). Set once, before the first page.
+void SetSiteOrigins(core::SiteOrigins* store);
 // Settings ▸ Websites ▸ Reset All: every remembered site zoom of normal
 // profiles is forgotten (Aureo's store and Chromium's own per-host copy);
 // open pages go back to the default.

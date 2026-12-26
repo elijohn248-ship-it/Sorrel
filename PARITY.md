@@ -16,6 +16,7 @@ The iPhone/iPad app keeps the same list for its own changes in `~/birch-mobile/d
 
 | Date | Change (branch / commit) | Still needed by | Why not done yet / what's left |
 |---|---|---|---|
+| 2026-12-26 | One live page per tab across windows; closing a tab from another window asks where its page is; Clear asks about each unsaved tab; clearing data reaches storage of earlier runs (`cx-bug-fixes`) | Mac, iOS (check) | Check only: the Chromium faults came from CEF and its window code. WebKit lists stored sites itself, so `site-origins.json` has no Mac counterpart. |
 | 2026-12-26 | A page with unsaved changes is asked before its tab or window closes, and Cancel keeps everything (`cx-ten-fixes`) | Mac, iOS (check) | Mac: no `beforeunload` handling in `Sources/` (seen in the code, not run); check what WebKit offers. iOS: check only. |
 | 2026-12-26 | Quitting while downloads run asks first (`cx-ten-fixes`) | Mac | `applicationShouldTerminate` does not look at running downloads (seen in the code, not run). |
 | 2026-12-26 | Enter that confirms an input-method choice does not submit (`cx-ten-fixes`) | Mac, iOS (check) | Check only: native text fields normally handle this themselves. |

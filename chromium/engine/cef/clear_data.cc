@@ -64,17 +64,19 @@ class Job : public std::enable_shared_from_this<Job> {
   // ---- cookies -----------------------------------------------------------------
   class Visitor : public CefCookieVisitor {
    public:
-    Visitor(const ClearScope& scope, std::function<void(int)> finished)
+    using Finished = std::function<void(int deleted, const std::set<std::string>& hosts)>;
+    Visitor(const ClearScope& scope, Finished finished)
         : scope_(scope), finished_(std::move(finished)) {}
     ~Visitor() override {
-      auto finished = finished_;
-      int deleted = deleted_;
-      PostUI([finished, deleted] { finished(deleted); });
+      PostUI([finished = finished_, deleted = deleted_, hosts = std::move(hosts_)] {
+        finished(deleted, hosts);
+      });
     }
     bool Visit(const CefCookie& cookie, int, int, bool& delete_cookie) override {
       int64_t created = cookie.creation.val / 1000000 - kWindowsToUnixSeconds;
       std::string domain = CefString(&cookie.domain).ToString();
       if (!domain.empty() && domain[0] == '.') domain.erase(0, 1);
+      if (!domain.empty()) hosts_.insert(domain);
       bool in_range = scope_.since_seconds <= 0 || created >= scope_.since_seconds;
       bool on_site = scope_.site_key.empty() ||
                      core::SiteKeyOf(domain) == scope_.site_key;
@@ -87,8 +89,9 @@ class Job : public std::enable_shared_from_this<Job> {
 
    private:
     ClearScope scope_;
-    std::function<void(int)> finished_;
+    Finished finished_;
     int deleted_ = 0;
+    std::set<std::string> hosts_;
     IMPLEMENT_REFCOUNTING(Visitor);
   };
 
@@ -103,12 +106,14 @@ class Job : public std::enable_shared_from_this<Job> {
   };
 
   void Cookies() {
+    cookie_hosts_.clear();
     if (!scope_.cookies) return Storage();
     auto self = shared_from_this();
     CefRefPtr<CefCookieManager> manager = profile_->context()->GetCookieManager(nullptr);
     auto next = Once([self] { self->Storage(); });
-    auto flushed = [self, next](int deleted) {
+    auto flushed = [self, next](int deleted, const std::set<std::string>& hosts) {
       self->outcome_.cookies_deleted += deleted;
+      self->cookie_hosts_ = hosts;
       CefRefPtr<CefCookieManager> m = self->profile_->context()->GetCookieManager(nullptr);
       if (!m || !m->FlushStore(new Completion(next))) next();
     };
@@ -125,39 +130,59 @@ class Job : public std::enable_shared_from_this<Job> {
     if (!scope_.site_storage || (scope_.since_seconds > 0 && scope_.site_key.empty())) {
       return CacheStep();
     }
-    std::vector<std::string> origins;
-    for (const std::string& origin : profile_->visited_origins()) {
-      if (origin.rfind("http", 0) != 0) continue;
-      if (scope_.site_key.empty() || core::SiteKeyOf(origin) == scope_.site_key) {
-        origins.push_back(origin);
-      }
+    // The origins this context has loaded, and guesses: the addresses in
+    // History (from before Aureo kept that list, and of any context) and the
+    // hosts that had a cookie. Clearing an origin that stored nothing is
+    // harmless, but a guess is not counted.
+    std::set<std::string> known = profile_->known_origins(), guesses;
+    std::set<std::string>& history = index_ == 1 ? known : guesses;  // the normal profile is first
+    for (const std::string& url : scope_.history_urls) {
+      if (const std::string origin = WebOrigin(url); !origin.empty()) history.insert(origin);
     }
+    for (const std::string& host : cookie_hosts_) {
+      guesses.insert("https://" + host);
+      guesses.insert("http://" + host);
+    }
+    const auto elsewhere = [this](const std::string& origin) {
+      return !scope_.site_key.empty() && core::SiteKeyOf(origin) != scope_.site_key;
+    };
+    std::erase_if(known, elsewhere);
+    std::erase_if(guesses, [&](const std::string& o) { return known.count(o) > 0 || elsewhere(o); });
+    std::vector<std::string> origins(known.begin(), known.end());
+    origins.insert(origins.end(), guesses.begin(), guesses.end());
     Page* page = nullptr;
     for (Page* p : profile_->live_pages()) {
       if (p->HasBrowser() && !p->closed()) { page = p; break; }
     }
     if (origins.empty()) return CacheStep();
     if (!page) {
-      outcome_.storage_unreachable += static_cast<int>(origins.size());
+      outcome_.storage_unreachable += static_cast<int>(known.size());
       return CacheStep();
     }
     auto self = shared_from_this();
-    auto next = Once([self] { self->CacheStep(); });
-    auto remaining = std::make_shared<int>(0);
+    auto cleared = std::make_shared<std::set<std::string>>();
+    // Whatever has not answered by then counts as not reached, and stays on
+    // the saved list for the next time.
+    auto next = Once([self, known, cleared, profile = profile_] {
+      int reached = 0;
+      for (const std::string& origin : known) reached += cleared->count(origin) ? 1 : 0;
+      self->outcome_.storage_origins_cleared += reached;
+      self->outcome_.storage_unreachable += static_cast<int>(known.size()) - reached;
+      profile->ForgetSavedOrigins(*cleared);
+      self->CacheStep();
+    });
+    // One more than was sent, so that answers during the loop can't end it.
+    auto remaining = std::make_shared<int>(1);
     for (const std::string& origin : origins) {
       ++*remaining;
-      bool sent = page->ClearOriginStorage(origin, [self, next, remaining](bool ok) {
-        if (ok) self->outcome_.storage_origins_cleared++;
-        else self->outcome_.storage_unreachable++;
+      const bool sent = page->ClearOriginStorage(origin, [origin, cleared, next, remaining](bool ok) {
+        if (ok) cleared->insert(origin);
         if (--*remaining == 0) next();
       });
-      if (!sent) {
-        --*remaining;
-        outcome_.storage_unreachable++;
-      }
+      if (!sent) --*remaining;
     }
-    if (*remaining == 0) return next();
-    PostUI(next, 10000);
+    if (--*remaining == 0) return next();
+    PostUI(next, 10000 + 10 * static_cast<int64_t>(origins.size()));
   }
 
   // ---- cache -------------------------------------------------------------------------
@@ -180,6 +205,7 @@ class Job : public std::enable_shared_from_this<Job> {
   std::vector<std::shared_ptr<Profile>> profiles_;
   std::shared_ptr<Profile> profile_;
   size_t index_ = 0;
+  std::set<std::string> cookie_hosts_;  // of the context being cleared
   ClearOutcome outcome_;
 };
 
@@ -251,8 +277,8 @@ class ListJob : public std::enable_shared_from_this<ListJob> {
 
   void Storage() {
     std::vector<std::string> origins;
-    for (const std::string& origin : profile_->visited_origins()) {
-      if (origin.rfind("http", 0) == 0 && !core::SiteKeyOf(origin).empty()) {
+    for (const std::string& origin : profile_->known_origins()) {
+      if (!core::SiteKeyOf(origin).empty()) {
         origins.push_back(origin);
       }
     }
@@ -291,6 +317,20 @@ class ListJob : public std::enable_shared_from_this<ListJob> {
 };
 
 }  // namespace
+
+void OpenStoredProfiles(const std::vector<std::string>& ids, std::function<void()> done) {
+  auto next = Once(std::move(done));
+  auto remaining = std::make_shared<int>(1);
+  const auto one = [next, remaining] {
+    if (--*remaining == 0) next();
+  };
+  for (const std::string& id : ids) {
+    ++*remaining;
+    if (!Profile::ForSpace(id)->DeferUntilReady(one)) one();
+  }
+  one();
+  PostUI(next, 10000);
+}
 
 void ClearStoredData(const ClearScope& scope,
                      std::function<void(const ClearOutcome&)> done) {

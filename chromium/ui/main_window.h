@@ -114,6 +114,9 @@ class WindowHost {
   virtual void UpdateSidebarSettings(double edge,double overshoot,double delay,double speed) = 0;
   virtual std::set<std::string> ProtectedTabs(bool archive = true) const = 0;
   virtual bool FocusExistingTab(MainWindow* source, const std::string& id) = 0;
+  // The other normal window holding |id|'s live page (nullptr: none). A tab
+  // has one live page at most, whichever windows list it.
+  virtual MainWindow* OtherWindowWithPage(MainWindow* window, const std::string& id) const = 0;
   virtual void EvictTab(const std::string& id) = 0;
   virtual void DeleteSpace(MainWindow* origin, const std::string& id) = 0;
   virtual void SetSpaceLogins(MainWindow* origin, const std::string& id,
@@ -169,6 +172,7 @@ class MainWindow : public CefWindowDelegate,
 
   bool is_private() const { return ctx_.is_private; }
   bool destroyed() const { return destroyed_; }
+  bool closing() const { return destroyed_ || closing_window_; }
   // Bigger = had the keyboard focus more recently (0 = never).
   uint64_t last_activated() const { return last_activated_; }
   const core::WindowSession& session() const { return ctx_.session; }
@@ -227,7 +231,13 @@ class MainWindow : public CefWindowDelegate,
   // Peek (ui/peek/peek_window.cc). A clicked link the engine reports: true
   // when it becomes a preview (the navigation is cancelled).
   bool PeekLinkClicked(const std::string& tab_id, const std::string& url, bool shift);
-  void OpenPeek(const std::string& url);
+  // |page|: the preview's page, when Chromium has already made it.
+  void OpenPeek(const std::string& url, std::unique_ptr<engine::Page> page = nullptr);
+  // A new page the page of |tab_id| asks for (engine::PageObserver::NewPage).
+  engine::PageObserver::NewPage WantsPage(const std::string& tab_id, const std::string& url,
+                                          bool foreground, bool gesture, bool shift) const;
+  void PageOpened(std::unique_ptr<engine::Page> page, const std::string& url,
+                  engine::PageObserver::NewPage as);
   void ClosePeek();
   void DismissPeek();  // the person closes it: unsaved changes are asked about
   void ExpandPeek();
@@ -404,7 +414,13 @@ class MainWindow : public CefWindowDelegate,
   // Asks every page of these tabs (and a preview over one of them) whether it
   // may go; |then| runs once all said yes, at once when none has a say. One
   // Cancel and nothing happens to any of them.
-  void ConfirmTabs(const std::vector<std::string>& ids, std::function<void()> then);
+  // A tab whose page is in another window is asked about there. |otherwise|
+  // runs after a Cancel.
+  void ConfirmTabs(const std::vector<std::string>& ids, std::function<void()> then,
+                   std::function<void()> otherwise = nullptr);
+  // Clear: every unpinned tab of the current space closes, one after the
+  // other; one with unsaved changes is asked about, and stays after a Cancel.
+  void ClearToday();
   // May the whole window close? Running downloads it would end are asked
   // about first (|ask_downloads|), then every page. Nothing is taken apart
   // before the answer is yes, so Cancel leaves the window as it was.
@@ -439,6 +455,12 @@ class MainWindow : public CefWindowDelegate,
 
   // PeekActions
   void PeekClose() override { DismissPeek(); }
+  void PeekEnded() override { ClosePeek(); }
+  engine::PageObserver::NewPage PeekWantsPage(const std::string& url, bool foreground) override;
+  void PeekPageOpened(std::unique_ptr<engine::Page> page, const std::string& url,
+                      engine::PageObserver::NewPage as) override {
+    PageOpened(std::move(page), url, as);
+  }
   void PeekExpand() override { ExpandPeek(); }
   void PeekNewTab(const std::string& url, bool foreground) override;
   void PeekPieceClosed() override { if (closing_window_ && window_ && !destroyed_) window_->Close(); }
@@ -604,6 +626,16 @@ class MainWindow : public CefWindowDelegate,
   void LayoutPanes();
   void NoteFocusRequest(const std::string& item_id);
   void RetirePage(const std::string& item_id);
+  // One live page per tab: |page| becomes |item_id|'s here; this window hands
+  // over a page that is not on screen; the window holding a page of |ids|
+  // when this one holds none (nullptr otherwise).
+  void AttachPage(const std::string& item_id, std::unique_ptr<engine::Page> page);
+  std::unique_ptr<engine::Page> GiveUpPage(const std::string& item_id);
+  MainWindow* OnlyElsewhere(const std::vector<std::string>& ids) const;
+  bool WouldPeek(const std::string& tab_id, const std::string& url, bool shift) const;
+  void PageClosesItself(TabObserver* observer);
+  void ClearNext(std::vector<std::string> items);
+  std::string raise_for_ask_;  // another window closes this tab: its question brings us forward
   // ui/leave_window.cc
   void CloseTabNow(const std::string& item_id);
   void CloseAndUnpinNow(const std::string& item_id);

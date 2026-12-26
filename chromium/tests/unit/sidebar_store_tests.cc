@@ -1,11 +1,16 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
 
 #include "core/codec.h"
 #include "core/lifecycle.h"
 #include "core/memory_pressure.h"
 #include "core/retired_logins.h"
+#include "core/site_origins.h"
 #include "core/state_file.h"
 #include "core/store.h"
 
@@ -428,9 +433,66 @@ void RetiredSpaceLogins() {
   fs::remove_all(dir, error);
 }
 
+// The tab after a closed one, without those another window shows.
+void NeighbourSkips() {
+  Store store(SeedState());
+  const std::string space = store.AddSpace("Research", "🔬");
+  const std::string c = store.AddTab(space, "https://c.example/", "c");
+  const std::string b = store.AddTab(space, "https://b.example/", "b");
+  const std::string a = store.AddTab(space, "https://a.example/", "a");  // on top
+  const auto skip = [](std::vector<std::string> ids) {
+    return [ids](const std::string& id) {
+      return std::find(ids.begin(), ids.end(), id) != ids.end();
+    };
+  };
+  Check("the next tab is the one below", store.NeighbourAfterClose(space, a) == b);
+  Check("one shown elsewhere is passed over", store.NeighbourAfterClose(space, a, skip({b})) == c);
+  Check("then those above, nearest first", store.NeighbourAfterClose(space, c, skip({b})) == a);
+  Check("none left", !store.NeighbourAfterClose(space, a, skip({b, c})));
+}
+
+// Which sites may have storage (core/site_origins.h).
+void SiteOriginsList() {
+  namespace fs = std::filesystem;
+  const std::string path =
+      (fs::temp_directory_path() / ("birch-origins-" + NewUuid() + ".json")).string();
+  const std::string normal = SiteOrigins::kNormal, space = NewUuid();
+  {
+    SiteOrigins list(path);
+    list.Load();
+    list.Add(normal, "https://a.example");
+    list.Add(normal, "http://127.0.0.1:8080");
+    list.Add(space, "https://b.example");
+    for (const char* bad : {"", "https://", "https://a.example/path", "https://u@a.example",
+                            "ftp://a.example", "https://A.example", "about:blank"}) {
+      list.Add(normal, bad);
+    }
+    Check("only origins are kept, never an address", list.Of(normal).size() == 2);
+  }
+  SiteOrigins list(path);
+  list.Load();
+  Check("the list is there in the next run, per space",
+        list.Of(normal).size() == 2 && list.Of(space).count("https://b.example"));
+  list.Remove(normal, {"https://a.example"});
+  list.RemoveContext(space);
+  SiteOrigins again(path);
+  again.Load();
+  Check("cleared origins and retired logins leave the file",
+        again.Of(normal) == std::set<std::string>{"http://127.0.0.1:8080"} && again.Of(space).empty());
+  std::map<std::string, std::set<std::string>> out;
+  Check("one damaged line does not lose the others",
+        SiteOrigins::Decode(R"({"normal":[1,"x","https://a.example"]})", &out) &&
+        out["normal"].size() == 1);
+  Check("a damaged file is refused whole", !SiteOrigins::Decode("[", &out));
+  std::error_code error;
+  fs::remove(path, error);
+}
+
 }  // namespace
 
 int main() {
+  NeighbourSkips();
+  SiteOriginsList();
   RetiredSpaceLogins();
   FreeUpMemoryAndPressure();
   SidebarEditing();

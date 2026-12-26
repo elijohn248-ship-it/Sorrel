@@ -90,7 +90,28 @@ class Handler(BaseHTTPRequestHandler):
     def do_HEAD(self):
         self.do_GET()
 
+    def form(self, method, body=b""):
+        """/form (BIRCH_TEST=new_page): logs the request as it came; answers
+        with the identity page, or with one that has no title (?plain)."""
+        url = urlsplit(self.path)
+        log_request(self.scheme, (self.headers.get("Host") or "").split(":")[0], url.path, {
+            "method": method, "query": url.query, "headers": identity_headers(self),
+            "type": self.headers.get("Content-Type") or "", "body": body[:4000].decode("latin-1"),
+            "origin": self.headers.get("Origin") or "", "site": self.headers.get("Sec-Fetch-Site") or ""})
+        if url.query == "plain":
+            return self.send(200, b"<!doctype html><p>no title")
+        with open(os.path.join(PAGES, "identity.html"), "rb") as f:
+            return self.send(200, f.read(), headers={"Cache-Control": "no-store", "Accept-CH": ACCEPT_CH})
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if urlsplit(self.path).path == "/form":
+            return self.form("POST", body)
+        return self.send_error(501)
+
     def do_GET(self):
+        if urlsplit(self.path).path == "/form":
+            return self.form("GET")
         url = urlsplit(self.path)
         path, query = url.path, parse_qs(url.query)
         host = (self.headers.get("Host") or "").split(":")[0]

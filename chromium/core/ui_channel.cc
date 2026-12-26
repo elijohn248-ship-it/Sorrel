@@ -248,13 +248,15 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
 #if defined(__linux__)
       "window.minimize", "window.maximize", "window.close",
 #endif
-      "space.move", "space.delete", "space.sleep", "space.logins", "folder.create", "folder.createInside", "folder.toggle", "folder.ungroup", "item.move", "item.rename", "sidebar.mode", "sidebar.settings", "sidebar.hold", "archive.now", "archive.show", "archive.restore", "archive.remove", "tabs.sleepNow",
+      "space.move", "space.delete", "space.sleep", "space.logins", "folder.create", "folder.createInside", "folder.toggle", "folder.ungroup", "item.move", "item.rename", "sidebar.mode", "sidebar.settings", "sidebar.hold", "archive.now", "archive.show", "archive.restore", "archive.remove", "tabs.sleepNow", "tabs.clearToday",
       "tab.pin", "tab.favorite", "tab.duplicate", "tab.copyURL", "tab.moveToSpace", "tab.sleep", "tab.sleepOthers", "tab.closeUnpin", "tab.backToPinned", "tab.pinHere",
       "split.open", "split.separate", "split.stacked", "split.swap", "split.rotate", "split.removeTab", "split.pin", "split.moveToSpace",
       "import.open", "settings.open"};
     if (!actions.count(a["action"].get<std::string>())) return Refuse("unknown sidebar action");
-    // Import and Settings open their window only: nothing else may ride along.
-    if (a["action"].get<std::string>() == "import.open" || a["action"].get<std::string>() == "settings.open") {
+    // Import and Settings open their window only, and Clear closes what the app
+    // itself lists: nothing else may ride along.
+    if (a["action"].get<std::string>() == "import.open" || a["action"].get<std::string>() == "settings.open" ||
+        a["action"].get<std::string>() == "tabs.clearToday") {
       for (const char* key : {"id", "target", "text", "extra"}) {
         if (!a[key].get<std::string>().empty()) return Refuse("that action takes no arguments");
       }

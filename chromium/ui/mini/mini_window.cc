@@ -53,6 +53,11 @@ class MiniWindow::PageWatcher : public engine::PageObserver {
   }
   void OnPageFullscreen(bool on) override { window_->PageFullscreen(on); }
   void OnPageClosed() override { window_->RetryClose(); }
+  // window.close(): the window goes with its page.
+  bool OnPageClosesItself() override {
+    CefPostTask(TID_UI, new FnTask([w = CefRefPtr<MiniWindow>(window_)] { w->CloseNow(); }));
+    return true;
+  }
   // A link opened in a new tab from a mini window loads in the mini window.
   void OnPageWantsNewTab(const std::string& url, bool) override {
     if (window_->page_ && !window_->closing_) window_->page_->page->Load(url);

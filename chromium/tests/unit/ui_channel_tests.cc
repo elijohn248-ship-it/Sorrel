@@ -187,6 +187,11 @@ int main() {
     Check("sidebar.action import.open", "accepted", Verdict("sidebar.action", a.dump()));
     a["extra"] = "/home/a/StorableSidebar.json";
     Check("sidebar.action import.open with a file name", "refused", Verdict("sidebar.action", a.dump()));
+    a["action"] = "tabs.clearToday";
+    a["extra"] = "";
+    Check("sidebar.action tabs.clearToday", "accepted", Verdict("sidebar.action", a.dump()));
+    a["id"] = "0B0E9A5C-9A0B-4C0D-8E0F-0123456789AB";
+    Check("sidebar.action tabs.clearToday naming a tab", "refused", Verdict("sidebar.action", a.dump()));
   }
   {
     uc::ImportState st;

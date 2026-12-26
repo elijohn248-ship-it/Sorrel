@@ -13,7 +13,8 @@
 
 namespace birch::ui {
 
-void MainWindow::ConfirmTabs(const std::vector<std::string>& ids, std::function<void()> then) {
+void MainWindow::ConfirmTabs(const std::vector<std::string>& ids, std::function<void()> then,
+                             std::function<void()> otherwise) {
   if (destroyed_ || closing_window_) return;
   CefRefPtr<MainWindow> self(this);
   engine::Page* page = nullptr;
@@ -21,24 +22,86 @@ void MainWindow::ConfirmTabs(const std::vector<std::string>& ids, std::function<
   // A preview over one of the tabs closes with it, so it is asked too.
   if (peek_open() && std::find(ids.begin(), ids.end(), peek_source_) != ids.end()) {
     page = peek_->page();
-    page->ConfirmLeave([self, page, rest, then](bool ok) {
-      if (!ok || self->destroyed_ || self->closing_window_) return;
+    page->ConfirmLeave([self, page, rest, then, otherwise](bool ok) {
+      if (self->closing()) return;
+      if (!ok) {
+        if (otherwise) otherwise();
+        return;
+      }
       if (self->peek_open() && self->peek_->page() == page) self->ClosePeek();
-      self->ConfirmTabs(rest, then);
+      self->ConfirmTabs(rest, then, otherwise);
     });
     return;
   }
   while (!page && !rest.empty()) {
-    page = PageFor(rest.front());
+    const std::string id = rest.front();
     rest.erase(rest.begin());
+    page = PageFor(id);
+    if (page) break;
+    if (MainWindow* there = ctx_.host->OtherWindowWithPage(this, id)) {
+      // The page is in another window: that one asks (and comes forward if
+      // there is a question), as the Mac passes the close to it.
+      CefRefPtr<MainWindow> other(there);
+      other->raise_for_ask_ = id;
+      other->ConfirmTabs(
+          {id},
+          [self, other, rest, then, otherwise] {
+            other->raise_for_ask_.clear();
+            self->ConfirmTabs(rest, then, otherwise);
+          },
+          [other, otherwise] {
+            other->raise_for_ask_.clear();
+            if (otherwise) otherwise();
+          });
+      return;
+    }
   }
   if (!page) {
     then();
     return;
   }
-  page->ConfirmLeave([self, rest, then](bool ok) {
-    if (ok) self->ConfirmTabs(rest, then);
+  page->ConfirmLeave([self, rest, then, otherwise](bool ok) {
+    if (ok) self->ConfirmTabs(rest, then, otherwise);
+    else if (otherwise) otherwise();
   });
+}
+
+void MainWindow::ClearToday() {
+  if (closing()) return;
+  const std::optional<std::string> sel = selected_id();
+  std::vector<std::string> items, last;
+  bool today = false;
+  for (const core::SidebarRow& row :
+       ctx_.store->SidebarRows(ctx_.store->CurrentSpace(ctx_.session).id)) {
+    if (row.kind == core::SidebarRow::Kind::kSeparator) today = true;
+    if (!today || (row.kind != core::SidebarRow::Kind::kToday &&
+                   row.kind != core::SidebarRow::Kind::kSplit)) {
+      continue;
+    }
+    const std::string id = row.kind == core::SidebarRow::Kind::kSplit ? row.item_id : row.target_id;
+    if (id.empty()) continue;
+    // The one on screen goes last, so that none of the others is loaded in
+    // its place only to be closed next.
+    const std::vector<std::string> panes = ctx_.store->PanesOf(id);
+    const bool shown = sel && std::find(panes.begin(), panes.end(), *sel) != panes.end();
+    (shown ? last : items).push_back(id);
+  }
+  items.insert(items.end(), last.begin(), last.end());
+  ClearNext(std::move(items));
+}
+
+void MainWindow::ClearNext(std::vector<std::string> items) {
+  if (closing() || items.empty()) return;
+  const std::vector<std::string> panes = ctx_.store->PanesOf(items.front());
+  items.erase(items.begin());
+  CefRefPtr<MainWindow> self(this);
+  ConfirmTabs(
+      panes,
+      [self, panes, items] {
+        for (const std::string& id : panes) self->CloseTabNow(id);
+        self->ClearNext(items);
+      },
+      [self, items] { self->ClearNext(items); });
 }
 
 void MainWindow::SleepPageIfSaved(const std::string& id) {

@@ -43,6 +43,12 @@ class PeekActions {
   virtual void PeekSplit() {}
   // A link in the preview that opens a new tab (Ctrl/middle-click).
   virtual void PeekNewTab(const std::string& url, bool foreground) = 0;
+  // The same, as a page Chromium makes (engine::PageObserver::OnPageWantsPage).
+  virtual engine::PageObserver::NewPage PeekWantsPage(const std::string& url, bool foreground) = 0;
+  virtual void PeekPageOpened(std::unique_ptr<engine::Page> page, const std::string& url,
+                              engine::PageObserver::NewPage as) = 0;
+  // The preview's page closed itself: the preview ends, without a question.
+  virtual void PeekEnded() = 0;
   // A piece of the preview finished closing (the window retries closing).
   virtual void PeekPieceClosed() {}
   // The preview finished loading a real page (history).
@@ -60,10 +66,11 @@ class PeekHost : public engine::UiPageObserver {
   PeekHost(PeekActions* actions, bool is_private);
   ~PeekHost() override;
 
-  // Opens a preview of |url|, replacing an open one. Creates the card's
-  // pieces on first use.
+  // Opens a preview of |url| (|page|: already made and loading it), replacing
+  // an open one. Creates the card's pieces on first use.
   void Open(CefRefPtr<CefWindow> window, std::shared_ptr<engine::Profile> profile,
-            const std::string& url, const PeekLook& look);
+            const std::string& url, const PeekLook& look,
+            std::unique_ptr<engine::Page> page = nullptr);
   // Where the page the preview sits over is, in window coordinates.
   void Place(const CefRect& area);
   // The preview goes away now (the page finishes closing in the background).
@@ -111,6 +118,7 @@ class PeekHost : public engine::UiPageObserver {
   void PushState(bool show);
   void SendStrip(const std::string& name, const std::string& json);
   void FlushPending();
+  void PageEnds(PageWatcher* watcher);
   void SlotClosed(PageWatcher* watcher);
   void PageChanged(PageWatcher* watcher);
   void SetShown(bool shown, bool immediately);

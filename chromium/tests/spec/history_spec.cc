@@ -155,6 +155,8 @@ void Extras(std::vector<CaseOut>* out) {
   d.Remove(r1);
   d.Finish(7, "/d/r.bin", false, 1, false, 201);
   check("a removed running download does not come back", "0", std::to_string(d.Visible(false).size()));
+  d.Finish(8, "", false, 0, false, 202);
+  check("a refused download leaves no row", "0", std::to_string(d.Visible(false).size()));
   DownloadList many_dl;
   for (int i = 0; i < 40; ++i) {
     many_dl.Start(static_cast<uint32_t>(i + 1), "/d/f" + std::to_string(i), false, i);

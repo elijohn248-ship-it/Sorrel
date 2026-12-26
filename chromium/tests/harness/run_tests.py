@@ -1647,6 +1647,75 @@ def test_leave():
         test_leave_mini()
 
 
+def test_multiwindow():
+    """Tabs across windows, pages that close themselves, Clear and closing with
+    a preview open (multiwindow_hooks.cc)."""
+    names = ["multi_close", "multi_page", "multi_space", "multi_neighbour", "self_close",
+             "clear_button", "small_things", "peek_quit", "peek_window"]
+    ok, ev = True, []
+    for name in names:
+        scratch, home = new_home()
+        run = run_app(name, {"BIRCH_TEST": name, "BIRCH_DOWNLOADS": os.path.join(scratch, "Downloads")},
+                      120, home=home, scratch=scratch)
+        # A close that hangs is ended by Aureo's own timer, which is no clean exit.
+        good = passed(run) and run["clean_exit"]
+        ok = ok and good
+        ev += check_lines(run) + [f"{name}: clean exit: {run['clean_exit']}"]
+    record("windows: one live page per tab, questions in the right window, pages that close themselves",
+           "PASS" if ok else "FAIL", ev)
+
+
+def test_new_page():
+    """Forms and window.open('') into new tabs (multiwindow_hooks.cc), and what
+    the server got of each form."""
+    before = len(server_requests())
+    scratch, home = new_home()
+    file = os.path.join(scratch, "upload.txt")
+    with open(file, "w") as f:
+        f.write("file from the disk")
+    run = run_app("new_page", {"BIRCH_TEST": "new_page", "BIRCH_FILE": file}, 180, home=home, scratch=scratch)
+    forms = [r for r in server_requests()[before:] if r["path"] == "/form"]
+    ev, ok = check_lines(run), passed(run)
+    generic = {"sec-ch-ua-arch": '""', "sec-ch-ua-bitness": '""', "sec-ch-ua-platform-version": '""'}
+    for n in range(1, 7):
+        got = [r for r in forms if r["query"] == f"n={n}"]
+        r = got[0] if len(got) == 1 else {}
+        body = r.get("body", "")
+        if n in (4, 5):  # multipart
+            data = "caf\u00c3\u00a9 & 1" in body and ("file from the disk" in body) == (n == 5)
+        else:
+            data = body == "q=caf%C3%A9+%26+1"
+        good = (r.get("method") == "POST" and data and r.get("site") == "same-origin"
+                and r.get("origin", "").startswith("http://127.0.0.1:")
+                and all(v == generic.get(k, v) for k, v in r["headers"].items()))
+        ok = ok and good
+        ev.append(f"form {n} reached the site once, as sent, from its page: "
+                  f"{[(g['method'], g['origin'], g['site'], g['body'][:300]) for g in got]} -> {'PASS' if good else 'FAIL'}")
+    unsent = [r for r in forms if r["query"] == "n=7"]
+    ok = ok and not unsent
+    ev.append(f"a form whose file would be lost never reached the site: {len(unsent)} -> {'FAIL' if unsent else 'PASS'}")
+    record("new tabs: a form keeps its data, window.open('') gives a window, the identity is in place",
+           "PASS" if ok else "FAIL", ev + grep(run, "nav: ", 20))
+
+
+def test_site_storage():
+    """Site storage kept by one run is cleared in the next, which learns the
+    sites' names from site-origins.json (multiwindow_hooks.cc)."""
+    scratch, home = new_home()
+    env = {"BIRCH_PERSIST": "1"}
+    first = run_app("store_first", {"BIRCH_TEST": "store_first", **env}, 90, home=home, scratch=scratch)
+    control = run_app("store_control", {"BIRCH_TEST": "store_last", "BIRCH_CONTROL": "1", **env}, 90,
+                      home=home, scratch=scratch)
+    last = run_app("store_last", {"BIRCH_TEST": "store_last", **env}, 90, home=home, scratch=scratch)
+    with open(os.path.join(home, "site-origins.json"), encoding="utf-8") as f:
+        origins = json.load(f)
+    clean = (set(origins) == {"normal"} and
+             all(re.fullmatch(r"https?://[a-z0-9.-]+(:\d+)?", o) for o in origins["normal"]))
+    record("Clear Browsing Data reaches site storage kept by an earlier run",
+           "PASS" if passed(first) and passed(control) and passed(last) and clean else "FAIL",
+           check_lines(first) + check_lines(control) + check_lines(last) + [f"site-origins.json: {origins}"])
+
+
 def test_leave_mini():
     """A mini window has no card: Chromium's own dialog, answered by keys."""
     def answer(proc):
@@ -2102,6 +2171,12 @@ def main():
             test_asks()
         if want("leave"):
             test_leave()
+        if want("windows"):
+            test_multiwindow()
+        if want("newpage"):
+            test_new_page()
+        if want("sitestorage"):
+            test_site_storage()
         if want("pagefull"):
             test_pagefull()
         if want("errorpage"):

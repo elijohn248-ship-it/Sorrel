@@ -42,6 +42,12 @@ CefRefPtr<CefRenderProcessHandler> CreateRenderProcessHandler();
 // "<process>" from a frame identifier "<process>-<token>", or "".
 std::string RendererKeyOf(CefRefPtr<CefFrame> frame);
 
+// scheme://host[:port] of an http(s) address as Chromium parses it; "" for
+// anything else (no host, credentials in it, another scheme). What a
+// camera/microphone answer is remembered under, what a location reset names,
+// and whose site storage to clear.
+std::string WebOrigin(const std::string& url);
+
 // Runs |fn| on the UI thread (after |delay_ms|).
 void PostUI(std::function<void()> fn, int64_t delay_ms = 0);
 

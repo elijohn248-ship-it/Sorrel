@@ -13,6 +13,7 @@ namespace birch::ui {
 bool MainWindow::PageAsk(const std::string& tab_id,
                          const core::asks::Request& request) {
   if (destroyed_ || closing_window_ || !sidebar_) return false;
+  if (request.dialog == "leave" && !raise_for_ask_.empty() && tab_id == raise_for_ask_) Activate();
   if (request.kind == core::asks::Kind::kDialog && selected_id() != tab_id &&
       (request.dialog == "leave" || request.dialog == "reload")) {
     // A tab in the background is being closed: show what is being asked about.

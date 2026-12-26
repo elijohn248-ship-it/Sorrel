@@ -106,6 +106,18 @@ class MainWindow::TabObserver : public engine::PageObserver {
   void OnPageWantsNewTab(const std::string& url, bool foreground) override {
     window_->OpenLinkInNewTab(url, foreground);
   }
+  NewPage OnPageWantsPage(const std::string& url, bool foreground, bool gesture,
+                          bool shift) override {
+    return window_->WantsPage(id_, url, foreground, gesture, shift);
+  }
+  void OnPageOpened(std::unique_ptr<engine::Page> page, const std::string& url,
+                    NewPage as) override {
+    window_->PageOpened(std::move(page), url, as);
+  }
+  bool OnPageClosesItself() override {
+    window_->PageClosesItself(this);
+    return true;
+  }
   bool OnPageLinkClicked(const std::string& url, bool shift) override {
     return window_->PeekLinkClicked(id_, url, shift);
   }
@@ -765,6 +777,13 @@ void MainWindow::EnsurePage(const std::string& item_id) {
   if (!area_ || pages_.count(item_id)) {
     return;
   }
+  if (MainWindow* other = ctx_.host->OtherWindowWithPage(this, item_id)) {
+    // Never a second copy. On screen there, the page stays there.
+    if (other->VisibleTabs().count(item_id)) return;
+    platform::Log("window: a tab's page moves here from another window");
+    AttachPage(item_id, other->GiveUpPage(item_id));
+    return;
+  }
   const core::Item* item = ctx_.store->FindItem(item_id);
   std::string url = item && item->url ? core::bundled_page::Current(*item->url)
                                       : std::string("about:blank");
@@ -814,6 +833,13 @@ void MainWindow::ShowPage(const std::string& item_id) {
           [self = CefRefPtr<MainWindow>(this), item_id] {
             if (self->destroyed_ || self->closing_window_ ||
                 self->selected_id() != item_id || self->PageFor(item_id)) return;
+            if (self->ctx_.host->TabShownElsewhere(self.get(), item_id)) {
+              // Another window took the tab while this one was starting.
+              self->ctx_.session.SetSelected(
+                  self->ctx_.store->CurrentSpace(self->ctx_.session).id, std::nullopt);
+              self->Refresh();
+              return;
+            }
             self->ShowPage(item_id);
             self->Refresh();
           })) {
@@ -847,6 +873,11 @@ void MainWindow::CloseTab(const std::string& item_id) {
 }
 
 void MainWindow::CloseTabNow(const std::string& item_id) {
+  // The window with the page closes it, and picks what it shows next.
+  if (MainWindow* other = OnlyElsewhere({item_id})) {
+    other->CloseTabNow(item_id);
+    return;
+  }
   // A pane of a split closes alone (spec/split-view.md).
   if (ctx_.store->SplitOf(item_id)) {
     ClosePaneTab(item_id);
@@ -862,7 +893,9 @@ void MainWindow::CloseTabNow(const std::string& item_id) {
   std::string space = ctx_.store->CurrentSpace(ctx_.session).id;
   bool was_selected = selected_id() == item_id;
   std::optional<std::string> next =
-      ctx_.store->NeighbourAfterClose(space, item_id);
+      ctx_.store->NeighbourAfterClose(space, item_id, [this](const std::string& id) {
+        return ctx_.host->TabShownElsewhere(this, id);  // selecting it would go to that window
+      });
   core::Store::CloseResult result = ctx_.store->CloseTab(item_id);
   auto live = pages_.find(item_id);
   if (live != pages_.end()) {
@@ -1327,6 +1360,15 @@ std::string MainWindow::AdoptPage(std::unique_ptr<engine::Page> page,
   if (!CanAdoptPage(page.get())) return std::string();
   const std::string space = ctx_.store->CurrentSpace(ctx_.session).id;
   const std::string id = ctx_.store->AddTab(space, url, page->title());
+  AttachPage(id, std::move(page));
+  ctx_.host->StoreChanged(this);
+  if (select) SelectTab(id);
+  else ScheduleSidebarRebuild();
+  return id;
+}
+
+void MainWindow::AttachPage(const std::string& id, std::unique_ptr<engine::Page> page) {
+  if (!page || !area_) return;
   Live live;
   live.observer = std::make_unique<TabObserver>(this, id);
   page->SetObserver(live.observer.get());
@@ -1339,9 +1381,53 @@ std::string MainWindow::AdoptPage(std::unique_ptr<engine::Page> page,
   }
   live.page = std::move(page);
   pages_[id] = std::move(live);
-  ctx_.host->StoreChanged(this);
-  if (select) SelectTab(id);
-  return id;
+}
+
+// The page goes on living in another window (or a new tab's owner drops it).
+std::unique_ptr<engine::Page> MainWindow::GiveUpPage(const std::string& item_id) {
+  auto live = pages_.find(item_id);
+  if (live == pages_.end()) return nullptr;
+  FindTabLeaving(item_id);
+  if (ask_tab_ == item_id) {
+    live->second.page->ExpireAsks();
+    ClearAsk();
+  }
+  if (peek_source_ == item_id) ClosePeek();
+  std::unique_ptr<engine::Page> page = std::move(live->second.page);
+  if (CefRefPtr<CefView> view = page->view()) {
+    view->SetVisible(false);
+    if (CefRefPtr<CefView> parent = view->GetParentView(); parent && parent->AsPanel()) {
+      parent->AsPanel()->RemoveChildView(view);
+    }
+  }
+  page->SetObserver(nullptr);
+  pages_.erase(live);
+  ScheduleSidebarRebuild();
+  return page;
+}
+
+MainWindow* MainWindow::OnlyElsewhere(const std::vector<std::string>& ids) const {
+  for (const std::string& id : ids) {
+    if (pages_.count(id)) return nullptr;
+  }
+  for (const std::string& id : ids) {
+    if (MainWindow* other = ctx_.host->OtherWindowWithPage(const_cast<MainWindow*>(this), id)) {
+      return other;
+    }
+  }
+  return nullptr;
+}
+
+// window.close() by the page itself, as on the Mac. It is not asked about
+// unsaved changes: it chose to go, and answers nothing after this.
+void MainWindow::PageClosesItself(TabObserver* observer) {
+  PostUi([self = CefRefPtr<MainWindow>(this), observer, id = observer->id()] {
+    if (self->closing()) return;
+    const auto live = self->pages_.find(id);
+    if (live == self->pages_.end() || live->second.observer.get() != observer) return;
+    platform::Log("window: the page closed its own tab");
+    self->CloseTabNow(id);
+  });
 }
 
 }

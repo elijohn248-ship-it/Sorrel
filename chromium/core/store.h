@@ -163,9 +163,11 @@ class Store {
   std::optional<std::string> ReopenClosedTab(
       const std::string& current_space_id = {});
   // The tab to select after |item_id| closes in |space_id|: the next today
-  // tab below it, else above, else nullopt. Call before CloseTab.
-  std::optional<std::string> NeighbourAfterClose(const std::string& space_id,
-                                                 const std::string& item_id) const;
+  // tab below it, else above, else nullopt. Call before CloseTab. |skip|:
+  // tabs that can't be selected (on screen in another window).
+  std::optional<std::string> NeighbourAfterClose(
+      const std::string& space_id, const std::string& item_id,
+      const std::function<bool(const std::string&)>& skip = nullptr) const;
   // A committed navigation or a new title. Bundled pages are saved under
   // their current aureo:// name.
   void UpdatePage(const std::string& item_id,

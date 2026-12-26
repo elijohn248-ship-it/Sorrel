@@ -652,7 +652,8 @@ std::optional<std::string> Store::ReopenClosedTab(
 }
 
 std::optional<std::string> Store::NeighbourAfterClose(
-    const std::string& space_id, const std::string& item_id) const {
+    const std::string& space_id, const std::string& item_id,
+    const std::function<bool(const std::string&)>& skip) const {
   const Space* sp = FindSpace(space_id);
   if (!sp) {
     return std::nullopt;
@@ -673,11 +674,11 @@ std::optional<std::string> Store::NeighbourAfterClose(
         }
       }
     }
-    if (i + 1 < today.size()) {
-      return target(today[i + 1]);
+    for (size_t below = i + 1; below < today.size(); ++below) {
+      if (!skip || !skip(target(today[below]))) return target(today[below]);
     }
-    if (i > 0) {
-      return target(today[i - 1]);
+    for (size_t above = i; above-- > 0;) {
+      if (!skip || !skip(target(today[above]))) return target(today[above]);
     }
     return std::nullopt;
   }

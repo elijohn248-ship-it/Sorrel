@@ -17,13 +17,16 @@
 //    fixed media subscriptions). It clears an origin completely, not by
 //    time, so storage is cleared only for "all time" or for a whole site; a
 //    bounded time range leaves site storage alone and says so
-//    (storage_skipped_for_range). It reaches the origins this run has seen
-//    (origins of pages loaded since Aureo started, memory only, not for
-//    private pages) and needs a loaded page in that context; origins in a
-//    context with no loaded page are counted in storage_unreachable.
+//    (storage_skipped_for_range). Chromium cannot say which origins stored
+//    something, so Aureo names them: every origin a page of that context was
+//    loaded from, in this run or an earlier one (core/site_origins.h, never
+//    private pages), the addresses in History, and the hosts with a cookie.
+//    An origin that only ever ran inside another site's page is not among
+//    them. It needs a loaded page in that context; origins in a context with
+//    no loaded page are counted in storage_unreachable and stay listed.
 //  - Listing sites with stored data (ListStoredSites): visits cookies via
 //    CefCookieManager::VisitAllCookies (exact across restarts) and queries
-//    Storage.getUsageAndQuota for visited_origins() when a live page exists
+//    Storage.getUsageAndQuota for known_origins() when a live page exists
 //    in that context (covers quota-managed storage: IndexedDB, FileSystem,
 //    Service Workers, Cache Storage; Chromium's QuotaManager does not report
 //    DOM localStorage). Private contexts are never included.
@@ -51,6 +54,9 @@ struct ClearScope {
   int64_t since_seconds = 0;
   // core::SiteKey of the one site to clear ("" = every site).
   std::string site_key;
+  // Addresses from History, taken before it was cleared: more origins whose
+  // storage to clear.
+  std::vector<std::string> history_urls;
 };
 
 struct ClearOutcome {
@@ -61,6 +67,10 @@ struct ClearOutcome {
   bool storage_skipped_for_range = false;
   bool cache_cleared = false;
 };
+
+// A separate-login space's storage exists on disk but is only opened with its
+// first tab. Opens these (profile UUIDs), so that the calls below reach them.
+void OpenStoredProfiles(const std::vector<std::string>& ids, std::function<void()> done);
 
 // UI thread; |done| runs on the UI thread when everything finished.
 void ClearStoredData(const ClearScope& scope,
