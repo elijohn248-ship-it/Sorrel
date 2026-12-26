@@ -647,6 +647,16 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
   pointer-events: none;
   background-image: var(--ghost-theme);
 }
+/* The same fade while the colours are the window's (pinned): over the canvas. */
+.backdrop-ghost {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+}
+body[data-backdrop="window"][data-mode="hidden"] .backdrop-ghost { z-index: 1; }
 #sidebar-surface { overflow: hidden; }
 
 dialog {

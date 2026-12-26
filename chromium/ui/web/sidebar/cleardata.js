@@ -218,7 +218,7 @@
     forgetInfo.textContent =
       "Aureo removes its history, archived tabs, cookies, site data, cached files and zoom level, in every space. You will be signed out of it. Open tabs stay open.";
     forgetDialog.showModal();
-    BirchMotion.enter(forgetDialog);
+    BirchMotion.release(BirchMotion.enter(forgetDialog), forgetDialog);
   });
   document.getElementById("cancel-forget-site").addEventListener("click", () => {
     pendingForgetSite = "";

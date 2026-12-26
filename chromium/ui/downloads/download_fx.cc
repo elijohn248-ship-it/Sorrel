@@ -3,8 +3,12 @@
 #include <algorithm>
 #include <cmath>
 
+#include "include/cef_image.h"
 #include "include/cef_task.h"
+#include "include/views/cef_button_delegate.h"
+#include "include/views/cef_display.h"
 
+#include "core/flight_art.h"
 #include "platform/platform.h"
 
 namespace birch::ui {
@@ -21,6 +25,19 @@ class FnTask : public CefTask {
  private:
   std::function<void()> fn_;
   IMPLEMENT_REFCOUNTING(FnTask);
+};
+
+// The native icon: decorative, as the card's corner masks are.
+class PictureDelegate : public CefButtonDelegate {
+ public:
+  void OnButtonPressed(CefRefPtr<CefButton>) override {}
+  // CEF puts an opaque default back on theme changes.
+  void OnThemeChanged(CefRefPtr<CefView> view) override {
+    view->SetBackgroundColor(CefColorSetARGB(0, 0, 0, 0));
+  }
+
+ private:
+  IMPLEMENT_REFCOUNTING(PictureDelegate);
 };
 
 // y of cubic-bezier(x1, y1, x2, y2) at progress |x| (CSS timing function).
@@ -56,6 +73,44 @@ void DownloadFx::Ensure(Piece* piece, const char* role) {
   piece->page = engine::UiPage::Create("downloadfx", piece, 0, is_private_, /*transparent=*/true);
   piece->overlay = window_->AddOverlayView(piece->page->view(), CEF_DOCKING_MODE_CUSTOM, true);
   piece->overlay->SetVisible(false);
+}
+
+void DownloadFx::EnsureFlight() {
+  if (engine::UiPage::CanBeTransparent()) {
+    Ensure(&flight_, "flight");
+    return;
+  }
+  if (flight_picture_ || closing_ || !window_) return;
+  flight_picture_ = CefLabelButton::CreateLabelButton(new PictureDelegate(), "");
+  flight_picture_->SetEnabled(false);
+  flight_picture_->SetFocusable(false);
+  flight_picture_->SetInkDropEnabled(false);
+  flight_picture_->SetInsets(CefInsets(0, 0, 0, 0));
+  flight_picture_->SetBackgroundColor(CefColorSetARGB(0, 0, 0, 0));
+  flight_.overlay = window_->AddOverlayView(flight_picture_, CEF_DOCKING_MODE_CUSTOM, false);
+  flight_.overlay->SetVisible(false);
+}
+
+// One frame of the native icon, in the colours the page would have used
+// (shared/base.css --text and --accent, shared/theme.js for light or dark).
+void DownloadFx::PaintFlight(double t) {
+  if (!flight_picture_ || !flight_picture_->IsValid() || !window_) return;
+  std::vector<std::string> colors;
+  std::string background;
+  host_->FxLook(&colors, &background);
+  const bool dark = core::ThemeIsDark(is_private_, colors, background);
+  const core::RGB ink = dark ? core::RGB{1, 1, 1} : core::RGB{0, 0, 0};
+  core::RGB glow = dark ? core::RGB{10 / 255.0, 132 / 255.0, 1} : core::RGB{0, 122 / 255.0, 1};
+  if (!colors.empty()) glow = core::ParseHex(colors.front()).value_or(glow);
+  CefRefPtr<CefDisplay> display = window_->GetDisplay();
+  const float scale = display && display->GetDeviceScaleFactor() > 0 ? display->GetDeviceScaleFactor() : 1.0f;
+  const int side = static_cast<int>(std::lround(kSpriteSize * scale));
+  std::vector<unsigned char> rgba;
+  core::PaintFlight(core::FlightPoseAt(t), ink, 0.847, glow, side, scale, &rgba);
+  CefRefPtr<CefImage> image = CefImage::CreateImage();
+  image->AddBitmap(scale, side, side, CEF_COLOR_TYPE_RGBA_8888, CEF_ALPHA_TYPE_POSTMULTIPLIED,
+                   rgba.data(), rgba.size());
+  flight_picture_->SetImage(CEF_BUTTON_STATE_DISABLED, image);
 }
 
 void DownloadFx::SetVisible(Piece* piece, bool visible) {
@@ -120,7 +175,7 @@ void DownloadFx::Fly(CefPoint start, CefPoint end, std::function<void()> landed)
     finish();
     return;
   }
-  Ensure(&flight_, "flight");
+  EnsureFlight();
   if (!flight_.overlay) {
     finish();
     return;
@@ -142,6 +197,7 @@ void DownloadFx::Fly(CefPoint start, CefPoint end, std::function<void()> landed)
     flight_.overlay->SetBounds(CefRect(static_cast<int>(std::lround(x)) - kSpriteSize / 2,
                                        static_cast<int>(std::lround(y)) - kSpriteSize / 2,
                                        kSpriteSize, kSpriteSize));
+    PaintFlight(t);  // nothing where the page draws it
   };
   place(0);
   SetVisible(&flight_, true);
@@ -226,6 +282,7 @@ void DownloadFx::BeginWindowClose() {
     }
     if (p->page) p->page->CloseDetached();
   }
+  flight_picture_ = nullptr;
 }
 
 bool DownloadFx::closed() const {

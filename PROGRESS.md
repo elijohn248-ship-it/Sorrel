@@ -39,6 +39,12 @@ Snapshot from supplied documentation (latest recorded publication 2026-11-26). V
 - From `origin/main` 6135c86, worktree `../birch-ten-fixes`; merge into `main`, push and clean-up asked for by the owner. Closing and unsaved changes, running downloads, page fullscreen, error pages, link and image menus, site sign-in, input methods, spec runner (BUGS.md). New harness groups `leave`, `pagefull`, `errorpage`, `pagemenu`, `signin`, `ime`.
 - Not run here: Windows. Owner check pending: a real site's fullscreen video, a real input method, a real sign-in.
 
+## Chromium: animations match the Mac's (2026-12-26, `cx-animation-parity`)
+
+- Thirteen motion differences the owner listed (BUGS.md). New channel message `motion.frame {run, at}` from the sidebar page (a frame count and a time, nothing else). `ui/web/sidebar/sitepanel.*` moved to the shared motion tokens, which had kept the `motion` group's lint failing. Merge into `main` and push asked for by the owner the same day.
+- Verified on Zorin with `main` @ ccb250b merged in, private Xvfb + Openbox: see the merge commit. The `motion` and `downloadfx` groups check each fix. Patched CEF: `motion`, `sidebarlayout`, `commandbar`, `downloadfx`, `peek`, `sidebar`.
+- Not run here: Windows. Owner check pending: how it feels at the real display's refresh rate, above all Ctrl+S on a heavy page (the page lays out at each step, as when dragging the sidebar's edge).
+
 ## Chromium: nine audit fixes (2026-12-26, `cx-nine-fixes`)
 
 - From `origin/main` 6135c86, worktree `../birch-nine-fixes`; merge into `main` and push asked for by the owner the same day. Background tabs, row menu, download ring, notices, long file names, Ctrl+N in private windows, zoom keys, page dialogs by keyboard, Library test (BUGS.md). New harness group `everyday`. The audit's other ten items are on `cx-ten-fixes`, among them the spec tests' version check (`spec_runner.cc` still expects major 3, so it rejects every fixture; with the check opened in a scratch copy 844 pass and 20 fail, the same as before this branch).

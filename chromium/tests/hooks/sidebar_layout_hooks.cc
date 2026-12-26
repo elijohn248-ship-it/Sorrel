@@ -912,8 +912,12 @@ BIRCH_TEST_SCENARIO(sidebarresize) {
   }, [private_window] {
     return *private_window && (*private_window)->sidebar_page()->ready();
   }, 10000);
-  Then("pin the private sidebar and report its edge", [private_window] {
-    (*private_window)->RunCommand("sidebar.toggle");
+  // Pinning glides; its edge can be dragged once it has landed.
+  Do("pin the private sidebar", [private_window] { (*private_window)->RunCommand("sidebar.toggle"); },
+     [private_window] {
+       return (*private_window)->sidebar_mode() == "pinned" && !(*private_window)->SidebarGlidingForTest();
+     }, 5000);
+  Then("report its edge", [private_window] {
     const CefRect bounds = (*private_window)->cef_window()->GetClientAreaBoundsInScreen();
     platform::Log("sidebarresize: private " + BoundsText(bounds));
   });

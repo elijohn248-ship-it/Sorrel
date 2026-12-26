@@ -1219,9 +1219,10 @@ def motion_lint():
     must = {"sidebar/asks.js": ["BirchMotion.enter", "BirchMotion.leave"],
             "sidebar/cleardata.js": ["BirchMotion.enter", "BirchMotion.leave"],
             "sidebar/sitecontrols.js": ["BirchMotion.enter"], "sidebar/update.js": ["BirchMotion.enter"],
-            "sidebar/library.js": ["BirchMotion.enter", "BirchMotion.leave"],
+            "sidebar/library.js": ["BirchMotion.enter", "BirchMotion.leave", "BirchMotion.rows"],
+            "sidebar/sidebar.js": ["BirchMotion.rows", "BirchMotion.release"],
             "sidebar/split.js": ["BirchMotion.enter", "BirchMotion.leave"],
-            "commandbar/commandbar.js": ["BirchMotion.enter", "BirchMotion.leave", "BirchMotion.fadeIn"],
+            "commandbar/commandbar.js": ["BirchMotion.enter", "BirchMotion.rows", "BirchMotion.fadeIn"],
             "find/find.js": ["BirchMotion.animate"], "import/import.js": ["BirchMotion.enter", "BirchMotion.animate"],
             "settings/settings.js": ["BirchMotion.enter", "BirchMotion.animate"], "peek/peek.js": ["BirchMotion.enter", "BirchMotion.leave"]}
     for rel, needles in must.items():
@@ -1400,10 +1401,11 @@ def test_motion():
     the command bar's top edge stays put while its height glides, typing
     during an animation lands, Peek opens rounded and scales in; plus a
     static lint of every page. Screenshots of the bar, the find bar, Peek
-    and the split are taken while the animations are held mid-way."""
+    and the split, of Ctrl+S, a closing tab and a space's colours are taken
+    while the animations are held mid-way."""
     scratch, home = new_home()
     log = os.path.join(scratch, "app.log")
-    shots = {m: os.path.join(A.out, f"motion-{m}-{A.platform}.png") for m in ("bar", "find", "peek", "settled", "split")}
+    shots = {m: os.path.join(A.out, f"motion-{m}-{A.platform}.png") for m in ("glide", "rows", "colours", "bar", "find", "peek", "settled", "split")}
 
     def take_shots():
         import threading  # noqa: F401

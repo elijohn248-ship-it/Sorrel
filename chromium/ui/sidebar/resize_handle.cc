@@ -148,7 +148,8 @@ void MainWindow::PlaceSidebarResizeHandle(const CefRect& sidebar) {
   const int x = right - kHandleWidth;
   const int y = std::max(sidebar.y, kLinuxBorder);
   const int height = std::max(0, client.height - y - kLinuxBorder);
-  const bool show = fullscreen_tab_.empty() && sidebar_mode_ == "pinned" && !sidebar_sliding_ && x >= kLinuxBorder;
+  const bool show = fullscreen_tab_.empty() && sidebar_mode_ == "pinned" && !sidebar_sliding_ && x >= kLinuxBorder &&
+                    !(backdrop_ && backdrop_->fading());
   sidebar_resize_handle_->Place(show ? CefRect(x, y, kHandleWidth, height) : CefRect());
 }
 

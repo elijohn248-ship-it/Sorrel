@@ -110,6 +110,12 @@ int main() {
   Check("split.drag without a delta", "refused", Verdict("split.drag", "{\"phase\":\"move\"}"));
   Check("split.drag with an id", "refused", Verdict("split.drag", "{\"phase\":\"move\",\"delta\":1,\"id\":" + id + "}"));
   Check("split.drag with a path", "refused", Verdict("split.drag", "{\"phase\":\"move\",\"delta\":1,\"path\":\"/etc/passwd\"}"));
+  Check("motion.frame", "accepted", Verdict("motion.frame", "{\"run\":3,\"at\":16.7}"));
+  Check("motion.frame without a run", "refused", Verdict("motion.frame", "{\"at\":16.7}"));
+  Check("motion.frame with a negative run", "refused", Verdict("motion.frame", "{\"run\":-1,\"at\":16.7}"));
+  Check("motion.frame with a fraction of a run", "refused", Verdict("motion.frame", "{\"run\":1.5,\"at\":16.7}"));
+  Check("motion.frame time as text", "refused", Verdict("motion.frame", "{\"run\":3,\"at\":\"16\"}"));
+  Check("motion.frame with an id", "refused", Verdict("motion.frame", "{\"run\":3,\"at\":16.7,\"id\":" + id + "}"));
   Check("split.drag with a phase that is script", "refused", Verdict("split.drag", "{\"phase\":\"alert(1)\",\"delta\":1}"));
   for (const char* action : {"split.open", "split.separate"}) {
     const std::string full = std::string("{\"action\":\"") + action + "\",\"id\":" + id +

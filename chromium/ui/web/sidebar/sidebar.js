@@ -651,16 +651,24 @@
   function renderRows(rows, selected) {
     renderingRows = true;
     try {
-    // Favorites: icon tiles, as many columns as there are, up to four.
-    const favorites = rows.filter((row) => row.kind === "favorite").length;
-    tabsEl.style.setProperty("--cols", String(Math.max(1, Math.min(4, favorites))));
+    const shown = displayRows(rows);
     const existing = new Map();
     for (const li of tabsEl.children) {
       if (!li.classList.contains("leaving")) existing.set(li.dataset.key, li);
     }
+    // Rows added, removed or moved: the others glide to their new places. A
+    // title or an icon changing moves nothing, so nothing is measured then.
+    const current = [...existing.values()];
+    const moves = current.length !== shown.length || shown.some((row, i) =>
+      current[i].dataset.key !== rowKey(row) ||
+      current[i].classList.contains("empty-section") !== Boolean(row.empty));
+    const motion = state && moves && !spaceDirection ? BirchMotion.rows(tabsEl) : null;
+    // Favorites: icon tiles, as many columns as there are, up to four.
+    const favorites = rows.filter((row) => row.kind === "favorite").length;
+    tabsEl.style.setProperty("--cols", String(Math.max(1, Math.min(4, favorites))));
     const keep = new Set();
     let before = tabsEl.firstChild;
-    for (const row of displayRows(rows)) {
+    for (const row of shown) {
       const key = rowKey(row);
       let li = existing.get(key);
       const fresh = !li;
@@ -700,8 +708,7 @@
       if (li !== before) tabsEl.insertBefore(li, before);
       else before = before.nextSibling;
       if (fresh && state && !spaceDirection) {
-        const animation = BirchMotion.enter(li, BirchMotion.timings.row, "out");
-        animation.finished.then(() => animation.cancel?.(), () => {});
+        BirchMotion.release(BirchMotion.enter(li, BirchMotion.timings.row, "out"), li);
       }
     }
     for (const [key, li] of existing) {
@@ -709,14 +716,14 @@
       if (activeRename && activeRename.li === li) {
         finishRename(false, false);
       }
-      if (spaceDirection) {
+      if (!motion) {
         li.remove();
         continue;
       }
       li.classList.add("leaving");
-      li.inert = true;
-      BirchMotion.leave(li, () => li.remove(), BirchMotion.timings.row, "out");
+      motion.leave(li);
     }
+    motion?.play();
     if (activeRename && activeRename.li.isConnected && document.activeElement !== activeRename.input) {
       activeRename.input.focus();
     }
@@ -1093,12 +1100,13 @@
     showMoreEmoji();
   }
   function setEmojiBrowser(open) {
-    emojiBrowser.hidden = !open;
+    if (open) emojiBrowser.hidden = false;
+    else BirchMotion.hide(emojiBrowser);
     allEmoji.setAttribute("aria-expanded", String(open));
     iconWell.setAttribute("aria-expanded", String(open));
     if (open) {
       filterEmoji();
-      BirchMotion.enter(emojiBrowser);
+      BirchMotion.release(BirchMotion.enter(emojiBrowser), emojiBrowser);
       emojiSearch.focus();
     }
   }
@@ -1367,7 +1375,7 @@
       $("space-name").focus();
       $("space-name").select();
     }
-    BirchMotion.enter(spaceEditor);
+    BirchMotion.release(BirchMotion.enter(spaceEditor), spaceEditor);
   }
 
   // Done: the changes are already applied; send any that are still waiting.
@@ -1453,7 +1461,7 @@
     $("delete-space-info").textContent = count === 0 ? "This space has no tabs." :
       `Its ${count} tab${count === 1 ? "" : "s"} and folders will be removed. This can’t be undone.`;
     deleteSpaceDialog.showModal();
-    BirchMotion.enter(deleteSpaceDialog);
+    BirchMotion.release(BirchMotion.enter(deleteSpaceDialog), deleteSpaceDialog);
   }
 
   const separator = { type: "separator" };
@@ -1519,7 +1527,7 @@
     folderSpace = state.currentSpace;
     $("folder-name").value = "";
     folderEditor.showModal();
-    BirchMotion.enter(folderEditor);
+    BirchMotion.release(BirchMotion.enter(folderEditor), folderEditor);
   });
   $("import-browser").addEventListener("click", () => { menu.open = false; action("import.open"); });
   $("archive-now").addEventListener("click", () => { menu.open = false; action("archive.now"); });
@@ -1552,6 +1560,24 @@
   Birch.on("sidebar.motion", (msg) => {
     slide.compositor = msg?.compositor === true;
     document.body.classList.toggle("compositor", slide.compositor);
+  });
+  // The app slides the sidebar natively and has no word from the display of
+  // its own: while it asks (run > 0), one message per frame drawn here, with
+  // the time since the first. Nothing else travels, and nothing runs at rest.
+  let frameRun = 0;
+  Birch.on("motion.frames", (msg) => {
+    const run = Number(msg?.run) || 0;
+    frameRun = run;
+    if (run <= 0) return;
+    let first = null;
+    const tick = (now) => {
+      if (frameRun !== run) return;
+      first ??= now;
+      const at = now - first;
+      Birch.send("motion.frame", { run, at });
+      if (at < 3000) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
   });
   Birch.on("sidebar.slide", (msg) => {
     if (!slide.compositor || !msg || typeof msg !== "object") return;
@@ -1710,6 +1736,28 @@
   // two themes while the page moves.
   function themeGhost() {
     const surface = $("sidebar-surface");
+    if (document.body.dataset.backdrop === "window") {
+      // Pinned (or hidden to its strip): the colours are the canvas's, so the
+      // still picture is a copy of it, with what an earlier fade still shows.
+      if (!backdrop.width || !backdrop.height) return;
+      const still = document.createElement("canvas");
+      still.className = "backdrop-ghost";
+      still.setAttribute("aria-hidden", "true");
+      still.width = backdrop.width;
+      still.height = backdrop.height;
+      const context = still.getContext("2d");
+      if (!context) return;
+      context.drawImage(backdrop, 0, 0);
+      for (const old of document.querySelectorAll(".backdrop-ghost")) {
+        context.globalAlpha = Number(getComputedStyle(old).opacity);
+        context.drawImage(old, 0, 0, still.width, still.height);
+        old.remove();
+      }
+      backdrop.after(still);
+      BirchMotion.animate(still, [{ opacity: 1 }, { opacity: 0 }], "glide", BirchMotion.fades.theme)
+        .finished.then(() => still.remove(), () => still.remove());
+      return;
+    }
     const veil = document.createElement("div");
     veil.className = "theme-ghost";
     veil.setAttribute("aria-hidden", "true");

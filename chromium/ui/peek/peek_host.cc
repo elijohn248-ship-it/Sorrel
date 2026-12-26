@@ -236,14 +236,22 @@ void PeekHost::Place(const CefRect& area) {
   ApplyMotion();
 }
 
+// The card grows and shrinks around the page, which keeps its full size and
+// its place on the screen throughout: a resize at every step would have the
+// site lay itself out again each time. (The Mac scales a picture of the
+// card; a CEF view cannot be scaled, only clipped.) The rail beside the page
+// follows the card's right edge.
 void PeekHost::LayChildren() {
   if (!card_ || !strip_) return;
-  const CefRect rect = DrawnRect();
-  const int page_width = std::max(1, rect.width - kPeekRailWidth);
-  strip_->view()->SetBounds(CefRect(page_width, 0, kPeekRailWidth, rect.height));
-  if (page_ && page_->page->view()) {
-    page_->page->view()->SetBounds(CefRect(0, 0, page_width, rect.height));
-  }
+  const CefRect full = CardRect(), drawn = DrawnRect();
+  const int page_width = std::max(1, full.width - kPeekRailWidth);
+  const int dx = drawn.x - full.x, dy = drawn.y - full.y;
+  auto put = [](const CefRefPtr<CefView>& view, const CefRect& r) {
+    if (view->GetBounds() != r) view->SetBounds(r);
+  };
+  // The page is the lower of the two: the rail covers what reaches under it.
+  if (page_ && page_->page->view()) put(page_->page->view(), CefRect(-dx, -dy, page_width, full.height));
+  put(strip_->view(), CefRect(drawn.width - kPeekRailWidth, -dy, kPeekRailWidth, full.height));
 }
 
 void PeekHost::SetShown(bool shown, bool immediately) {
@@ -289,7 +297,7 @@ void PeekHost::Open(CefRefPtr<CefWindow> window,
   auto slot = std::make_unique<Slot>();
   slot->watcher = std::make_unique<PageWatcher>(this, url);
   slot->page = engine::Page::Create(std::move(profile), url, slot->watcher.get());
-  card_->AddChildView(slot->page->view());
+  card_->AddChildViewAt(slot->page->view(), 0);  // under the rail (LayChildren)
   page_ = std::move(slot);
   const bool was_shown = shown_ && !tween_.running();
   tween_.Cancel();

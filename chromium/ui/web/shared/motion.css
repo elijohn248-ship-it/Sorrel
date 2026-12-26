@@ -34,6 +34,8 @@
   --move-toast: 300ms;
   --move-row: 200ms;
   --ease-out: cubic-bezier(0, 0, 0.58, 1);
+  /* The Library going (the Mac's 140 ms leave). */
+  --fade-library-out: 140ms;
   /* One turn of a loading spinner (only while a row is loading). */
   --spin: 800ms;
   /* The Settings window times its own (SettingsWindow.swift; no motion.md
@@ -71,6 +73,49 @@
     --move-settings-pill: 0ms;
     --move-settings-row: 0ms;
   }
+}
+
+/* Going. A dialog is closed, a menu or card is `hidden`, at once: the app,
+   the keyboard and the pointer are done with it, and only its picture stays
+   for the length of the fade (display and overlay flip at the end). What
+   arrived through BirchMotion must have let go (motion.js `release`), or its
+   last frame would hold the opacity. */
+dialog,
+dialog::backdrop {
+  transition:
+    opacity var(--dialog-out, var(--fade-out)) var(--ease-leave),
+    display var(--dialog-out, var(--fade-out)) allow-discrete,
+    overlay var(--dialog-out, var(--fade-out)) allow-discrete;
+}
+dialog:not([open]),
+dialog:not([open])::backdrop { opacity: 0; pointer-events: none; }
+/* A modal dialog's place, kept while it goes. */
+dialog { position: fixed; inset-block: 0; }
+.fades-out {
+  transition:
+    opacity var(--fade-out) var(--ease-leave),
+    display var(--fade-out) allow-discrete;
+}
+.fades-out[hidden] { opacity: 0; pointer-events: none; }
+details.fades-out-content::details-content {
+  transition:
+    opacity var(--fade-out) var(--ease-leave),
+    content-visibility var(--fade-out) allow-discrete;
+}
+details.fades-out-content:not([open])::details-content { opacity: 0; pointer-events: none; }
+
+/* Rows of a list (BirchMotion.rows): one that goes leaves the flow where it
+   stands, so the rows after it can close the gap while it fades. */
+.motion-rows { position: relative; }
+.motion-rows > .row-leaving {
+  position: absolute !important;
+  grid-area: auto !important;
+  top: var(--row-top);
+  left: var(--row-left);
+  width: var(--row-width);
+  height: var(--row-height);
+  margin: 0 !important;
+  pointer-events: none;
 }
 
 /* Helpers for simple cases. */
