@@ -26,31 +26,6 @@ namespace birch::ui {
 
 namespace {
 
-// The sidebar page's light/dark rule: private, or the mean luminance of the
-// theme's stops below 0.55 (none: judge the surround colour).
-bool ThemeIsDark(bool is_private, std::vector<std::string> stops, const std::string& surround) {
-  if (is_private) return true;
-  if (stops.empty()) stops.push_back(surround);
-  double sum = 0;
-  int n = 0;
-  for (const std::string& hex : stops) {
-    if (hex.size() != 7 || hex[0] != '#') continue;
-    unsigned v = 0;
-    bool ok = true;
-    for (size_t i = 1; i < 7; ++i) {
-      const char c = hex[i];
-      const int d = (c >= '0' && c <= '9') ? c - '0' : (c >= 'A' && c <= 'F') ? c - 'A' + 10
-                  : (c >= 'a' && c <= 'f') ? c - 'a' + 10 : -1;
-      if (d < 0) ok = false;
-      v = v * 16 + static_cast<unsigned>(d < 0 ? 0 : d);
-    }
-    if (!ok) continue;
-    sum += (0.2126 * ((v >> 16) & 0xFF) + 0.7152 * ((v >> 8) & 0xFF) + 0.0722 * (v & 0xFF)) / 255.0;
-    ++n;
-  }
-  return n > 0 && sum / n < 0.55;
-}
-
 int64_t NowMs() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(
              std::chrono::steady_clock::now().time_since_epoch())
@@ -128,7 +103,8 @@ void MainWindow::LayoutPanes() {
         // A background page keeps the page area's size too: one that loads
         // (or is adopted from a pop-up) while hidden would otherwise lay its
         // site out at a stale width and show it squashed to the left.
-        if (area_size.width > 0 && area_size.height > 0 &&
+        // Not at every step of a sidebar glide: once, as it lands.
+        if (!sidebar_docking_ && area_size.width > 0 && area_size.height > 0 &&
             view->GetBounds().width != area_size.width) {
           view->SetBounds(CefRect(0, 0, area_size.width, area_size.height));
         }
@@ -157,7 +133,7 @@ void MainWindow::LayoutPanes() {
       if (sel && panes[i] == *sel) focused = i;
     }
     split_->Show(views, split->split->stacked, split->split->Normalized(panes.size()),
-                 ColorFromHex(surround), surround, focused, ThemeIsDark(ctx_.is_private, ctx_.store->CurrentSpace(ctx_.session).theme.colors, surround));
+                 ColorFromHex(surround), surround, focused, core::ThemeIsDark(ctx_.is_private, ctx_.store->CurrentSpace(ctx_.session).theme.colors, surround));
     return;
   }
   split_->Hide();

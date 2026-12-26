@@ -110,6 +110,12 @@ int main() {
   Check("split.drag without a delta", "refused", Verdict("split.drag", "{\"phase\":\"move\"}"));
   Check("split.drag with an id", "refused", Verdict("split.drag", "{\"phase\":\"move\",\"delta\":1,\"id\":" + id + "}"));
   Check("split.drag with a path", "refused", Verdict("split.drag", "{\"phase\":\"move\",\"delta\":1,\"path\":\"/etc/passwd\"}"));
+  Check("motion.frame", "accepted", Verdict("motion.frame", "{\"run\":3,\"at\":16.7}"));
+  Check("motion.frame without a run", "refused", Verdict("motion.frame", "{\"at\":16.7}"));
+  Check("motion.frame with a negative run", "refused", Verdict("motion.frame", "{\"run\":-1,\"at\":16.7}"));
+  Check("motion.frame with a fraction of a run", "refused", Verdict("motion.frame", "{\"run\":1.5,\"at\":16.7}"));
+  Check("motion.frame time as text", "refused", Verdict("motion.frame", "{\"run\":3,\"at\":\"16\"}"));
+  Check("motion.frame with an id", "refused", Verdict("motion.frame", "{\"run\":3,\"at\":16.7,\"id\":" + id + "}"));
   Check("split.drag with a phase that is script", "refused", Verdict("split.drag", "{\"phase\":\"alert(1)\",\"delta\":1}"));
   for (const char* action : {"split.open", "split.separate"}) {
     const std::string full = std::string("{\"action\":\"") + action + "\",\"id\":" + id +
@@ -247,7 +253,7 @@ int main() {
     Check("downloads state JSON", "yes",
           ok && j["running"] == 1 && j["rows"].size() == 1 ? "yes" : "no");
   }
-  Check("names listed", "83", std::to_string(uc::Names().size()));
+  Check("names listed", "84", std::to_string(uc::Names().size()));
   {
     uc::ParseResult r =
         Parse("tab.select", "{\"id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}");

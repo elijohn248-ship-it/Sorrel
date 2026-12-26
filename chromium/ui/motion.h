@@ -17,6 +17,10 @@ constexpr int kMoveLeaveMs = 140;
 constexpr int kMoveGlideMs = 180;
 constexpr int kFadeInMs = 140;
 constexpr int kFadeOutMs = 120;
+constexpr int kFadeThemeMs = 420;
+// The Mac's own times for two cards going (spec/visual/motion.md).
+constexpr int kBarCloseMs = 130;
+constexpr int kSwitcherCloseMs = 140;
 
 enum class Curve { kSettle, kLeave, kGlide, kLinear };
 
@@ -48,11 +52,15 @@ class Tween {
   ~Tween();
   void Start(int ms, Curve curve, std::function<void(double)> step,
              std::function<void()> done = nullptr, int frame_ms = 16);
+  // One display refresh, counted by a page |at_ms| after its own first one:
+  // steps now, and the timer stays out of the way while these keep coming.
+  void Frame(double at_ms);
   void Cancel();
   bool running() const;
 
  private:
   struct State;
+  static void Step(const std::shared_ptr<State>& state, double elapsed_ms);
   std::shared_ptr<State> state_;
 };
 

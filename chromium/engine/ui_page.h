@@ -78,6 +78,8 @@ class UiPage {
   // The see-through request was honoured (patched CEF). False on stock CEF:
   // the view is opaque exactly as without the request.
   bool transparent() const;
+  // Whether this engine can honour that at all (the patched CEF).
+  static bool CanBeTransparent();
   const std::string& page() const;
   // The page said ui.ready and has not crashed since.
   bool ready() const;

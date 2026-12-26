@@ -62,15 +62,16 @@
     button.replaceChildren(BirchIcons.icon(icon));
     button.title = tip;
     button.setAttribute("aria-label", tip || "Site settings");
-    if (alert && !wasAlert && !reduced()) {
-      button.animate([{ transform: "scale(0.6)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }],
-        { duration: 300, easing: "cubic-bezier(0.2, 0.9, 0.3, 1.2)" });
+    if (alert && !wasAlert) {
+      BirchMotion.release(BirchMotion.animate(button, [
+        { transform: "scale(0.6)", opacity: 0 }, { transform: "scale(1)", opacity: 1 },
+      ], "settle", 300), button);
     }
     if (current.state === "none" && panelOpen) hidePanel();
   }
 
   // ---- the panel --------------------------------------------------------------------------------------
-  const panel = el("div", "site-panel");
+  const panel = el("div", "site-panel fades-out");
   panel.id = "site-panel";
   panel.setAttribute("role", "dialog");
   panel.hidden = true;
@@ -186,7 +187,7 @@
     panel.replaceChildren(...kids);
     place();
     panel.hidden = false;
-    if (!wasOpen && window.BirchMotion && !reduced()) BirchMotion.enter(panel);
+    if (!wasOpen && window.BirchMotion && !reduced()) BirchMotion.release(BirchMotion.enter(panel), panel);
     clearTimeout(autoTimer);
     if (msg.auto && !wasOpen) {
       // Opened by a block: it leaves again after a while unless used or hovered.
@@ -197,7 +198,7 @@
   function hidePanel() {
     clearTimeout(autoTimer);
     panelOpen = false;
-    panel.hidden = true;
+    BirchMotion.hide(panel);
     button.setAttribute("aria-expanded", "false");
   }
 

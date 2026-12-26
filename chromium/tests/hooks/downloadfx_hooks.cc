@@ -23,6 +23,7 @@
 #include "app/shell.h"
 #include "core/downloads.h"
 #include "core/ui_channel.h"
+#include "engine/ui_page.h"
 #include "platform/platform.h"
 #include "tests/hooks/hooks.h"
 #include "ui/main_window.h"
@@ -75,6 +76,8 @@ BIRCH_TEST_SCENARIO(downloadfx) {
   Do("start a slow download", [] { SelectedPage(M())->Load(Url("/slowdownload/fx-a.pdf")); },
      [] { return Fx() && Fx()->flights_started() == 1; }, 20000);
   Then("the icon is in the air", [] {
+    Expect("downloadfx", "the icon is drawn see-through (natively where pages cannot be)", "yes",
+           YesNo(Fx()->flight_native() != engine::UiPage::CanBeTransparent()));
     Expect("downloadfx", "the icon is flying", "yes", YesNo(Fx()->flying() && !Fx()->FlightBoundsForTest().empty()));
     Expect("downloadfx", "the app waits for it (1 download in flight)", "1", std::to_string(M()->fx_inflight_count()));
     Expect("downloadfx", "it starts at the click point", "yes",
@@ -94,6 +97,23 @@ BIRCH_TEST_SCENARIO(downloadfx) {
   Then("check the row", [] {
     Expect("downloadfx", "after landing the strip row and the ring are there", "1:1", Value("fx-row"));
     Expect("downloadfx", "the flight is over", "yes", YesNo(!Fx()->flying() && M()->fx_inflight_count() == 0));
+  });
+  // The strip's bar while the download runs: one fill, never rebuilt, gliding.
+  SidebarEvalStep("the bar between updates", M, "fx-bar",
+                  "new Promise(function(done){var bar=function(){return document.querySelector('#downloads-strip .bar-fill')};"
+                  "var first=bar(),n=0,changes=0,p=first&&first.style.getPropertyValue('--p');(function go(){var now=bar();"
+                  "if(now&&now.style.getPropertyValue('--p')!==p){changes++;p=now.style.getPropertyValue('--p')}"
+                  "if(n++<30&&changes<2){setTimeout(go,100);return}"
+                  "done((first!==null&&now===first)+':'+(changes>0)+':'+(getComputedStyle(first).transitionDuration!=='0s'))})()})");
+  Then("check the bar", [] {
+    Expect("downloadfx", "the progress bar keeps its fill between updates, so it glides", "true:true:true", Value("fx-bar"));
+  });
+  SidebarEvalStep("the Library button after landing", M, "fx-held",
+                  "new Promise(function(done){setTimeout(function(){done(String(document.getElementById('library-button').getAnimations()"
+                  ".filter(function(a){return !(a instanceof CSSTransition)}).length))},700)})");
+  Then("check the button", [] {
+    Expect("downloadfx", "the landing leaves nothing on the Library button (it can still give when pressed)", "0",
+           Value("fx-held"));
   });
   SidebarEvalStep("where the Library button really is", M, "fx-btn",
                   "(function(){var r=document.getElementById('library-button').getBoundingClientRect();"

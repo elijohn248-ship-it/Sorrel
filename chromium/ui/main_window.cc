@@ -160,6 +160,16 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   // the Mac's: the page card sits inset on it, and the sidebar on it too.
   backdrop_ = std::make_unique<Backdrop>();
   backdrop_->SetWindow(window_);
+  // Each step of a crossfade: the card's corners with it. The resize handle's
+  // page paints its own strip of the backdrop, so it steps aside meanwhile
+  // (the sidebar page under it fades there) and comes back in the new look.
+  backdrop_->SetFadeListener([this] {
+    if (destroyed_ || closing_window_) return;
+    if (rounded_card_) rounded_card_->BackdropChanged();
+    if (!sidebar_resize_handle_ || !sidebar_overlay_) return;
+    PlaceSidebarResizeHandle(sidebar_overlay_->GetBounds());
+    if (!backdrop_->fading()) sidebar_resize_handle_->UpdateBackdrop(surround_, true);
+  });
   frame_ = CefPanel::CreatePanel(this);
   CefBoxLayoutSettings column;
   column.horizontal = false;
@@ -1006,7 +1016,7 @@ void MainWindow::PushSidebar() {
     });
     info.tab_count = ctx_.store->SpaceConfirmTabCount(candidate.id);
   }
-  st.theme = space.theme; st.sidebar_mode = sidebar_mode_;
+  st.theme = space.theme; st.sidebar_mode = sidebar_docking_ && sidebar_dock_hide_ ? "pinned" : sidebar_mode_;
   // The app decides reveal and hide itself: from the global cursor (X11,
   // Windows) or from its hover sensor and the page's pointer bit (Wayland).
   st.native_hover = SidebarCursor().has_value() || UsesHoverSensor();
@@ -1052,6 +1062,11 @@ void MainWindow::ApplySurroundColor() {
     return;
   }
   bool theme_changed = false;
+  // Another space's colours crossfade, as the sidebar page's do; an edit of
+  // this space's follows the hand.
+  const std::string space = ctx_.is_private ? std::string() : ctx_.store->CurrentSpace(ctx_.session).id;
+  const bool another_space = !surround_space_.empty() && surround_space_ != space;
+  surround_space_ = space;
   if (backdrop_) {
     std::array<core::RGB, 16> stops;
     double angle = 0, grain = 0;
@@ -1063,11 +1078,13 @@ void MainWindow::ApplySurroundColor() {
       angle = theme.angle;
       grain = core::GrainAmount(theme);
     }
-    theme_changed = backdrop_->SetTheme(stops, angle, grain);
+    theme_changed = backdrop_->SetTheme(stops, angle, grain, another_space);
     if (theme_changed && rounded_card_) rounded_card_->BackdropChanged();
   }
   std::string color = ThemeSurround();
-  if (sidebar_resize_handle_) sidebar_resize_handle_->UpdateBackdrop(color, theme_changed);
+  if (sidebar_resize_handle_ && !(backdrop_ && backdrop_->fading())) {
+    sidebar_resize_handle_->UpdateBackdrop(color, theme_changed);
+  }
   if (color == surround_) {
     return;
   }
