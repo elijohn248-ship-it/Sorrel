@@ -1110,7 +1110,10 @@ class Page::Client : public CefClient,
       const auto now = std::chrono::steady_clock::now();
       std::erase_if(crashes_, [now](auto at) { return now - at >= std::chrono::minutes(1); });
       crashes_.push_back(now);
-      if (crashes_.size() <= 2 && !committed_url_.empty()) {
+      // A page a form was sent to is never sent again unasked.
+      CefRefPtr<CefNavigationEntry> entry = browser->GetHost()->GetVisibleNavigationEntry();
+      const bool posted = entry && entry->IsValid() && entry->HasPostData();
+      if (crashes_.size() <= 2 && !committed_url_.empty() && !posted) {
         g_stats.crash_reloads++;
         platform::Log("crash: reloading the page");
         CefRefPtr<Client> self(this);

@@ -139,6 +139,22 @@ BIRCH_TEST_SCENARIO(regress) {
     });
   }
 
+  // A page a form was sent to: no reload, so nothing is sent twice.
+  LoadStep("a page with a form", M, c + "/page2.html",
+           [](const std::string& u) { return EndsWith(u, "/page2.html"); });
+  EvalStep("send the form", M, "post",
+           "(function(){var f=document.createElement('form');f.method='post';f.action='/page1.html?sent';"
+           "document.body.appendChild(f);setTimeout(function(){f.submit()},50);return 'sent'})()", true);
+  Do("the form's page", [] {},
+     [] { return Settled(SelectedPage(M())) && EndsWith(SelectedPage(M())->committed_url(), "?sent"); });
+  DevToolsStep("crash the form's page", M, "crash", "Page.crash");
+  Sleep(3000);
+  Then("not sent again", [] {
+    Expect("regress", "a crashed form result shows the error page", "yes",
+           YesNo(StartsWith(SelectedPage(M())->committed_url(), "aureo://error")));
+    Expect("regress", "...without a reload", "2", std::to_string(engine::Stats().crash_reloads));
+  });
+
   // ---- 3. two downloads with one name in the same instant ----
   LoadStep("download page", M, a + "/page1.html",
            [](const std::string& u) { return EndsWith(u, "/page1.html"); });
