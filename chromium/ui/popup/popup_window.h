@@ -27,6 +27,7 @@
 #include "engine/engine.h"
 #include "engine/ui_page.h"
 #include "ui/find/find_bar.h"
+#include "ui/window_identity.h"
 
 namespace birch::ui {
 
@@ -80,6 +81,12 @@ class PopupWindow : public CefWindowDelegate, public engine::UiPageObserver, pub
   void OnWindowFullscreenTransition(CefRefPtr<CefWindow> window, bool is_completed) override;
   void OnWindowDestroyed(CefRefPtr<CefWindow> window) override;
   bool CanClose(CefRefPtr<CefWindow> window) override;
+#if defined(__linux__)
+  bool GetLinuxWindowProperties(CefRefPtr<CefWindow>,
+                                CefLinuxWindowProperties& properties) override {
+    return FillLinuxWindowIdentity(properties);
+  }
+#endif
   CefRect GetInitialBounds(CefRefPtr<CefWindow> window) override;
   cef_show_state_t GetInitialShowState(CefRefPtr<CefWindow> window) override;
   cef_runtime_style_t GetWindowRuntimeStyle() override;

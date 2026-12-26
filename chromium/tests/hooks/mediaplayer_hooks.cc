@@ -3,6 +3,8 @@
 // on the page) shows the player while another tab is selected; its buttons
 // pause, resume, mute and seek that tab's media, and its body selects the
 // tab; a private window's media shows no player; closing the tab hides it.
+// video.pictureInPicture opens and closes the browser's video PiP window for the
+// page's video, and does nothing (a toast) on a page with none.
 #include <memory>
 
 #include "app/shell.h"
@@ -22,6 +24,12 @@ const char kPlayer[] =
 std::string WaitPlayer(const std::string& want) {
   return "new Promise(function(done){var n=0;(function go(){var v=" + std::string(kPlayer) +
          ";if(v.indexOf('" + want + "')>=0||++n>60)return done(v);setTimeout(go,100);})();})";
+}
+// Polls for Picture in Picture being on or off in the page's document.
+std::string WaitPip(bool on) {
+  return std::string("new Promise(function(done){var n=0;(function go(){var v=!!document.pictureInPictureElement;"
+         "if(v==") + (on ? "true" : "false") +
+         "||++n>60)return done(String(v));setTimeout(go,100);})();})";
 }
 }  // namespace
 
@@ -98,6 +106,33 @@ BIRCH_TEST_SCENARIO(mediaplayer) {
   SidebarEvalStep("the player after closing", M, "closed", WaitPlayer("hidden"));
   Then("closing the source hides the player", [] {
     Expect("mediaplayer", "the player is hidden", "yes", YesNo(StartsWith(Value("closed"), "hidden")));
+  });
+
+  // Picture in Picture: a page with no video, then the video fixture, then a private window.
+  Do("open a page without video", [] { M()->NewTab(Site("other") + "/page1.html", true); },
+     [] { return Settled(SelectedPage(Main())); }, 20000);
+  Then("Picture in Picture on a page without video", [] { M()->RunCommand("video.pictureInPicture"); });
+  Sleep(800);
+  EvalStep("no PiP without a video", M, "pip-none", WaitPip(false), false);
+  Then("nothing opens without a video", [] {
+    Expect("mediaplayer", "no Picture in Picture window", "false", Value("pip-none"));
+    Expect("mediaplayer", "the toast says why", "No accessible video on this page. For embedded players, use their own Picture in Picture control.", M()->last_toast());
+  });
+  Do("open the video tab", [] { M()->NewTab(Site("media") + "/video-play.html", true); },
+     [] { return Settled(SelectedPage(Main())); }, 20000);
+  EvalStep("play the video", M, "pip-play", "document.getElementById('v').play().then(()=>'ok',e=>'err:'+e.name)", false);
+  EvalStep("the video has a size", M, "pip-size", "new Promise(r=>{var n=0;(function g(){var v=document.getElementById('v');if(v.videoWidth>0||++n>50)return r(v.videoWidth+'x'+v.videoHeight);setTimeout(g,100);})();})", false);
+  Then("Picture in Picture opens", [] { M()->RunCommand("video.pictureInPicture"); });
+  EvalStep("PiP on", M, "pip-on", WaitPip(true), false);
+  Then("the command opens the window", [] {
+    Expect("mediaplayer", "the video played", "ok", Value("pip-play"));
+    Expect("mediaplayer", "the video has a size", "320x180", Value("pip-size"));
+    Expect("mediaplayer", "Picture in Picture is on", "true", Value("pip-on"));
+  });
+  Then("Picture in Picture closes", [] { M()->RunCommand("video.pictureInPicture"); });
+  EvalStep("PiP off", M, "pip-off", WaitPip(false), false);
+  Then("the second invocation closes it", [] {
+    Expect("mediaplayer", "Picture in Picture is off", "false", Value("pip-off"));
   });
 }
 

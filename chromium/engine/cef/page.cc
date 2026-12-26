@@ -28,6 +28,7 @@
 #include "core/asks.h"
 #include "core/codec.h"
 #include "core/extension_id.h"
+#include "core/file_name.h"
 #include "core/https_first.h"
 #include "engine/cef/internal.h"
 #include "engine/engine.h"
@@ -2128,8 +2129,10 @@ class Page::Client : public CefClient,
     }
     PendingAsk ask;
     ask.request.kind = core::asks::Kind::kDownload;
-    ask.request.file_name =
-        core::asks::Shorten(suggested_name.ToString(), 120);
+    // The name the file will be saved under, so what is agreed to is what
+    // arrives: its type shows, and nothing can disguise it.
+    ask.request.file_name = core::ShortenFileName(
+        core::SafeFileName(suggested_name.ToString()), 120);
     ask.download_id = item->GetId();
     ask.download_name = suggested_name.ToString();
     ask.download_cb = callback;
@@ -2667,6 +2670,20 @@ void Page::EndLocation() {
 void Page::SetPopupAllowCheck(std::function<bool(const std::string&)> check) {
   client_->popup_allowed_ = std::move(check);
 }
+namespace {
+int g_print_requests = 0;
+}  // namespace
+int PrintRequestsForTest() { return g_print_requests; }
+bool Page::Print() {
+  if (!client_ || !client_->browser_) return false;
+  if (platform::IsTestRun()) {
+    ++g_print_requests;  // never open a print dialog under test
+    platform::Log("print: the print dialog would open");
+    return true;
+  }
+  client_->browser_->GetHost()->Print();
+  return true;
+}
 bool Page::Zoom(int direction) {
   if (!client_ || !client_->browser_ || !profile_) return false;
   const double now = zoom_factor();
@@ -2794,6 +2811,37 @@ void RunInFrames(CefRefPtr<CefBrowser> browser, const std::string& code) {
 
 void Page::ToggleMediaPlayback() {
   RunInFrames(client_->browser_, client_->Facts().playing ? kMediaPause : kMediaResume);
+}
+
+void Page::TogglePictureInPicture(std::function<void(bool)> done) {
+  static const char kPictureInPicture[] =
+      "(async function(){const docs=[];"
+      "function walk(w){let d;try{d=w.document;}catch(e){return;}docs.push(d);"
+      "for(const f of d.querySelectorAll('iframe,frame')){try{walk(f.contentWindow);}catch(e){}}}"
+      "walk(window);"
+      "for(const d of docs){if(d.pictureInPictureElement){await d.exitPictureInPicture();return 'closed';}}"
+      "const v=[];for(const d of docs)for(const e of d.querySelectorAll('video'))"
+      "if(e.readyState>=1&&e.videoWidth>0&&!e.disablePictureInPicture)v.push(e);"
+      "v.sort((a,b)=>Number(a.paused)-Number(b.paused)||b.videoWidth*b.videoHeight-a.videoWidth*a.videoHeight);"
+      "if(!v[0])return 'none';"
+      "try{await v[0].requestPictureInPicture();return 'opened';}catch(e){return 'none';}})()";
+  if (!client_->browser_ || !client_->devtools_) {
+    if (done) done(false);
+    return;
+  }
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  params->SetString("expression", kPictureInPicture);
+  params->SetBool("userGesture", true);
+  params->SetBool("awaitPromise", true);
+  params->SetBool("returnByValue", true);
+  int id = client_->next_message_id_++;
+  client_->pending_[id] = [done](bool ok, const std::string& json) {
+    if (done) done(ok && json.find("\"value\":\"none\"") == std::string::npos);
+  };
+  if (client_->browser_->GetHost()->ExecuteDevToolsMethod(id, "Runtime.evaluate", params) == 0) {
+    client_->pending_.erase(id);
+    if (done) done(false);
+  }
 }
 
 void Page::SeekMedia(bool forward) {

@@ -21,6 +21,15 @@ bool MainWindow::PageAsk(const std::string& tab_id,
   if (!ask_id_.empty() || !sidebar_->asks().Show(request)) return false;
   ask_tab_ = tab_id;
   ShowAskCard(request);
+  // Return and Esc answer a page's own dialog: the page waits for it anyway.
+  // Only the page's keyboard moves (someone typing in the address box or the
+  // command bar keeps theirs), and never for the other questions, which a
+  // page could time to catch a Return meant for its text.
+  engine::Page* page = PageFor(tab_id);
+  if (request.kind == core::asks::Kind::kDialog && page && page->HasFocus()) {
+    ask_has_keyboard_ = true;
+    sidebar_->asks().Focus();
+  }
   return true;
 }
 
@@ -73,6 +82,16 @@ void MainWindow::ClearAsk() {
   UpdateSensorHide();
   // A question of the window's own that goes unanswered is a no.
   if (std::function<void(bool)> done = std::exchange(window_ask_, nullptr)) done(false);
+  if (!ask_has_keyboard_) return;
+  ask_has_keyboard_ = false;
+  // Back to the page, unless the person has moved on to something else.
+  if (destroyed_ || closing_window_ || !sidebar_ || !sidebar_->page()->HasFocus()) return;
+  if (std::optional<std::string> sel = selected_id()) {
+    if (engine::Page* page = PageFor(*sel)) {
+      NoteFocusRequest(*sel);
+      page->Focus();
+    }
+  }
 }
 
 void MainWindow::AskAnswer(const core::ui_channel::Message& m) {

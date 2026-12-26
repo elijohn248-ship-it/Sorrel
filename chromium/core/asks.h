@@ -29,7 +29,7 @@ struct Request {
   Kind kind = Kind::kOpenApp;
   std::string site;         // the page's real host (punycode), "" if none
   std::string scheme;       // kOpenApp: "zoommtg"
-  std::string file_name;    // kDownload: the suggested name, shortened
+  std::string file_name;    // kDownload: the name it is saved as, shortened
   std::string dialog;       // kDialog: "alert", "confirm", "prompt", "leave" or
                             // "reload" (unsaved changes); kSignIn: "again"
                             // after a name or password the site refused

@@ -151,7 +151,13 @@
     silence.checked = false;
     card.hidden = false;
     BirchMotion.enter(card); // also cancels a leave still playing
-    if (signIn) user.focus();
+    if (signIn) {
+      user.focus();
+    } else if (document.hasFocus() && !document.activeElement?.matches("input, textarea")) {
+      // The sidebar already has the keyboard (its Reload was just clicked):
+      // Return is for the dialog now, unless a name or address is being typed.
+      takeKeyboard();
+    }
   }
 
   function hide() {
@@ -180,14 +186,30 @@
     hide();
   }
 
+  // Return and Esc answer a page's own dialog, so the card takes the keyboard
+  // for one: the field of a prompt, otherwise OK. The other questions (another
+  // app, a download, the camera...) never take it: a page could time one to
+  // catch a Return meant for its text.
+  function takeKeyboard() {
+    if (!current || current.kind !== "dialog") return;
+    if (input.hidden) {
+      allow.focus({ preventScroll: true });
+    } else {
+      input.focus({ preventScroll: true });
+      input.select();
+    }
+  }
+
   allow.addEventListener("click", () => answer(true));
   deny.addEventListener("click", () => answer(false));
   card.addEventListener("keydown", (event) => {
     if (event.isComposing) return;
-    if (event.key === "Enter" && event.target === user) {
+    if (event.key === "Enter" && event.repeat) {
+      event.preventDefault(); // a Return still held from the page is no answer
+    } else if (event.key === "Enter" && event.target === user) {
       event.preventDefault();
       password.focus();
-    } else if (event.key === "Enter" && (event.target === input || event.target === password)) {
+    } else if (event.key === "Enter" && [input, silence, password].includes(event.target)) {
       event.preventDefault();
       answer(true);
     } else if (event.key === "Escape") {
@@ -198,5 +220,6 @@
 
   Birch.on("asks.show", show);
   Birch.on("asks.clear", hide);
+  Birch.on("asks.focus", takeKeyboard);
   document.getElementById("tabs").after(card);
 })();
