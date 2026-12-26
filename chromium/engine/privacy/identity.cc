@@ -42,7 +42,7 @@ std::string UserAgent() {
 // Page::ClearOriginStorage). CEF has no API for the user agent's client-hint
 // metadata, so this one fixed method is sent for every web page's browser as
 // soon as it exists. Never widen it to other methods and never put
-// page-supplied text in it: every value below is a Birch constant.
+// page-supplied text in it: every value below is an Aureo constant.
 bool ApplyIdentity(CefRefPtr<CefBrowserHost> host, int message_id) {
   if (!host) {
     return false;

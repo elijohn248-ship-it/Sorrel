@@ -84,7 +84,7 @@ enum class Kind {
   kPeekClose,         // peek.close   {}  the x button
   kPeekExpand,        // peek.expand  {}  open the preview as a tab
   kPeekSplit,         // peek.split   {}  open it beside the tab (split view hook)
-  kMiniExpand,        // mini.expand  {}  "Open in Birch" on a mini window
+  kMiniExpand,        // mini.expand  {}  "Open in Aureo" on a mini window
   // The sidebar media player (owner-approved 2026-12-05). No ids or values
   // from the page: the window acts on the one source tab it shows.
   kMediaToggle,       // media.toggle {}               play or pause
@@ -329,7 +329,7 @@ struct LibraryDownloadRow {
   double fraction = 0;  // 0..1; running with an unknown size: -1
   int64_t received = 0, total = 0, finished = 0;
   std::string group;
-  bool can_open = false;  // finished and still where Birch saved it
+  bool can_open = false;  // finished and still where Aureo saved it
 };
 // {"rows":[…],"message":…}
 std::string LibraryDownloadsJson(const std::vector<LibraryDownloadRow>& rows,

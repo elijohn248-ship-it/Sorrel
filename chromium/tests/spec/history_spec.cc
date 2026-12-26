@@ -162,7 +162,7 @@ void Extras(std::vector<CaseOut>* out) {
   }
   check("at most 30 are saved, newest first", "30:/d/f39", std::to_string(many_dl.ForSave().size()) + ":" + many_dl.ForSave()[0].path);
 
-  // What may be opened: only files Birch saved directly in Downloads; programs only shown.
+  // What may be opened: only files Aureo saved directly in Downloads; programs only shown.
   check("file name of a path", "b.pdf:b.pdf", FileNameOf("/a/b.pdf") + ":" + FileNameOf("C:\\a\\b.pdf"));
   check("a pdf opens", "no", YesNo(IsRiskyToOpen("a.PDF")));
   check("an exe is risky", "yes", YesNo(IsRiskyToOpen("setup.EXE")));
@@ -215,7 +215,7 @@ std::vector<CaseOut> RunHistoryBehaviour(const Json& doc) {
                {"count_after", h.Count()}};
     } else if (name.rfind("record:", 0) == 0) {
       h.Record("file:///tmp/x.html", "File", kNow);
-      h.Record("birch://welcome", "Welcome", kNow);
+      h.Record("aureo://welcome", "Welcome", kNow);
       h.Record("https://news.example/today", "", kNow);
       const auto news = h.List("news.example/today", 1);
       c.got = {{"count", h.Count()},

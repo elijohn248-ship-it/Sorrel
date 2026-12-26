@@ -1,6 +1,6 @@
-# Birch visual reference
+# Aureo visual reference
 
-**Visual version: 1.0.0** (2026-12-05). Generated from the Mac (WebKit) edition. Plan and reasons: `docs/visual-reference.md` (branch `visual-reference-plan`).
+**Visual version: 1.0.0** (2026-12-05). Generated from the Mac (WebKit) edition; `look-window.private.*` regenerated 2026-12-22 on `private-window`, when the private window became a full window (every other file and the version unchanged). Plan and reasons: `docs/visual-reference.md` (branch `visual-reference-plan`).
 
 `spec/fixtures/` makes behaviour checkable; this folder does the same for look and motion. The Mac app writes everything here from its real views and real animations. Nobody edits these files by hand: change the Mac app, regenerate, bump `visual_version`. Another edition (Chromium) dumps the same states under the same ids and compares.
 
@@ -46,7 +46,7 @@ Controls (text fields, buttons, image views, progress, web views) are sealed: Ap
 
 ## Named states
 
-Every state in light and dark, theme preset 0 unless named. Each state starts from the same sidebar (tab order and folders reset, 1 s after the previous state left), so states differ only by what they name. The fixture profile (synthetic, `birch://spec-*` tabs that load nothing): spaces Studying 📚 / Personal 🌿 / Work 🔥, four favorites, a pinned section, an open folder (2 tabs) and a closed one, today's tabs with one selected, one very long title and one never opened.
+Every state in light and dark, theme preset 0 unless named. Each state starts from the same sidebar (tab order and folders reset, 1 s after the previous state left), so states differ only by what they name. The fixture profile (synthetic, `aureo://spec-*` tabs that load nothing): spaces Studying 📚 / Personal 🌿 / Work 🔥, four favorites, a pinned section, an open folder (2 tabs) and a closed one, today's tabs with one selected, one very long title and one never opened.
 
 | Area | States |
 |---|---|
@@ -69,7 +69,7 @@ Every state in light and dark, theme preset 0 unless named. Each state starts fr
 ```
 
 - Recorded in the test build by watching `CALayer.add(_:forKey:)` (every Core Animation animation, `Motion`'s and AppKit's implicit ones, with the curve and duration Core Animation actually stored) and `NSLayoutConstraint.animation(forKey:)` (constraint slides through the animator).
-- `site` is the `Motion` call site (file:line) when a `Motion` helper started it, otherwise the first Birch function on the stack.
+- `site` is the `Motion` call site (file:line) when a `Motion` helper started it, otherwise the first Aureo function on the stack.
 - `curve` is `settle`, `leave`, `glide`, a system name (`linear`, `easeIn`, `easeOut`, `easeInEaseOut`, `default`) or four control points. Springs (`CASpringAnimation`, and the display-link springs of the space pager and the command bar's list height) give mass, stiffness, damping, initial velocity and settling time; `"instant"` means the spring jumps (Reduce Motion).
 - `t_ms` is the scenario's nominal script time, not wall-clock time, so runs compare. Animations whose start and end are equal are dropped. Optional keys: `delay_ms`, `autoreverses`, `keyframes`, `transition`, `unit`, and `to_source` (`model`: the end value was read from the layer, because the animation itself gave none).
 - Scenarios: space-switch.click / .swipe / .scrub, sidebar.hide-show, sidebar.peek, tab.new-select-close, folder.expand-collapse, tab.reorder, commandbar.open-type-close, tabswitcher.open-cycle-dismiss, peek.open-close, peek.open-expand, split.open-close, library.open-close, theme-editor.open-close, toast.in-out, download.flight, findbar.show-hide.

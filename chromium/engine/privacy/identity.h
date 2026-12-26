@@ -1,7 +1,7 @@
 // The Chromium edition's web identity (docs/chromium-identity-proposal.md,
 // owner decision 2026-11-28): the honest reduced Chrome user agent with a
 // fixed version, the Chromium + GREASE brand list, and generic fixed answers
-// to every high-entropy client hint. Never a Birch brand or product token,
+// to every high-entropy client hint. Never an Aureo brand or product token,
 // never the Mac's Safari identity, never removing navigator.userAgentData.
 #ifndef BIRCH_ENGINE_PRIVACY_IDENTITY_H_
 #define BIRCH_ENGINE_PRIVACY_IDENTITY_H_
@@ -33,7 +33,7 @@ const char* PlatformName();
 
 // The one approved DevTools use for identity (CLAUDE.md ▸ Chromium edition ▸
 // Identity; the second production DevTools call after Storage.clearDataForOrigin):
-// sends Emulation.setUserAgentOverride with fixed, Birch-chosen values to
+// sends Emulation.setUserAgentOverride with fixed, Aureo-chosen values to
 // |browser|'s page. Never page-supplied text. |message_id| is the DevTools
 // message id to use. False when the call could not be sent.
 bool ApplyIdentity(CefRefPtr<CefBrowserHost> host, int message_id);

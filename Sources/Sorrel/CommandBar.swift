@@ -557,7 +557,8 @@ final class CommandBar: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTa
     private func requestSuggestions(for raw: String) {
         suggestTask?.cancel()
         let q = raw.trimmingCharacters(in: .whitespaces)
-        guard Settings.current.searchSuggestions || debugSuggest != nil, q.count >= 2, !isHidden,
+        // What is typed in a private window goes to the search engine only as a search, never letter by letter.
+        guard controller?.store.isPrivate != true, Settings.current.searchSuggestions || debugSuggest != nil, q.count >= 2, !isHidden,
               Bangs.shared.resolve(q) == nil, Resolver.url(fromTyped: q) == nil else { return }
         suggestDelay.schedule { [weak self] in
             guard let self, !self.isHidden else { return }

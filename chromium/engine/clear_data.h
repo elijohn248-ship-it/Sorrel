@@ -1,5 +1,5 @@
 // Clearing what Chromium stores for the person's sites: cookies, site
-// storage and the HTTP cache, in every storage context Birch has created
+// storage and the HTTP cache, in every storage context Aureo has created
 // (the normal profile and each separate-login space; private contexts live
 // in memory and go with their last page). Used by app/clear_data.h for
 // Clear Browsing Data and Forget This Site.
@@ -18,7 +18,7 @@
 //    time, so storage is cleared only for "all time" or for a whole site; a
 //    bounded time range leaves site storage alone and says so
 //    (storage_skipped_for_range). It reaches the origins this run has seen
-//    (origins of pages loaded since Birch started, memory only, not for
+//    (origins of pages loaded since Aureo started, memory only, not for
 //    private pages) and needs a loaded page in that context; origins in a
 //    context with no loaded page are counted in storage_unreachable.
 //  - Listing sites with stored data (ListStoredSites): visits cookies via

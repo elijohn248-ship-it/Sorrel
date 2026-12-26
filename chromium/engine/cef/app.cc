@@ -144,7 +144,7 @@ class BirchApp : public CefApp, public CefBrowserProcessHandler {
     if (platform::EnvOn("BIRCH_FAKE_MEDIA")) {
       // Fake capture devices so getUserMedia reaches the permission step on
       // a machine without a camera. This grants nothing (that would be
-      // --use-fake-ui-for-media-stream, which Birch never uses).
+      // --use-fake-ui-for-media-stream, which Aureo never uses).
       cl->AppendSwitch("use-fake-device-for-media-stream");
     }
     platform::Log("app: command line " +

@@ -43,7 +43,7 @@ struct AddressBox {
   std::optional<std::string> host;
   bool not_secure_lock = false;  // orange open lock: http:// with a host
   bool can_copy = false;         // copy button for http(s) addresses
-  bool is_bundled = false;       // Birch's own page: text is "Birch"
+  bool is_bundled = false;       // Aureo's own page: text is "Aureo"
 };
 AddressBox AddressBoxFor(const std::optional<std::string>& url);
 

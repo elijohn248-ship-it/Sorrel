@@ -261,7 +261,7 @@ ShortcutCheck CheckShortcut(const Keybindings& keys, const std::string& command,
   if (stroke.empty()) return out;  // taking the shortcut away
   StrokeForm form;
   if (!ParseStrokeForm(stroke, &form)) {
-    return refuse(ShortcutVerdict::kBadStroke, "That is not a key combination Birch can use.");
+    return refuse(ShortcutVerdict::kBadStroke, "That is not a key combination Aureo can use.");
   }
   const bool ctrl = form.ctrl, alt = form.alt, super = form.super, function_key = form.function_key;
   const std::string& key = form.key;

@@ -8,7 +8,7 @@ import AppKit
 if !isTestBuild {
     let hooks = ProcessInfo.processInfo.environment.keys.filter { $0.hasPrefix("SORREL_") }
     if hooks.contains("SORREL_HOME") {
-        FileHandle.standardError.write("Birch: test runs (SORREL_HOME) use build/SorrelTest.app/Contents/MacOS/Sorrel, not Birch.app. See CLAUDE.md, Testing.\n".data(using: .utf8)!)
+        FileHandle.standardError.write("Aureo: test runs (SORREL_HOME) use build/SorrelTest.app/Contents/MacOS/Sorrel, not Aureo.app. See CLAUDE.md, Testing.\n".data(using: .utf8)!)
         exit(2)
     }
     hooks.forEach { unsetenv($0) }
@@ -16,13 +16,13 @@ if !isTestBuild {
 
 // Capture Launch Services metadata before AppKit registers a directly executed process.
 // A shell/editor launch inherits that app's responsibility (including Screen Time attribution).
-// Refuse it before migration or any profile access; Finder, Dock, Spotlight and `open Birch.app`
+// Refuse it before migration or any profile access; Finder, Dock, Spotlight and `open Aureo.app`
 // launch through Launch Services. Keep direct test hooks available, with an opt-in to test this guard.
 let launchedByLaunchServices = NSRunningApplication.current.launchDate != nil
 let testLaunchGuard = isTestBuild && isTestProfile && isQuietTest &&
     ProcessInfo.processInfo.environment["SORREL_LAUNCHTEST"] == "guard"
 if (!isTestBuild || testLaunchGuard) && !launchedByLaunchServices {
-    FileHandle.standardError.write("Birch: open Birch.app through Finder, Dock, Spotlight or the open command. Direct executable launches inherit the launching app's macOS identity and are refused.\n".data(using: .utf8)!)
+    FileHandle.standardError.write("Aureo: open Aureo.app through Finder, Dock, Spotlight or the open command. Direct executable launches inherit the launching app's macOS identity and are refused.\n".data(using: .utf8)!)
     exit(2)
 }
 

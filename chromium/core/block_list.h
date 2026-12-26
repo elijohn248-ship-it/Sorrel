@@ -1,4 +1,4 @@
-// Birch's built-in block list for the storage contexts uBlock Origin Lite
+// Aureo's built-in block list for the storage contexts uBlock Origin Lite
 // doesn't run in (private windows: Chromium runs no extension off the
 // record unless allowed; spec S7 says built-in lists always cover them).
 // Built from uBOL's own bundled declarativeNetRequest rule files (read, never

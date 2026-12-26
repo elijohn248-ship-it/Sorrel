@@ -77,7 +77,29 @@ std::string GetAttr(const std::string& path, const char* name) {
 
 }  // namespace
 
+void StripTestEnv() {
+#ifndef BIRCH_TEST_HOOKS
+  if (!environ) return;
+  std::vector<std::string> drop;
+  for (char** p = environ; *p; ++p) {
+    const std::string entry(*p);
+    if (core::StartsWith(entry, "BIRCH_")) {
+      const size_t eq = entry.find('=');
+      drop.push_back(eq == std::string::npos ? entry : entry.substr(0, eq));
+    }
+  }
+  for (const std::string& name : drop) {
+    unsetenv(name.c_str());
+  }
+#endif
+}
+
 std::string Env(const char* name) {
+#ifndef BIRCH_TEST_HOOKS
+  if (name && core::StartsWith(name, "BIRCH_")) {
+    return std::string();
+  }
+#endif
   const char* v = std::getenv(name);
   return v ? std::string(v) : std::string();
 }
@@ -132,7 +154,7 @@ bool StripDownloadOrigin(const std::string& path) {
 
 namespace {
 
-// Starts |argv| (no shell) detached from Birch, output discarded, and reaps
+// Starts |argv| (no shell) detached from Aureo, output discarded, and reaps
 // it on a small thread so no zombie is left.
 bool Launch(const std::vector<std::string>& argv_in) {
   std::vector<char*> argv;
@@ -421,7 +443,7 @@ DefaultBrowserInfo GetDefaultBrowser() {
     std::string override_val = Env("BIRCH_DEFAULT_BROWSER");
     if (!override_val.empty()) {
       if (override_val == "unsupported") return {false, false, {}};
-      if (override_val == "birch") return {true, true, "Birch"};
+      if (override_val == "birch") return {true, true, "Aureo"};
       return {true, false, override_val};
     }
   }
@@ -434,7 +456,7 @@ DefaultBrowserInfo GetDefaultBrowser() {
     return {true, false, {}};
   }
   if (IsBirchDesktopId(out)) {
-    return {true, true, "Birch"};
+    return {true, true, "Aureo"};
   }
   return {true, false, DesktopDisplayName(out)};
 }
@@ -449,14 +471,14 @@ std::string SetDefaultBrowser() {
   }
   const std::string desktop_id = FindInstalledDesktopId();
   if (desktop_id.empty()) {
-    return "Install Birch's package before setting it as the default browser.";
+    return "Install Aureo's package before setting it as the default browser.";
   }
   std::string out;
   int code = -1;
   if (!RunCapture({"xdg-settings", "set", "default-web-browser", desktop_id},
                   &out, &code) ||
       code != 0) {
-    return "Could not set Birch as the default browser with xdg-settings.";
+    return "Could not set Aureo as the default browser with xdg-settings.";
   }
   return {};
 }

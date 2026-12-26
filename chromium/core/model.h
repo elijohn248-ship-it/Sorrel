@@ -1,4 +1,4 @@
-// Birch's saved model: spaces, items (tabs, folders, splits), favorites and
+// Aureo's saved model: spaces, items (tabs, folders, splits), favorites and
 // window selections, exactly as spec/saved-data.md describes state.json.
 // Engine-free and UI-free: live pages are kept by the app, keyed by item id.
 //
@@ -94,15 +94,16 @@ struct AppState {
 };
 
 // Bundled pages (spec/saved-data.md, spec/security-invariants.md): saved as
-// birch://<name>; old sorrel:// and drift:// addresses load the same page.
+// aureo://<name>; old birch://, sorrel:// and drift:// addresses
+// load the same page.
 namespace bundled_page {
-inline constexpr const char kPrefix[] = "birch://";
+inline constexpr const char kPrefix[] = "aureo://";
 bool IsBundled(const std::string& address);
 // An old-named bundled address under its current name; anything else
 // unchanged.
 std::string Current(const std::string& address);
-// The form Birch saves: Current(), and "birch://name/" (as Chromium reports
-// a committed bundled page) back to "birch://name".
+// The form Aureo saves: Current(), and "aureo://name/" (as Chromium reports
+// a committed bundled page) back to "aureo://name".
 std::string Saved(const std::string& address);
 // Bundled page names are [a-z0-9-]+ (Engine.load's check on the Mac).
 bool PlainNameAllowed(const std::string& name);

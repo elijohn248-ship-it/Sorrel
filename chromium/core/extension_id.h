@@ -1,5 +1,5 @@
 // The id Chromium gives an unpacked extension that has no "key": 32 letters
-// a-p made from the first 16 bytes of the SHA-256 of its absolute path. Birch
+// a-p made from the first 16 bytes of the SHA-256 of its absolute path. Aureo
 // loads uBlock Origin Lite from a fixed folder, so it can name the
 // extension's own pages (chrome-extension://<id>/dashboard.html) without
 // asking Chromium or any page. Engine-free.
@@ -22,7 +22,7 @@ std::string SafeExtensionPagePath(const std::string& relative);
 // May a page at |from_url| take the main frame (or a new tab) to |to_url|? Any
 // address that isn't chrome-extension:// is not this function's business
 // (true). An extension address is allowed only when the navigation is
-// Birch's own (|browser_initiated|: a typed or opened address, a tab Birch
+// Aureo's own (|browser_initiated|: a typed or opened address, a tab Aureo
 // opens, back/forward, reload) or the page is already one of that same
 // extension's pages. A web page never gets there.
 bool ExtensionNavigationAllowed(const std::string& from_url,

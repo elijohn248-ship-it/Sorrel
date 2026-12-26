@@ -87,7 +87,7 @@ bool DecodeSettings(const std::string& text, Settings* out, std::string* error);
 std::string EncodeSettings(const Settings& s);
 
 struct SettingsLoad {
-  Settings loaded;                  // what Birch runs with
+  Settings loaded;                  // what Aureo runs with
   std::optional<Settings> decoded;  // before migration; nullopt on failure
   std::string decode_error;
   bool file_existed = false;

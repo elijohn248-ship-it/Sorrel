@@ -1017,5 +1017,5 @@
     "Commands.swift Keybindings.defaults/normalize/pretty/reload/setShortcut/displayAll/command(onStroke:) (real)",
     "Commands.shared.all after launch (real)"
   ],
-  "spec_version" : "3.0.0"
+  "spec_version" : "5.0.0"
 }

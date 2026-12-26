@@ -8,7 +8,9 @@
 
 #include <cctype>
 #include <ctime>
+#include <cwchar>
 #include <string>
+#include <vector>
 
 #include "core/codec.h"
 #include "platform/platform.h"
@@ -54,7 +56,30 @@ std::string KnownFolder(REFKNOWNFOLDERID id) {
 
 }  // namespace
 
+void StripTestEnv() {
+#ifndef BIRCH_TEST_HOOKS
+  LPWCH block = GetEnvironmentStringsW();
+  if (!block) return;
+  std::vector<std::wstring> drop;
+  for (const wchar_t* p = block; *p; p += wcslen(p) + 1) {
+    if (wcsncmp(p, L"BIRCH_", 6) == 0) {
+      const wchar_t* eq = wcschr(p, L'=');
+      drop.emplace_back(p, eq ? static_cast<size_t>(eq - p) : wcslen(p));
+    }
+  }
+  FreeEnvironmentStringsW(block);
+  for (const std::wstring& name : drop) {
+    SetEnvironmentVariableW(name.c_str(), nullptr);
+  }
+#endif
+}
+
 std::string Env(const char* name) {
+#ifndef BIRCH_TEST_HOOKS
+  if (name && core::StartsWith(name, "BIRCH_")) {
+    return std::string();
+  }
+#endif
   std::wstring wname = Wide(name);
   DWORD n = GetEnvironmentVariableW(wname.c_str(), nullptr, 0);
   if (n == 0) {
@@ -302,16 +327,16 @@ void RegisterUrlHandler() {
   const std::wstring cmd = L"\"" + exe + L"\" -- \"%1\"";
   const std::wstring icon = exe + L",0";
   RegSetStr(HKEY_CURRENT_USER, L"Software\\Clients\\StartMenuInternet\\Birch",
-            nullptr, L"Birch");
+            nullptr, L"Aureo");
   RegSetStr(HKEY_CURRENT_USER,
             L"Software\\Clients\\StartMenuInternet\\Birch\\shell\\open\\command",
             nullptr, cmd);
   RegSetStr(HKEY_CURRENT_USER,
             L"Software\\Clients\\StartMenuInternet\\Birch\\Capabilities",
-            L"ApplicationName", L"Birch");
+            L"ApplicationName", L"Aureo");
   RegSetStr(HKEY_CURRENT_USER,
             L"Software\\Clients\\StartMenuInternet\\Birch\\Capabilities",
-            L"ApplicationDescription", L"Birch web browser");
+            L"ApplicationDescription", L"Aureo web browser");
   RegSetStr(HKEY_CURRENT_USER,
             L"Software\\Clients\\StartMenuInternet\\Birch\\Capabilities",
             L"ApplicationIcon", icon);
@@ -330,13 +355,13 @@ void RegisterUrlHandler() {
   RegSetStr(HKEY_CURRENT_USER, L"Software\\RegisteredApplications", L"Birch",
             L"Software\\Clients\\StartMenuInternet\\Birch\\Capabilities");
   RegSetStr(HKEY_CURRENT_USER, L"Software\\Classes\\BirchHTML", nullptr,
-            L"Birch HTML Document");
+            L"Aureo HTML Document");
   RegSetStr(HKEY_CURRENT_USER, L"Software\\Classes\\BirchHTML",
-            L"FriendlyTypeName", L"Birch");
+            L"FriendlyTypeName", L"Aureo");
   RegSetStr(HKEY_CURRENT_USER, L"Software\\Classes\\BirchHTML\\DefaultIcon",
             nullptr, icon);
   RegSetStr(HKEY_CURRENT_USER, L"Software\\Classes\\BirchHTML\\Application",
-            L"ApplicationName", L"Birch");
+            L"ApplicationName", L"Aureo");
   RegSetStr(HKEY_CURRENT_USER, L"Software\\Classes\\BirchHTML\\Application",
             L"ApplicationIcon", icon);
   RegSetStr(HKEY_CURRENT_USER,
@@ -348,7 +373,7 @@ DefaultBrowserInfo GetDefaultBrowser() {
     std::string override_val = Env("BIRCH_DEFAULT_BROWSER");
     if (!override_val.empty()) {
       if (override_val == "unsupported") return {false, false, {}};
-      if (override_val == "birch") return {true, true, "Birch"};
+      if (override_val == "birch") return {true, true, "Aureo"};
       return {true, false, override_val};
     }
   }
@@ -357,7 +382,7 @@ DefaultBrowserInfo GetDefaultBrowser() {
       L"Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice",
       L"ProgId");
   if (prog_id == "BirchHTML") {
-    return {true, true, "Birch"};
+    return {true, true, "Aureo"};
   }
   std::string name;
   if (!prog_id.empty()) {

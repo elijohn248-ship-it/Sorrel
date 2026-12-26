@@ -1,6 +1,6 @@
-# Birch's UI pages (Chromium edition)
+# Aureo's UI pages (Chromium edition)
 
-Birch's own interface, as HTML/CSS/JS pages compiled into the app
+Aureo's own interface, as HTML/CSS/JS pages compiled into the app
 (`tools/embed_ui.py`) and shown by the UI host (`engine/ui_page.h`) as
 `birch-ui://<folder>/index.html`, each in a browser of its own that never
 loads web content. Rules: CLAUDE.md ▸ Chromium edition ▸ UI host.

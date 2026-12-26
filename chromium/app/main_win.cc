@@ -1,7 +1,7 @@
 // Windows entry point. birch.exe is CEF's prebuilt bootstrap executable
-// (bootstrap.exe, renamed, with Birch's icon); it loads birch.dll and calls
+// (bootstrap.exe, renamed, with Aureo's icon); it loads birch.dll and calls
 // RunWinMain with the sandbox information the Chromium sandbox needs since
-// M138. Every process type (browser, renderer, GPU, …) starts here. Birch
+// M138. Every process type (browser, renderer, GPU, …) starts here. Aureo
 // refuses to run without the sandbox.
 #include <windows.h>
 
@@ -15,6 +15,7 @@
 namespace {
 
 int Run(void* sandbox_info) {
+  birch::platform::StripTestEnv();
   CefMainArgs main_args(GetModuleHandle(nullptr));
   birch::engine::AppCallbacks callbacks;
   callbacks.on_ready = [] { birch::app::Shell::Get().OnEngineReady(); };

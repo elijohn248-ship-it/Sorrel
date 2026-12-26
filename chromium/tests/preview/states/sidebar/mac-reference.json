@@ -151,7 +151,7 @@
      "kind": "today",
      "id": "t1",
      "target": "t1",
-     "title": "Welcome to Birch",
+     "title": "Welcome to Aureo",
      "depth": 0,
      "parent": "",
      "index": 0,
@@ -195,8 +195,8 @@
    ],
    "selected": "t1",
    "address": {
-    "text": "Birch",
-    "full": "birch://welcome",
+    "text": "Aureo",
+    "full": "aureo://welcome",
     "notSecure": false,
     "bundled": true
    },

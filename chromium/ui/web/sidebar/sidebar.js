@@ -479,7 +479,7 @@
     }
   }
 
-  // The 16 px leading slot: a monogram for a site (a Birch mark for a bundled
+  // The 16 px leading slot: a monogram for a site (an Aureo mark for a bundled
   // page, whose host is empty), a folder or split symbol, or a spinner while
   // the row's page loads. Missing asleep/loading/host fields count as false.
   // Site icons from the app ("icons": PNG data addresses by host; never in a

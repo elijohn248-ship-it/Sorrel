@@ -24,17 +24,17 @@ enum MoveToApplications {
     /// The question, also used when an update can't install because of where Sorrel is.
     static func offer(because reason: String?) {
         let a = NSAlert()
-        a.messageText = "Move Birch to Applications?"
+        a.messageText = "Move Aureo to Applications?"
         a.informativeText = (reason.map { $0 + "\n\n" } ?? "")
-            + "Birch is running from your Downloads folder, where macOS won't let it update itself. Birch can move itself into Applications and reopen from there. Your tabs and settings stay as they are."
+            + "Aureo is running from your Downloads folder, where macOS won't let it update itself. Aureo can move itself into Applications and reopen from there. Your tabs and settings stay as they are."
         a.addButton(withTitle: "Move to Applications")
         a.addButton(withTitle: "Not Now")
         guard a.runModal() == .alertFirstButtonReturn else { return }
         move { error in
             guard let error else { NSApp.terminate(nil); return }
             let e = NSAlert()
-            e.messageText = "Birch couldn't move itself"
-            e.informativeText = error + "\n\nYou can quit Birch, drag it from Downloads into Applications, and open it from there."
+            e.messageText = "Aureo couldn't move itself"
+            e.informativeText = error + "\n\nYou can quit Aureo, drag it from Downloads into Applications, and open it from there."
             e.runModal()
         }
     }
@@ -42,12 +42,12 @@ enum MoveToApplications {
     /// Asks the updater service to do the move. The completion runs on the main thread: nil means the helper is
     /// waiting for Sorrel to quit.
     static func move(completion: @escaping (String?) -> Void) {
-        guard isTranslocated else { completion("Birch isn't running from a download."); return }
-        guard let id = Bundle.main.bundleIdentifier else { completion("Birch has no bundle id."); return }
+        guard isTranslocated else { completion("Aureo isn't running from a download."); return }
+        guard let id = Bundle.main.bundleIdentifier else { completion("Aureo has no bundle id."); return }
         // Another Sorrel running (say, an older copy already in Applications) would be swapped out from under it.
         let me = ProcessInfo.processInfo.processIdentifier
         if NSRunningApplication.runningApplications(withBundleIdentifier: id).contains(where: { $0.processIdentifier != me }) {
-            completion("Another copy of Birch is open. Quit it first, then try again."); return
+            completion("Another copy of Aureo is open. Quit it first, then try again."); return
         }
         guard let logHandle = Updater.openForAppending(Updater.shared.folder.appendingPathComponent("update.log")) else {
             completion("Couldn’t open update.log."); return

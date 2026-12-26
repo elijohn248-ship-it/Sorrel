@@ -20,7 +20,7 @@
 //  * Clear Browsing Data by each range removes exactly the right history
 //    entries (and the downloads list), and the files follow.
 // The harness (run_tests.py ▸ test_library) then reads history.json and
-// downloads.json from outside after Birch quits.
+// downloads.json from outside after Aureo quits.
 #include <memory>
 
 #include "app/clear_data.h"
@@ -187,7 +187,7 @@ BIRCH_TEST_SCENARIO(library) {
     const auto* p1 = app::library::History().Find(page1);
     const auto* p2 = app::library::History().Find(page2);
     Expect("library", "page 1 visited twice", "2", p1 ? std::to_string(p1->visits) : "missing");
-    Expect("library", "page 1 keeps the page's title", "Birch fixture page 1", p1 ? p1->title : "missing");
+    Expect("library", "page 1 keeps the page's title", "Aureo fixture page 1", p1 ? p1->title : "missing");
     Expect("library", "page 2 visited once", "1", p2 ? std::to_string(p2->visits) : "missing");
     Expect("library", "exactly the two web pages are in history", "2",
            std::to_string(app::library::History().Count()));
@@ -204,8 +204,8 @@ BIRCH_TEST_SCENARIO(library) {
   Sleep(3600);
   Then("saved after three seconds", [page1, page2] {
     Expect("library", "history.json holds page 1 with its visits and title",
-           "2/Birch fixture page 1", SavedHistory(page1));
-    Expect("library", "history.json holds page 2", "1/Birch fixture page 2", SavedHistory(page2));
+           "2/Aureo fixture page 1", SavedHistory(page1));
+    Expect("library", "history.json holds page 2", "1/Aureo fixture page 2", SavedHistory(page2));
     Expect("library", "history.json has exactly the two pages", "2", std::to_string(SavedHistoryCount()));
   });
 
@@ -240,7 +240,7 @@ BIRCH_TEST_SCENARIO(library) {
                   "if(r.length!==1&&n++<50){setTimeout(go,100);return}"
                   "done(r.length+':'+(r[0]?r[0].querySelector('.lib-title').textContent:''))})()})");
   Then("check the search", [] {
-    Expect("library", "search matches every word in title or address", "1:Birch fixture page 2",
+    Expect("library", "search matches every word in title or address", "1:Aureo fixture page 2",
            Value("search-page2"));
   });
   SidebarEvalStep("search with no match", M, "search-none",
@@ -262,7 +262,7 @@ BIRCH_TEST_SCENARIO(library) {
   Then("check the deletion", [page1, page2] {
     Expect("library", "the other pages stay", "yes", YesNo(InHistory(page1) && app::library::History().Count() == 5));
     Expect("library", "history.json follows at once", "absent", SavedHistory(page2));
-    Expect("library", "history.json keeps page 1", "2/Birch fixture page 1", SavedHistory(page1));
+    Expect("library", "history.json keeps page 1", "2/Aureo fixture page 1", SavedHistory(page1));
     // A row id the window never sent is refused and nothing changes.
     auto bad = core::ui_channel::Parse("history.remove", "{\"id\":\"0F8FAD5B-D9CB-469F-A165-70867728950E\"}");
     if (bad.message) M()->LibraryAction(*bad.message);
@@ -547,7 +547,7 @@ BIRCH_TEST_SCENARIO(library) {
      [] { return DownloadIs("library-final.pdf", false, core::DownloadRecord::State::kDone); }, 25000);
   Sleep(3700);
   Then("final files", [page2] {
-    Expect("library", "history.json holds the last visit", "1/Birch fixture page 2", SavedHistory(page2));
+    Expect("library", "history.json holds the last visit", "1/Aureo fixture page 2", SavedHistory(page2));
     Expect("library", "downloads.json holds the last download", "library-final.pdf", SavedDownloads());
   });
 }

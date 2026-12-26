@@ -109,9 +109,24 @@ final class SidebarRowView: NSTableRowView {
         let a = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways], owner: self)
         addTrackingArea(a)
         area = a
+        dropStaleHover()
     }
 
-    override func mouseEntered(with event: NSEvent) { setHovered(true) }
+    /// Tests only: a stand-in cursor position, in window coordinates.
+    static var debugCursor: NSPoint?
+
+    /// Scrolling moves rows under a still cursor, and AppKit sends no "exited" for a tracking area that was
+    /// replaced meanwhile, so a row that has moved away checks for itself.
+    func dropStaleHover() {
+        guard isHovered, let window else { return }
+        if !holds(Self.debugCursor ?? window.mouseLocationOutsideOfEventStream) { setHovered(false) }
+    }
+
+    /// Whether a point (window coordinates) is on the part of the row that shows.
+    private func holds(_ p: NSPoint) -> Bool { visibleRect.contains(convert(p, from: nil)) }
+
+    // An "entered" can arrive after the row has scrolled on.
+    override func mouseEntered(with event: NSEvent) { setHovered(holds(event.locationInWindow)) }
     override func mouseExited(with event: NSEvent) { setHovered(false) }
 
     private func setHovered(_ h: Bool) {
@@ -308,7 +323,7 @@ final class ItemCell: NSTableCellView, NSTextFieldDelegate {
         self.item = item
         if !item.isContainer {
             // Pinned tabs: "−" while loaded, then "×" (close and unpin) once asleep. Other tabs: "×".
-            let pinned = Store.shared.isPinned(item)
+            let pinned = Store.owning(item).isPinned(item)
             let mode: TabActionButton.Mode = pinned && item.page != nil ? .unload : .close
             closeButton.setMode(mode, animated: sameItem && window != nil)
             closeButton.toolTip = mode == .unload ? "Unload Tab" : (pinned ? "Close and Unpin" : "Close")
@@ -1346,6 +1361,11 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
         scroll.scrollerStyle = .overlay
         scroll.autohidesScrollers = true
         scroll.automaticallyAdjustsContentInsets = false
+        // Rows that scroll out from under the cursor stop being highlighted (SidebarRowView.dropStaleHover).
+        scroll.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: nil) { [weak self] _ in
+            self?.outline.enumerateAvailableRowViews { row, _ in (row as? SidebarRowView)?.dropStaleHover() }
+        }
         pager = SpacePager(clip: spaceClip, page: spaceContainer, offset: spaceOffset)
         pager.onPosition = { [weak self] p in self?.spaceBar.show(position: p) }
         pager.onTheme = { [weak self] a, b, f in self?.controller?.blendTheme(a, b, f) }
@@ -1361,11 +1381,12 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
             SitePanel.toggle(for: page)
         }
         extensionsChanged()
+        spaceBar.extensionsButton.isHidden = store.isPrivate
         favorites.heightConstraint = favorites.heightAnchor.constraint(equalToConstant: 0)
         favorites.onClick = { [weak self] in self?.store.select($0) }
         favorites.menuProvider = { [weak self] in self?.menu(for: $0) ?? NSMenu() }
         favorites.onDropItem = { [weak self] id in
-            guard let self, let item = self.store.item(id: id), !self.store.isFavorite(item) else { return }
+            guard let self, !self.store.isPrivate, let item = self.store.item(id: id), !self.store.isFavorite(item) else { return }
             self.store.move(item, to: .favorites)
         }
         spaceBar.onSelect = { [weak self] in self?.store.switchSpace(to: $0) }
@@ -1542,7 +1563,8 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
         }
         shownSpaceID = sp.id
         spaceIcon.title = sp.icon
-        spaceName.stringValue = sp.name + (sp.profileID != nil ? "  ·  separate logins" : "")
+        spaceName.stringValue = sp.name + (store.isPrivate ? "  ·  nothing saved" : sp.profileID != nil ? "  ·  separate logins" : "")
+        spaceName.toolTip = store.isPrivate ? "History, cookies and logins from this window are forgotten when it closes. Files you download stay." : nil
         spaceBar.reload(store.spaces, current: sp)
         reloadOutline()
         refreshNavigation()
@@ -1649,7 +1671,7 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
         forwardButton.isEnabled = wv?.canGoForward ?? false
         reloadButton.isEnabled = item != nil
         if let u = item?.url, BundledPage.isBundled(u) {
-            pill.set("Birch", canCopy: false)
+            pill.set("Aureo", canCopy: false)
         } else {
             pill.set(Site.display(item?.host) ?? item?.url,
                      canCopy: item?.url?.hasPrefix("http") ?? false,
@@ -1877,6 +1899,10 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
     /// Right-click on the space itself (anywhere that is not a tab or folder).
     func spaceAreaMenu() -> NSMenu {
         let m = NSMenu()
+        if store.isPrivate {
+            m.addItem(ActionMenuItem("New Tab") { Commands.shared.run("tab.new") })
+            return m
+        }
         m.addItem(ActionMenuItem("Customize Space…") { [weak self] in self?.showThemeEditor() })
         m.addItem(.separator())
         m.addItem(ActionMenuItem("New Tab") { Commands.shared.run("tab.new") })
@@ -1918,12 +1944,14 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
             self.store.newTab(url: u, title: item.title, in: self.store.space(containing: item))
         })
         m.addItem(.separator())
-        if !fav {
+        if !fav, !store.isPrivate {
             m.addItem(ActionMenuItem(pinned ? "Unpin Tab" : "Pin Tab") { [weak self] in self?.store.togglePin(item) })
         }
-        m.addItem(ActionMenuItem(fav ? "Remove from Favorites" : "Add to Favorites") { [weak self] in
-            self?.store.toggleFavorite(item)
-        })
+        if !store.isPrivate {
+            m.addItem(ActionMenuItem(fav ? "Remove from Favorites" : "Add to Favorites") { [weak self] in
+                self?.store.toggleFavorite(item)
+            })
+        }
         if !fav, store.spaces.count > 1 {
             let sub = NSMenu()
             let home = store.space(containing: item)
@@ -2028,7 +2056,9 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
         m.addItem(removeParent)
         m.addItem(.separator())
         let pinned = store.isPinned(sv)
-        m.addItem(ActionMenuItem(pinned ? "Unpin Split View" : "Pin Split View") { [weak self] in self?.store.togglePin(sv) })
+        if !store.isPrivate {
+            m.addItem(ActionMenuItem(pinned ? "Unpin Split View" : "Pin Split View") { [weak self] in self?.store.togglePin(sv) })
+        }
         if store.spaces.count > 1 {
             let sub = NSMenu()
             let home = store.space(containing: sv)
@@ -2048,14 +2078,16 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
 
     func menu(for space: Space) -> NSMenu {
         let m = NSMenu()
-        m.addItem(ActionMenuItem("Customize Space…") { [weak self] in
-            self?.store.switchSpace(to: space)
-            self?.showThemeEditor()
-        })
-        m.addItem(.separator())
-        m.addItem(ActionMenuItem("Keep Separate Logins", checked: space.profileID != nil) { [weak self] in
-            self?.store.setSeparateLogins(space.profileID == nil, for: space)
-        })
+        if !store.isPrivate {
+            m.addItem(ActionMenuItem("Customize Space…") { [weak self] in
+                self?.store.switchSpace(to: space)
+                self?.showThemeEditor()
+            })
+            m.addItem(.separator())
+            m.addItem(ActionMenuItem("Keep Separate Logins", checked: space.profileID != nil) { [weak self] in
+                self?.store.setSeparateLogins(space.profileID == nil, for: space)
+            })
+        }
         let sleep = ActionMenuItem("Put Tabs in This Space to Sleep") { [weak self] in
             guard let self else { return }
             let n = self.store.sleepTabs(self.store.tabs(inSpace: space))
@@ -2063,6 +2095,7 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
         }
         sleep.isEnabled = store.tabs(inSpace: space).contains { $0.page != nil }
         m.addItem(sleep)
+        if store.isPrivate { return m }
         m.addItem(.separator())
         let del = ActionMenuItem("Delete Space…") { [weak self] in self?.confirmDelete(space) }
         del.isEnabled = store.spaces.count > 1
@@ -2076,7 +2109,8 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
     }
 
     @objc private func extensionsChanged() {
-        pill.setExtensions(Extensions.shared.loaded) { [weak self] entry in self?.menu(forExtension: entry) ?? NSMenu() }
+        // Extensions don't run in private windows.
+        pill.setExtensions(store.isPrivate ? [] : Extensions.shared.loaded) { [weak self] entry in self?.menu(forExtension: entry) ?? NSMenu() }
     }
 
     @objc private func extensionActionChanged(_ note: Notification) {
@@ -2197,6 +2231,35 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
     var debugDownloadsRing: String { spaceBar.downloadsButton.debugRing }
     var debugPreview: DownloadsPreview? { previewPopover?.contentViewController as? DownloadsPreview }
     var debugStripRows: [String] { ["height=\(Int(downloadsStrip.debugHeight))"] + downloadsStrip.rows.map { $0.debugDescription_ } }
+    /// SORREL_ROWHOVERTEST: scrolls the tab list under a stand-in cursor that never moves. As AppKit does while
+    /// scrolling, the row that arrives under it is told "entered" and no row is ever told "exited".
+    func debugRowHoverTest(log: @escaping (String) -> Void) {
+        func rows() -> [SidebarRowView] {
+            var out: [SidebarRowView] = []
+            outline.enumerateAvailableRowViews { row, _ in if let r = row as? SidebarRowView { out.append(r) } }
+            return out
+        }
+        let clip = scroll.contentView
+        let p = clip.convert(NSPoint(x: clip.bounds.midX, y: clip.bounds.minY + 100), to: nil)
+        SidebarRowView.debugCursor = p
+        var most = 0, seen = Set<ObjectIdentifier>()
+        for step in 0..<40 {
+            clip.scroll(to: NSPoint(x: 0, y: CGFloat(step * 11)))
+            scroll.reflectScrolledClipView(clip)
+            outline.layoutSubtreeIfNeeded()
+            if let row = rows().first(where: { $0.visibleRect.contains($0.convert(p, from: nil)) }),
+               let e = NSEvent.enterExitEvent(with: .mouseEntered, location: p, modifierFlags: [], timestamp: 0,
+                                              windowNumber: window?.windowNumber ?? 0, context: nil, eventNumber: 0,
+                                              trackingNumber: 0, userData: nil) {
+                row.mouseEntered(with: e)
+                seen.insert(ObjectIdentifier(row))
+            }
+            most = max(most, rows().filter(\.isHovered).count)
+        }
+        SidebarRowView.debugCursor = nil
+        log("rowhover: rows passed under the cursor=\(seen.count) scrolled=\(Int(clip.bounds.minY))")
+        log("rowhover: most rows highlighted at once expected=1 got=\(most)")
+    }
     func debugShowPreview() { hoverPreview(true) }
 
     func showExtensionsMenu(from anchor: NSView? = nil) {
@@ -2239,8 +2302,10 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
 
     private func showAddMenu(from anchor: NSView) {
         let m = NSMenu()
-        m.addItem(ActionMenuItem("New Space") { Commands.shared.run("space.new") })
-        m.addItem(ActionMenuItem("New Folder") { Commands.shared.run("folder.new") })
+        if !store.isPrivate {
+            m.addItem(ActionMenuItem("New Space") { Commands.shared.run("space.new") })
+            m.addItem(ActionMenuItem("New Folder") { Commands.shared.run("folder.new") })
+        }
         m.addItem(ActionMenuItem("New Tab") { Commands.shared.run("tab.new") })
         m.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.height + 4), in: anchor)
     }
@@ -2253,6 +2318,9 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
         alert.messageText = "Delete “\(space.name)”?"
         alert.informativeText = count == 0 ? "This space has no tabs."
             : "Its \(count) tab\(count == 1 ? "" : "s") and folders will be removed. This can’t be undone."
+        if let id = space.profileID, !store.spaces.contains(where: { $0 !== space && $0.profileID == id }) {
+            alert.informativeText += " Its separate logins and website data will be deleted too."
+        }
         alert.addButton(withTitle: "Delete")
         alert.addButton(withTitle: "Cancel")
         alert.beginSheetModal(for: window) { [weak self] response in
@@ -2306,6 +2374,11 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
         let sp = store.currentSpace
         let p = sp.pinned.count
 
+        // A private window has no pinned tabs: anything dropped above its tabs lands first among them.
+        if store.isPrivate, item == nil ? (0...p + 1).contains(index) : item is Marker {
+            outlineView.setDropItem(nil, dropChildIndex: p + 2)
+            return .move
+        }
         if item == nil {
             if index < 0 { return dragged.isFolder ? [] : .move }
             if index > p, dragged.isFolder { return [] }       // folders live with the pinned tabs

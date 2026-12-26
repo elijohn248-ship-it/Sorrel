@@ -1,7 +1,7 @@
 // Downloads: saved straight into the Downloads folder (no dialog), under a
 // free, safe file name. Chromium itself writes Windows' Mark of the Web
 // (Zone.Identifier, ZoneId=3) and Linux's origin attributes; for a private
-// window's download Birch then removes the source and referrer addresses and
+// window's download Aureo then removes the source and referrer addresses and
 // keeps only "from the Internet", so nothing on disk records where a private
 // download came from. Owner: wave-3 agent 8 (downloads list and Library).
 #include "include/cef_download_handler.h"
@@ -34,14 +34,47 @@ std::map<uint32_t, CefRefPtr<CefDownloadItemCallback>>& Cancels() {
 }
 
 // Keeps letters (any script), digits and . - _ ( ) space; anything that could
-// form a path, a device name or a hidden file is replaced.
+// form a path, a device name, a hidden file, or a BiDi/RTLO spoofing sequence
+// is replaced or stripped.
 std::string SafeFileName(const std::string& suggested) {
   std::string out;
-  for (unsigned char c : suggested) {
-    bool ok = c >= 0x80 || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-              (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_' ||
-              c == ' ' || c == '(' || c == ')';
-    out += ok ? static_cast<char>(c) : '_';
+  for (size_t i = 0; i < suggested.size();) {
+    const unsigned char c = static_cast<unsigned char>(suggested[i]);
+    if (c < 0x80) {
+      bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_' ||
+                c == ' ' || c == '(' || c == ')';
+      out += ok ? static_cast<char>(c) : '_';
+      ++i;
+      continue;
+    }
+    // Decode UTF-8 multi-byte sequence to strip C1 controls (U+0080-U+009F)
+    // and Unicode BiDi override/isolate controls (RTLO spoofing).
+    uint32_t cp = 0;
+    size_t len = 1;
+    if ((c & 0xE0) == 0xC0 && i + 1 < suggested.size()) {
+      cp = ((c & 0x1F) << 6) | (static_cast<unsigned char>(suggested[i + 1]) & 0x3F);
+      len = 2;
+    } else if ((c & 0xF0) == 0xE0 && i + 2 < suggested.size()) {
+      cp = ((c & 0x0F) << 12) |
+           ((static_cast<unsigned char>(suggested[i + 1]) & 0x3F) << 6) |
+           (static_cast<unsigned char>(suggested[i + 2]) & 0x3F);
+      len = 3;
+    } else if ((c & 0xF8) == 0xF0 && i + 3 < suggested.size()) {
+      cp = ((c & 0x07) << 18) |
+           ((static_cast<unsigned char>(suggested[i + 1]) & 0x3F) << 12) |
+           ((static_cast<unsigned char>(suggested[i + 2]) & 0x3F) << 6) |
+           (static_cast<unsigned char>(suggested[i + 3]) & 0x3F);
+      len = 4;
+    }
+    const bool is_ctrl = (cp >= 0x80 && cp <= 0x9F);
+    const bool is_bidi = (cp >= 0x202A && cp <= 0x202E) ||
+                         (cp >= 0x2066 && cp <= 0x2069) ||
+                         cp == 0x200E || cp == 0x200F || cp == 0x061C;
+    if (!is_ctrl && !is_bidi) {
+      out.append(suggested, i, len);
+    }
+    i += len;
   }
   while (!out.empty() && (out.back() == '.' || out.back() == ' ')) {
     out.pop_back();  // Windows drops trailing dots and spaces

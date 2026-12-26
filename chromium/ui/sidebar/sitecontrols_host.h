@@ -2,7 +2,7 @@
 // cleardata.js): the per-site blocking toggle and the Clear Browsing Data
 // card. Sends the page what to show (core/site_controls.h JSON) and remembers
 // which tab it last showed the controls for, so the window acts on a message
-// only when it names that tab (an id Birch showed, never an address).
+// only when it names that tab (an id Aureo showed, never an address).
 //
 // Owner: prompt 7 (cx-privacy-extensions).
 #ifndef BIRCH_UI_SIDEBAR_SITECONTROLS_HOST_H_

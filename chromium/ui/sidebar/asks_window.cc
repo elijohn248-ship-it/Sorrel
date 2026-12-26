@@ -1,6 +1,6 @@
 // MainWindow's side of the question card (core/asks.h): which tab is asking,
 // which question the sidebar shows, and the rule that an answer counts only
-// for that question (an id Birch itself made and showed), never for anything
+// for that question (an id Aureo itself made and showed), never for anything
 // a page or the card names.
 #include "ui/main_window.h"
 

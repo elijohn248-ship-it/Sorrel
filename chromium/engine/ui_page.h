@@ -1,4 +1,4 @@
-// The UI host: Birch's own HTML pages (sidebar now; command bar, Peek,
+// The UI host: Aureo's own HTML pages (sidebar now; command bar, Peek,
 // Library, settings in wave 3) each in a CEF browser of its own, and the
 // UI-only channel between those pages and the app. This is the one approved
 // exception to AGENTS.md rule 4 (owner, 2026-11-25); its limits are in

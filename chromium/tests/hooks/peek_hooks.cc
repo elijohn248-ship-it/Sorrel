@@ -21,8 +21,8 @@
 //    disk), and Ctrl-click opens another private window, never a tab of
 //    the normal store; in a normal window Ctrl-click is a background tab;
 //  * a click on a History row opens that page in a new tab;
-//  * the link the harness launched Birch with is a mini window (small, no
-//    sidebar, its own page), "Open in Birch" moves the live page into a tab;
+//  * the link the harness launched Aureo with is a mini window (small, no
+//    sidebar, its own page), "Open in Aureo" moves the live page into a tab;
 //    a second launch with another address opens a second mini window.
 #include <memory>
 
@@ -446,7 +446,7 @@ BIRCH_TEST_SCENARIO(peek) {
   // ---- mini windows: links from other apps ----------------------------------------------
   Then("the launch link is a mini window", [] {
     const auto minis = app::Shell::Get().mini_windows();
-    Expect("peek", "Birch started with an address opens one mini window", "1", std::to_string(minis.size()));
+    Expect("peek", "Aureo started with an address opens one mini window", "1", std::to_string(minis.size()));
   });
   Do("the mini window loads its page", [] {},
      [] {
@@ -474,11 +474,11 @@ BIRCH_TEST_SCENARIO(peek) {
     Expect("peek", "...in the current space's storage context", "yes",
            YesNo(!minis.empty() && minis[0]->page() && !minis[0]->page()->is_private() &&
                  engine::Profile::Normal()->live_pages().count(minis[0]->page())));
-    Expect("peek", "its strip: host, Open in Birch, no Open as tab", "mini-a.example|shown|hidden", Value("ministrip"));
+    Expect("peek", "its strip: host, Open in Aureo, no Open as tab", "mini-a.example|shown|hidden", Value("ministrip"));
     Expect("peek", "a mini window is not a tab of the sidebar", std::to_string(st->base_tabs + 1), std::to_string(Tabs(M())));
     platform::Log("peek: ready for second launch");
   });
-  // The harness starts Birch again with another address; CEF hands it to this one.
+  // The harness starts Aureo again with another address; CEF hands it to this one.
   Do("a second launch with an address", [] {},
      [] { return app::Shell::Get().mini_windows().size() >= 2; }, 60000);
   Then("check the second mini window", [] {
@@ -495,12 +495,12 @@ BIRCH_TEST_SCENARIO(peek) {
     Expect("peek", "...showing that address", H("mini-b.example") + "/page2.html",
            minis.size() >= 2 ? Committed(minis[1]->page()) : "none");
   });
-  Then("note before Open in Birch", [st] {
+  Then("note before Open in Aureo", [st] {
     st->base_tabs = Tabs(M());
     const auto minis = app::Shell::Get().mini_windows();
     st->live = minis.empty() ? nullptr : minis[0]->page();
   });
-  UiEvalStep("click Open in Birch", [] {
+  UiEvalStep("click Open in Aureo", [] {
     const auto minis = app::Shell::Get().mini_windows();
     return minis.empty() ? nullptr : minis[0]->strip();
   }, "miniexpand",
@@ -508,8 +508,8 @@ BIRCH_TEST_SCENARIO(peek) {
   "if(!e||e.hidden){done('missing');return}e.click();done('clicked')})");
   Do("the page moves into the sidebar", [] {},
      [st] { return Tabs(M()) == st->base_tabs + 1 && app::Shell::Get().mini_windows().size() == 1; }, 30000);
-  Then("check Open in Birch", [st] {
-    Expect("peek", "Open in Birch clicked", "clicked", Value("miniexpand"));
+  Then("check Open in Aureo", [st] {
+    Expect("peek", "Open in Aureo clicked", "clicked", Value("miniexpand"));
     Expect("peek", "...adds one tab to the sidebar", std::to_string(st->base_tabs + 1), std::to_string(Tabs(M())));
     Expect("peek", "...holding the mini window's live page", "yes", YesNo(st->live && TabPage(M()) == st->live));
     Expect("peek", "...showing its address", H("mini-a.example") + "/page1.html", Committed(TabPage(M())));

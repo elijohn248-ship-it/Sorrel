@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Stages the Windows build for the CI artifact "Birch (Chromium) for
+"""Stages the Windows build for the CI artifact "Aureo (Chromium) for
 Windows" and writes a zip of it for the unpack-and-run test.
 
   python -I package_windows.py <out/Release> <stage dir> <zip path>
 
-The stage folder holds Birch/ (birch.exe, birch.dll, CEF's files, the icon,
+The stage folder holds Aureo/ (birch.exe, birch.dll, CEF's files, the icon,
 licenses/ and "READ ME.txt"); build leftovers (.pdb, .lib, …) and the spec
 test runner are left out.
 """
@@ -22,7 +22,7 @@ def main():
     if len(sys.argv) != 4:
         sys.exit(__doc__)
     src, stage_root, zip_path = sys.argv[1:]
-    stage = os.path.join(stage_root, "Birch")
+    stage = os.path.join(stage_root, "Aureo")
     for d, _, fs in os.walk(src):
         for f in fs:
             if f.endswith(SKIP_EXT) or f in SKIP:
