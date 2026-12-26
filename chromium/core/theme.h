@@ -8,6 +8,9 @@
 namespace birch::core {
 struct RGB { double r=0, g=0, b=0; };
 struct Lab { double L=0, a=0, b=0; };
+// The sidebar page's light/dark rule: private, or the mean luminance of the
+// theme's stops below 0.55 (none: judge the surround colour).
+bool ThemeIsDark(bool is_private, std::vector<std::string> stops, const std::string& surround);
 std::optional<RGB> ParseHex(const std::string& hex);
 std::string Hex(RGB color);
 Lab ToOKLab(RGB color);

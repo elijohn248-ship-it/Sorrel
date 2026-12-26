@@ -91,6 +91,7 @@ input, select { user-select: text; -webkit-user-select: text; }
 .tile.ext .glyph { width: 16px; height: 16px; }
 .tile.app { width: 44px; height: 44px; border-radius: var(--radius-tile); }
 .tile.app .glyph { width: 26px; height: 26px; stroke-width: 1.6; }
+.tile[data-tint="blocking"] { --tint: var(--tile-blocking); }
 .tile[data-tint="privacy"] { --tint: var(--tile-privacy); }
 .tile[data-tint="websites"] { --tint: var(--tile-websites); }
 .tile[data-tint="tabs"] { --tint: var(--tile-tabs); }

@@ -10,6 +10,7 @@
 #include <memory>
 
 #include "app/shell.h"
+#include "app/site_controls.h"
 #include "engine/engine.h"
 #include "engine/extensions/ubol_page.h"
 #include "tests/hooks/hooks.h"
@@ -75,6 +76,36 @@ BIRCH_TEST_SCENARIO(sitecontrols_ubol) {
   Then("extension tab: button hidden", [] {
     Expect("sitecontrols-ubol", "an extension page has no site toggle button", "hidden",
            Value("u_btn2"));
+  });
+
+  // ---- a site switched off in uBOL's own settings reaches Aureo's list ----
+  Do("the start-up exchange is done", [] {}, [] {
+    return app::Shell::Get().settings().blockingSitesSync == "done";
+  }, 45000);
+  Then("a bare name only Aureo knows", [] { app::site_controls::EditSite("barename", true); });
+  EvalStep("switch a site off in uBOL's own page", M, "u_set",
+           "chrome.runtime.sendMessage({what:'setFilteringMode',hostname:'dash.example.org',level:0})"
+           ".then(function(){return 'set'})", false, 45000);
+  Then("Settings asks again", [] { app::site_controls::Exchange(); });
+  Do("Aureo's list follows", [] {}, [] {
+    return app::Shell::Get().settings().blockingDisabledSites.size() == 2;
+  }, 45000);
+  Then("check the list, then take the site out in Aureo", [] {
+    const auto& off = app::Shell::Get().settings().blockingDisabledSites;
+    Expect("sitecontrols-ubol", "uBOL's site joined; the bare name stayed", "barename|dash.example.org",
+           off.size() == 2 ? off[0] + "|" + off[1] : "missing");
+    app::site_controls::EditSite("dash.example.org", false);
+    app::site_controls::EditSite("barename", false);
+  });
+  Do("uBOL took the removal", [] {}, [] {
+    return app::Shell::Get().settings().blockingSitesSync == "done" &&
+           app::Shell::Get().settings().blockingDisabledSites.empty();
+  }, 45000);
+  EvalStep("uBOL's own list", M, "u_none",
+           "chrome.runtime.sendMessage({what:'getFilteringModeDetails'})"
+           ".then(function(m){return 'none='+m.none.join(',')})", false, 45000);
+  Then("both lists are empty", [] {
+    Expect("sitecontrols-ubol", "uBOL's list lost the site too", "none=", Value("u_none"));
   });
 
   // ---- a web page can't navigate to it ----

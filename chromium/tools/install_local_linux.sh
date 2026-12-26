@@ -91,7 +91,7 @@ while IFS= read -r f; do
   # Plain copies: never carry setuid/setgid bits.
   if [ -x "$rel/$f" ]; then chmod 755 "$stage/$f"; else chmod 644 "$stage/$f"; fi
 done
-for needed in birch libcef.so birch.png bangs.json licenses extensions; do
+for needed in birch libcef.so birch.png bangs.json licenses extensions spelling; do
   [ -e "$stage/$needed" ] || { echo "install: build is missing $needed" >&2; exit 1; }
 done
 printf 'revision=%s\nbuilt=%s\n' "$revision" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$stage/BUILD-INFO"

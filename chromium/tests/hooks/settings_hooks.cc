@@ -4,7 +4,7 @@
 // the UI channel; results are read from the app's live settings, the files on
 // disk, the pages' DOM and Chromium's own zoom.
 //
-//  * the Mac's nine pages in its order and names; arrow keys move through
+//  * the Mac's ten pages in its order and names; arrow keys move through
 //    them; searching filters the pages as the Mac's does (every word,
 //    ignoring case and accents), marks matching rows, shows "No Results",
 //    and Esc in the field clears it;
@@ -251,8 +251,8 @@ BIRCH_TEST_SCENARIO(settings) {
       "document.getElementById('website-permissions').children.length+'|'+document.getElementById('website-permissions').dataset.reserved})()");
   Then("check the first look", [] {
     Expect("settings", "Ctrl+, opens the card", "yes", YesNo(Card() && Card()->is_open()));
-    Expect("settings", "a dialog on General; the Mac's nine pages in its order and names; an empty reserved permissions place",
-           "dialog|General|General,Privacy & Security,Websites,Tabs,Sidebar,Memory & Storage,Extensions,Keyboard Shortcuts,Updates|General|0|website-permissions",
+    Expect("settings", "a dialog on General; the Mac's ten pages in its order and names; an empty reserved permissions place",
+           "dialog|General|General,Privacy & Security,Ad Blocking,Websites,Tabs,Sidebar,Memory & Storage,Extensions,Keyboard Shortcuts,Updates|General|0|website-permissions",
            Value("look"));
   });
   // Arrow keys move through the pages (the Mac's sidebar list).
@@ -280,7 +280,7 @@ BIRCH_TEST_SCENARIO(settings) {
     Expect("settings", "every word must match, ignoring case and accents",
            "Privacy & Security|privacy|Remove tracking codes from links|Privacy & Security|false", Value("words"));
     Expect("settings", "no page matches: none listed, the page stays, No Results shows", "|privacy||Privacy & Security|true", Value("nothing"));
-    Expect("settings", "Esc empties the field and every page is back; the card stays open", "|9|true", Value("escsearch"));
+    Expect("settings", "Esc empties the field and every page is back; the card stays open", "|10|true", Value("escsearch"));
     Expect("settings", "...still open", "yes", YesNo(Card() && Card()->is_open()));
   });
   Page("general");
@@ -577,7 +577,7 @@ BIRCH_TEST_SCENARIO(settings) {
     g_refused = engine::UiStats().refused_message;
   });
   Dom("forged list messages", "forgedlist",
-      "new Promise(function(done){Birch.send('settings.list.add',{list:'blockingDisabledSites',site:'a.example'});"
+      "new Promise(function(done){Birch.send('settings.list.add',{list:'searchEngineURL',site:'a.example'});"
       "Birch.send('settings.list.add',{list:'peekExcludedSites',site:'https://a.example/'});"
       "Birch.send('settings.list.remove',{list:'peekExcludedSites',site:'../x'});"
       "Birch.send('settings.zoom.resetall',{site:'a.example'});setTimeout(function(){done('sent')},700)})");
@@ -607,7 +607,7 @@ BIRCH_TEST_SCENARIO(settings) {
   Wait("the open page follows to 110 %", [] { return ZoomIs(1.1); });
 
   // ---- sites with blocking off ------------------------------------------------------------------------------------------
-  Page("privacy");
+  Page("blocking");
   Then("two sites with blocking off", [] {
     std::string key;
     app::site_controls::SetOff("one-blocked.example", true, false, &key);
@@ -616,13 +616,13 @@ BIRCH_TEST_SCENARIO(settings) {
   });
   Dom("the list", "blocked",
       Poll("document.querySelectorAll('#blocked li').length==2",
-           "Array.from(document.querySelectorAll('#blocked li')).map(function(l){return l.dataset.site}).join(',')+'|'+document.getElementById('blocked-empty').hidden"));
+           "Array.from(document.querySelectorAll('#blocked li')).map(function(l){return l.dataset.site}).join(',')"));
   Click("remove the first", "#blocked li[data-site=\"one-blocked.example\"] button");
   Wait("the first is back to blocking", [] { return S().blockingDisabledSites.size() == 1; });
   Dom("the list after", "blocked2",
       Poll("document.querySelectorAll('#blocked li').length==1", "Array.from(document.querySelectorAll('#blocked li')).map(function(l){return l.dataset.site}).join(',')"));
   Then("check the list", [] {
-    Expect("settings", "both sites listed", "one-blocked.example,two-blocked.example|true", Value("blocked"));
+    Expect("settings", "both sites listed", "one-blocked.example,two-blocked.example", Value("blocked"));
     Expect("settings", "Remove puts blocking back on for that site only", "two-blocked.example", Value("blocked2"));
     Expect("settings", "settings.json agrees", "two-blocked.example",
            OnDisk().blockingDisabledSites.size() == 1 ? OnDisk().blockingDisabledSites[0] : std::string("x"));
@@ -634,13 +634,54 @@ BIRCH_TEST_SCENARIO(settings) {
       "new Promise(function(done){Birch.send('settings.blocked.remove',{site:'never-listed.example'});"
       "Birch.send('settings.blocked.remove',{site:'https://a.example/x'});setTimeout(function(){done('sent')},500)})");
 
+  // ---- Ad Blocking: the fields, the switches and the YouTube choices ------------------------------------------------
+  Dom("type two sites in the fields", "blockadd",
+      "(function(){function put(id,t){var e=document.getElementById(id);e.focus();e.value=t;"
+      "e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))}"
+      "put('blocked-add','Typed.example.org');put('scripts-add','noscript.example, google');return 'sent'})()");
+  Wait("the sites were saved", [] {
+    return S().blockingDisabledSites.size() == 1 && S().scriptsBlockedSites.size() == 2;
+  });
+  Dom("a field refuses an address", "blockbad",
+      "(function(){var e=document.getElementById('scripts-add');e.value='https://a.example/x';"
+      "e.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));"
+      "return document.querySelector('.status[data-for=scriptsBlockedSites]').textContent})()");
+  Dom("the scripts list", "scriptlist",
+      Poll("document.querySelectorAll('#scripts-blocked li').length==2",
+           "Array.from(document.querySelectorAll('#scripts-blocked li')).map(function(l){return l.dataset.site}).join(',')"));
+  Click("Hide Shorts on", "input[data-setting=youtubeHideShorts]");
+  Click("Hide suggested videos on", "input[data-setting=youtubeHideSuggested]");
+  Click("keep playing off", "input[data-setting=youtubeKeepPlaying]");
+  WaitSettings("the YouTube choices", [](const core::Settings& s) {
+    return s.youtubeHideShorts && s.youtubeHideSuggested && !s.youtubeKeepPlaying;
+  });
+  Then("check Ad Blocking", [] {
+    Expect("settings", "a typed site is saved exactly as named", "typed.example.org",
+           OnDisk().blockingDisabledSites.size() == 1 ? OnDisk().blockingDisabledSites[0] : std::string("x"));
+    Expect("settings", "the scripts list shows both names", "noscript.example,google", Value("scriptlist"));
+    Expect("settings", "an address is refused with a reason", "yes",
+           YesNo(Value("blockbad").find("is not a site name") != std::string::npos));
+    Expect("settings", "a site with scripts off never became a blocking exception", "1",
+           std::to_string(OnDisk().blockingDisabledSites.size()));
+  });
+  Click("remove the typed site", "#blocked li button");
+  Click("remove a scripts site", "#scripts-blocked li[data-site=google] button");
+  Wait("both were removed", [] { return S().blockingDisabledSites.empty() && S().scriptsBlockedSites.size() == 1; });
+  Click("remove the other scripts site", "#scripts-blocked li button");
+  Click("Hide Shorts off again", "input[data-setting=youtubeHideShorts]");
+  Click("Hide suggested videos off again", "input[data-setting=youtubeHideSuggested]");
+  Click("keep playing on again", "input[data-setting=youtubeKeepPlaying]");
+  WaitSettings("all as before", [](const core::Settings& s) {
+    return !s.youtubeHideShorts && !s.youtubeHideSuggested && s.youtubeKeepPlaying && s.scriptsBlockedSites.empty();
+  });
+
   // ---- shortcuts -----------------------------------------------------------------------------------------------------------
   Page("shortcuts");
   Dom("the list of commands", "cmds",
       "document.querySelectorAll('#shortcuts li').length+'|'+document.querySelector('li[data-command=\"tab.new\"] .keys').textContent+'|'+"
       "document.querySelector('li[data-command=\"tab.cycleNext\"] .keys').textContent+'|'+document.querySelector('li[data-command=\"tab.new\"]').dataset.custom");
   Then("check the list of commands", [] {
-    Expect("settings", "every command is listed with its binding (89 commands)", "89|Ctrl+T|Ctrl+Tab|false", Value("cmds"));
+    Expect("settings", "every command is listed with its binding (94 commands)", "94|Ctrl+T|Ctrl+Tab|false", Value("cmds"));
     platform::Log("settings: shot shortcuts");
   });
   Record("record a new shortcut for New Tab", "tab.new");
@@ -803,7 +844,7 @@ BIRCH_TEST_SCENARIO(settings) {
   WaitSettings("https-first off", [](const core::Settings& s) { return !s.httpsFirst; });
   // ---- screenshots: every page in light and dark, and the search ------------------------------------------------------
   // The harness captures the screen at each "settings: shot <name>" line.
-  static const char* kPages[] = {"general", "privacy", "websites", "tabs", "sidebar", "memory", "extensions", "shortcuts", "updates"};
+  static const char* kPages[] = {"general", "blocking", "privacy", "websites", "tabs", "sidebar", "memory", "extensions", "shortcuts", "updates"};
   for (const char* look : {"light", "dark"}) {
     if (std::string(look) == "dark") {
       Then("a dark space", [] {

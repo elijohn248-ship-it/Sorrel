@@ -36,11 +36,7 @@ class FnTask : public CefTask {
 }  // namespace
 
 void MainWindow::OpenLinkInNewTab(const std::string& url, bool foreground) {
-  if (ctx_.is_private && !foreground) {
-    platform::Log("private: a Ctrl/middle-click opens another private window");
-    ctx_.host->OpenPrivateWindowWith(url);
-    return;
-  }
+  // From a private window: a tab of that same window, never a normal one.
   const std::string id = NewTab(url, foreground);
   // As the Mac's: the page is on its way before the tab is ever selected.
   if (!foreground && !id.empty()) LoadInBackground(id);
@@ -62,9 +58,9 @@ bool MainWindow::PeekLinkClicked(const std::string& tab_id, const std::string& u
   in.link = url;
   in.navigation = core::peek::Navigation::kLinkClick;
   in.modifier = shift ? core::peek::Modifier::kShift : core::peek::Modifier::kNone;
-  // Private windows, mini windows and Peek pages are not sidebar tabs of a
-  // normal window: their links just navigate (spec/peek.md rule 4).
-  in.page_is_a_tab = !ctx_.is_private;
+  // A private window's tabs count (spec/peek.md rule 4); its previews stay in
+  // its own storage. Mini windows and Peek pages never come here.
+  in.page_is_a_tab = true;
   if (!page->display_url().empty() && !engine::IsErrorPageUrl(page->display_url())) {
     in.page_url = page->display_url();
   }
@@ -129,13 +125,27 @@ void MainWindow::ClosePeek() {
   }
 }
 
+// The person closes the preview (Esc, its x, a click beside it): what they
+// typed into it is asked about first.
+void MainWindow::DismissPeek() {
+  engine::Page* page = peek_open() ? peek_->page() : nullptr;
+  if (!page) return;
+  page->ConfirmLeave([self = CefRefPtr<MainWindow>(this), page](bool ok) {
+    if (ok && self->peek_open() && self->peek_->page() == page) self->ClosePeek();
+  });
+}
+
 bool MainWindow::HandleEscape() {
+  if (!fullscreen_tab_.empty()) {
+    LeaveFullscreen();
+    return true;
+  }
   if (site_panel_open_) {
     CloseSitePanel();
     return true;
   }
   if (peek_open()) {
-    ClosePeek();
+    DismissPeek();
     return true;
   }
   if (find_open()) {

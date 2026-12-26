@@ -75,7 +75,9 @@
       node = el("button", "strip-row");
       node.type = "button";
       node.setAttribute("role", "listitem");
-      node.append(el("span", "lib-title"), el("span", "lib-sub"), el("div", "bar"));
+      const track = el("div", "bar");
+      track.append(el("div", "bar-fill"));
+      node.append(el("span", "lib-title"), el("span", "lib-sub"), track);
       node.addEventListener("click", () => Birch.send("library.show", { section: "downloads" }));
       rowsBox.append(node);
       nodes.set(row.id, node);
@@ -88,12 +90,13 @@
       ? (row.fraction >= 0 ? Math.round(row.fraction * 100) + "%" : formatBytes(row.received))
       : (row.state === "done" ? "Finished" : "Didn't finish");
     const bar = node.children[2];
-    bar.replaceChildren();
-    const fill = el("div", "bar-fill");
+    // The same fill between updates: its width glides, and an unknown size's
+    // loop runs on.
+    const fill = bar.firstChild;
     const known = row.state !== "running" || row.fraction >= 0;
     bar.classList.toggle("unknown", !known);
     if (known) fill.style.setProperty("--p", String(Math.round((row.state === "done" ? 1 : Math.max(0, row.fraction)) * 100)));
-    bar.append(fill);
+    else fill.style.removeProperty("--p");
   }
 
   // Same rows the sidebar's strip gets; a finished one stays 2.6 s, as there.

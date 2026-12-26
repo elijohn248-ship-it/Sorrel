@@ -912,8 +912,9 @@ BIRCH_TEST_SCENARIO(sidebarresize) {
   }, [private_window] {
     return *private_window && (*private_window)->sidebar_page()->ready();
   }, 10000);
-  Then("pin the private sidebar and report its edge", [private_window] {
-    (*private_window)->RunCommand("sidebar.toggle");
+  Then("report the private sidebar's edge (it starts pinned)", [private_window] {
+    Expect(kArea, "a private window opens with its sidebar pinned", "no",
+           YesNo((*private_window)->store().state().sidebar_collapsed));
     const CefRect bounds = (*private_window)->cef_window()->GetClientAreaBoundsInScreen();
     platform::Log("sidebarresize: private " + BoundsText(bounds));
   });

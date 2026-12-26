@@ -31,6 +31,8 @@ class WindowActions {
   // media.toggle / media.mute / media.seek / media.select from the sidebar's
   // media player: on the source tab the window chose.
   virtual void MediaAction(const core::ui_channel::Message&) {}
+  // motion.frame: the sidebar page drew a frame of the slide |run|.
+  virtual void MotionFrame(int /*run*/, double /*at_ms*/) {}
   virtual void SelectTab(const std::string& item_id) = 0;
   virtual void CloseTab(const std::string& item_id) = 0;
   // Ctrl+T / "+ New Tab": the address field takes typing for a new tab.

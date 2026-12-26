@@ -1,5 +1,7 @@
 #include "engine/privacy/privacy.h"
 
+#include "engine/spelling.h"
+
 #include "include/cef_preference.h"
 #include "include/cef_values.h"
 #include "platform/platform.h"
@@ -34,7 +36,6 @@ const char* const kPrivacySwitches[] = {
     "no-pings",                              // <a ping>
     "no-first-run",
     "no-default-browser-check",
-    "disable-spell-checking",                // no dictionary downloads
 };
 
 // Chromium features that reach Google or other servers in the background.
@@ -139,8 +140,20 @@ void ApplyProfilePrefs(CefRefPtr<CefRequestContext> context,
   Set(context, label, "safebrowsing.enabled", Bool(false));
   Set(context, label, "search.suggest_enabled", Bool(false));
   Set(context, label, "alternate_error_pages.enabled", Bool(false));
-  Set(context, label, "browser.enable_spellchecking", Bool(false));
-  Set(context, label, "spellcheck.use_spelling_service", Bool(false));
+  // Spelling is checked on this computer with the dictionary Aureo ships
+  // (engine/spelling.h), in web pages only. English is named before checking
+  // is turned on, so Chromium never looks for (and downloads) another
+  // language's dictionary; Google's spelling service stays off.
+  {
+    const bool check = std::string(label) != "ui" && SpellingReady();
+    CefRefPtr<CefListValue> languages = CefListValue::Create();
+    if (check) languages->SetString(0, "en-US");
+    CefRefPtr<CefValue> list = CefValue::Create();
+    list->SetList(languages);
+    Set(context, label, "spellcheck.use_spelling_service", Bool(false));
+    Set(context, label, "spellcheck.dictionaries", list);
+    Set(context, label, "browser.enable_spellchecking", Bool(check));
+  }
   Set(context, label, "translate.enabled", Bool(false));
   Set(context, label, "url_keyed_anonymized_data_collection.enabled",
       Bool(false));

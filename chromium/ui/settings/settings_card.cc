@@ -63,6 +63,7 @@ void SettingsCard::Show(const std::string& section) {
   if (open_) {
     Refresh();
     if (section_ == "memory") LoadWebsiteData(false);
+    if (section_ == "blocking") host_->SettingsBlockingShown();
     return;
   }
   open_ = true;
@@ -73,6 +74,7 @@ void SettingsCard::Show(const std::string& section) {
   Place();
   Send();
   if (section_ == "memory") LoadWebsiteData(false);
+  if (section_ == "blocking") host_->SettingsBlockingShown();
   page_->Focus();
   platform::Log("settings: opened");
 }
@@ -268,6 +270,7 @@ void SettingsCard::OnUiMessage(const uc::Message& m) {
       section_ = m.text;
       StopRecording();
       if (section_ == "memory") LoadWebsiteData(false);
+      if (section_ == "blocking") host_->SettingsBlockingShown();
       break;
     case uc::Kind::kSettingsClose:
       Close(true);

@@ -83,12 +83,26 @@ def start_server(work):
                     "-addext", "subjectAltName=DNS:bad.birch.test",
                     "-keyout", key, "-out", cert], check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    PORTS["http"], PORTS["https"] = free_port(), free_port()
+    PORTS["http"], PORTS["https"], PORTS["card"] = free_port(), free_port(), free_port()
+    # Its own authority and a site certificate from it (test_clientcert).
+    ca, leaf = os.path.join(work, "ca"), os.path.join(work, "card")
+    quiet = {"check": True, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    subprocess.run([openssl(), "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2",
+                    "-subj", "/CN=Aureo test authority", "-keyout", ca + ".key", "-out", ca + ".crt"], **quiet)
+    subprocess.run([openssl(), "x509", "-in", ca + ".crt", "-outform", "DER", "-out", ca + ".der"], **quiet)
+    subprocess.run([openssl(), "req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=card.birch.test",
+                    "-keyout", leaf + ".key", "-out", leaf + ".csr"], **quiet)
+    with open(leaf + ".ext", "w", encoding="ascii") as f:
+        f.write("subjectAltName=DNS:card.birch.test\nbasicConstraints=CA:FALSE\n")
+    subprocess.run([openssl(), "x509", "-req", "-in", leaf + ".csr", "-CA", ca + ".crt", "-CAkey", ca + ".key",
+                    "-CAcreateserial", "-days", "2", "-extfile", leaf + ".ext", "-out", leaf + ".crt"], **quiet)
     SERVER_LOG = os.path.join(work, "server-requests.jsonl")
     proc = subprocess.Popen([sys.executable, "-I", os.path.join(FIXTURES, "server.py"),
                              "--http-port", str(PORTS["http"]),
                              "--https-port", str(PORTS["https"]),
-                             "--cert", cert, "--key", key, "--log", SERVER_LOG],
+                             "--cert", cert, "--key", key, "--log", SERVER_LOG,
+                             "--client-port", str(PORTS["card"]), "--client-cert", leaf + ".crt",
+                             "--client-key", leaf + ".key", "--client-ca", ca + ".crt"],
                             stdout=subprocess.PIPE, text=True)
     assert "ready" in proc.stdout.readline()
     return proc
@@ -506,8 +520,10 @@ def test_corrupt():
 def test_private():
     nonce = secrets.token_hex(6)
     t0 = time.time()
+    shot = os.path.abspath(os.path.join(A.out, f"private-window-{A.platform}.png"))
     run = run_app("private", {"BIRCH_TEST": "private", "BIRCH_PERSIST": "1",
-                              "BIRCH_NONCE": nonce}, 180)
+                              "BIRCH_NONCE": nonce}, 180,
+                  marker="private: shot window", during=lambda _p: screenshot(shot))
     priv = ["private.birch.test", f"birchprivate_{nonce}", f"birchprivshared_{nonce}"]
     priv_hits, files = scan(run["home"], priv)
     norm_hits, _ = scan(run["home"], ["normal.birch.test", f"birchnormal_{nonce}"])
@@ -629,6 +645,68 @@ def test_tls():
     record("bad certificate never loads", "PASS" if ok else "FAIL",
            check_lines(run) + grep(run, "tls:") + grep(run, "load:") +
            [f"HTTPS fixture requests for the page: {len(secret)}"])
+
+
+def test_clientcert():
+    """A site that insists on a certificate from the visitor (a smartcard):
+    Aureo says so instead of "can't open this page" (pagetools_hooks.cc). The
+    test authority is trusted in this run's scratch home only."""
+    if A.platform != "linux":
+        return
+    scratch, home = new_home()
+    fake_home = os.path.join(scratch, "home")
+    trust = subprocess.run([sys.executable, "-I", os.path.join(HERE, "nss_trust.py"), fake_home,
+                            os.path.join(WORK, "ca.der")], capture_output=True, text=True, timeout=30)
+    shot = os.path.abspath(os.path.join(A.out, "clientcert-linux.png"))
+    run = run_app("clientcert", {"BIRCH_TEST": "clientcert", "HOME": fake_home,
+                                 "BIRCH_CARD_PORT": str(PORTS["card"])}, 90, home=home, scratch=scratch,
+                  marker="clientcert: hold", during=lambda _p: screenshot(shot))
+    record("a site that needs a smartcard or certificate says so",
+           "PASS" if passed(run) and trust.returncode == 0 else "FAIL",
+           check_lines(run) + grep(run, "tls:") + grep(run, "load:") + [f"trust: {trust.stderr.strip() or 'ok'}"])
+
+
+def test_pagetools():
+    """F11, F12, the link address pill, New Folder and Edit Space Theme from
+    the keyboard, Translate Page, spell check, sites with JavaScript off and
+    the YouTube choices (pagetools_hooks.cc). Google Translate and YouTube are
+    mapped to this computer: nothing reaches them. From outside: the private
+    window's address is nowhere on disk; the shipped dictionary is in place."""
+    shots = {}
+
+    def write(proc, box):
+        """Real keys into the page's text box, once the app says where it is."""
+        if not wait_marker(proc, proc.birch_log, f"pagetools: type {box} at", timeout=60):
+            return
+        time.sleep(0.3)
+        with open(proc.birch_log, encoding="utf-8") as f:
+            x, y = re.search(rf"pagetools: type {box} at (\d+),(\d+)", f.read()).groups()
+        for args in (["mousemove", x, y, "click", "1"],
+                     ["type", "--delay", "40", "This sentence has a speling mistaek in it. "]):
+            subprocess.run(["xdotool", *args], check=True, timeout=15)
+
+    def capture(proc):
+        for name in ("link", "spelling", "devtools"):
+            if name == "spelling":
+                write(proc, "box")
+            elif name == "devtools":
+                write(proc, "private box")
+            if wait_marker(proc, proc.birch_log, f"pagetools: shot {name}", timeout=120):
+                time.sleep(0.5)
+                shots[name] = screenshot(os.path.abspath(os.path.join(A.out, f"pagetools-{name}-{A.platform}.png")))
+        return shots
+
+    run = run_app("pagetools", {
+        "BIRCH_TEST": "pagetools", "BIRCH_PERSIST": "1",
+        "BIRCH_HOSTMAP": "translate.google.com,www.youtube-nocookie.com,public-site.com,jsbare.example,jspriv.example"},
+        240, marker="pagetools: shot link", during=capture)
+    hits, files = scan(run["home"], ["jspriv.example"])
+    seen = [r for r in server_requests() if r["host"] == "jspriv.example"]
+    ok = passed(run) and not hits and seen and len(shots) == 3
+    record("page tools: full screen, developer tools, link address, folder and theme, translation, "
+           "spell check, scripts off, YouTube", "PASS" if ok else "FAIL",
+           check_lines(run) + [f"profile files: {files}; naming the private page: {hits}",
+                               f"private page requests seen by the server: {len(seen)}", f"screenshots: {shots}"])
 
 
 def test_privacy():
@@ -1102,7 +1180,7 @@ def test_settings():
     shot = os.path.join(A.out, f"settings-{A.platform}.png")
     shot2 = os.path.join(A.out, f"settings-shortcuts-{A.platform}.png")
     log = os.path.join(scratch, "app.log")
-    pages = ["general", "privacy", "websites", "tabs", "sidebar", "memory", "extensions", "shortcuts", "updates", "search"]
+    pages = ["general", "blocking", "privacy", "websites", "tabs", "sidebar", "memory", "extensions", "shortcuts", "updates", "search"]
     wanted = ["websitedata"] + [f"{p}-{look}" for look in ("light", "dark") for p in pages]
 
     def take_shots():
@@ -1178,7 +1256,7 @@ def test_settings():
     ev.append(f"page screenshots: {len(shots)}/{len(wanted)}")
     ok = (passed(run) and passed(run2) and values_ok and same_fields and keys_ok and zooms_ok and plain == ["/page2.html"]
           and cache1 and cache2 and run["clean_exit"] and run2["clean_exit"])
-    record("Settings window (the Mac's nine pages and search driven through the page; default zoom, Ctrl+0, "
+    record("Settings window (the Mac's ten pages and search driven through the page; default zoom, Ctrl+0, "
            "Reset All, minimum font size; remap, conflicts, reset; invalid values; private window; saved and "
            "applied again after a relaunch)", "PASS" if ok else "FAIL", ev)
 
@@ -1219,9 +1297,10 @@ def motion_lint():
     must = {"sidebar/asks.js": ["BirchMotion.enter", "BirchMotion.leave"],
             "sidebar/cleardata.js": ["BirchMotion.enter", "BirchMotion.leave"],
             "sidebar/sitecontrols.js": ["BirchMotion.enter"], "sidebar/update.js": ["BirchMotion.enter"],
-            "sidebar/library.js": ["BirchMotion.enter", "BirchMotion.leave"],
+            "sidebar/library.js": ["BirchMotion.enter", "BirchMotion.leave", "BirchMotion.rows"],
+            "sidebar/sidebar.js": ["BirchMotion.rows", "BirchMotion.release"],
             "sidebar/split.js": ["BirchMotion.enter", "BirchMotion.leave"],
-            "commandbar/commandbar.js": ["BirchMotion.enter", "BirchMotion.leave", "BirchMotion.fadeIn"],
+            "commandbar/commandbar.js": ["BirchMotion.enter", "BirchMotion.rows", "BirchMotion.fadeIn"],
             "find/find.js": ["BirchMotion.animate"], "import/import.js": ["BirchMotion.enter", "BirchMotion.animate"],
             "settings/settings.js": ["BirchMotion.enter", "BirchMotion.animate"], "peek/peek.js": ["BirchMotion.enter", "BirchMotion.leave"]}
     for rel, needles in must.items():
@@ -1400,10 +1479,11 @@ def test_motion():
     the command bar's top edge stays put while its height glides, typing
     during an animation lands, Peek opens rounded and scales in; plus a
     static lint of every page. Screenshots of the bar, the find bar, Peek
-    and the split are taken while the animations are held mid-way."""
+    and the split, of Ctrl+S, a closing tab and a space's colours are taken
+    while the animations are held mid-way."""
     scratch, home = new_home()
     log = os.path.join(scratch, "app.log")
-    shots = {m: os.path.join(A.out, f"motion-{m}-{A.platform}.png") for m in ("bar", "find", "peek", "settled", "split")}
+    shots = {m: os.path.join(A.out, f"motion-{m}-{A.platform}.png") for m in ("glide", "rows", "colours", "bar", "find", "peek", "settled", "split")}
 
     def take_shots():
         import threading  # noqa: F401
@@ -1500,11 +1580,11 @@ def test_sitecontrols():
     """The sidebar's per-site blocking toggle and the Clear Browsing Data card
     with Forget This Site (sitecontrols_hooks.cc), clicked through the page's
     own buttons. Two launches: a private window, the normal window (uBlock
-    Origin Lite stays on) and the card; then a separate-login space, where the
+    Origin Lite follows the same choice) and the card; then a separate-login space, where the
     saved setting reaches Aureo's built-in list. From the server's side: the ad
     host was reached only while blocking was off for the page's own site (
-    in the private window twice, once in the space); never from another site, after turning it back on, or
-    from the normal window."""
+    in the private window twice, the normal window once, the space once); never
+    from another site or after turning it back on."""
     before = len(server_requests())
     hosts = ("ad.doubleclick.net", "www.google-analytics.com")
     mapped = ",".join(hosts) + ",siteb.example"
@@ -1517,14 +1597,14 @@ def test_sitecontrols():
     reqs = [r for r in server_requests()[before:] if r["host"] in hosts]
     first = [r for r in server_requests()[before:mid] if r["host"] in hosts]
     second = [r for r in server_requests()[mid:] if r["host"] in hosts]
-    ok = (passed(run) and passed(lab) and passed(ubol) and len(first) == 2 and len(second) == 1
-          and len(reqs) == 3 and all(r["host"] == hosts[0] for r in reqs))
+    ok = (passed(run) and passed(lab) and passed(ubol) and len(first) == 3 and len(second) == 1
+          and len(reqs) == 4 and all(r["host"] == hosts[0] for r in reqs))
     record("site controls: per-site blocking toggle, Clear Browsing Data card, Forget This Site",
            "PASS" if ok else "FAIL",
            check_lines(run) + check_lines(lab) + check_lines(ubol) + grep(run, "site controls:") +
            grep(lab, "site controls:") +
            [f"ad/tracker requests that reached the server: {len(first)} in the private/normal/card "
-            f"launch, {len(second)} in the separate-login launch (expected 2 and 1, ad host only)"])
+            f"launch, {len(second)} in the separate-login launch (expected 3 and 1, ad host only)"])
 
 
 def test_asks():
@@ -1541,6 +1621,81 @@ def test_asks():
            "PASS" if passed(run) else "FAIL",
            check_lines(run) + grep(run, "asks:", 80) +
            [f"files in the scratch Downloads folder at exit: {files}"])
+
+
+def test_leave():
+    """Closing without losing anything (leave_hooks.cc): unsaved changes,
+    running downloads, pinned tabs, and the window left whole by Cancel."""
+    scratch, home = new_home()
+    run = run_app("leave", {"BIRCH_TEST": "leave", "BIRCH_DOWNLOADS": os.path.join(scratch, "Downloads")},
+                  300, home=home, scratch=scratch)
+    last = run_app("leave-last", {"BIRCH_TEST": "leave_last"}, 120)
+    record("closing: unsaved changes and running downloads are asked about, Cancel leaves all as it was",
+           "PASS" if passed(run) and passed(last) else "FAIL",
+           check_lines(run) + check_lines(last) + grep(run, "window:", 20) + grep(last, "app:", 20))
+
+    if (A.platform == "linux" and os.environ.get("BIRCH_TEST_WAYLAND") != "1"
+            and shutil.which("xdotool")):
+        test_leave_mini()
+
+
+def test_leave_mini():
+    """A mini window has no card: Chromium's own dialog, answered by keys."""
+    def answer(proc):
+        for marker, key in (("hold: mini cancel", "Escape"), ("hold: mini leave", "Return")):
+            if not wait_marker(proc, proc.birch_log, marker, timeout=60):
+                return {"ok": False, "error": f"missing {marker}"}
+            time.sleep(1.5)
+            subprocess.run(["xdotool", "key", key], check=True, timeout=3)
+        return {"ok": True}
+
+    run = run_app("leave_mini", {"BIRCH_TEST": "leave_mini", "BIRCH_HOLD": "4"}, 120,
+                  marker="hold: mini fullscreen", during=answer)
+    record("a mini window asks before losing changes, and can be asked again after Cancel",
+           "PASS" if passed(run) and (run["during"] or {}).get("ok") else "FAIL",
+           check_lines(run) + [f"xdotool: {run['during']}"])
+
+
+def test_pagefull():
+    run = run_app("pagefull", {"BIRCH_TEST": "pagefull"}, 180)
+    record("page fullscreen fills the screen and gives it back", "PASS" if passed(run) else "FAIL",
+           check_lines(run) + grep(run, "page: fullscreen", 20))
+
+
+def test_errorpage():
+    run = run_app("errorpage", {"BIRCH_TEST": "errorpage"}, 180)
+    record("error pages: address kept, Reload and Try Again, readable codes", "PASS" if passed(run) else "FAIL",
+           check_lines(run) + grep(run, "load:", 20))
+
+
+def test_pagemenu():
+    scratch, home = new_home()
+    run = run_app("pagemenu", {"BIRCH_TEST": "pagemenu",
+                               "BIRCH_DOWNLOADS": os.path.join(scratch, "Downloads")},
+                  180, home=home, scratch=scratch)
+    record("right-click menu: link, image and search rows", "PASS" if passed(run) else "FAIL",
+           check_lines(run))
+
+
+def test_signin():
+    """HTTP Basic sign-in on the card. The fixture's password must appear in
+    no log and in no file of the profile."""
+    run = run_app("signin", {"BIRCH_TEST": "signin", "BIRCH_PERSIST": "1"}, 180)
+    found = []
+    for root, _, names in os.walk(run["scratch"]):
+        for name in names:
+            with open(os.path.join(root, name), "rb") as f:
+                if b"nest-fixture" in f.read():
+                    found.append(os.path.relpath(os.path.join(root, name), run["scratch"]))
+    record("website sign-in (HTTP Basic) on the card; the password is kept nowhere",
+           "PASS" if passed(run) and not found else "FAIL",
+           check_lines(run) + grep(run, "signin:", 20) + [f"files holding the password: {found}"])
+
+
+def test_ime():
+    run = run_app("ime", {"BIRCH_TEST": "ime"}, 120)
+    record("Enter that belongs to an input method acts on nothing", "PASS" if passed(run) else "FAIL",
+           check_lines(run))
 
 
 def test_netlog():
@@ -1893,6 +2048,10 @@ def main():
             test_perm()
         if want("tls"):
             test_tls()
+        if want("clientcert"):
+            test_clientcert()
+        if want("pagetools"):
+            test_pagetools()
         if want("privacy"):
             test_privacy()
         if want("blocking"):
@@ -1933,6 +2092,18 @@ def main():
             test_sitecontrols()
         if want("asks"):
             test_asks()
+        if want("leave"):
+            test_leave()
+        if want("pagefull"):
+            test_pagefull()
+        if want("errorpage"):
+            test_errorpage()
+        if want("pagemenu"):
+            test_pagemenu()
+        if want("signin"):
+            test_signin()
+        if want("ime"):
+            test_ime()
         if want("netlog"):
             test_netlog()
         if want("sandbox"):

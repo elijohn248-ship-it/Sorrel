@@ -199,11 +199,15 @@ BIRCH_TEST_SCENARIO(sitecontrols) {
   });
   Then("close the private window", [P] { P()->Close(); });
 
-  // ---- normal window: saved; uBlock Origin Lite stays on ----
+  // ---- normal window: saved, and uBlock Origin Lite follows ----
   Visit("normal: fixture page", M, Site("a") + "/page1.html");
   SidebarEvalStep("normal: toggle shows blocking on", M, "n_on", BlockUi(on_label));
   EvalStep("normal: ad blocked (uBlock Origin Lite)", M, "n_ad0", FetchExpr(kAd, kAdPath));
   SidebarClickStep("normal: turn blocking off from the sidebar", M, "n_click", "#site-block");
+  Do("uBlock Origin Lite answered", [] {}, [] {
+    return app::Shell::Get().settings().blockingSitesSync == "done" &&
+           app::Shell::Get().settings().blockingDisabledSites.size() == 1;
+  }, 45000);
   Reloaded(M);
   SidebarEvalStep("normal: toggle shows blocking off", M, "n_off", BlockUi(off_label));
   EvalStep("normal: ad request with the toggle off", M, "n_ad1", FetchExpr(kAd, kAdPath));
@@ -212,20 +216,26 @@ BIRCH_TEST_SCENARIO(sitecontrols) {
     Expect("sitecontrols", "normal: ad blocked before", "blocked", Value("n_ad0"));
     Expect("sitecontrols", "normal: toggle reads off", off_label, Value("n_off").substr(0, off_label.size()));
     Expect("sitecontrols", "normal: saved in settings.json", "birch.test", SavedOff());
-    Expect("sitecontrols", "normal: the note is honest about uBlock Origin Lite", "yes",
-           YesNo(Has(Value("n_off"), "uBlock Origin Lite keeps blocking here")));
-    // The limit, stated as a check: uBlock Origin Lite is not told to skip the site.
-    Expect("sitecontrols", "normal: uBlock Origin Lite still blocks (documented limit)", "blocked",
-           Value("n_ad1"));
+    Expect("sitecontrols", "normal: the note says only this site is off", "yes",
+           YesNo(Has(Value("n_off"), "Off for this site only.")));
+    Expect("sitecontrols", "normal: uBlock Origin Lite lets the request through", "loaded", Value("n_ad1"));
+    Expect("sitecontrols", "normal: both lists are in step", "done",
+           app::Shell::Get().settings().blockingSitesSync);
     Expect("sitecontrols", "normal: engine list has the site", "yes",
            YesNo(engine::extensions::BlockingOffForHost(false, "a.birch.test")));
   });
 
   SidebarClickStep("normal: turn blocking back on", M, "n_click2", "#site-block");
+  Do("uBlock Origin Lite answered again", [] {}, [] {
+    return app::Shell::Get().settings().blockingSitesSync == "done" &&
+           app::Shell::Get().settings().blockingDisabledSites.empty();
+  }, 45000);
   Reloaded(M);
   SidebarEvalStep("normal: toggle shows on again", M, "n_on2", BlockUi(on_label));
+  EvalStep("normal: ad blocked again", M, "n_ad2", FetchExpr(kAd, kAdPath));
   Then("normal back on", [] {
     Expect("sitecontrols", "normal: toggle reads on again", on_label, Value("n_on2").substr(0, on_label.size()));
+    Expect("sitecontrols", "normal: uBlock Origin Lite blocks again", "blocked", Value("n_ad2"));
     Expect("sitecontrols", "normal: removed from settings.json", "none", SavedOff());
   });
 

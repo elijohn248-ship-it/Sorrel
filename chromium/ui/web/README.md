@@ -10,7 +10,7 @@ loads web content. Rules: CLAUDE.md ▸ Chromium edition ▸ UI host.
 | `shared/` | `base.css` (the one token set: surfaces, text, accent, type and radius scales, shadows, scrollbars, focus ring, monogram), `motion.css` + `motion.js` (the three curves `settle` / `leave` / `glide`, Reduce Motion), `channel.js` (`Birch.send` / `Birch.on` over the native `birchUI`), `theme.js` (`.dark`/`.private` for overlay pages), `icons.svg` + `icons.js` (the icon sprite and monogram helper) | shared: change with care |
 | `sidebar/` | the sidebar: space title, back/forward/reload, address box, tabs, + New Tab; `theme-look.js` (the Mac's OKLab theme math for the Space editor's previews), `media.js` (the media player card) | agent 5 |
 | `commandbar/` | the Ctrl+T command bar | agent 6 |
-| `peek/`, `split/`, `library/` | `peek/`: the strip above a Peek preview, a mini window's page and a sign-in pop-up (one page, three modes); `split/`: one divider between two split-view panes (the gap and its grip); the Library lives in `sidebar/library.*` | agent 8 |
+| `peek/`, `split/`, `library/` | `peek/`: the strip above a Peek preview, a mini window's page and a sign-in pop-up (one page, three modes); a private window has no strip of its own; `split/`: one divider between two split-view panes (the gap and its grip); the Library lives in `sidebar/library.*` | agent 8 |
 | `find/` | the find-on-page bar (Ctrl+F): a floating field, count, previous/next and Done along the bottom of the focused page; one per window | agent 8 |
 | `import/` | the Import from Another Browser card (pick -> choose -> done) in a window overlay, normal windows only | agent 8 |
 | `settings/` | the Settings window (Ctrl+,), the Mac's redesigned one: a searchable sidebar of the Mac's nine pages (General, Privacy & Security, Websites, Tabs, Sidebar, Memory & Storage, Extensions, Keyboard Shortcuts, Updates) beside grouped cards, as an 820 x 600 card in a window overlay, normal windows only; an empty reserved place on Websites for website permissions (another session) | agent 8 (Extensions page: agent 7) |
@@ -47,6 +47,16 @@ case in `tests/unit/ui_channel_tests.cc`.
   fetched; that needs the owner's approval).
 - Scrollbars are thin (6 px thumb, no buttons, transparent track), set once in
   `base.css`. Focus rings show on `:focus-visible` only.
+
+## Motion rules
+
+- Arriving: `BirchMotion.release(BirchMotion.enter(el), el)`. Animations hold their
+  last frame; one that is not released blocks later styles (a press, a fade out).
+- Going: close a `<dialog>` with `.close()`; give a menu or card the class
+  `fades-out` and use `BirchMotion.hide(el)`. Both are over at once for logic and
+  the keyboard, and `motion.css` fades the picture.
+- Lists: class `motion-rows`; `const rows = BirchMotion.rows(list)` before a change,
+  `rows.leave(row)` for each row that goes, `rows.play()` after it.
 
 ## Standalone preview (test-only)
 

@@ -8,6 +8,8 @@ port with a deliberately untrusted, self-signed certificate. Every request is
 logged as a JSON line (scheme, host, path) so tests can prove which requests
 reached it.
 """
+import base64
+import socket
 import argparse
 import json
 import os
@@ -57,6 +59,9 @@ def identity_headers(handler):
     """The identity headers one request carried (User-Agent and every Sec-CH-*)."""
     return {k.lower(): v for k, v in handler.headers.items()
             if k.lower() == "user-agent" or k.lower().startswith("sec-ch-")}
+
+
+FIXED = set()  # keys /flaky answers for
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -145,6 +150,25 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.flush()
                     time.sleep(0.45)
             return
+        if path == "/flaky":
+            # BIRCH_TEST=errorpage: no answer at all until /flaky-fix is asked for.
+            if q("key") not in FIXED:
+                self.close_connection = True
+                self.connection.shutdown(socket.SHUT_RDWR)
+                return
+            return self.send(200, b"<!doctype html><title>back</title><p id=ok>WORKS-AGAIN</p>",
+                             headers={"Cache-Control": "no-store"})
+        if path == "/flaky-fix":
+            FIXED.add(q("key"))
+            return self.send(200, b"ok", "text/plain", {"Access-Control-Allow-Origin": "*"})
+        if path.startswith("/auth"):
+            # BIRCH_TEST=signin: HTTP Basic, for the fixture's own made-up person.
+            good = "Basic " + base64.b64encode(b"wren:nest-fixture").decode()
+            if self.headers.get("Authorization") != good:
+                return self.send(401, b"<!doctype html><title>no</title><p id=no>NOT-SIGNED-IN</p>", headers={
+                    "WWW-Authenticate": 'Basic realm="Bird <b>table</b>"', "Cache-Control": "no-store"})
+            return self.send(200, b"<!doctype html><title>in</title><p id=ok>SIGNED-IN</p>",
+                             headers={"Cache-Control": "no-store"})
         if path == "/tls/secret.html":
             return self.send(200, b"<!doctype html><p>BADCERT-CONTENT</p>")
         if path in ("/pagead/js/adsbygoogle.js", "/beacon.js"):
@@ -199,6 +223,12 @@ def main():
     p.add_argument("--cert", required=True)
     p.add_argument("--key", required=True)
     p.add_argument("--media", default="")
+    # A second https site, with a certificate Aureo trusts in that run, that
+    # ends the connection unless the visitor shows one too (BIRCH_TEST=clientcert).
+    p.add_argument("--client-port", type=int, default=0)
+    p.add_argument("--client-cert", default="")
+    p.add_argument("--client-key", default="")
+    p.add_argument("--client-ca", default="")
     p.add_argument("--log", required=True)
     ARGS = p.parse_args()
     http = ThreadingHTTPServer(("127.0.0.1", ARGS.http_port), Handler)
@@ -207,6 +237,14 @@ def main():
     ctx.load_cert_chain(ARGS.cert, ARGS.key)
     https.socket = ctx.wrap_socket(https.socket, server_side=True)
     threading.Thread(target=https.serve_forever, daemon=True).start()
+    if ARGS.client_port:
+        card = ThreadingHTTPServer(("127.0.0.1", ARGS.client_port), TlsHandler)
+        cctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        cctx.load_cert_chain(ARGS.client_cert, ARGS.client_key)
+        cctx.load_verify_locations(ARGS.client_ca)
+        cctx.verify_mode = ssl.CERT_REQUIRED
+        card.socket = cctx.wrap_socket(card.socket, server_side=True)
+        threading.Thread(target=card.serve_forever, daemon=True).start()
     print("fixtures: ready", flush=True)
     http.serve_forever()
 

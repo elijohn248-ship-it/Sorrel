@@ -16,10 +16,9 @@
 //  * expanding (strip button, Ctrl+O as a command and as a stroke) makes a tab
 //    holding the very same live page;
 //  * target=_blank links to another site preview, to the same site open a tab;
-//  * a private window never previews (the link just navigates, its page
-//    stays private: cookie and storage markers the harness looks for on
-//    disk), and Ctrl-click opens another private window, never a tab of
-//    the normal store; in a normal window Ctrl-click is a background tab;
+//  * a private window previews in its own storage (cookie and storage markers
+//    the harness looks for on disk), and Ctrl-click there adds a background
+//    tab to that same window, never to the normal store; in a normal window Ctrl-click is a background tab;
 //  * a click on a History row opens that page in a new tab;
 //  * the link the harness launched Aureo with is a mini window (small, no
 //    sidebar, its own page), "Open in Aureo" moves the live page into a tab;
@@ -370,45 +369,40 @@ BIRCH_TEST_SCENARIO(peek) {
     Expect("peek", "...and no private window", std::to_string(st->private_windows), std::to_string(PrivateWindows()));
   });
 
-  // ---- a private window never previews; its pages stay private ---------------------------------------------
+  // ---- a private window's tabs preview too; everything stays in that window's own storage --------------------
   const std::string pa = H("pvt-peeka.example"), pb = H("pvt-peekb.example");
   Do("open a private window", [priv] { *priv = CefRefPtr<ui::MainWindow>(app::Shell::Get().OpenPrivate()); },
      [priv] { return priv->get() && priv->get()->cef_window(); }, 10000);
   Do("a private tab", [priv, pa] { (*priv)->NewTab(pa + "/page1.html", true); },
      [P] { return Settled(SelectedPage(P())); }, 30000);
-  Then("note private tabs", [st, P] { st->base_tabs = Tabs(P()); st->first_tab = P()->selected_id().value_or(""); });
-  LinkClickStep("click a link to another site in the private window", TabPageOf(P),
-                pb + "/storage?role=peekprivate&nonce=" + nonce);
-  Do("the link navigates the private tab", [] {},
-     [P, pb] { return Settled(SelectedPage(P())) && StartsWith(Committed(SelectedPage(P())), pb + "/storage"); }, 30000);
-  EvalStep("private page sets storage", P, "pcookie",
-           "(function(){return document.cookie.indexOf('birchpeekprivate_" + nonce + "')>=0?'yes':'no'})()");
-  Then("check the private window's link", [st, P] {
-    Expect("peek", "a link to another site in a private window never previews", "no", YesNo(P()->peek_open()));
-    Expect("peek", "...the same tab navigates", "yes", YesNo(StartsWith(Committed(SelectedPage(P())), H("pvt-peekb.example") + "/storage")));
-    Expect("peek", "...and no tab was added", std::to_string(st->base_tabs), std::to_string(Tabs(P())));
-    Expect("peek", "...the page is private and set its cookie (in memory)", "yes|yes",
-           YesNo(SelectedPage(P()) && SelectedPage(P())->is_private()) + "|" + Value("pcookie"));
-    Expect("peek", "the window's store is not the normal one", "yes", YesNo(&P()->store() != &M()->store()));
-  });
-  // Ctrl-click in the private window: another private window, never a normal tab.
-  Then("note before private Ctrl-click", [st, P] {
+  Then("note private tabs", [st, P] {
+    st->base_tabs = Tabs(P());
     st->normal_tabs_before = Tabs(M());
     st->private_windows = PrivateWindows();
-    st->base_tabs = Tabs(P());
   });
+  LinkClickStep("click a link to another site in the private window", TabPageOf(P),
+                pb + "/storage?role=peekprivate&nonce=" + nonce);
+  Do("the private preview loads", [] {}, [P] { return PeekLoaded(P()); }, 30000);
+  EvalPageStep("private preview sets storage", [P] { return P()->peek_page(); }, "pcookie",
+               "(function(){return document.cookie.indexOf('birchpeekprivate_" + nonce + "')>=0?'yes':'no'})()");
+  Then("check the private preview", [st, P, pb] {
+    Expect("peek", "a link to another site previews in a private window too", "yes", YesNo(P()->peek_open()));
+    Expect("peek", "...showing that page", "yes", YesNo(StartsWith(Committed(P()->peek_page()), pb + "/storage")));
+    Expect("peek", "...and no tab was added", std::to_string(st->base_tabs), std::to_string(Tabs(P())));
+    Expect("peek", "...the preview is private and set its cookie (in memory)", "yes|yes",
+           YesNo(P()->peek_page() && P()->peek_page()->is_private()) + "|" + Value("pcookie"));
+    Expect("peek", "the window's store is not the normal one", "yes", YesNo(&P()->store() != &M()->store()));
+    P()->HandleEscape();
+  });
+  Do("the private preview closed", [] {}, [P] { return !P()->peek_open(); }, 10000);
+  // Ctrl-click: a background tab of that same private window, never a normal tab.
   LinkClickStep("Ctrl-click a link in the private window", TabPageOf(P), pb + "/page1.html", 2);
-  Do("another private window opens", [] {}, [st] { return PrivateWindows() == st->private_windows + 1; }, 20000);
+  Do("a private background tab appears", [] {}, [st, P] { return Tabs(P()) == st->base_tabs + 1; }, 20000);
   Then("check private Ctrl-click", [st, P] {
-    Expect("peek", "Ctrl-click in a private window opens another private window", std::to_string(st->private_windows + 1),
+    Expect("peek", "Ctrl-click in a private window stays in that window", std::to_string(st->private_windows),
            std::to_string(PrivateWindows()));
+    Expect("peek", "...as one more tab", std::to_string(st->base_tabs + 1), std::to_string(Tabs(P())));
     Expect("peek", "...and adds no tab to the normal window", std::to_string(st->normal_tabs_before), std::to_string(Tabs(M())));
-    Expect("peek", "...and no tab to the private one", std::to_string(st->base_tabs), std::to_string(Tabs(P())));
-    bool newest_private = false;
-    for (ui::MainWindow* w : app::Shell::Get().windows()) {
-      if (w != P() && w->is_private() && !w->destroyed() && Tabs(w) == 1) newest_private = true;
-    }
-    Expect("peek", "...the new window has that one tab", "yes", YesNo(newest_private));
   });
   Sleep(1500);
   Then("close the private windows", [] {

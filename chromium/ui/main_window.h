@@ -32,7 +32,6 @@
 #include "core/archive_history.h"
 #include "core/bangs.h"
 #include "core/tab_recency.h"
-#include "ui/private/private_strip.h"
 #include "ui/commandbar/commandbar_host.h"
 #include "ui/downloads/download_fx.h"
 #include "ui/find/find_bar.h"
@@ -73,9 +72,6 @@ class WindowHost {
   virtual bool SaveNow() = 0;
   virtual void StoreChanged(MainWindow* window) = 0;
   virtual void OpenPrivateWindow() = 0;
-  // A link opened from a private window with Ctrl/middle-click: another
-  // private window with |url|, never a normal tab (spec S2).
-  virtual void OpenPrivateWindowWith(const std::string& url) = 0;
   virtual void SetAutomaticUpdateChecks(bool enabled) = 0;
   virtual void CheckForUpdates() = 0;
   virtual void InstallUpdate() = 0;
@@ -129,6 +125,14 @@ class WindowHost {
   virtual void FreeUpMemory(MainWindow* origin) = 0;
   // |id| is on screen in another normal window (a split refuses such tabs).
   virtual bool TabShownElsewhere(MainWindow* window, const std::string& id) const = 0;
+  // How many running downloads closing |window| would end: all of them when
+  // it is the last normal window (Aureo quits), the private ones when it is
+  // the last private window, else none.
+  virtual int DownloadsLostByClosing(MainWindow* window) const = 0;
+  // Which of these tabs' pages (in any window) have unsaved changes; nobody
+  // is asked (automatic archiving keeps those tabs).
+  virtual void FindUnsavedTabs(const std::vector<std::string>& ids,
+                               std::function<void(std::set<std::string>)> done) = 0;
   // The window starts closing (its session is still readable).
   virtual void WindowClosing(MainWindow* window) = 0;
   // The window is gone; the host releases it.
@@ -216,8 +220,8 @@ class MainWindow : public CefWindowDelegate,
   }
 
   // A link opened in a new tab by the person (Ctrl/middle-click, target=_blank,
-  // a user-gesture window.open). A private window opens a background link in
-  // another private window, never a normal tab (spec S2).
+  // a user-gesture window.open). From a private window it is a tab of that
+  // same window, never a normal one (spec S2).
   void OpenLinkInNewTab(const std::string& url, bool foreground);
 
   // Peek (ui/peek/peek_window.cc). A clicked link the engine reports: true
@@ -225,10 +229,13 @@ class MainWindow : public CefWindowDelegate,
   bool PeekLinkClicked(const std::string& tab_id, const std::string& url, bool shift);
   void OpenPeek(const std::string& url);
   void ClosePeek();
+  void DismissPeek();  // the person closes it: unsaved changes are asked about
   void ExpandPeek();
   bool peek_open() const { return peek_ && peek_->is_open(); }
   engine::Page* peek_page() const { return peek_ ? peek_->page() : nullptr; }
   engine::UiPage* peek_strip() const { return peek_ ? peek_->strip() : nullptr; }
+  // "<text>|<x>,<y>", or "" while no link address shows.
+  std::string link_pill_for_test() const;
   std::string peek_card_for_test() const { return peek_ ? peek_->CardBoundsForTest() : std::string(); }
   // The tab the open preview belongs to ("" = none).
   const std::string& peek_source() const { return peek_source_; }
@@ -317,6 +324,19 @@ class MainWindow : public CefWindowDelegate,
   std::string LayoutForTest() const;
   // Test runs: native SetBounds calls on the sidebar overlay so far.
   int SidebarBoundsSetsForTest() const { return sidebar_bounds_sets_; }
+  // The sidebar's right edge and the page card's left one (they glide together).
+  CefPoint SidebarGlideForTest() const {
+    CefRect card;
+    CardRect(&card);
+    return CefPoint(sidebar_overlay_ ? sidebar_overlay_->GetBounds().width : -1, card.x);
+  }
+  bool SidebarGlidingForTest() const { return sidebar_docking_; }
+  double BackdropMixForTest() const { return backdrop_ ? backdrop_->mix_for_test() : 1; }
+  bool BarOverlayVisibleForTest() const { return bar_overlay_ && bar_overlay_->IsVisible(); }
+  CefSize PeekPageSizeForTest() const {
+    engine::Page* page = peek_ ? peek_->page() : nullptr;
+    return page && page->view() ? page->view()->GetSize() : CefSize();
+  }
   // Tests: the floating sidebar's shadow overlay (empty while hidden).
   CefRect float_shadow_bounds_for_test() const {
     return float_shadow_overlay_ && float_shadow_overlay_->IsValid() && float_shadow_overlay_->IsVisible()
@@ -337,6 +357,7 @@ class MainWindow : public CefWindowDelegate,
   void SidebarClosed() override;
   void SidebarAction(const core::ui_channel::Message& message) override;
   void MediaAction(const core::ui_channel::Message& message) override;
+  void MotionFrame(int run, double at_ms) override;
   void AskAnswer(const core::ui_channel::Message& message) override;
   void LibraryAction(const core::ui_channel::Message& message) override;
   void SiteControl(const core::ui_channel::Message& message) override;
@@ -375,7 +396,25 @@ class MainWindow : public CefWindowDelegate,
   void FreeUpMemoryDone(size_t slept);
   void MaintainTabs(bool manual_archive = false, bool manual_sleep = false, bool include_sleep = true);
   std::set<std::string> VisibleTabs() const;
-  void SleepPage(const std::string& id, bool force = false);
+  // The page closes, its tab stays (asleep). Whether it may is asked before.
+  void SleepPage(const std::string& id);
+  // The same for tabs nobody chose one by one: a page with unsaved changes
+  // stays awake, without a question.
+  void SleepPageIfSaved(const std::string& id);
+  // Asks every page of these tabs (and a preview over one of them) whether it
+  // may go; |then| runs once all said yes, at once when none has a say. One
+  // Cancel and nothing happens to any of them.
+  void ConfirmTabs(const std::vector<std::string>& ids, std::function<void()> then);
+  // May the whole window close? Running downloads it would end are asked
+  // about first (|ask_downloads|), then every page. Nothing is taken apart
+  // before the answer is yes, so Cancel leaves the window as it was.
+  void ConfirmClose(std::function<void(bool ok)> done, bool ask_downloads);
+  // Closes without asking anything (Aureo is quitting and has asked).
+  void CloseNow();
+  bool confirming_close() const { return confirming_close_; }
+  // A page filling the screen (the Fullscreen API); "" when none.
+  const std::string& fullscreen_tab() const { return fullscreen_tab_; }
+  bool sidebar_on_screen() const { return sidebar_overlay_ && sidebar_overlay_->IsVisible(); }
   bool TabCanSleepNow(const std::string& id) const;
   bool CanMoveAcrossProfiles(const std::string& item_id,
                              const std::optional<std::string>& target_profile) const;
@@ -383,6 +422,7 @@ class MainWindow : public CefWindowDelegate,
   bool ToggleFavoriteItem(const std::string& item_id);
   bool DuplicateTab(const std::string& item_id);
   bool CopyTabUrl(const std::string& item_id);
+  bool CopyLinkText(const std::string& url);
   bool MoveItemToSpace(const std::string& item_id, const std::string& space_id);
   void SleepItem(const std::string& item_id);
   void SleepOtherTabs(const std::string& item_id);
@@ -398,7 +438,7 @@ class MainWindow : public CefWindowDelegate,
   void CopyClipboardReady() override;
 
   // PeekActions
-  void PeekClose() override { ClosePeek(); }
+  void PeekClose() override { DismissPeek(); }
   void PeekExpand() override { ExpandPeek(); }
   void PeekNewTab(const std::string& url, bool foreground) override;
   void PeekPieceClosed() override { if (closing_window_ && window_ && !destroyed_) window_->Close(); }
@@ -443,6 +483,7 @@ class MainWindow : public CefWindowDelegate,
   void SettingsUpdateCheck() override { CheckForUpdates(); }
   void SettingsUpdateInstall() override { InstallUpdate(); }
   void SettingsUpdateAutomatic(bool enabled) override { SetAutomaticUpdateChecks(enabled); }
+  void SettingsBlockingShown() override;
   void SettingsOpenClear() override;
   void SettingsOpenImport() override;
   void SettingsOpenUbol() override;
@@ -486,6 +527,7 @@ class MainWindow : public CefWindowDelegate,
   // CefWindowDelegate
   void OnWindowCreated(CefRefPtr<CefWindow> window) override;
   void OnWindowDestroyed(CefRefPtr<CefWindow> window) override;
+  void OnWindowFullscreenTransition(CefRefPtr<CefWindow> window, bool is_completed) override;
   bool CanClose(CefRefPtr<CefWindow> window) override;
 #if defined(__linux__)
   bool GetLinuxWindowProperties(CefRefPtr<CefWindow>,
@@ -545,6 +587,14 @@ class MainWindow : public CefWindowDelegate,
   bool PopupsAllowedFor(const std::string& page_url) const;
   void AttachPopupCheck(engine::Page* page);
   bool RunBrowserCommand(const std::string& id);
+  bool SetSiteBlocking(const std::string& tab_id, const std::string& url, bool off, std::string* site);
+  // ui/page_tools.cc: New Folder, Edit Space Theme, full screen, developer
+  // tools, Translate Page, and the link address pill.
+  bool RunPageTool(const std::string& id);
+  void PageLinkHover(const std::string& item_id, const std::string& url);
+  void HideLinkPill();
+  void CloseLinkPill();
+  std::shared_ptr<class LinkPill> link_pill_;
 
   void ShowPage(const std::string& item_id);
   // Split view (ui/split/split_window.cc).
@@ -554,6 +604,19 @@ class MainWindow : public CefWindowDelegate,
   void LayoutPanes();
   void NoteFocusRequest(const std::string& item_id);
   void RetirePage(const std::string& item_id);
+  // ui/leave_window.cc
+  void CloseTabNow(const std::string& item_id);
+  void CloseAndUnpinNow(const std::string& item_id);
+  void SleepItemNow(const std::string& item_id);
+  void ArchiveDueTabs(double hours, const std::set<std::string>& unsaved);
+  void StepClose();
+  void FinishConfirmClose(bool ok);
+  bool AskInWindow(core::asks::Request request, std::function<void(bool)> done);
+  void ShowAskCard(const core::asks::Request& request);
+  // ui/fullscreen_window.cc
+  void PageFullscreen(const std::string& tab_id, bool on);
+  void LeaveFullscreen();
+  void ApplyFullscreen();
   void ClosePaneTab(const std::string& item_id);
   void CloseSplitItem(const std::string& split_id);
   void CloseAndUnpinItem(const std::string& item_id);
@@ -623,6 +686,7 @@ class MainWindow : public CefWindowDelegate,
   static constexpr int kPeekEscapeId = 900;  // Esc, only while a preview is open
   void RegisterShortcuts();
   void PlaceBar();
+  void LeaveBar();
   core::Bangs& BangsTable();
   std::vector<std::string> CycleOrder() const;
   void CycleTabs(bool forward, bool physical);
@@ -650,8 +714,6 @@ class MainWindow : public CefWindowDelegate,
   bool fx_click_test_set_ = false;
   CefPoint LibraryButtonPoint() const;
   bool CardRect(CefRect* out) const;
-  // Private windows only: the Mac private window's top strip.
-  std::unique_ptr<PrivateStrip> private_strip_;
   // Site icons: a page reported one; the hosts already sent to the sidebar
   // page and the store generation they came from.
   void PageIcon(const std::string& host, const std::string& png);
@@ -668,8 +730,6 @@ class MainWindow : public CefWindowDelegate,
   std::string media_source_;
   std::set<std::string> media_playing_;
   std::string media_sent_;
-  void PlacePrivateStrip();
-  void PushPrivateStrip();
   std::string find_split_;  // the split (or "") the bar opened in
   std::unique_ptr<ImportCard> import_;  // normal windows only
   bool site_panel_open_ = false;        // the site panel is showing
@@ -687,6 +747,7 @@ class MainWindow : public CefWindowDelegate,
   // The command bar's list height follows a critically damped spring (the
   // Mac's setListHeight); its top edge never moves. BarBounds() is the target.
   motion::Spring bar_height_;
+  motion::Tween bar_leaving_;  // the closed bar's picture going
   bool bar_placed_ = false;
   CommandBarHost::Mode bar_placed_mode_ = CommandBarHost::Mode::kHidden;
   std::vector<std::string> accel_strokes_;
@@ -740,6 +801,18 @@ class MainWindow : public CefWindowDelegate,
   // generation drops a landing that a newer slide or mode change replaced.
   bool sidebar_compositor_ = false;
   int sidebar_slide_generation_ = 0;
+  // Pinning or hiding (Ctrl+S): the sidebar and the page card glide together,
+  // both natively. The width the page leaves free meanwhile, and a reveal
+  // asked for while hiding (it follows the landing).
+  std::string surround_space_;  // the space the backdrop shows
+  bool sidebar_docking_ = false, sidebar_dock_hide_ = false, sidebar_peek_after_dock_ = false;
+  int sidebar_dock_width_ = 0;
+  int sidebar_frames_run_ = 0;  // names the slide the sidebar page counts frames for
+  int ReservedSidebarWidth() const;
+  void StartSidebarDock(bool hide);
+  void EndSidebarDock();
+  void LandSidebarDock();
+  void FollowDisplay();
   void StartSidebarSlide(bool hide);
   void LandSidebarSlide(bool hide);
   void LandCompositorSlideLater(int generation, bool hide, int ms);
@@ -788,6 +861,17 @@ class MainWindow : public CefWindowDelegate,
   std::vector<Live> closing_;
   bool rebuild_pending_ = false;
   bool closing_window_ = false;
+  // ConfirmClose: who waits, the pages that said yes, whether the downloads
+  // were asked about; and the answer CanClose acts on.
+  bool confirming_close_ = false, close_ok_ = false, close_ask_downloads_ = false;
+  std::vector<std::function<void(bool)>> close_waiters_;
+  std::set<engine::Page*> close_asked_;
+  std::function<void(bool)> window_ask_;  // the card's question is the window's own
+  // The tab whose page fills the screen; the backdrop strips it hides; the
+  // window was fullscreen already.
+  std::string fullscreen_tab_;
+  std::vector<CefRefPtr<CefView>> strips_;
+  bool fullscreen_before_ = false, fullscreen_changing_ = false;
   bool corner_pending_ = false;
   bool destroyed_ = false;
   IMPLEMENT_REFCOUNTING(MainWindow);

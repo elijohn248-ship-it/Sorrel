@@ -108,6 +108,7 @@ const Keybindings::Defaults& Keybindings::MacDefaults() {
 //                       so split.add has Alt+= alone (owner, 2026-12-26)
 //   find.*              Ctrl+F / Ctrl+G / Ctrl+Shift+G, and F3 / Shift+F3 as in other PC browsers
 //   folder.new          Ctrl+Shift+F, downloads Ctrl+J, history Ctrl+H
+//   window.fullscreen   F11; page.devTools F12 and Ctrl+Shift+I, as in every PC browser
 //   mini.new            available in the command bar or a custom keybinding
 //   config.reload / theme.edit  none: Ctrl+K chords would swallow Ctrl+K in
 //                       web pages. Chords still work if added to keybindings.json.
@@ -138,7 +139,9 @@ const Keybindings::Defaults& Keybindings::PcDefaults() {
         {"alt+-", "split.separate"}, {"alt+]", "split.focusNext"},
         {"alt+[", "split.focusPrevious"}, {"ctrl+shift+-", "split.separate"},
         {"ctrl+shift+]", "split.focusNext"},
-        {"ctrl+shift+[", "split.focusPrevious"}});
+        {"ctrl+shift+[", "split.focusPrevious"},
+        {"f11", "window.fullscreen"}, {"f12", "page.devTools"},
+        {"ctrl+shift+i", "page.devTools"}});
     for (int i = 1; i <= 9; ++i) {
       d.emplace_back("alt+" + std::to_string(i), "space." + std::to_string(i));
     }

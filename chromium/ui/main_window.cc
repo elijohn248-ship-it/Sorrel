@@ -88,7 +88,20 @@ class MainWindow::TabObserver : public engine::PageObserver {
   void OnPageLoadFinished(const std::string& url, const std::string& title) override {
     window_->PageLoadFinished(url, title);
   }
-  void OnPageCrashed() override { window_->PageLoading(id_); }
+  void OnPageCrashed() override {
+    window_->PageFullscreen(id_, false);
+    window_->PageLoading(id_);
+  }
+  void OnPageFullscreen(bool on) override { window_->PageFullscreen(id_, on); }
+  std::string PageSearchName() override { return window_->ctx_.settings->searchEngineName; }
+  void OnPageSearch(const std::string& text) override {
+    window_->LeaveFullscreen();
+    window_->NewTab(core::SearchUrl(window_->ctx_.settings->searchEngineURL, text), true);
+  }
+  bool PageCanCopy() override {
+    return window_->sidebar_ && window_->sidebar_->page()->ready();
+  }
+  void OnPageCopyLink(const std::string& url) override { window_->CopyLinkText(url); }
   void OnPageClosed() override { window_->PageClosed(this); }
   void OnPageWantsNewTab(const std::string& url, bool foreground) override {
     window_->OpenLinkInNewTab(url, foreground);
@@ -113,6 +126,7 @@ class MainWindow::TabObserver : public engine::PageObserver {
   void OnPageDownloadStarted(uint32_t id, const std::string& name) override {
     window_->PageDownloadStarted(id_, id, name);
   }
+  void OnPageLinkHover(const std::string& url) override { window_->PageLinkHover(id_, url); }
 
  private:
   MainWindow* window_;
@@ -160,13 +174,25 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   // the Mac's: the page card sits inset on it, and the sidebar on it too.
   backdrop_ = std::make_unique<Backdrop>();
   backdrop_->SetWindow(window_);
+  // Each step of a crossfade: the card's corners with it. The resize handle's
+  // page paints its own strip of the backdrop, so it steps aside meanwhile
+  // (the sidebar page under it fades there) and comes back in the new look.
+  backdrop_->SetFadeListener([this] {
+    if (destroyed_ || closing_window_) return;
+    if (rounded_card_) rounded_card_->BackdropChanged();
+    if (!sidebar_resize_handle_ || !sidebar_overlay_) return;
+    PlaceSidebarResizeHandle(sidebar_overlay_->GetBounds());
+    if (!backdrop_->fading()) sidebar_resize_handle_->UpdateBackdrop(surround_, true);
+  });
   frame_ = CefPanel::CreatePanel(this);
   CefBoxLayoutSettings column;
   column.horizontal = false;
   CefRefPtr<CefBoxLayout> frame_layout = frame_->SetToBoxLayout(column);
-  // A private window keeps a strip along its top for the address and its
-  // Private badge (ui/private/private_strip.h), as the Mac's does.
-  frame_->AddChildView(backdrop_->NewPiece(CefSize(1, ctx_.is_private ? kPrivateStripHeight : kCardInset)));
+  const auto strip = [this](const CefRefPtr<CefPanel>& parent, CefSize size) {
+    strips_.push_back(backdrop_->NewPiece(size));
+    parent->AddChildView(strips_.back());
+  };
+  strip(frame_, CefSize(1, kCardInset));
   card_row_ = CefPanel::CreatePanel(nullptr);
   CefBoxLayoutSettings row_settings;
   row_settings.horizontal = true;
@@ -180,10 +206,10 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   split_ = std::make_unique<SplitView>(this, ctx_.is_private);
   card_row_->AddChildView(content_);
   row_layout->SetFlexForView(content_, 1);
-  card_row_->AddChildView(backdrop_->NewPiece(CefSize(kCardInset, 1)));
+  strip(card_row_, CefSize(kCardInset, 1));
   frame_->AddChildView(card_row_);
   frame_layout->SetFlexForView(card_row_, 1);
-  frame_->AddChildView(backdrop_->NewPiece(CefSize(1, kCardInset)));
+  strip(frame_, CefSize(1, kCardInset));
   // Under the sidebar: the strip a hidden sidebar leaves, and what shows
   // around a sidebar sliding over it.
   sidebar_spacer_ = CefPanel::CreatePanel(this);
@@ -210,10 +236,6 @@ void MainWindow::OnWindowCreated(CefRefPtr<CefWindow> window) {
   find_->Attach(window_);
   fx_ = std::make_unique<DownloadFx>(this, ctx_.is_private);
   fx_->Attach(window_);
-  if (ctx_.is_private) {
-    private_strip_ = std::make_unique<PrivateStrip>(this);
-    private_strip_->Attach(window_);
-  }
   if (!ctx_.is_private) {
     import_ = std::make_unique<ImportCard>(this);
     import_->Attach(window_);
@@ -256,8 +278,8 @@ void MainWindow::SetIcon() {
 }
 
 CefRect MainWindow::GetInitialBounds(CefRefPtr<CefWindow>) {
-  // A private window opens compact, as the Mac's private window does.
-  if (ctx_.is_private) return CefRect(160, 90, 560, 720);
+  // A private window is a full window, a step away from the one behind it.
+  if (ctx_.is_private) return CefRect(112, 92, 1280, 840);
   return CefRect(80, 60, 1280, 840);
 }
 
@@ -308,28 +330,6 @@ void MainWindow::SendIcons(engine::UiPage* page, const std::vector<std::string>&
   page->Send("icons", core::ui_channel::IconsJson(true, icons));
 }
 
-void MainWindow::PlacePrivateStrip() {
-  if (!private_strip_ || !window_ || !frame_) return;
-  const CefRect frame = frame_->GetBounds();
-  private_strip_->Place(CefRect(frame.x, frame.y, frame.width, kPrivateStripHeight));
-  ApplyDragRegions();
-}
-
-void MainWindow::PushPrivateStrip() {
-  if (!private_strip_) return;
-  std::optional<std::string> sel = selected_id();
-  engine::Page* page = sel ? PageFor(*sel) : nullptr;
-  std::optional<std::string> url = sel ? UrlOf(*sel) : std::nullopt;
-  const core::AddressBox box = core::AddressBoxFor(url);
-  core::ui_channel::PeekState st;
-  st.host = box.text.value_or(std::string());
-  st.title = page ? page->title() : std::string();
-  st.secure = !box.not_secure_lock;
-  st.loading = page && page->IsLoading();
-  st.background = ThemeSurround();
-  private_strip_->Update(std::move(st));
-}
-
 void MainWindow::OnWindowActivationChanged(CefRefPtr<CefWindow>, bool active) {
   static uint64_t activations = 0;
   if (active) last_activated_ = ++activations;
@@ -365,6 +365,14 @@ bool MainWindow::OnAccelerator(CefRefPtr<CefWindow>, int command_id) {
 bool MainWindow::RunCommand(const std::string& id, bool physical) {
   platform::Log("command: " + id);
   last_command_ = id;
+  // A page filling the screen has no sidebar or cards: a command that needs
+  // the window brings it back first.
+  const bool page_filled = !fullscreen_tab_.empty();
+  if (id != "tab.reload" && id != "tab.hardReload" && id != "tab.copyURL" &&
+      id.rfind("view.zoom", 0) != 0) {
+    LeaveFullscreen();
+  }
+  if (id == "window.fullscreen" && page_filled) return true;  // leaving was the point
   if (id != "tab.new" && id != "tab.editURL" && id != "tab.cycleNext" &&
       id != "tab.cyclePrevious") {
     CloseCommandBar(false);  // any other command puts the bar away
@@ -380,6 +388,9 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     core::ui_channel::Message new_space;
     new_space.action = "space.create";
     SidebarAction(new_space);
+  } else if (id == "folder.new" || id == "theme.edit" || id == "window.fullscreen" ||
+             id == "page.devTools" || id == "page.translate") {
+    return RunPageTool(id);
   } else if (id == "space.next" || id == "space.previous") {
     const auto& spaces=ctx_.store->state().spaces;
     for(size_t i=0;i<spaces.size();++i) if(spaces[i].id==ctx_.session.current_space_id) {
@@ -539,9 +550,7 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
     std::optional<std::string> sel = selected_id();
     return sel && DuplicateTab(*sel);
   } else if (id == "tab.editURL") {
-    // A private window edits its address in its own strip, where it shows.
-    if (private_strip_ && private_strip_->ready() && HasSelectedTab()) private_strip_->FocusAddress(AddressForEditing());
-    else OpenCommandBar(true);
+    OpenCommandBar(true);
   } else if (id == "tab.reload" || id == "tab.hardReload") {
     Reload(id == "tab.hardReload");
   } else if (id == "nav.back") {
@@ -560,8 +569,24 @@ bool MainWindow::RunCommand(const std::string& id, bool physical) {
 
 bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
   if(!ctx_.is_private && ctx_.host->UpdateInstalling()) return false;
+  if (!closing_window_ && !close_ok_) {
+    // Ask first; the window is taken apart only once the answer is yes.
+    if (confirming_close_) return false;  // the question is on screen
+    auto now = std::make_shared<bool>(true);
+    ConfirmClose([self = CefRefPtr<MainWindow>(this), now](bool ok) {
+      if (!ok) return;
+      self->close_ok_ = true;
+      if (!*now && self->window_) self->window_->Close();
+    }, /*ask_downloads=*/true);
+    *now = false;
+    if (!close_ok_) return false;
+  }
   if (!closing_window_) {
     closing_window_ = true;
+    confirming_close_ = false;
+    close_waiters_.clear();
+    close_asked_.clear();
+    window_ask_ = nullptr;
     // An overlay hosting a browser view must be gone before the window
     // closes, or its browser never finishes closing.
     if (sidebar_overlay_) {
@@ -580,6 +605,7 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
       }
     }
     if (sensor_alive_) *sensor_alive_ = false;
+    CloseLinkPill();
     sidebar_->page()->CloseDetached();
     sidebar_resize_handle_->BeginClose();
     if (bar_overlay_) {
@@ -589,7 +615,6 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
     if (bar_) bar_->page()->CloseDetached();
     if (find_) find_->BeginWindowClose();
     if (fx_) fx_->BeginWindowClose();
-    if (private_strip_) private_strip_->BeginWindowClose();
     if (import_) import_->BeginWindowClose();
     if (settings_) settings_->BeginWindowClose();
     if (peek_) peek_->DestroyOverlays();
@@ -621,10 +646,6 @@ bool MainWindow::CanClose(CefRefPtr<CefWindow>) {
     bool r = fx_->closed();
     ready = r && ready;
   }
-  if (private_strip_) {
-    bool r = private_strip_->closed();
-    ready = r && ready;
-  }
   if (import_) {
     bool r = import_->closed();
     ready = r && ready;
@@ -651,12 +672,12 @@ void MainWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
   page_sensor_overlay_ = nullptr; page_sensor_ = nullptr;
   if (sensor_alive_) *sensor_alive_ = false;
   *pip_alive_ = false;
+  CloseLinkPill();
   sidebar_resize_handle_.reset();
   split_.reset();
   rounded_card_.reset();
   find_.reset();
   fx_.reset();
-  private_strip_.reset();
   import_.reset();
   settings_.reset();
   peek_.reset();
@@ -666,6 +687,7 @@ void MainWindow::OnWindowDestroyed(CefRefPtr<CefWindow>) {
   area_ = nullptr;
   content_ = nullptr;
   frame_ = nullptr;
+  strips_.clear();
   CefRefPtr<MainWindow> self(this);
   PostUi([self] { self->ctx_.host->WindowDestroyed(self.get()); });
 }
@@ -776,11 +798,13 @@ void MainWindow::ShowPage(const std::string& item_id) {
   if (!content_) {
     return;
   }
+  if (fullscreen_tab_ != item_id) LeaveFullscreen();
   if (!ask_id_.empty() && ask_tab_ != item_id) {
     // A question is for the page on screen: switching tabs refuses it.
     if (engine::Page* asking = PageFor(ask_tab_)) asking->ExpireAsks();
     ClearAsk();
   }
+  HideLinkPill();
   // Chromium keeps a location yes per site, so a page that is no longer on
   // screen loses it: no other tab of the same site can pick it up unasked.
   for (auto& [id, live] : pages_) {
@@ -811,21 +835,24 @@ void MainWindow::ShowPage(const std::string& item_id) {
 }
 
 void MainWindow::CloseTab(const std::string& item_id) {
-  if (destroyed_) {
+  if (destroyed_ || closing_window_) {
     return;
   }
-  // A split closes pane by pane (an unpinned one) or leaves the sidebar (a
-  // pinned one); a pane closes alone (spec/split-view.md).
-  if (const core::Item* item = ctx_.store->FindItem(item_id)) {
-    if (item->IsSplit()) {
-      CloseSplitItem(item_id);
-      return;
-    }
-    if (ctx_.store->SplitOf(item_id)) {
-      ClosePaneTab(item_id);
-      return;
-    }
+  if (const core::Item* item = ctx_.store->FindItem(item_id); item && item->IsSplit()) {
+    CloseSplitItem(item_id);
+    return;
   }
+  // The page is asked while its tab is still there, so Cancel keeps both.
+  ConfirmTabs({item_id}, [this, item_id] { CloseTabNow(item_id); });
+}
+
+void MainWindow::CloseTabNow(const std::string& item_id) {
+  // A pane of a split closes alone (spec/split-view.md).
+  if (ctx_.store->SplitOf(item_id)) {
+    ClosePaneTab(item_id);
+    return;
+  }
+  if (fullscreen_tab_ == item_id) LeaveFullscreen();
   FindTabLeaving(item_id);
   if (ask_tab_ == item_id) {
     ClearAsk();
@@ -843,20 +870,25 @@ void MainWindow::CloseTab(const std::string& item_id) {
     if (CefRefPtr<CefView> v = live->second.page->view()) {
       v->SetVisible(false);
     }
-    live->second.page->Close();
+    live->second.page->Close(/*force=*/true);
     closing_.push_back(std::move(live->second));
     pages_.erase(live);
   }
-  if (result == core::Store::CloseResult::kRemoved && was_selected) {
-    ctx_.session.SetSelected(space, std::nullopt);
+  if (was_selected && result != core::Store::CloseResult::kNotFound) {
+    // A pinned tab stays in the sidebar asleep, so the window goes to the
+    // open tab used last; the same when a closed tab had no neighbour. With
+    // no open tab left nothing is selected (spec/sidebar-store.md, the Mac).
+    if (result == core::Store::CloseResult::kKeptPinned) next.reset();
     if (!next) {
-      // No unpinned tab is left: the most recently used loaded tab, as the Mac.
       next = ctx_.store->MostRecentLoaded(ctx_.session, {item_id}, [this](const std::string& id) {
-        return pages_.count(id) > 0 && !ctx_.host->TabShownElsewhere(this, id);
+        return pages_.count(id) > 0;
       });
     }
+    ctx_.session.SetSelected(space, std::nullopt);
     if (next) {
       SelectTab(*next);
+    } else {
+      LayoutPanes();
     }
   }
   ctx_.host->StoreChanged(this);
@@ -918,6 +950,7 @@ void MainWindow::PageClosed(TabObserver* observer) {
   if (live != pages_.end() && live->second.observer.get() == observer) {
     FindTabLeaving(observer->id());
     if (observer->id() == ask_tab_) ClearAsk();
+    if (observer->id() == fullscreen_tab_) LeaveFullscreen();
   }
   CefRefPtr<MainWindow> self(this);
   PostUi([self, observer] {
@@ -1037,7 +1070,7 @@ void MainWindow::PushSidebar() {
     });
     info.tab_count = ctx_.store->SpaceConfirmTabCount(candidate.id);
   }
-  st.theme = space.theme; st.sidebar_mode = sidebar_mode_;
+  st.theme = space.theme; st.sidebar_mode = sidebar_docking_ && sidebar_dock_hide_ ? "pinned" : sidebar_mode_;
   // The app decides reveal and hide itself: from the global cursor (X11,
   // Windows) or from its hover sensor and the page's pointer bit (Wayland).
   st.native_hover = SidebarCursor().has_value() || UsesHoverSensor();
@@ -1072,7 +1105,6 @@ void MainWindow::PushSidebar() {
   sidebar_->Update(std::move(st));
   PushIcons(rows);
   PushMedia();
-  PushPrivateStrip();
   PushSiteControls();
   PushSiteButton();
   ApplySurroundColor();
@@ -1083,6 +1115,11 @@ void MainWindow::ApplySurroundColor() {
     return;
   }
   bool theme_changed = false;
+  // Another space's colours crossfade, as the sidebar page's do; an edit of
+  // this space's follows the hand.
+  const std::string space = ctx_.is_private ? std::string() : ctx_.store->CurrentSpace(ctx_.session).id;
+  const bool another_space = !surround_space_.empty() && surround_space_ != space;
+  surround_space_ = space;
   if (backdrop_) {
     std::array<core::RGB, 16> stops;
     double angle = 0, grain = 0;
@@ -1094,11 +1131,13 @@ void MainWindow::ApplySurroundColor() {
       angle = theme.angle;
       grain = core::GrainAmount(theme);
     }
-    theme_changed = backdrop_->SetTheme(stops, angle, grain);
+    theme_changed = backdrop_->SetTheme(stops, angle, grain, another_space);
     if (theme_changed && rounded_card_) rounded_card_->BackdropChanged();
   }
   std::string color = ThemeSurround();
-  if (sidebar_resize_handle_) sidebar_resize_handle_->UpdateBackdrop(color, theme_changed);
+  if (sidebar_resize_handle_ && !(backdrop_ && backdrop_->fading())) {
+    sidebar_resize_handle_->UpdateBackdrop(color, theme_changed);
+  }
   if (color == surround_) {
     return;
   }
@@ -1241,13 +1280,14 @@ void MainWindow::CopyClipboardReady() {
 }  // namespace birch::ui
 
 namespace birch::ui {
-void MainWindow::SleepPage(const std::string& id, bool force) {
+void MainWindow::SleepPage(const std::string& id) {
   auto it=pages_.find(id);
   if(it==pages_.end()) return;
+  if(fullscreen_tab_==id) LeaveFullscreen();
   FindTabLeaving(id);
   if(ask_tab_==id) ClearAsk();
   if(auto view=it->second.page->view()) view->SetVisible(false);
-  it->second.page->Close(force);
+  it->second.page->Close(/*force=*/true);
   closing_.push_back(std::move(it->second));pages_.erase(it);
 }
 }
@@ -1311,9 +1351,10 @@ namespace birch::ui {
 void MainWindow::RetirePage(const std::string& item_id) {
   auto live = pages_.find(item_id);
   if (live == pages_.end()) return;
+  if (fullscreen_tab_ == item_id) LeaveFullscreen();
   FindTabLeaving(item_id);
   if (CefRefPtr<CefView> view = live->second.page->view()) view->SetVisible(false);
-  live->second.page->Close();
+  live->second.page->Close(/*force=*/true);
   closing_.push_back(std::move(live->second));
   pages_.erase(live);
 }

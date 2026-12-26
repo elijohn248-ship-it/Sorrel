@@ -49,6 +49,8 @@ class SettingsHost {
   virtual std::string SettingsSetSearch(const std::string& name, const std::string& tmpl) = 0;
   virtual std::string SettingsSetFallback(const std::string& name) = 0;
   virtual void SettingsUnblock(const std::string& site) = 0;
+  // Ad Blocking is on screen: uBlock Origin Lite's own list may have changed.
+  virtual void SettingsBlockingShown() {}
   virtual void SettingsUpdateCheck() = 0;
   virtual void SettingsUpdateInstall() = 0;
   virtual void SettingsUpdateAutomatic(bool enabled) = 0;

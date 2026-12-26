@@ -36,6 +36,7 @@
       <div id="pill" aria-hidden="true"></div>
       <button type="button" role="tab" class="item" data-section="general"><span class="tile" data-tint="general"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#gear"/></svg></span><span class="label">General</span></button>
       <button type="button" role="tab" class="item" data-section="privacy"><span class="tile" data-tint="privacy"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#hand"/></svg></span><span class="label">Privacy &amp; Security</span></button>
+      <button type="button" role="tab" class="item" data-section="blocking"><span class="tile" data-tint="blocking"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#shield"/></svg></span><span class="label">Ad Blocking</span></button>
       <button type="button" role="tab" class="item" data-section="websites"><span class="tile" data-tint="websites"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#globe"/></svg></span><span class="label">Websites</span></button>
       <button type="button" role="tab" class="item" data-section="tabs"><span class="tile" data-tint="tabs"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#tabs"/></svg></span><span class="label">Tabs</span></button>
       <button type="button" role="tab" class="item" data-section="sidebar"><span class="tile" data-tint="sidebar"><svg class="glyph" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#sidebar"/></svg></span><span class="label">Sidebar</span></button>
@@ -126,16 +127,11 @@
 
       <!-- Privacy & Security -->
       <div class="pane" data-section="privacy" role="tabpanel" hidden
-           data-title="Privacy &amp; Security" data-subtitle="Blocking, secure connections and what sites keep"
+           data-title="Privacy &amp; Security" data-subtitle="Secure connections, tracking codes and what sites keep"
            data-icon="hand" data-keywords="security tracking">
         <div class="section">
           <h3>Protection</h3>
           <div class="card">
-            <label class="row" data-keywords="consent banner gdpr">
-              <span class="text"><span class="name">Hide cookie notices</span>
-                <span class="detail">Uses an extra filter list. It can occasionally break a site; add that site under Exceptions if so.</span></span>
-              <span class="control"><input type="checkbox" class="switch" role="switch" data-setting="blockCookieNotices"></span>
-            </label>
             <label class="row" data-keywords="url cleaner parameters">
               <span class="text"><span class="name">Remove tracking codes from links</span>
                 <span class="detail">Strips utm_…, fbclid, gclid and similar tags from the addresses you open.</span></span>
@@ -150,19 +146,6 @@
           <p class="footer">Aureo never sends analytics, crash reports or usage data.</p>
         </div>
         <div class="section">
-          <h3>Exceptions</h3>
-          <div class="card">
-            <div class="row" data-layout="stacked" data-keywords="allow whitelist adblock ublock">
-              <div class="text"><span class="name">Blocking is off on</span>
-                <span class="detail">Pages on these sites aren’t filtered. Turn blocking off for a site from the line under the address box.</span></div>
-              <div class="control">
-                <ul id="blocked" class="tokens" aria-label="Sites with blocking off"></ul>
-                <p id="blocked-empty" class="empty">None</p>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="section">
           <h3>Browsing Data</h3>
           <div class="card">
             <div class="row" data-keywords="delete history cookies cache">
@@ -174,6 +157,79 @@
               <div class="text"><span class="name">Website data</span>
                 <span class="detail">See what each site has stored on this computer, and remove it.</span></div>
               <div class="control"><button id="open-manage-2" type="button" class="push">Manage…</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ad Blocking -->
+      <div class="pane" data-section="blocking" role="tabpanel" hidden
+           data-title="Ad Blocking" data-subtitle="Ads, trackers and other clutter, on every site and on YouTube"
+           data-icon="shield" data-keywords="shields adblock ublock">
+        <div class="section">
+          <h3>Everywhere</h3>
+          <div class="card">
+            <label class="row" data-keywords="consent banner gdpr">
+              <span class="text"><span class="name">Hide cookie notices</span>
+                <span class="detail">It can occasionally break a site; add that site under Exceptions if so.</span></span>
+              <span class="control"><input type="checkbox" class="switch" role="switch" data-setting="blockCookieNotices"></span>
+            </label>
+          </div>
+          <p class="footer">Ads and trackers are always blocked, in private windows too. Let a site through under Exceptions.</p>
+        </div>
+        <div class="section">
+          <h3>YouTube</h3>
+          <div class="card">
+            <label class="row" data-keywords="youtube music audio pause">
+              <span class="text"><span class="name">Keep playing in the background</span>
+                <span class="detail">Videos in other tabs don’t stop to ask “Continue watching?”. One you paused stays paused.</span></span>
+              <span class="control"><input type="checkbox" class="switch" role="switch" data-setting="youtubeKeepPlaying"></span>
+            </label>
+            <label class="row" data-keywords="youtube reels">
+              <span class="text"><span class="name">Hide Shorts</span>
+                <span class="detail">On the home page, in search, subscriptions and the menu.</span></span>
+              <span class="control"><input type="checkbox" class="switch" role="switch" data-setting="youtubeHideShorts"></span>
+            </label>
+            <label class="row" data-keywords="youtube recommendations related end screen">
+              <span class="text"><span class="name">Hide suggested videos</span>
+                <span class="detail">Beside a video, and the tiles over its last seconds.</span></span>
+              <span class="control"><input type="checkbox" class="switch" role="switch" data-setting="youtubeHideSuggested"></span>
+            </label>
+          </div>
+          <p class="footer">Reload open YouTube tabs after a change.</p>
+        </div>
+        <div class="section">
+          <h3>Exceptions</h3>
+          <div class="card">
+            <div class="row" data-layout="stacked" id="blocked-row" data-keywords="allow whitelist adblock ublock">
+              <div class="text"><span class="name">Blocking is off on</span>
+                <span class="detail">Pages on these sites aren’t filtered. The shield in the address box adds one too.</span></div>
+              <div class="control tokens-field">
+                <ul id="blocked" class="tokens" aria-label="Sites with blocking off"></ul>
+                <input id="blocked-add" type="text" class="token-input" maxlength="253" spellcheck="false" autocomplete="off"
+                       aria-label="Add a site with blocking off" placeholder="Add a site">
+              </div>
+              <span class="status" data-for="blockingDisabledSites" role="status"></span>
+            </div>
+            <div class="row" data-layout="stacked" id="scripts-row" data-keywords="noscript scripts block javascript">
+              <div class="text"><span class="name">JavaScript is off on</span>
+                <span class="detail">These sites can’t run their own scripts. Many stop working without them.</span></div>
+              <div class="control tokens-field">
+                <ul id="scripts-blocked" class="tokens" aria-label="Sites with JavaScript off"></ul>
+                <input id="scripts-add" type="text" class="token-input" maxlength="253" spellcheck="false" autocomplete="off"
+                       aria-label="Add a site with JavaScript off" placeholder="Add a site">
+              </div>
+              <span class="status" data-for="scriptsBlockedSites" role="status"></span>
+            </div>
+          </div>
+        </div>
+        <div class="section" id="blocking-more" hidden>
+          <h3>More</h3>
+          <div class="card">
+            <div class="row" data-keywords="ublock dashboard language element picker filter lists custom rules">
+              <div class="text"><span class="name">All filter lists and custom rules</span>
+                <span class="detail">Regional lists, your own rules and per-site strength, in uBlock Origin Lite.</span></div>
+              <div class="control"><button id="open-ubol-2" type="button" class="push">Open…</button></div>
             </div>
           </div>
         </div>

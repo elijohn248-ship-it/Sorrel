@@ -104,9 +104,21 @@ const std::vector<CommandInfo>& AllCommands() {
 
 const std::vector<CommandInfo>& ChromiumCommands() {
   static const std::vector<CommandInfo> commands = {
+    {"window.fullscreen", "Enter or Leave Full Screen"},
+    {"page.devTools", "Developer Tools"},
+    {"page.translate", "Translate Page"},
     {"sidebar.resize", "Resize Sidebar with the Arrow Keys"},
     {"split.resize", "Resize Split View with the Arrow Keys"},
   };
+  return commands;
+}
+
+const std::vector<CommandInfo>& EditionCommands() {
+  static const std::vector<CommandInfo> commands = [] {
+    std::vector<CommandInfo> all = AllCommands();
+    all.insert(all.end(), ChromiumCommands().begin(), ChromiumCommands().end());
+    return all;
+  }();
   return commands;
 }
 

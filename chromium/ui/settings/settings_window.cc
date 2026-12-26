@@ -11,6 +11,7 @@
 #include "core/commands.h"
 #include "core/keybindings.h"
 #include "app/library_data.h"
+#include "app/site_controls.h"
 #include "engine/extensions/ubol_page.h"
 
 namespace birch::ui {
@@ -63,6 +64,10 @@ std::string MainWindow::SettingsSetFallback(const std::string& name) {
 
 void MainWindow::SettingsUnblock(const std::string& site) {
   if (!ctx_.is_private) ctx_.host->UnblockSite(site);
+}
+
+void MainWindow::SettingsBlockingShown() {
+  if (!ctx_.is_private) app::site_controls::Exchange();
 }
 
 void MainWindow::SettingsOpenClear() {
@@ -137,7 +142,7 @@ std::vector<se::ShortcutRow> MainWindow::SettingsShortcuts() {
   const std::string user = ReadUserKeys();
   const core::Keybindings& keys = SharedKeys();
   std::vector<se::ShortcutRow> rows;
-  for (const core::CommandInfo& c : core::AllCommands()) {
+  for (const core::CommandInfo& c : core::EditionCommands()) {
     se::ShortcutRow row;
     row.id = c.id;
     row.title = c.title;

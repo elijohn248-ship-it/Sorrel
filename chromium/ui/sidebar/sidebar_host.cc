@@ -227,6 +227,7 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
       new_tab_mode_ = false;
       break;
     case uc::Kind::kAskAnswer:
+    case uc::Kind::kAskSignIn:
       actions_->AskAnswer(m);
       break;
     case uc::Kind::kSiteBlockSet:
@@ -248,6 +249,9 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kMediaSeek:
     case uc::Kind::kMediaSelect:
       actions_->MediaAction(m);
+      break;
+    case uc::Kind::kMotionFrame:
+      actions_->MotionFrame(static_cast<int>(m.index), m.value);
       break;
     case uc::Kind::kTabCopyUrl:
       actions_->CopyCurrentUrl();

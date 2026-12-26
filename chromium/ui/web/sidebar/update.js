@@ -28,7 +28,7 @@
   open.addEventListener("click", () => {
     menu.open = false;
     dialog.showModal();
-    BirchMotion.enter(dialog);
+    BirchMotion.release(BirchMotion.enter(dialog), dialog);
   });
   document.getElementById("close-update").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => summary.focus());

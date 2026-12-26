@@ -45,6 +45,7 @@ enum class Kind {
   kAddressCancel,   // address.cancel  {}            (Escape: back to the page)
   kAddressBlur,     // address.blur    {}            (focus left the field)
   kAskAnswer,       // ask.answer      {id: uuid, allow: bool, silence: bool, text}
+  kAskSignIn,         // ask.signin {id, text, password}      a website's sign-in (HTTP Basic, Digest, NTLM)
   kSiteBlockSet,    // siteblock.set   {id: uuid, enabled: bool}  (tab shown; enabled = blocking on)
   kClearRun,        // clear.run       {range: text, history, siteData, cache: bool}
   kClearForget,     // clear.forget    {id: uuid}                 (tab shown: Forget This Site)
@@ -96,6 +97,9 @@ enum class Kind {
   kHistoryOpen,       // history.open {id: uuid}
   // A split view divider's own page: how far the pointer has travelled.
   kSplitDrag,         // split.drag   {phase: start|move|end, delta: number}  (Message::text, ::value)
+  // The display's frames as the sidebar page draws them, only while the app
+  // slides the sidebar natively and asked for them (motion.frames).
+  kMotionFrame,       // motion.frame {run, at}  the slide's number, ms since its first frame (::index, ::value)
   // Find on page (the floating bar's own page). The query is typed text
   // (Message::text, <= 256 bytes, no control characters); nothing else travels.
   kFindQuery,         // find.query    {text}  a new or edited query ("" clears)
@@ -145,7 +149,7 @@ struct Message {
   std::string name;
   std::string id;    // tab.select / tab.close: an item id, uppercase UUID
   std::string text;  // address.submit
-  std::string action, target, extra;
+  std::string action, target, extra;  // ask.signin: |extra| is the password
   size_t index = 0;
   double value = 0;
   bool enabled = false;
@@ -254,8 +258,6 @@ std::string SplitStateJson(const SplitState& state);
 struct PeekState {
   std::string mode = "peek", host, title;
   bool secure = true, loading = false, split = false, is_private = false;
-  // "private" mode only: the strip draws the Linux caption buttons.
-  bool window_controls = false;
   std::vector<std::string> colors;
   std::string background;
 };

@@ -54,7 +54,7 @@
 </header>
 <div class="space-heading" id="space-heading">
   <button class="space-title motion-glide" id="space-title" aria-label="Space options" title="Space options" aria-haspopup="menu"></button>
-  <details id="sidebar-menu">
+  <details id="sidebar-menu" class="fades-out-content">
     <summary class="icon motion-glide" aria-label="Sidebar Actions" title="Sidebar Actions"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="shared/icons.svg#more"/></svg></summary>
     <div class="menu">
       <button id="new-folder" type="button">New Folder</button>
@@ -69,8 +69,8 @@
     </div>
   </details>
 </div>
-<ul class="tabs" id="tabs" aria-label="Tabs"></ul>
-<div id="row-menu" class="menu row-menu" role="menu" hidden></div>
+<ul class="tabs motion-rows" id="tabs" aria-label="Tabs"></ul>
+<div id="row-menu" class="menu row-menu fades-out" role="menu" hidden></div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <template id="new-tab-template">
   <button id="new-tab" type="button" class="new-tab motion-glide">
@@ -111,7 +111,7 @@
 </div>
 <div id="downloads-preview" class="downloads-preview" hidden role="region" aria-label="Recent downloads">
   <div class="preview-title">Recent Downloads</div>
-  <div id="preview-rows" class="lib-rows" role="list"></div>
+  <div id="preview-rows" class="lib-rows motion-rows" role="list"></div>
 </div>
 <dialog id="archive" aria-labelledby="archive-title">
   <div class="library-header">
@@ -126,12 +126,12 @@
     <button id="lib-tab-archive" role="tab" type="button" data-section="archive" aria-selected="false">Archive</button>
   </div>
   <section id="lib-downloads" class="lib-section" hidden>
-    <div id="downloads-rows" class="lib-rows" role="list"></div>
+    <div id="downloads-rows" class="lib-rows motion-rows" role="list"></div>
     <p id="downloads-message" class="lib-message" role="status"></p>
   </section>
   <section id="lib-history" class="lib-section" hidden>
     <input id="history-search" type="search" placeholder="Search history" aria-label="Search history" maxlength="256" autocomplete="off" spellcheck="false">
-    <div id="history-rows" class="lib-rows" role="list"></div>
+    <div id="history-rows" class="lib-rows motion-rows" role="list"></div>
     <p id="history-message" class="lib-message" role="status"></p>
   </section>
   <section id="lib-archive" class="lib-section" hidden>
@@ -164,7 +164,7 @@
   </div>
   <div class="space-choices emoji-choices" id="space-emoji-choices" data-columns="6" role="group" aria-label="Suggested emoji"></div>
   <button id="all-emoji" type="button" aria-expanded="false" aria-controls="emoji-browser">All Emoji</button>
-  <div id="emoji-browser" hidden>
+  <div id="emoji-browser" class="fades-out" hidden>
     <input id="emoji-search" type="search" aria-label="Search emoji" placeholder="Search emoji" maxlength="80" autocomplete="off">
     <select id="emoji-group" aria-label="Emoji category"></select>
     <div class="space-choices emoji-choices" id="emoji-results" data-columns="6" role="group" aria-label="Emoji results"></div>

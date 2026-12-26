@@ -16,9 +16,9 @@ namespace birch::core::ui_channel {
 
 namespace {
 
-enum class Type { kUuid, kText, kBool, kShortText, kSection, kNumber, kPhase, kImportSource,
+enum class Type { kUuid, kText, kBool, kShortText, kSection, kNumber, kCount, kPhase, kImportSource,
                   kSettingBool, kSettingNumber, kSearchName, kBrowserName, kSearchTemplate, kSite, kCommand, kStroke,
-                  kSettingsSection, kSettingList };
+                  kSettingsSection, kSettingList, kPassword };
 
 struct Field {
   const char* key;
@@ -48,6 +48,9 @@ const std::vector<Schema>& Schemas() {
       {"address.cancel", Kind::kAddressCancel, {}},
       {"address.blur", Kind::kAddressBlur, {}},
       {"ask.answer", Kind::kAskAnswer, {{"id", Type::kUuid}, {"allow", Type::kBool}, {"silence", Type::kBool}, {"text", Type::kText}}},
+      // A website's sign-in: the name (text) and password go straight to the
+      // page's engine callback; never logged, kept or sent back.
+      {"ask.signin", Kind::kAskSignIn, {{"id", Type::kUuid}, {"text", Type::kText}, {"password", Type::kPassword}}},
       {"siteblock.set", Kind::kSiteBlockSet, {{"id", Type::kUuid}, {"enabled", Type::kBool}}},
       {"clear.run", Kind::kClearRun, {{"range", Type::kText}, {"history", Type::kBool}, {"siteData", Type::kBool}, {"cache", Type::kBool}}},
       {"clear.forget", Kind::kClearForget, {{"id", Type::kUuid}}},
@@ -87,6 +90,9 @@ const std::vector<Schema>& Schemas() {
       // the pointer's travel in screen pixels since the press. The window
       // knows which divider and which split it is; nothing else travels.
       {"split.drag", Kind::kSplitDrag, {{"phase", Type::kPhase}, {"delta", Type::kNumber}}},
+      // One display frame during a native sidebar slide: which slide, and the
+      // milliseconds since its first frame. The window drops any other slide's.
+      {"motion.frame", Kind::kMotionFrame, {{"run", Type::kCount}, {"at", Type::kNumber}}},
       // Find on page: the query is typed text (short, no control characters);
       // the others carry nothing. The window searches its own focused page.
       {"find.query", Kind::kFindQuery, {{"text", Type::kShortText}}},
@@ -368,6 +374,13 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
       m.value = it->get<double>();
       continue;
     }
+    if (f.type == Type::kCount) {
+      if (it == args.end() || !it->is_number_integer() || it->get<double>() < 0 || it->get<double>() > 1000000) {
+        return Refuse("missing or bad count");
+      }
+      m.index = static_cast<size_t>(it->get<int64_t>());
+      continue;
+    }
     if(f.type==Type::kBool) {
       if(it==args.end() || !it->is_boolean()) return Refuse("missing or non-boolean setting");
       const std::string key=f.key; const bool on=it->get<bool>();
@@ -380,7 +393,7 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
     }
     const std::string& v = it->get_ref<const std::string&>();
     switch (f.type) {
-      case Type::kBool: case Type::kNumber: break;
+      case Type::kBool: case Type::kNumber: case Type::kCount: break;
       case Type::kSettingBool:
         if (!settings_edit::IsBoolSetting(v)) return Refuse("unknown on/off setting");
         m.text = v;
@@ -417,7 +430,7 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
         break;
       }
       case Type::kSettingsSection:
-        if (v != "general" && v != "privacy" && v != "websites" && v != "tabs" && v != "sidebar" &&
+        if (v != "general" && v != "blocking" && v != "privacy" && v != "websites" && v != "tabs" && v != "sidebar" &&
             v != "memory" && v != "extensions" && v != "shortcuts" && v != "updates") {
           return Refuse("not a settings section");
         }
@@ -446,6 +459,10 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
           return Refuse(std::string("'") + f.key + "' too long or has control characters");
         }
         m.text = v;
+        break;
+      case Type::kPassword:
+        if (v.size() > kMaxShortTextBytes || !TextOk(v)) return Refuse("bad password field");
+        m.extra = v;
         break;
       case Type::kShortText:
         if (v.size() > kMaxShortTextBytes || !TextOk(v)) {
@@ -682,8 +699,8 @@ std::string MediaStateJson(const MediaPlayerState& s) {
 }
 
 std::string PeekStateJson(const PeekState& s) {
-  const std::string mode = s.mode == "mini" || s.mode == "popup" || s.mode == "private" ? s.mode : "peek";
-  return Dump({{"mode", mode}, {"windowControls", s.mode == "private" && s.window_controls},
+  const std::string mode = s.mode == "mini" || s.mode == "popup" ? s.mode : "peek";
+  return Dump({{"mode", mode},
                {"host", s.host},
                {"title", s.title}, {"secure", s.secure}, {"loading", s.loading},
                {"split", s.split}, {"private", s.is_private},
