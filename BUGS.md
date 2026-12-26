@@ -3,6 +3,13 @@
 ## Open
 From the branches merged into `cx-baseline` (2026-11-30); full entries and every fixed entry since 50bfb7b: `docs/agent-reference/archive/branches-2026-11-30/BUGS.md`.
 
+- **Commands and tools missing from the Chromium edition (audit `docs/chromium-mac-gap-audit.md`, fixed 2026-12-26 on `cx-missing-features`, owner check pending).** Expected: what the Mac has, or what WebKit gives it for free. Actual and fix:
+  - New Folder and Edit Space Theme did nothing from the keyboard or command bar; F11 and F12 did nothing: `ui/page_tools.cc`.
+  - No address for the link under the pointer: a native pill (`ui/link_pill`, `core/link_label`); the real host always shows, a sign-in name before it never does.
+  - No spell check: `engine/spelling` puts a shipped US English dictionary into the profile before Chromium starts.
+  - "Blocking is off on" didn't reach uBlock Origin Lite: both now keep one list (`ubol_rulesets.cc`, `app/site_controls`).
+  - A site wanting a smartcard showed a network error: see PARITY 2026-12-23.
+- **Chromium may have fetched its spelling dictionary from Google (found 2026-12-26 while fixing the above; not proven).** The owner's daily profile holds `Dictionaries/en-US-10-2.bdic` dated 2026-12-07, identical to Google's file, though spell check was meant to be off and S8 allows no such download. Now Aureo places its own copy first, and the NetLog test (`test_netlog`) shows no contact beyond the fixture server.
 - **Chromium animations jumped where the Mac's glide (reported by the owner, fixed 2026-12-26 on `cx-animation-parity`, owner check pending).** Expected: `spec/visual/motion.md`. Actual, cause and fix:
   - Ctrl+S: sidebar and page changed in one frame. One native tween now moves both (hide 200 ms glide, show 260 ms settle; `MainWindow::StartSidebarDock`), as the resize handle does.
   - Tab, Library and command bar rows: a closing row stayed in the flow (or went to the end of the list) and its neighbours snapped. `BirchMotion.rows` takes it out of the flow where it stands and carries the others from their old places (200 ms easeOut).

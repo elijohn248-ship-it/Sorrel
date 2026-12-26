@@ -2,6 +2,10 @@
 
 Snapshot from supplied documentation (latest recorded publication 2026-11-26). Verify live git ancestry, current worktrees, CI and branch permissions before implementation. No merge or release authorization is implied.
 
+## Chromium: page tools, Ad Blocking, private window
+
+- **`cx-missing-features` (2026-12-26):** F11, F12 / Ctrl+Shift+I, New Folder and Edit Space Theme by command, link address on hover, Translate Page (opens Google Translate only when chosen; owner approved 2026-12-26; not in private windows), spell check with a shipped dictionary (owner approved), smartcard message, Settings ▸ Ad Blocking, the full private window. Passwords and form filling are a design only: `docs/chromium-passwords-design.md`, waiting for the owner's decisions. Tests: `run_tests.py --only pagetools,clientcert` and the updated groups. Windows not built. Owner check pending.
+
 ## Mac WebKit
 
 - **Renamed to Aureo (2026-12-24, branch `aureo-name` from `main` e14cc0c, worktree `~/sorrel-aureo-name`, local, not pushed or merged):** everything a person sees in the Mac and Chromium editions, live docs and comments; identities kept (archive CLAUDE.md ▸ Name). Spec 5.0.0. Mac build, launch identity and window tests, spec dump and old-address check run; Chromium app not built (needs Linux/Windows CI). `spec/visual/` not regenerated. Entries below keep the name of their time. Owner check pending.

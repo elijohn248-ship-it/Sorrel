@@ -38,6 +38,16 @@ Sidebar resizing on `cx-sidebar-resize` reuses the bundled split separator and i
 Release updates `sidebarWidth` through the existing Store save path. A private window keeps
 its width in its own in-memory Store. The floating and hidden sidebar have no resize handle.
 
+Page tools (`cx-missing-features`, `ui/page_tools.cc`): F11, F12 / Ctrl+Shift+I, `folder.new`, `theme.edit`,
+`page.translate`, the link address pill (`ui/link_pill`). `core::EditionCommands()` is the shared command list plus
+`ChromiumCommands()`; use it wherever this edition lists commands. Ad Blocking: `engine/site_tweaks` (fixed YouTube
+scripts; JavaScript off per site through Chromium's own content setting, per context, so a private host never reaches
+the normal profile) and `app/site_controls` + `engine/extensions/ubol_rulesets.cc` (one exceptions list with uBlock
+Origin Lite; `blockingSitesSync` is `new`, `pending` or `done`, and a change waits for uBOL's answer before the page
+reloads). Spell check: `engine/spelling` copies the pinned dictionary into the profile before `CefInitialize`; without it
+checking stays off, because Chromium would download one. Private windows are full windows with a pinned sidebar.
+Tests: `BIRCH_TEST=pagetools`, `clientcert` (trusts a test authority in a scratch `HOME` only).
+
 Accessibility (`cx-accessibility`): `--text-soft` / `--text-faint` hold 4.5:1 on the overlay surfaces; the sidebar
 replaces them with `--side-soft` / `--side-faint`, which hold it on every preset theme, and a warning on a space's
 colour carries its own fill (`--warning-fill`). `contrast_lint` (harness group `motion`) checks them. The question card
