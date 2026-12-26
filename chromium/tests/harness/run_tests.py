@@ -240,6 +240,65 @@ def scan(root, needles):
     return sorted(hits), files
 
 
+# ---- real keys and clicks, from outside the app -----------------------------------
+
+def _windows_input(kind, *args):
+    """SendInput, which Windows treats like a keyboard and mouse."""
+    import ctypes
+    from ctypes import wintypes as w
+
+    class Key(ctypes.Structure):
+        _fields_ = [("vk", w.WORD), ("scan", w.WORD), ("flags", w.DWORD),
+                    ("time", w.DWORD), ("extra", ctypes.c_size_t)]
+
+    class Mouse(ctypes.Structure):
+        _fields_ = [("dx", w.LONG), ("dy", w.LONG), ("data", w.DWORD), ("flags", w.DWORD),
+                    ("time", w.DWORD), ("extra", ctypes.c_size_t)]
+
+    class Either(ctypes.Union):
+        _fields_ = [("key", Key), ("mouse", Mouse)]
+
+    class Input(ctypes.Structure):
+        _fields_ = [("type", w.DWORD), ("u", Either)]
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.SendInput.argtypes = (w.UINT, ctypes.POINTER(Input), ctypes.c_int)
+    user32.SendInput.restype = w.UINT
+
+    def send(event):
+        if user32.SendInput(1, ctypes.byref(event), ctypes.sizeof(Input)) != 1:
+            raise OSError(ctypes.get_last_error(), "SendInput was refused")
+
+    if kind == "click":
+        if not user32.SetCursorPos(int(args[0]), int(args[1])):
+            raise OSError(ctypes.get_last_error(), "SetCursorPos was refused")
+        for flags in (0x0002, 0x0004):  # left button down, up
+            send(Input(0, Either(mouse=Mouse(0, 0, 0, flags, 0, 0))))
+    elif kind == "type":
+        for ch in args[0]:
+            for up in (0, 0x0002):
+                send(Input(1, Either(key=Key(0, ord(ch), 0x0004 | up, 0, 0))))  # by character
+            time.sleep(0.04)
+    elif kind == "key":
+        for up in (0, 0x0002):
+            send(Input(1, Either(key=Key({"Escape": 0x1B, "Return": 0x0D}[args[0]], 0, up, 0, 0))))
+
+
+def real_input(kind, *args):
+    """click x y, type text, or key Escape|Return. Returns an error text, or
+    None; a missing tool fails the check that needed it, not the whole run."""
+    try:
+        if A.platform == "windows":
+            _windows_input(kind, *args)
+        else:
+            command = {"click": ["mousemove", *map(str, args), "click", "1"],
+                       "type": ["type", "--delay", "40", *args], "key": ["key", *args]}[kind]
+            subprocess.run(["xdotool", *command], check=True, timeout=15)
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"{kind}: {e}"
+    return None
+
+
 # ---- screenshots (CI only; the window is shown there) -----------------------------
 
 def screenshot(path):
@@ -725,7 +784,7 @@ def test_pagetools():
     the YouTube choices (pagetools_hooks.cc). Google Translate and YouTube are
     mapped to this computer: nothing reaches them. From outside: the private
     window's address is nowhere on disk; the shipped dictionary is in place."""
-    shots = {}
+    shots, input_errors = {}, []
 
     def write(proc, box):
         """Real keys into the page's text box, once the app says where it is."""
@@ -734,9 +793,10 @@ def test_pagetools():
         time.sleep(0.3)
         with open(proc.birch_log, encoding="utf-8") as f:
             x, y = re.search(rf"pagetools: type {box} at (\d+),(\d+)", f.read()).groups()
-        for args in (["mousemove", x, y, "click", "1"],
-                     ["type", "--delay", "40", "This sentence has a speling mistaek in it. "]):
-            subprocess.run(["xdotool", *args], check=True, timeout=15)
+        for args in (("click", x, y), ("type", "This sentence has a speling mistaek in it. ")):
+            error = real_input(*args)
+            if error:
+                input_errors.append(error)
 
     def capture(proc):
         for name in ("link", "spelling", "devtools"):
@@ -762,11 +822,13 @@ def test_pagetools():
         if "Preferences" in names:
             with open(os.path.join(d, "Preferences"), encoding="utf-8") as f:
                 startup.append(json.load(f).get("session", {}).get("restore_on_startup"))
-    ok = passed(run) and not hits and seen and len(shots) == 3 and startup and 1 not in startup
+    ok = passed(run) and not hits and seen and len(shots) == 3 and startup and 1 not in startup \
+        and not input_errors
     record("page tools: full screen, developer tools, link address, folder and theme, translation, "
            "spell check, scripts off, YouTube", "PASS" if ok else "FAIL",
            check_lines(run) + [f"profile files: {files}; naming the private page: {hits}",
                                f"private page requests seen by the server: {len(seen)}", f"screenshots: {shots}",
+                               f"real keys and clicks refused: {input_errors}",
                                f"saved start-up setting, 1 would keep session cookies after a quit: {startup}"])
 
 
@@ -967,7 +1029,7 @@ def test_everyday():
     downloads = os.path.join(scratch, "Downloads")
     run = run_app("everyday", {"BIRCH_TEST": "everyday", "BIRCH_DOWNLOADS": downloads},
                   200, home=home, scratch=scratch, marker="everyday: press ctrl+KP_0",
-                  during=lambda _p: subprocess.run(["xdotool", "key", "ctrl+KP_0"], timeout=5).returncode)
+                  during=lambda _p: real_input("key", "ctrl+KP_0"))
     files = sorted(os.listdir(downloads)) if os.path.isdir(downloads) else []
     ok = passed(run) and len(files) == 1 and files[0].endswith(".tar.gz") and len(files[0]) == 200
     record("everyday: background tabs, menus, notices, file names, zoom and dialog keys, Ctrl+N",
@@ -1805,14 +1867,16 @@ def test_leave_mini():
             if not wait_marker(proc, proc.birch_log, marker, timeout=60):
                 return {"ok": False, "error": f"missing {marker}"}
             time.sleep(1.5)
-            subprocess.run(["xdotool", "key", key], check=True, timeout=3)
+            error = real_input("key", key)
+            if error:
+                return {"ok": False, "error": error}
         return {"ok": True}
 
     run = run_app("leave_mini", {"BIRCH_TEST": "leave_mini", "BIRCH_HOLD": "4"}, 120,
                   marker="hold: mini fullscreen", during=answer)
     record("a mini window asks before losing changes, and can be asked again after Cancel",
            "PASS" if passed(run) and (run["during"] or {}).get("ok") else "FAIL",
-           check_lines(run) + [f"xdotool: {run['during']}"])
+           check_lines(run) + [f"real keys: {run['during']}"])
 
 
 def test_pagefull():

@@ -9,7 +9,11 @@
 #include <cstdlib>
 #include <set>
 
+#if defined(_WIN32)
+#include <windows.h>
+#else
 #include <sys/stat.h>
+#endif
 
 #include "app/shell.h"
 #include "app/site_controls.h"
@@ -37,6 +41,28 @@ engine::UiPage* BarPage() { return M() ? M()->command_bar_page() : nullptr; }
 void Check(const std::string& what, bool ok) {
   Expect("commandbar", what, "yes", YesNo(ok));
 }
+
+#if defined(_WIN32)
+// Where Windows looks a program up by name; volatile, and removed after use.
+const wchar_t kFakeBrowserKey[] =
+    L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\fakebrowser.exe";
+
+bool RegisterFakeBrowser(const std::string& exe) {
+  const int n = MultiByteToWideChar(CP_UTF8, 0, exe.c_str(), -1, nullptr, 0);
+  if (n <= 0) return false;
+  std::wstring wide(static_cast<size_t>(n), L'\0');  // with its ending zero
+  MultiByteToWideChar(CP_UTF8, 0, exe.c_str(), -1, wide.data(), n);
+  HKEY key = nullptr;
+  if (RegCreateKeyExW(HKEY_CURRENT_USER, kFakeBrowserKey, 0, nullptr, REG_OPTION_VOLATILE, KEY_SET_VALUE,
+                      nullptr, &key, nullptr) != ERROR_SUCCESS) {
+    return false;
+  }
+  const LSTATUS set = RegSetValueExW(key, nullptr, 0, REG_SZ, reinterpret_cast<const BYTE*>(wide.data()),
+                                     static_cast<DWORD>(wide.size() * sizeof(wchar_t)));
+  RegCloseKey(key);
+  return set == ERROR_SUCCESS;
+}
+#endif
 
 void BarEval(const std::string& name, const std::string& key, const std::string& expression,
              int timeout = 15000) {
@@ -449,17 +475,23 @@ BIRCH_TEST_SCENARIO(commandbar) {
   });
   // ---- commands the Mac has that make sense here (cx-commands) -------------------------------
   // Each is listed in the bar (found by its title) and runs. The fallback
-  // browser is a fake script in the test profile, put first on PATH (the
+  // browser is a fake one in the test profile: a script put first on PATH, or
+  // on Windows a small program registered under App Paths (the
   // platform layer refuses to start anything outside the profile under test).
-  Then("a fake backup browser on PATH", [] {
+  Then("a fake backup browser", [] {
     const std::string bin = core::JoinPath(platform::ProfileDir(), "fakebin");
     core::MakeDirectories(bin);
+#if defined(_WIN32)
+    const std::string exe = core::JoinPath(bin, "fakebrowser.exe");
+    Check("the fake browser is in place", core::CopyFileUtf8Path(BIRCH_FAKE_BROWSER, exe) && RegisterFakeBrowser(exe));
+#else
     const std::string script = core::JoinPath(bin, "fakebrowser");
     core::WriteFileAtomic(script, "#!/bin/sh\nprintf '%s' \"$1\" > \"" +
                                       core::JoinPath(platform::ProfileDir(), "fallback.out") + "\"\n");
     chmod(script.c_str(), 0755);
     const char* old_path = std::getenv("PATH");
     setenv("PATH", (bin + ":" + (old_path ? old_path : "")).c_str(), 1);
+#endif
     Check("the backup browser name is saved", app::Shell::Get().ChangeFallbackBrowser("Fakebrowser").empty());
   });
   struct Listed { const char* id; const char* title; };
@@ -494,6 +526,9 @@ BIRCH_TEST_SCENARIO(commandbar) {
            got == SelectedPage(M())->committed_url();
   });
   Then("a browser that is not installed", [] {
+#if defined(_WIN32)
+    RegDeleteKeyW(HKEY_CURRENT_USER, kFakeBrowserKey);
+#endif
     Check("the name is saved", app::Shell::Get().ChangeFallbackBrowser("Nonexistent Browser").empty());
     Check("tab.openInFallback refuses", !M()->RunCommand("tab.openInFallback"));
     Expect("commandbar", "the toast names the browser", "Nonexistent Browser isn\u2019t installed", M()->last_toast());

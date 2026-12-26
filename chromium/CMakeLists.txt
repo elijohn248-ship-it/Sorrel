@@ -205,6 +205,16 @@ set_property(TARGET birch PROPERTY INCLUDE_DIRECTORIES "")
 birch_strict(birch)
 if(BIRCH_TEST_HOOKS)
   target_compile_definitions(birch PRIVATE BIRCH_TEST_HOOKS=1)
+  if(WIN32)
+    # The commandbar checks' backup browser, built outside the folder that is packaged.
+    add_executable(birch_fake_browser tests/helpers/fake_browser_win.cc)
+    birch_strict(birch_fake_browser)
+    set_target_properties(birch_fake_browser PROPERTIES
+      RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test-helpers/$<CONFIG>")
+    add_dependencies(birch birch_fake_browser)
+    set_property(SOURCE tests/hooks/commandbar_hooks.cc APPEND PROPERTY COMPILE_DEFINITIONS
+      "BIRCH_FAKE_BROWSER=\"${CMAKE_BINARY_DIR}/test-helpers/$<CONFIG>/birch_fake_browser.exe\"")
+  endif()
 endif()
 
 # The icon beside the executable (the window loads birch.png at start), and

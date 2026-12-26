@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <filesystem>
 #include <vector>
 
 #include "core/codec.h"
@@ -86,8 +87,20 @@ bool TryCandidate(const std::string& dir, const std::string& source,
 }
 
 std::string EnvString(const char* name) {
+#if defined(_WIN32)
+  // Wide, then UTF-8 like every path here: a user name may not fit the ANSI
+  // code page (and MSVC refuses plain getenv).
+  wchar_t* wide = nullptr;
+  size_t size = 0;
+  const std::wstring key(name, name + std::char_traits<char>::length(name));
+  if (_wdupenv_s(&wide, &size, key.c_str()) != 0 || !wide) return std::string();
+  const std::u8string val = std::filesystem::path(wide).u8string();
+  std::free(wide);
+  return std::string(val.begin(), val.end());
+#else
   const char* val = std::getenv(name);
   return val ? std::string(val) : std::string();
+#endif
 }
 
 }  // namespace
