@@ -73,6 +73,7 @@ const NetError kNetErrors[] = {
     {-108, "ERR_ADDRESS_INVALID", " has an address that does not work."},
     {-109, "ERR_ADDRESS_UNREACHABLE", " could not be reached."},
     {-113, "ERR_SSL_VERSION_OR_CIPHER_MISMATCH", " only offers an outdated kind of secure connection."},
+    {-117, "ERR_BAD_SSL_CLIENT_AUTH_CERT", " did not accept the certificate it was given."},
     {-118, "ERR_CONNECTION_TIMED_OUT", " took too long to answer."},
     {-130, "ERR_PROXY_CONNECTION_FAILED", " did not load because the proxy server could not be reached."},
     {-137, "ERR_NAME_RESOLUTION_FAILED", " could not be found. Check the internet connection."},

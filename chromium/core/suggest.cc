@@ -240,14 +240,14 @@ std::vector<SuggestResult> Suggest(const SuggestInput& in) {
     size_t added = 0;
     for (const std::string& s : ShownSuggestions(in, q)) {
       if (ToLowerAscii(s) == q_lower) continue;
-      SuggestResult r;
-      r.key = "suggest:" + ToLowerAscii(s);
-      r.kind = "search";
-      r.title = s;
-      r.subtitle = "Suggestion";
-      r.action = SuggestResult::Action::kGo;
-      r.target = SearchUrl(in.search_template, s);
-      out.push_back(std::move(r));
+      SuggestResult row;
+      row.key = "suggest:" + ToLowerAscii(s);
+      row.kind = "search";
+      row.title = s;
+      row.subtitle = "Suggestion";
+      row.action = SuggestResult::Action::kGo;
+      row.target = SearchUrl(in.search_template, s);
+      out.push_back(std::move(row));
       if (++added == 4) break;
     }
   } else {

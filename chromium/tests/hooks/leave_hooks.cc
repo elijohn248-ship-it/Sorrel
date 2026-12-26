@@ -203,7 +203,9 @@ BIRCH_TEST_SCENARIO(leave) {
   });
   WaitCard("asked again", P, "card9");
   Hold("downloads");
-  SidebarClickStep("Close Anyway", P, "x9", "#ask-allow");
+  // The click closes the window and the page it is made on, so no answer to
+  // it may come back; the next step sees whether it worked.
+  Then("Close Anyway", [] { SidebarClick(P(), "x9", "#ask-allow"); });
   Do("private window closes", [] {}, [] { return P()->destroyed(); }, 15000);
   Then("private window gone", [] {
     Expect("leave", "Close Anyway closes it", "yes", YesNo(P()->destroyed()));
@@ -241,7 +243,7 @@ BIRCH_TEST_SCENARIO(leave_last) {
     P()->Close();
   });
   WaitCard("closing the private window asks", P, "card2");
-  SidebarClickStep("Leave", P, "x2", "#ask-allow");
+  Then("Leave", [] { SidebarClick(P(), "x2", "#ask-allow"); });  // as Close Anyway above
   Do("it closes", [] {}, [] { return P()->destroyed(); }, 15000);
   Then("closed", [] {
     Expect("leave", "the private window closes and Aureo stays", "yes",

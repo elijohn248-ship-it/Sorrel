@@ -56,6 +56,10 @@ def record(name, status, evidence, required=True):
         REQUIRED_FAIL.append(name)
     print(f"[{name}] {status}: " + "; ".join(
         evidence if isinstance(evidence, list) else [evidence])[:3000], flush=True)
+    # The line above is cut; the CI log must still name every failed check.
+    for line in evidence if isinstance(evidence, list) else [evidence]:
+        if "-> FAIL" in str(line):
+            print(f"  failed: {line}"[:1000], flush=True)
 
 
 def free_port():
@@ -1592,7 +1596,7 @@ def test_motion():
     contrast, contrast_checks = contrast_lint()
     problems += design + contrast
     ev = check_lines(run) + grep(run, "motion:", 14)
-    ev.append(f"lint: {files} motion + {design_files} design UI files, {contrast_checks} contrast checks, {len(problems)} problems {problems[:6]}")
+    ev.append(f"lint: {files} motion + {design_files} design UI files, {contrast_checks} contrast checks, {len(problems)} problems {problems[:20]}")
     ev.append(f"screenshots: {[os.path.basename(p) for p in shots.values() if os.path.exists(p)]}")
     ev.append(f"exit={run['exit']} clean={run['clean_exit']}")
     record("motion (shared curves and durations, Reduce Motion, command bar spring, typing during animation, "

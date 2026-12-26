@@ -521,6 +521,9 @@ BIRCH_TEST_SCENARIO(peek) {
              "const input=document.getElementById('mini-address');"
              "if(input?.hidden!==false&&++attempts<50){setTimeout(run,100);return}"
              "if(!input||input.hidden){done('missing');return}"
+             // The field shows (peek.show) one message before it is focused
+             // (address.focus), so wait for the focus too, within the same 5 s.
+             "if(document.activeElement!==input&&++attempts<50){setTimeout(run,100);return}"
              "const ready=document.activeElement===input&&input.value===''&&"
              "input.placeholder==='Search or enter address'&&document.getElementById('lock').hidden;"
              "input.value='" + hist + "';"

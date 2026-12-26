@@ -125,8 +125,8 @@ BIRCH_TEST_SCENARIO(sitecontrols_ubol) {
   Sleep(1500);
   Then("web navigation results", [tabs] {
     engine::Page* p = SelectedPage(M());
-    const std::string page = Site("a") + "/page1.html";
-    Expect("sitecontrols-ubol", "the web page stays where it was", page,
+    const std::string start = Site("a") + "/page1.html";
+    Expect("sitecontrols-ubol", "the web page stays where it was", start,
            p ? p->committed_url() : "none");
     Expect("sitecontrols-ubol", "no extension page opened in another tab", "yes",
            YesNo(M()->sidebar_titles().size() == *tabs + 1));
