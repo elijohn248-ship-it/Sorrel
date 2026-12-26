@@ -12,7 +12,7 @@ From the branches merged into `cx-baseline` (2026-11-30); full entries and every
   1. **A background tab playing audio is put to sleep.** Expected (`spec/tab-lifecycle.md`): playing media never sleeps. Actual: Free Up Memory closes the page and the audio stops; the idle timer and memory pressure use the same check. Cause: `engine/cef/page.cc:1299` waits for `Media.playersCreated`, but the pinned CEF only has `Media.playerCreated`, so `has_media_` is never set for audio or video elements. `BIRCH_TEST=memory` misses it because its media page uses WebAudio.
   2. **A tab that used WebAudio never sleeps again**, even after leaving that page. Cause: `has_media_` is set by `WebAudio.contextCreated` and never cleared. Correcting only the event name in (1) would spread this to every tab that ever loaded media; `players_` already tracks playing and is cleared on navigation.
   3. **A crashed page is not reloaded.** Expected (Mac, `Web.swift`): two reloads within a minute, then the error page. Actual: the error page after the first crash (`page.cc:1092`). `BIRCH_TEST=shell` asserts the present behaviour and must change with the fix.
-  4. **Closing the last unpinned tab selects nothing** while a loaded pinned tab is open. Expected (Mac, `Models.swift` `mostRecentLoaded`): the most recently used loaded tab. Cause: `Store::NeighbourAfterClose` looks only at unpinned tabs, and `MainWindow::CloseTab` has no fallback.
+  4. **(Fixed 2026-12-26 on `cx-ten-fixes`.) Closing the last unpinned tab selects nothing** while a loaded pinned tab is open. Expected (Mac, `Models.swift` `mostRecentLoaded`): the most recently used loaded tab. Cause: `Store::NeighbourAfterClose` looks only at unpinned tabs, and `MainWindow::CloseTab` has no fallback.
   5. **A relaunch focuses the wrong window.** Actual: `Shell::SnapshotOpenWindows` saves the first window as the focused one, and a relaunch leaves the last window opened in front. The `windows` list has no focused mark, so correcting the snapshot alone does not fix the relaunch.
   6. **Two downloads with one name started together can lose a file.** Actual: both `slow.bin` downloads were given the same path and both reported complete, with one file on disk. Quick downloads (`same.bin`) got separate names. Cause: `platform::UniqueFilePath` checks only for files that already exist. The Mac's fix (`download-names`) did not cover Chromium.
   7. **An unreadable history.json is replaced with no copy kept.** Actual: it became `[]` at quit, with no `history.unreadable-*` file. Cause: `core::LoadHistoryFile` returns false and the next save overwrites the file. Already owed in `PARITY.md` (2026-12-23). From reading only: `LoadDownloadsFile` has the same pattern.
@@ -112,6 +112,23 @@ From the branches merged into `cx-baseline` (2026-11-30); full entries and every
 - **Still to confirm:** signed-in D2L uses this path. Click Download once on the affected item and confirm whether it saves after Allow or shows a specific block or failure.
 
 ## Recent Chromium regressions to preserve
+
+### Ten faults in closing, fullscreen, error pages, menus and sign-in (fixed 2026-12-26, branch `cx-ten-fixes`, owner check pending)
+
+Repro: `run_tests.py --only leave,pagefull,errorpage,pagemenu,signin,ime` and `birch_spec_tests spec/fixtures`. Editions: Chromium (Linux run; Windows not built here); the Mac's and iOS's share is in PARITY.md.
+
+1. **Cancel on "Leave site?" left the window without its sidebar.** Cause: `CanClose` took the window apart before the page had answered. Now every page is asked first (`ui/leave_window.cc`), on the sidebar card, and nothing is taken apart until all agree.
+2. **Ctrl+W lost unsaved changes.** The tab went before its page was asked. `Page::ConfirmLeave` runs the page's `beforeunload` while the tab is still there. Archiving idle tabs and sleeping leave a tab with unsaved changes alone. A mini or pop-up window has no card and shows Chromium's own dialog, which never reports a Cancel, so closing again asks again.
+3. **A page's fullscreen filled only its card.** There was no handler. `ui/fullscreen_window.cc` fills the screen; Esc, a tab switch, leaving the page or a command that needs the window ends it. A second request was refused ("not granted") until the page's native view had the keyboard back: Views still counted it as focused, so it goes by way of the sidebar.
+4. **Error pages were a dead end.** The address box keeps the site's address, the error has its name (`ERR_CONNECTION_REFUSED (-102)`), and Reload and Try Again load the page that failed.
+5. **Right-click offered nothing for links, images or selected text.** Rows added above Chromium's own, which all stay: open in a new tab or window, copy, download, search.
+6. **HTTP sign-in failed with -338.** CEF hands sign-in to Chrome's own prompt, which Aureo has no place for; `--disable-chrome-login-prompt` sends it to the app. The card asks for a name and password (new message `ask.signin`, bundled sidebar only; never logged or saved). Refused: proxies, hosts other than the page's, hidden tabs, more than three tries.
+7. **Closing the last window dropped running downloads.** It asks first; so does a private window, for its own.
+8. **Ctrl+W on a pinned tab left a blank card.** It goes to the most recently used open tab, as on the Mac. Also bug 4 of the seven above.
+9. **Enter that confirms an input-method choice (Japanese, Chinese, Korean) submitted the text.** The address box, command bar, find bar and Settings ignore Enter while composing.
+10. **The behaviour spec tests checked nothing.** The runner wanted spec major 3 and refused every 5.0.0 file; the five Ad Blocking settings were missing. 864 checks now run and pass.
+
+Known limits: when several tabs are asked and a later one is cancelled, pages that already agreed may have run their `unload` code; a link preview's page fills only the preview; a preview closed by switching tabs is not asked.
 
 ### Nine everyday faults from the Aureo audit (fixed 2026-12-26, branch `cx-nine-fixes`, owner check pending)
 
