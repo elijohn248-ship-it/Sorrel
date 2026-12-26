@@ -136,7 +136,8 @@ const Keybindings::Defaults& Keybindings::PcDefaults() {
         {"ctrl+h", "history.show"}, {"ctrl+shift+delete", "data.clearRecent"},
         {"ctrl+,", "settings.open"}, {"alt+=", "split.add"},
         {"alt+-", "split.separate"}, {"alt+]", "split.focusNext"},
-        {"alt+[", "split.focusPrevious"}, {"ctrl+shift+-", "split.separate"}, {"ctrl+shift+]", "split.focusNext"},
+        {"alt+[", "split.focusPrevious"}, {"ctrl+shift+-", "split.separate"},
+        {"ctrl+shift+]", "split.focusNext"},
         {"ctrl+shift+[", "split.focusPrevious"}});
     for (int i = 1; i <= 9; ++i) {
       d.emplace_back("alt+" + std::to_string(i), "space." + std::to_string(i));

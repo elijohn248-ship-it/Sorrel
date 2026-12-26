@@ -24,7 +24,8 @@ std::string FileNameType(const std::string& name);
 std::string ShortenFileName(const std::string& name, size_t max_bytes);
 
 // Keeps letters (any script), digits and . - _ ( ) space; anything that could
-// form a path, a device name or a hidden file is replaced. At most
+// form a path, a device name or a hidden file is replaced, and characters that
+// reverse or hide text (BiDi, C1 controls) are dropped. At most
 // kMaxFileNameBytes long.
 std::string SafeFileName(const std::string& suggested);
 

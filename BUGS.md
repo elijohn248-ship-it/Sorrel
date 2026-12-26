@@ -110,7 +110,7 @@ Repro for all: `run_tests.py --only everyday` (real key presses and clicks); the
 2. **A row's menu closed whenever any tab changed.** Cause: `split.js` closed it on every state message. It now closes only when its row is gone or the spaces changed.
 3. **The Library button's download ring was a black disc.** Cause: SVG circles fill black by default. Fix: `fill: none`.
 4. **A notice arriving while the last one faded out was hidden with it.** Cause: the old fade's end hid the shared banner. It now hides only its own notice.
-5. **Long download names lost their type.** Cause: cut at 200 bytes from the end. Fix: `core/file_name` shortens the part before the type (`.pdf`, `.tar.gz`), never inside a character; the download question's name likewise.
+5. **Long download names lost their type.** Cause: cut at 200 bytes from the end. Fix: `core/file_name` shortens the part before the type (`.pdf`, `.tar.gz`), never inside a character; the download question shows that same safe name, so nothing can disguise its type.
 6. **Ctrl+N did nothing in a private window.** It opens a normal window, which shares nothing with the private one.
 7. **Zoom keys.** The number pad's + - 0 work with Ctrl, and Ctrl+Shift+= zooms in; Split View keeps Alt+= (it had both).
 8. **Return and Esc did not answer a page's dialog.** The card takes the keyboard from the page for a page's own alert, confirm or prompt, and gives it back. On purpose not for the other questions (another app, a download, camera, microphone, location): a page could time one to catch a Return meant for its text. A Return still held down from the page is ignored.

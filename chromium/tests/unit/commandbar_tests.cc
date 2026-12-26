@@ -204,6 +204,11 @@ int main() {
     Check("a short name is left alone", "report (1).tar.gz", SafeFileName("report (1).tar.gz"));
     Check("a path can't get through", "_.._.._etc_passwd", SafeFileName("/../../etc/passwd"));
     Check("a hidden file gets a name", "download.bashrc", SafeFileName(".bashrc"));
+    // U+202E, U+2066, U+200F and U+061C turn text round; U+0085 is a control.
+    Check("characters that disguise a type are dropped", "photogpj.exe",
+          SafeFileName("photo\xE2\x80\xAE" "gpj\xE2\x81\xA6\xE2\x80\x8F\xD8\x9C\xC2\x85.exe"));
+    Check("other scripts stay", "r\xC3\xA9sum\xC3\xA9 \xE6\x97\xA5.pdf",
+          SafeFileName("r\xC3\xA9sum\xC3\xA9 \xE6\x97\xA5.pdf"));
     Check("a device name gets a prefix", "_CON.txt", SafeFileName("CON.txt"));
     const std::string n(300, 'n');
     Check("a long name keeps .pdf", std::string(196, 'n') + ".pdf", SafeFileName(n + ".pdf"));
