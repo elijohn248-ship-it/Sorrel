@@ -10,7 +10,8 @@ class UpdateHost {
  public:
   explicit UpdateHost(std::function<void()> changed);
   ~UpdateHost();
-  void Check();
+  // |automatic|: the timer's check. Its failure never hides an update already offered.
+  void Check(bool automatic=false);
   void Install();
   void CancelCheck();
   bool installing() const { return busy_ && operation_=="install"; }
@@ -23,8 +24,11 @@ class UpdateHost {
   std::function<void()> changed_;
   std::shared_ptr<Job> job_;
   std::shared_ptr<Life> life_;
-  core::Json status_;
-  std::string operation_, helper_;
-  bool supported_=false,busy_=false;
+  core::Json status_, previous_;
+  std::string operation_, helper_, config_;
+  // The build this process started from. The files on disk can become newer.
+  core::Json running_build_=0;
+  std::string running_version_;
+  bool supported_=false,busy_=false,automatic_=false;
 };
 }

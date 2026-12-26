@@ -91,6 +91,8 @@ class Shell : public ui::WindowHost, public ui::MiniHost, public ui::PopupHost {
   core::ZoomStore* zoom_store() { return zoom_.get(); }
   void KeybindingsChanged() override;
   void CheckForUpdates() override {if(updater_) updater_->Check();}
+  // The timer (ScheduleUpdateCheck).
+  void CheckForUpdatesAutomatically() {if(updater_) updater_->Check(/*automatic=*/true);}
   void InstallUpdate() override {if(updater_) updater_->Install();}
   bool UpdateInstalling() const override {return updater_ && updater_->installing();}
   std::string UpdateStatus() const override {

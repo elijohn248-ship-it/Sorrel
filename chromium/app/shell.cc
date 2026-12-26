@@ -630,7 +630,7 @@ void Shell::SetAutomaticUpdateChecks(bool enabled) {
 void Shell::ScheduleUpdateCheck(int64_t delay_ms) {
   Post([this] {
     if(quitting_) return;
-    if(settings_.checkForUpdates && updater_) updater_->Check();
+    if(settings_.checkForUpdates) CheckForUpdatesAutomatically();
     ScheduleUpdateCheck(1800000);
   },delay_ms);
 }
