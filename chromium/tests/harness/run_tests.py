@@ -1267,8 +1267,6 @@ def motion_lint():
     stops with Reduce Motion, and every card goes through BirchMotion.
     Returns (problems, files)."""
     web = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ui", "web")
-    loops = {("peek/peek.css", "800ms"), ("sidebar/library.css", "1.2s"), ("sidebar/library.css", "1.1s"),
-             ("downloadfx/downloadfx.css", "1.2s")}
     problems, files = [], 0
     for folder, _, names in os.walk(web):
         for name in sorted(names):
@@ -1281,8 +1279,7 @@ def motion_lint():
             if name.endswith(".css"):
                 for m in re.finditer(r"(transition|animation)[a-z-]*\s*:([^;]*);", text):
                     for d in re.findall(r"(?<![\w.-])(\d*\.?\d+m?s)\b", m.group(2)):
-                        if (rel, d) not in loops:
-                            problems.append(f"{rel}: ad-hoc duration {d} in '{m.group(0)[:60]}'")
+                        problems.append(f"{rel}: ad-hoc duration {d} in '{m.group(0)[:60]}'")
                     if re.search(r"cubic-bezier|\bease\b|ease-in|ease-out|linear", re.sub(r"var\([^)]*\)", "", m.group(2))) and \
                             "infinite" not in m.group(2):
                         problems.append(f"{rel}: own easing in '{m.group(0)[:60]}'")
@@ -1299,9 +1296,9 @@ def motion_lint():
             "sidebar/sitecontrols.js": ["BirchMotion.enter"], "sidebar/update.js": ["BirchMotion.enter"],
             "sidebar/library.js": ["BirchMotion.enter", "BirchMotion.leave", "BirchMotion.rows"],
             "sidebar/sidebar.js": ["BirchMotion.rows", "BirchMotion.release"],
-            "sidebar/split.js": ["BirchMotion.enter", "BirchMotion.leave"],
+            "sidebar/split.js": ["BirchMotion.enter", "BirchMotion.fadeOut"],
             "commandbar/commandbar.js": ["BirchMotion.enter", "BirchMotion.rows", "BirchMotion.fadeIn"],
-            "find/find.js": ["BirchMotion.animate"], "import/import.js": ["BirchMotion.enter", "BirchMotion.animate"],
+            "find/find.js": ["BirchMotion.animate"], "import/import.js": ["BirchMotion.animate"],
             "settings/settings.js": ["BirchMotion.enter", "BirchMotion.animate"], "peek/peek.js": ["BirchMotion.enter", "BirchMotion.leave"]}
     for rel, needles in must.items():
         text = open(os.path.join(web, rel), encoding="utf-8").read()

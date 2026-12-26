@@ -302,6 +302,14 @@ int main() {
     Json a={{"action","space.select"},{"id","x"},{"target",""},{"index",0},
             {"text",""},{"extra",""},{"value",0}};
     Check("sidebar typed action","accepted",Verdict("sidebar.action",a.dump()));
+    {
+      auto motion = a;
+      motion["action"] = "motion.reduced";
+      motion["value"] = 1;
+      Check("sidebar motion.reduced 1", "accepted", Verdict("sidebar.action", motion.dump()));
+      motion["value"] = 2;
+      Check("sidebar motion.reduced 2", "refused", Verdict("sidebar.action", motion.dump()));
+    }
     a["action"]="script.execute";
     Check("sidebar unknown action","refused",Verdict("sidebar.action",a.dump()));
     a["action"]="space.select";a["index"]=-1;

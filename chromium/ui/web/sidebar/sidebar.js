@@ -820,7 +820,7 @@
     tabsEl.classList.add("swipe-return");
     tabsEl.style.removeProperty("--swipe-offset");
     clearTimeout(swipeReturn);
-    swipeReturn = setTimeout(() => tabsEl.classList.remove("swipe-return"), BirchMotion.durations.settle);
+    swipeReturn = setTimeout(() => tabsEl.classList.remove("swipe-return"), BirchMotion.timings.swipeReturn);
   }
 
   tabsEl.addEventListener("wheel", (event) => {
@@ -1229,7 +1229,24 @@
       ctx.arc(p.x, p.y, size / 2 - 2.5, 0, 2 * Math.PI);
       ctx.fill();
     }
-    wheel.setAttribute("aria-valuetext", draft.colors.join(", "));
+    // The slider is the first colour's hue, in degrees round the wheel.
+    const first = Look.hexToHsv(draft.colors[0]);
+    wheel.setAttribute("aria-valuenow", String(Math.round(first.h * 360) % 360));
+    wheel.setAttribute("aria-valuetext", draft.colors.map(colourName).join(", "));
+  }
+  // A colour in words, for a screen reader: "Pale blue", "Dark orange", "Grey".
+  const HUES = [[15, "red"], [45, "orange"], [70, "yellow"], [165, "green"], [195, "cyan"], [255, "blue"],
+    [290, "purple"], [345, "pink"], [361, "red"]];
+  function colourName(hex) {
+    const { h, s, v } = Look.hexToHsv(hex);
+    let name;
+    if (v < 0.12) name = "black";
+    else if (s < 0.08) name = v > 0.92 ? "white" : v < 0.4 ? "dark grey" : "grey";
+    else {
+      const hue = HUES.find(([end]) => h * 360 < end)[1];
+      name = (v < 0.5 ? "dark " : s < 0.4 ? "pale " : s > 0.8 && v > 0.8 ? "vivid " : "") + hue;
+    }
+    return name[0].toUpperCase() + name.slice(1);
   }
   function wheelPoint(event) {
     const box = wheel.getBoundingClientRect();
@@ -1420,13 +1437,20 @@
     leavingSidebar = null;
   }
 
+  // Something open in a floating sidebar keeps it out: a dialog, a drag, a
+  // menu, a name being typed, the Clear Browsing Data card.
+  function heldOut() {
+    return Boolean(drag) || menu.open || !$("row-menu").hidden || !$("clear-card").hidden ||
+      Boolean(tabsEl.querySelector("li.renaming")) || editors.some((editor) => editor.open);
+  }
+
   function scheduleHide() {
     cancelHide();
     if(state?.settings?.nativeHover) return;
-    if (state?.sidebarMode !== "peeking" || editors.some((editor) => editor.open) || drag) return;
+    if (state?.sidebarMode !== "peeking" || heldOut()) return;
     const delay = clamp(state.settings?.sidebarHideDelay ?? 0.12, 0, 3) * 1000;
     hideTimer = setTimeout(() => {
-      if (pointerInside || editors.some(editor => editor.open) || drag) return;
+      if (pointerInside || heldOut()) return;
       // The app slides the view away itself (its width animates), then hides it.
       requestMode("hidden");
     }, delay);
@@ -1440,7 +1464,7 @@
     if (state?.sidebarMode === "peeking" && mode === "hidden") hiddenAt = performance.now();
     if (mode !== "peeking") endSlide();
     document.body.dataset.mode = mode;
-    document.documentElement.style.setProperty("--sidebar-w", `${clamp(next.settings?.sidebarWidth ?? 250, 180, 480)}px`);
+    document.documentElement.style.setProperty("--sidebar-w", `${clamp(next.settings?.sidebarWidth ?? 250, 190, 420)}px`);
     sidebar.inert = hidden;
     const title = mode === "peeking" ? "Pin Sidebar (Ctrl+S)" : "Enable Sidebar Auto-hide (Ctrl+S)";
     $("sidebar-mode").title = title;
@@ -1673,6 +1697,12 @@
   Birch.on("archive.restored", () => archive.close());
   Birch.on("archive.list", ({ rows, generation, message }) => {
     const list = $("archive-rows");
+    // A removed row had the keyboard: the one that takes its place gets it,
+    // on the same button.
+    const had = list.contains(document.activeElement) ? document.activeElement : null;
+    const at = had ? [...list.children].indexOf(had.closest("li")) : -1;
+    const column = had ? [...had.parentElement.children].indexOf(had) : 0;
+    const scrolled = list.scrollTop;
     list.replaceChildren();
     $("archive-message").textContent = message || (rows.length ? "" : "No archived tabs");
     for (const [index, tab] of rows.entries()) {
@@ -1698,6 +1728,12 @@
     }
     if (window.BirchLibrary) window.BirchLibrary.show("archive");
     else if (!archive.open) archive.showModal();
+    list.scrollTop = scrolled;
+    if (had) {
+      const row = list.children[Math.min(at, list.children.length - 1)];
+      const button = row?.children[column];
+      (button && !button.disabled ? button : row?.lastElementChild || $("close-archive")).focus();
+    }
   });
 
   // Bit 1: a dialog or drag holds the sidebar out. Bit 2: the pointer is over
@@ -1705,16 +1741,21 @@
   // Sent on every pointer crossing: the app may learn the pointer left by
   // another way (its exit strip), so a repeated value is not stale.
   function updateHoverHold() {
-    const menuOpen = !document.getElementById("row-menu")?.hidden;
-    const renaming = Boolean(tabsEl.querySelector("li.renaming"));
-    const value = Number(Boolean(drag) || menuOpen || renaming || editors.some((editor) => editor.open)) |
-      (pointerInside || overMoveArea ? 2 : 0);
+    const value = Number(heldOut()) | (pointerInside || overMoveArea ? 2 : 0);
     action("sidebar.hold", { value });
   }
-  const editorObserver = new MutationObserver(updateHoverHold);
+  const editorObserver = new MutationObserver(() => {
+    updateHoverHold();
+    if (!pointerInside && !heldOut()) scheduleHide();
+  });
   for (const editor of editors) editorObserver.observe(editor, { attributes: true, attributeFilter: ["open"] });
   const rowMenuEl = document.getElementById("row-menu");
   if (rowMenuEl) editorObserver.observe(rowMenuEl, { attributes: true, attributeFilter: ["hidden"] });
+  editorObserver.observe(menu, { attributes: true, attributeFilter: ["open"] });
+  editorObserver.observe($("clear-card"), { attributes: true, attributeFilter: ["hidden"] });
+  // A click on the page closes the Sidebar Actions menu, as a row's menu, so
+  // it does not hold a floating sidebar out for good.
+  window.addEventListener("blur", () => { menu.open = false; });
 
   // ---- space switching -------------------------------------------------------------------
 
@@ -1860,4 +1901,11 @@
   $("reload").addEventListener("click", () => Birch.send("nav.reload", {}));
 
   Birch.send("ui.ready", {});
+
+  // The native pieces (the sidebar's slide, Peek, the command bar's height)
+  // follow the same Reduce Motion setting as the pages.
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const reportMotion = () => action("motion.reduced", { value: Number(reduceMotion.matches) });
+  reduceMotion.addEventListener("change", reportMotion);
+  reportMotion();
 })();

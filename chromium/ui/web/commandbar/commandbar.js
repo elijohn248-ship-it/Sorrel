@@ -167,27 +167,47 @@
   });
 
   // ---- the Control+Tab switcher --------------------------------------------------------
+  function makeTile(id) {
+    const li = document.createElement("li");
+    li.className = "tile";
+    li.dataset.id = id;
+    li.id = "tile-" + id;
+    li.setAttribute("role", "option");
+    const name = document.createElement("span");
+    name.className = "name";
+    const host = document.createElement("span");
+    host.className = "host";
+    li.append(name, host);
+    li.addEventListener("click", () => Birch.send("switcher.pick", { id }));
+    return li;
+  }
+
+  function fillTile(li, t) {
+    const icon = siteIcons.get(t.host);
+    const look = JSON.stringify([t.host, t.title, icon || ""]);
+    if (li._look === look) return;
+    li._look = look;
+    li.querySelector(".avatar")?.remove();
+    const av = BirchIcons.siteIcon(icon, t.host, t.title);
+    av.classList.add("avatar");
+    av.setAttribute("aria-hidden", "true");
+    li.prepend(av);
+    li.querySelector(".name").textContent = t.title || t.host;
+    li.querySelector(".host").textContent = t.host;
+  }
+
+  // Tiles are kept by tab: a further press only moves the choice.
   function drawSwitcher() {
-    tiles.textContent = "";
-    for (const t of switcherTabs) {
-      const li = document.createElement("li");
-      li.className = "tile" + (t.id === selectedTab ? " chosen" : "");
-      li.dataset.id = t.id;
-      li.id = "tile-" + t.id;
-      li.setAttribute("role", "option");
+    const old = new Map([...tiles.children].map((li) => [li.dataset.id, li]));
+    const list = switcherTabs.map((t) => {
+      const li = old.get(t.id) || makeTile(t.id);
+      fillTile(li, t);
+      li.classList.toggle("chosen", t.id === selectedTab);
       li.setAttribute("aria-selected", String(t.id === selectedTab));
-      const av = BirchIcons.siteIcon(siteIcons.get(t.host), t.host, t.title);
-      av.classList.add("avatar");
-      av.setAttribute("aria-hidden", "true");
-      const name = document.createElement("span");
-      name.className = "name";
-      name.textContent = t.title || t.host;
-      const host = document.createElement("span");
-      host.className = "host";
-      host.textContent = t.host;
-      li.append(av, name, host);
-      li.addEventListener("click", () => Birch.send("switcher.pick", { id: t.id }));
-      tiles.appendChild(li);
+      return li;
+    });
+    if (list.length !== tiles.children.length || list.some((li, i) => li !== tiles.children[i])) {
+      tiles.replaceChildren(...list);
     }
     const on = tiles.querySelector(".chosen");
     if (on) tiles.setAttribute("aria-activedescendant", on.id);
@@ -227,10 +247,10 @@
     going?.cancel?.();
     going = null;
     if (glass) {
-      BirchMotion.animate(el, [
+      BirchMotion.release(BirchMotion.animate(el, [
         { opacity: 0, transform: "translateY(-6px) scale(0.95)" },
         { opacity: 1, transform: "none" },
-      ], "settle", el === switcher ? BirchMotion.timings.switcher : 300);
+      ], "settle", el === switcher ? BirchMotion.timings.switcher : 300), el);
     } else {
       BirchMotion.fadeIn(el);
     }
@@ -303,11 +323,12 @@
     setTimeout(() => { if (going === a) { clear(); a.cancel?.(); } }, ms);
   });
   Birch.on("switcher.show", (msg) => {
+    const opening = mode !== "switch";  // a held Control sends this at every press
     mode = "switch";
     setColors(msg);
     bar.hidden = true;
     switcher.hidden = false;
-    if (window.BirchMotion) arrive(switcher);
+    if (opening) arrive(switcher);
     modifier = msg.modifier || "Control";
     switcherTabs = Array.isArray(msg.tabs) ? msg.tabs : [];
     selectedTab = msg.selected || "";

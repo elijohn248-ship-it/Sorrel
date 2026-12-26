@@ -133,6 +133,18 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
   flex: 1;
   gap: 2px;
 }
+/* With window buttons the row needs 206 px; the narrowest sidebars (190 px,
+   as on the Mac, whose window buttons are smaller) have less, so there the
+   buttons stand closer and Reload stays whole. */
+.chrome-row { container: chrome-row / inline-size; }
+@container chrome-row (max-width: 207px) {
+  #window-controls:not([hidden]) { gap: 0; margin-right: 4px; }
+  #window-controls:not([hidden]) ~ .nav { gap: 0; }
+  #window-controls:not([hidden]) .icon,
+  #window-controls:not([hidden]) ~ .icon,
+  #window-controls:not([hidden]) ~ .nav .icon { width: 22px; }
+  #window-controls:not([hidden]) ~ #sidebar-mode { margin-left: 0; }
+}
 #sidebar-mode { margin-left: 4px; }
 .nav { justify-content: flex-end; }
 
@@ -143,6 +155,13 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
   display: grid;
   place-items: center;
   color: var(--text);
+}
+.icon {
+  transition:
+    background-color var(--fade-glide) var(--ease-glide),
+    color var(--fade-glide) var(--ease-glide),
+    opacity var(--fade-glide) var(--ease-glide),
+    transform var(--move-glide) var(--ease-glide);
 }
 .icon:hover:not(:disabled) {
   background: var(--hover);
@@ -352,7 +371,7 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
 #tabs > li:not(.favorite) { translate: var(--swipe-offset, 0px) 0; }
 #tabs.swipe-return > li:not(.favorite) {
   transition:
-    translate var(--move-settle) var(--ease-settle),
+    translate var(--move-page) var(--ease-spring), /* the Mac's landing spring, 420 ms period */
     background-color var(--fade-glide) var(--ease-glide),
     transform var(--move-glide) var(--ease-glide);
 }
@@ -559,6 +578,9 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
   opacity: 0;
   transition: opacity var(--fade-in) var(--ease-glide);
 }
+/* The pointer has 24 px of it. */
+.close { position: relative; }
+.close::after { content: ""; position: absolute; inset: -3px; }
 .close .ic { width: 10px; height: 10px; stroke-width: 2.4; }
 /* As the Mac's: only the row under the pointer shows its close button. */
 .tabs li:hover .close,
@@ -650,9 +672,10 @@ body.compositor.sliding #sidebar-surface { visibility: visible; }
     opacity var(--fade-space-icon) var(--ease-glide),
     transform var(--move-press) var(--ease-glide);
 }
-.spaces button:active { transform: scale(0.93); }
+.spaces button:active:not(:disabled) { transform: scale(0.93); background: var(--hover); }
 .spaces button:hover { opacity: 0.85; }
-.spaces button[aria-pressed="true"] { background: var(--space-chosen); opacity: 1; }
+.spaces button[aria-pressed="true"],
+.spaces button[aria-pressed="true"]:active:not(:disabled) { background: var(--space-chosen); opacity: 1; }
 
 /* Space switching (sidebar.js): the outgoing page's still copy, and the old
    colours fading over the new ones. */
@@ -888,6 +911,10 @@ input.wide { display: block; width: 100%; margin: 0; }
   inset-block-start: auto;
   right: auto;
   z-index: 20;
+  /* As wide as its longest label, up to the window; then labels wrap
+     (.menu's own min-width would win over max-width). */
+  min-width: 0;
+  width: max-content;
   max-width: calc(100vw - 8px);
 }
 .row-menu:focus { outline: none; }
@@ -978,4 +1005,19 @@ body > :not(#sidebar-surface), dialog, details, .menu { -webkit-app-region: no-d
   pointer-events: none;
   user-select: text;
   -webkit-user-select: text;
+}
+
+/* Reduce Motion: a press shows by its colour alone. */
+@media (prefers-reduced-motion: reduce) {
+  .icon:active:not(:disabled),
+  .copy-link:active,
+  .tabs li.tab:active,
+  .spaces button:active:not(:disabled),
+  .preset-choices button:hover,
+  .preset-choices button:active { transform: none; }
+}
+
+/* High contrast draws transparent borders: a row's only space it. */
+@media (forced-colors: active) {
+  .tabs li { border-color: Canvas; }
 }

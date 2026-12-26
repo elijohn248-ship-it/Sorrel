@@ -863,6 +863,9 @@ void MainWindow::SidebarAction(const core::ui_channel::Message& m) {
     MaintainTabs(true,false);
   } else if (m.action == "tabs.sleepNow") {
     MaintainTabs(false,true);
+  } else if (m.action == "motion.reduced") {
+    motion::SetReducedMotion(m.value != 0);
+    return;
   } else if (m.action == "sidebar.hold") {
     // Bit 1: a dialog or drag holds the sidebar out. Bit 2: the pointer is
     // over the sidebar page (Wayland's only report of it; X11 and Windows

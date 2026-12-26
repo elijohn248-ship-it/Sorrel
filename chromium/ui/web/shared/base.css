@@ -375,3 +375,28 @@ select option {
   background: var(--surface);
   color: var(--text);
 }
+
+/* High contrast (Windows contrast themes, forced colours): backgrounds go, so
+   what they said is said with the system's Highlight: an outline round what is
+   chosen, and switches and boxes that keep their two states apart. */
+@media (forced-colors: active) {
+  [aria-selected="true"],
+  [aria-pressed="true"],
+  .tab.selected,
+  .chosen {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  :focus-visible { outline: 3px solid Highlight; }
+  [role="switch"],
+  .box { outline: 1px solid ButtonText; }
+  [role="switch"][aria-checked="true"],
+  [role="switch"]:checked,
+  [aria-checked="true"] > .box { forced-color-adjust: none; background: Highlight !important; outline-color: Highlight; }
+  .sp-knob,
+  input.switch::before { forced-color-adjust: none; background: ButtonText !important; }
+  [aria-checked="true"] > .sp-knob,
+  input.switch:checked::before { background: HighlightText !important; }
+  .bar-fill { forced-color-adjust: none; background: Highlight; }
+  .ring-fill { stroke: Highlight; }
+}

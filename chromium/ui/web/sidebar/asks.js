@@ -137,6 +137,18 @@
   function show(q) {
     if (!q || typeof q !== "object" || typeof q.id !== "string") return;
     current = q;
+    BirchDock.change(() => fill(q));
+    BirchMotion.enter(card); // also takes over from an exit still playing
+    if (q.kind === "signin") {
+      user.focus();
+    } else if (document.hasFocus() && !document.activeElement?.matches("input, textarea")) {
+      // The sidebar already has the keyboard (its Reload was just clicked):
+      // the card takes it from there, unless a name or address is being typed.
+      takeKeyboard();
+    }
+  }
+
+  function fill(q) {
     const d = describe(q);
     title.textContent = d.title;
     body.textContent = d.body;
@@ -154,14 +166,6 @@
     silenceRow.hidden = !(q.kind === "dialog" && q.canSilence);
     silence.checked = false;
     card.hidden = false;
-    BirchMotion.enter(card); // also cancels a leave still playing
-    if (signIn) {
-      user.focus();
-    } else if (document.hasFocus() && !document.activeElement?.matches("input, textarea")) {
-      // The sidebar already has the keyboard (its Reload was just clicked):
-      // the card takes it from there, unless a name or address is being typed.
-      takeKeyboard();
-    }
   }
 
   // The keyboard goes back to the page if the card had it (not if the person
@@ -179,7 +183,7 @@
     giveKeyboardBack();
     if (card.hidden) return;
     BirchMotion.leave(card, () => {
-      if (!current) card.hidden = true;
+      if (!current && !card.hidden) BirchDock.change(() => { card.hidden = true; });
     });
   }
 

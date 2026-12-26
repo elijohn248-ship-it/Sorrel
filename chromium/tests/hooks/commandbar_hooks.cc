@@ -155,6 +155,22 @@ BIRCH_TEST_SCENARIO(commandbar) {
           M()->BarPanelBounds().width > 100 && M()->BarPanelBounds().x >= 0 &&
               M()->BarPanelBounds().x + M()->BarPanelBounds().width <= M()->cef_window()->GetBounds().width);
   });
+  // A further press moves the choice: no second entrance, the same tiles.
+  BarEval("watch the switcher", "switch-watch",
+          "(()=>{const a=Element.prototype.animate;window.__swN=0;window.__swTile=document.querySelector('.tile');"
+          "window.__swOn=document.querySelector('.chosen').dataset.id;"
+          "Element.prototype.animate=function(...x){if(this.id==='switcher')window.__swN++;return a.apply(this,x)};return 'on'})()");
+  Then("once round, then one back", [] {
+    for (int i = 0; i < 4; ++i) M()->RunCommand("tab.cycleNext", true);
+    M()->RunCommand("tab.cyclePrevious", true);
+  });
+  BarEval("the switcher after them", "switch-again",
+          WaitFor("document.querySelector('.chosen')&&document.querySelector('.chosen').dataset.id!==window.__swOn",
+                  "[window.__swN,window.__swTile===document.querySelector('.tile')].join('|')"));
+  Then("check the further presses", [] {
+    Expect("commandbar", "further presses replay no entrance and keep the tiles", "0|true", Value("switch-again"));
+    M()->RunCommand("tab.cycleNext", true);
+  });
   Then("marker for the switcher screenshot", [] { platform::Log("commandbar: switcher screenshot"); });
   Sleep(3500);
   BarEval("release Control", "release",

@@ -2,6 +2,10 @@
 
 Snapshot from supplied documentation (latest recorded publication 2026-11-26). Verify live git ancestry, current worktrees, CI and branch permissions before implementation. No merge or release authorization is implied.
 
+## Chromium: UI audit fixes (2026-12-26, `cx-ui-findings`)
+
+- Local branch `worktree-cx-ui-findings`, not pushed or merged: the 25 UI findings in BUGS.md. Owner to decide: the darker accent under white text, and the tighter top row under 227 px (`spec/visual/allowed-differences.md`). Not built on Windows, not run on the see-through CEF.
+
 ## Chromium: page tools, Ad Blocking, private window
 
 - **`cx-missing-features` (2026-12-26):** F11, F12 / Ctrl+Shift+I, New Folder and Edit Space Theme by command, link address on hover, Translate Page (opens Google Translate only when chosen; owner approved 2026-12-26; not in private windows), spell check with a shipped dictionary (owner approved), smartcard message, Settings ▸ Ad Blocking, the full private window. Passwords and form filling are a design only: `docs/chromium-passwords-design.md`, waiting for the owner's decisions. Tests: `run_tests.py --only pagetools,clientcert` and the updated groups. Windows not built. Owner check pending.

@@ -322,7 +322,7 @@ void CheckLayout(const std::string& label, bool require_overflow, bool floating 
     const auto result = Value(label);
     const auto separator = result.find('|');
     const auto width = std::clamp(
-        static_cast<int>(Main()->store().state().sidebar_width), 180, 480);
+        static_cast<int>(Main()->store().state().sidebar_width), 190, 420);
     Expect(kArea, label + " viewport size",
            std::to_string(width) + "x" + std::to_string(ClientBounds().height - top - bottom),
            result.substr(0, separator));
@@ -705,7 +705,7 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
     Sleep(450);
     CheckMode("a leave onto the move area keeps the sidebar out", "peeking");
     Then("check the page sensor", [] {
-      const int width = std::clamp(static_cast<int>(Main()->store().state().sidebar_width), 180, 480);
+      const int width = std::clamp(static_cast<int>(Main()->store().state().sidebar_width), 190, 420);
       const CefRect page = Main()->page_sensor_bounds();
       platform::Log("sidebarlayout: page sensor " + BoundsText(page));
       Expect(kArea, "revealed: the page beyond the exit tolerance is sensed", "yes",
@@ -724,7 +724,7 @@ BIRCH_TEST_SCENARIO(sidebarlayout) {
   Then("on into the sidebar", into_sidebar);
   Sleep(300);
   Then("check the held slide", [] {
-    const int width = std::clamp(static_cast<int>(Main()->store().state().sidebar_width), 180, 480);
+    const int width = std::clamp(static_cast<int>(Main()->store().state().sidebar_width), 190, 420);
     const CefRect visible = Main()->sidebar_overlay_bounds();
     const CefRect page = Main()->sidebar_page()->view()->GetBounds();
     platform::Log("sidebarlayout: mid-slide visible " + BoundsText(visible) + ", page " + BoundsText(page));
@@ -874,6 +874,15 @@ BIRCH_TEST_SCENARIO(sidebarresize) {
   Do("Home is the minimum and Escape returns to the page", [] {}, [check_width, width_saved] {
     return check_width(190) && width_saved(190) && SelectedPage(Main())->HasFocus();
   }, 10000);
+  SidebarEvalStep("the top row at the minimum width", Main, "narrow-top",
+                  "new Promise(r=>setTimeout(()=>{const s=document.getElementById('sidebar-surface').getBoundingClientRect();"
+                  "const b=[...document.querySelectorAll('.chrome-row button')].filter(e=>e.offsetWidth).map(e=>e.getBoundingClientRect());"
+                  "const reload=document.getElementById('reload').getBoundingClientRect();"
+                  "r([reload.width>=22&&reload.right<=s.right&&reload.right<=innerWidth,"
+                  "b.every((x,i)=>!i||x.left>=b[i-1].right-0.5)].join('|'))},300))");
+  Then("check the top row", [] {
+    Expect(kArea, "at 190 px Reload is whole inside the sidebar and no buttons overlap", "true|true", Value("narrow-top"));
+  });
   Then("minimum width reached", [] { platform::Log("sidebarresize: width 190"); });
 
   auto window_width = std::make_shared<int>();

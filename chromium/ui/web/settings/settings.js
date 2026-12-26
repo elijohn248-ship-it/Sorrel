@@ -25,7 +25,6 @@
 
   let state = null;
   let section = "";
-  let hideAnimation = null;
   let recording = "";   // the command whose shortcut is being recorded
   let chosen = "";      // the selected row of the shortcuts table
   let shortcutsKey = "";
@@ -445,6 +444,7 @@
     for (const r of rows) {
       const li = el("li");
       li.setAttribute("role", "option");
+      li.id = "shortcut-" + r.id;
       li.dataset.command = r.id;
       li.dataset.custom = String(Boolean(r.custom));
       li.dataset.bound = String(r.strokes.length > 0);
@@ -458,12 +458,19 @@
     applyFilter();
   }
 
+  // The list keeps the keyboard; this says which of its rows it is on.
+  function setActive(list, row) {
+    if (row && !row.hidden) list.setAttribute("aria-activedescendant", row.id);
+    else list.removeAttribute("aria-activedescendant");
+  }
+
   function markChosen() {
     for (const li of $("shortcuts").children) {
       li.setAttribute("aria-selected", String(li.dataset.command === chosen));
       li.classList.toggle("recording", li.dataset.command === recording);
     }
     const li = chosenRow();
+    setActive($("shortcuts"), li);
     $("shortcut-record").disabled = !li;
     $("shortcut-remove").disabled = !li || li.dataset.bound !== "true";
     $("shortcut-reset").hidden = !li || li.dataset.custom !== "true";
@@ -483,6 +490,7 @@
     for (const li of $("shortcuts").children) {
       li.hidden = words.length > 0 && !matches(li.querySelector(".title").textContent, words);
     }
+    setActive($("shortcuts"), chosenRow());
   }
 
   function startRecording(command) {
@@ -616,10 +624,6 @@
 
   Birch.on("settings.state", (msg) => {
     if (!msg) return;
-    if (hideAnimation) {
-      hideAnimation.cancel();
-      hideAnimation = null;
-    }
     const opening = card.hidden;
     card.hidden = false;
     if (opening) {
@@ -630,7 +634,8 @@
     if (opening) {
       if (!section) select(msg.section || "general", false, false);
       if (query) searchChanged();
-      BirchMotion.enter(card);
+      // The card itself is there with its first frame (its ground is opaque);
+      // only the page's sections rise in.
       animateIn(paneFor(section));
       // Focus the window, not a control: the Mac shows no ring until the
       // keyboard moves (arrow keys go through the pages, Tab reaches the
@@ -643,9 +648,7 @@
     recording = "";
     if ($("wd-confirm").open) $("wd-confirm").close();
     if ($("website-data").open) $("website-data").close();
-    hideAnimation = BirchMotion.animate(card, [{ opacity: 1, transform: "none" },
-                                               { opacity: 0, transform: "scale(0.97)" }], "leave");
-    hideAnimation.finished.then(() => { if (hideAnimation) card.hidden = true; }, () => {});
+    card.hidden = true;  // the app takes the card away at once
   });
 
   // ---- Manage Website Data (WebsiteDataPanel) ------------------------------------------------------
@@ -665,6 +668,7 @@
     const rows = wdShown.map((entry, idx) => {
       const li = el("li");
       li.setAttribute("role", "option");
+      li.id = "wd-row-" + idx;
       li.dataset.site = entry.site;
       li.dataset.index = String(idx);
       li.setAttribute("aria-selected", wdSelected.has(entry.site) ? "true" : "false");
@@ -676,6 +680,7 @@
       return li;
     });
     ul.replaceChildren(...rows);
+    setActive(ul, rows[wdAnchor]);
   }
 
   function updateWebsiteButtons() {

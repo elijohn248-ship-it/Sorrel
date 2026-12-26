@@ -16,6 +16,7 @@ The iPhone/iPad app keeps the same list for its own changes in `~/birch-mobile/d
 
 | Date | Change (branch / commit) | Still needed by | Why not done yet / what's left |
 |---|---|---|---|
+| 2026-12-26 | A long host is cut at the front in the address box, so its real domain shows; Clear Browsing Data opens on the time range, not on its clear button; white on the accent holds 4.5:1 (`cx-ui-findings`) | Mac, iOS (check) | Check only, not looked at: how each cuts a long host, where the keyboard starts in its clear dialog, and its accent buttons' contrast. The branch's other fixes are the Chromium edition's own (its menus, cards, CEF overlays, Reduce Motion source). |
 | 2026-12-26 | A page with unsaved changes is asked before its tab or window closes, and Cancel keeps everything (`cx-ten-fixes`) | Mac, iOS (check) | Mac: no `beforeunload` handling in `Sources/` (seen in the code, not run); check what WebKit offers. iOS: check only. |
 | 2026-12-26 | Quitting while downloads run asks first (`cx-ten-fixes`) | Mac | `applicationShouldTerminate` does not look at running downloads (seen in the code, not run). |
 | 2026-12-26 | Enter that confirms an input-method choice does not submit (`cx-ten-fixes`) | Mac, iOS (check) | Check only: native text fields normally handle this themselves. |

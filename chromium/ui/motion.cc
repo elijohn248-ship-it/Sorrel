@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <fstream>
-#include <string>
 
 #include "include/cef_task.h"
 
@@ -63,28 +61,14 @@ double Ease(Curve curve, double t) {
 }
 
 int g_force_reduced = -1;  // test runs only
+bool g_page_reduced = false;
+
+void SetReducedMotion(bool reduced) { g_page_reduced = reduced; }
 
 bool ReducedMotion() {
   if (platform::IsTestRun() && g_force_reduced >= 0) return g_force_reduced == 1;
   if (platform::IsTestRun() && platform::EnvOn("BIRCH_REDUCE_MOTION")) return true;
-#if defined(__linux__)
-  // GTK's own switch (Settings > Appearance > animations), the same one
-  // Chromium maps to prefers-reduced-motion.
-  static const bool gtk_off = [] {
-    const std::string home = platform::Env("HOME");
-    if (home.empty()) return false;
-    std::ifstream in(home + "/.config/gtk-3.0/settings.ini");
-    std::string line;
-    while (std::getline(in, line)) {
-      line.erase(std::remove(line.begin(), line.end(), ' '), line.end());
-      if (line == "gtk-enable-animations=false" || line == "gtk-enable-animations=0") return true;
-    }
-    return false;
-  }();
-  return gtk_off;
-#else
-  return false;
-#endif
+  return g_page_reduced;
 }
 
 void ForceReducedForTest(int value) {

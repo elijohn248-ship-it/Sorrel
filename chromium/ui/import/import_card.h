@@ -106,7 +106,6 @@ class ImportCard : public engine::UiPageObserver {
   CefRefPtr<CefWindow> window_;
   CefRefPtr<CefOverlayController> overlay_;
   bool open_ = false, overlay_visible_ = false, closing_ = false, awaiting_dialog_ = false;
-  int generation_ = 0;
   std::string step_ = "pick";
   const core::importer::Source* source_ = nullptr;
   std::vector<Entry> entries_;

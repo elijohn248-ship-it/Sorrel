@@ -31,19 +31,18 @@ void PostDelayed(std::function<void()> fn, int64_t delay_ms) {
 }
 
 // The sheet behind a preview before its colour is known (see DimColor).
-constexpr cef_color_t kDim = 0xDB26232E;
-// How long the strip's "leave" runs before the card is taken away.
+constexpr cef_color_t kDim = 0xFF26232E;
 // The Mac's Peek (spec/visual/motion.md, peek.open-close): the panel scales
 // in over 340 ms on the settle curve and out over 160 ms on the leave curve.
 constexpr int kOpenMs = 340;
 constexpr int kLeaveMs = 160;
-// The sheet behind a preview: the window's surround colour, darkened, at 86 %.
-// It is nearly flat on purpose: the card's four rounded corners are native
-// masks that must match what is behind them, and a nearly opaque sheet
-// leaves only a faint page for them to mismatch.
-constexpr int kDimAlpha = 0xDB;
+// The sheet behind a preview: the window's surround colour, darkened, and
+// opaque once it is in. The card's four rounded corners are native masks and
+// its rail is an opaque page; both must match what is behind them, and no one
+// here knows what the page under the sheet looks like.
+constexpr int kDimAlpha = 0xFF;
 constexpr double kSheetDark = 0.6;   // the surround is darkened to this
-constexpr unsigned kPageGuess = 0xB0;  // what the page behind is assumed to be
+constexpr unsigned kPageGuess = 0xB0;  // the page behind, while the sheet fades
 constexpr double kEnterScale = 0.94;
 constexpr double kLeaveScale = 0.97;
 
@@ -155,7 +154,8 @@ cef_color_t PeekHost::DimColor() const {
   return CefColorSetARGB(static_cast<int>(std::lround(kDimAlpha * dim_alpha_)), part(16), part(8), part(0));
 }
 
-// The corners are drawn over the sheet: its colour over a light page.
+// The corners are drawn over the sheet: its colour, over a light page while it
+// fades.
 cef_color_t PeekHost::CornerColor() const {
   const unsigned v = SurroundRgb();
   const double a = (kDimAlpha / 255.0) * dim_alpha_;
@@ -250,7 +250,8 @@ void PeekHost::LayChildren() {
     if (view->GetBounds() != r) view->SetBounds(r);
   };
   // The page is the lower of the two: the rail covers what reaches under it.
-  if (page_ && page_->page->view()) put(page_->page->view(), CefRect(-dx, -dy, page_width, full.height));
+  const Slot* slot = page_ ? page_.get() : leaving_.get();
+  if (slot && slot->page->view()) put(slot->page->view(), CefRect(-dx, -dy, page_width, full.height));
   put(strip_->view(), CefRect(drawn.width - kPeekRailWidth, -dy, kPeekRailWidth, full.height));
 }
 
@@ -264,6 +265,7 @@ void PeekHost::SetShown(bool shown, bool immediately) {
   }
   auto hide = [this, generation, alive = alive_] {
     if (!*alive || generation != generation_ || page_) return;  // opened again meanwhile
+    CloseLeaving();
     shown_ = false;
     tween_.Cancel();
     scale_ = 1;
@@ -286,6 +288,7 @@ void PeekHost::Open(CefRefPtr<CefWindow> window,
                     std::shared_ptr<engine::Profile> profile,
                     const std::string& url, const PeekLook& look) {
   if (!card_) Build(window);
+  CloseLeaving();
   if (page_) {
     // A new preview replaces the old one.
     if (page_->page->view()) page_->page->view()->SetVisible(false);
@@ -313,11 +316,19 @@ void PeekHost::Open(CefRefPtr<CefWindow> window,
 void PeekHost::Close() {
   if (!page_) return;
   SendStrip("peek.hide", "{}");
-  if (page_->page->view()) page_->page->view()->SetVisible(false);
-  page_->page->Close(/*force=*/true);
-  closing_.push_back(std::move(page_));
+  // The page stays in the card while that shrinks, and closes with it: taken
+  // out first, an empty card would be left to go.
+  leaving_ = std::move(page_);
   page_.reset();
   SetShown(false, false);
+}
+
+void PeekHost::CloseLeaving() {
+  if (!leaving_) return;
+  if (leaving_->page->view()) leaving_->page->view()->SetVisible(false);
+  leaving_->page->Close(/*force=*/true);
+  closing_.push_back(std::move(leaving_));
+  leaving_.reset();
 }
 
 std::unique_ptr<engine::Page> PeekHost::ReleasePage() {
@@ -383,6 +394,7 @@ void PeekHost::SlotClosed(PageWatcher* watcher) {
                                     return s->watcher.get() == watcher;
                                   }),
                    closing_.end());
+    if (leaving_ && leaving_->watcher.get() == watcher) leaving_.reset();
     if (page_ && page_->watcher.get() == watcher) {
       // The page closed by itself (window.close()): the preview ends.
       page_.reset();
@@ -431,6 +443,7 @@ std::string PeekHost::CardBoundsForTest() const {
 
 void PeekHost::DestroyOverlays() {
   tween_.Cancel();
+  CloseLeaving();
   corners_.reset();
   if (dim_delegate_) dim_delegate_->Detach();
   if (card_delegate_) card_delegate_->Detach();
@@ -454,6 +467,7 @@ void PeekHost::DestroyOverlays() {
 }
 
 bool PeekHost::TryCloseForWindow() {
+  CloseLeaving();
   bool ready = true;
   if (page_) ready = page_->page->TryCloseForWindow() && ready;
   for (auto& slot : closing_) ready = slot->page->TryCloseForWindow() && ready;

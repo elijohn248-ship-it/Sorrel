@@ -23,6 +23,7 @@
 <script src="split.js" defer></script>
 <script src="emoji-catalog.js" defer></script>
 <script src="theme-look.js" defer></script>
+<script src="dock.js" defer></script>
 <script src="media.js" defer></script>
 <script src="sidebar.js" defer></script>
 </head>
@@ -178,7 +179,7 @@
   <div class="space-choices preset-choices" id="space-presets" data-columns="5" role="group" aria-labelledby="preset-heading"></div>
   <h2 class="caption" id="colors-heading">Colors</h2>
   <div class="color-row">
-    <canvas id="color-wheel" width="136" height="136" tabindex="0" role="slider" aria-labelledby="colors-heading"
+    <canvas id="color-wheel" width="136" height="136" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="359" aria-labelledby="colors-heading"
             aria-description="Drag a dot to change a color. The first dot turns the others with it. Arrow keys turn the first color."
             title="Drag a dot to change a color. The first dot turns the others with it."></canvas>
     <div class="color-side">

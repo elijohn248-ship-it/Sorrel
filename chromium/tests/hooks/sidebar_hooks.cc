@@ -514,11 +514,11 @@ BIRCH_TEST_SCENARIO(sidebar) {
                   "document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));"
                   "const active1 = document.activeElement?.textContent;"
                   "document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));"
-                  "const sub = m.querySelector('.row-submenu');"
+                  "const sub = document.querySelector('.row-submenu');"
                   "const subOpen = Boolean(sub && !sub.hidden);"
                   "const subFirst = sub ? sub.querySelector('button')?.textContent : '';"
                   "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));"
-                  "const subClosed = !m.querySelector('.row-submenu');"
+                  "const subClosed = !document.querySelector('.row-submenu');"
                   "document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));"
                   "const active2 = document.activeElement?.textContent;"
                   "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));"
@@ -528,6 +528,35 @@ BIRCH_TEST_SCENARIO(sidebar) {
     Expect("sidebar", "row menu keyboard and submenu navigation",
            "Open in Split View|true|Beside Current Tab|true|Copy Link|true",
            Value("menu-keys"));
+  });
+
+  // Opened while the menu itself is still arriving: the submenu is placed from
+  // the window, not from the moving menu, and a press in it is not "outside".
+  SidebarEvalStep("submenu placed during the menu's entrance", Main, "submenu-place",
+                  "(async () => {"
+                  "const li = document.querySelector('#tabs li.tab[data-kind=\"today\"]:not(.selected)');"
+                  "const r = li.getBoundingClientRect();"
+                  "li.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:20,clientY:Math.round(r.top+r.height/2)}));"
+                  "const m = document.getElementById('row-menu');"
+                  "m.querySelector('[aria-haspopup]').click();"
+                  "const sub = document.querySelector('.row-submenu');"
+                  "sub.getAnimations().forEach(a => a.finish());"
+                  "const at = () => { const b = sub.getBoundingClientRect(); return [b.left, b.top].map(Math.round).join(); };"
+                  "const first = at();"
+                  "await new Promise(done => setTimeout(done, 400));"
+                  "const still = first === at();"
+                  "const b = sub.getBoundingClientRect();"
+                  "const inside = b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight;"
+                  "sub.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));"
+                  "const kept = !m.hidden;"
+                  "document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));"
+                  "const closed = m.hidden;"
+                  "await new Promise(done => setTimeout(done, 400));"
+                  "return [still, inside, kept, closed, !document.querySelector('.row-submenu')].join('|');"
+                  "})()");
+  Then("verify the submenu's place", [] {
+    Expect("sidebar", "a submenu stands still, inside the window, and belongs to its menu",
+           "true|true|true|true|true", Value("submenu-place"));
   });
 
   SidebarEvalStep("click Copy Link in row menu for unselected rm2", Main, "menu-copy",

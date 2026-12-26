@@ -317,7 +317,8 @@ CefRect MainWindow::BarPanelBounds() const {
     }
     case CommandBarHost::Mode::kEdit: {
       int w = std::clamp(std::max(reserved - 16, 420), 320, std::max(320, w_all - 16));
-      int h = 34 + (rows ? rows * 34 + 8 : 0);
+      // On a short window the list ends above its edge and scrolls.
+      int h = std::min(34 + (rows ? rows * 34 + 8 : 0), std::max(34, h_all - 46 - 8));
       return CefRect(8, 46, w, h);
     }
     case CommandBarHost::Mode::kSwitcher: {

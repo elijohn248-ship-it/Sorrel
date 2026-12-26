@@ -18,7 +18,7 @@ html, body { background: var(--surface); margin: 0; height: 100%; overflow: hidd
 .spinner {
   width: 12px; height: 12px; border-radius: 50%; flex: none;
   border: 2px solid var(--surface-line); border-top-color: var(--accent);
-  animation: spin 800ms linear infinite;
+  animation: spin var(--spin) linear infinite;
 }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -45,6 +45,8 @@ button:focus:not(:focus-visible) { outline: 0; }
 #mini-address::placeholder { color: var(--text-soft); }
 /* At rest the placeholder is the page's host. */
 #mini-address:not(:focus):placeholder-shown { direction: rtl; text-align: left; text-overflow: ellipsis; }
+/* The rail's ground stays put while its buttons come and go. */
+[data-mode="peek"] { background: var(--peek-rail); }
 [data-mode="peek"] #bar {
   flex-direction: column;
   gap: 6px;

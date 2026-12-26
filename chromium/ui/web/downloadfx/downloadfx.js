@@ -66,7 +66,7 @@
     const node = nodes.get(id);
     if (!node) return;
     nodes.delete(id);
-    BirchMotion.leave(node, () => node.remove(), 200);
+    BirchMotion.leave(node, () => node.remove(), BirchMotion.timings.downloadOut);
   }
 
   function render(row) {
@@ -81,7 +81,12 @@
       node.addEventListener("click", () => Birch.send("library.show", { section: "downloads" }));
       rowsBox.append(node);
       nodes.set(row.id, node);
-      BirchMotion.enter(node, 360);
+      BirchMotion.enter(node, BirchMotion.timings.downloadIn);
+      // The bar's first growth takes its time (the Mac's 550 ms), later ones 300.
+      const fresh = node;
+      fresh.classList.add("fresh");
+      setTimeout(() => fresh.classList.remove("fresh"), BirchMotion.timings.downloadFirst);
+      track.firstChild.getBoundingClientRect();  // from empty, not at once full
     }
     node.classList.toggle("finished", row.state !== "running");
     node.dataset.state = row.state;
@@ -117,19 +122,27 @@
 
   // fx.capsule {show}: pop in (0.18 s fade, 0.4 s settle from .86 and 10 px
   // low) or out (0.2 s leave), as the Mac's DownloadsCapsule.
+  let capsuleGoing = null;
   Birch.on("fx.capsule", (msg) => {
     const show = Boolean(msg && msg.show);
     if (show) {
+      capsuleGoing?.cancel?.();
+      capsuleGoing = null;
       capsule.hidden = false;
-      BirchMotion.animate(capsule, [
+      BirchMotion.release(BirchMotion.animate(capsule, [
         { opacity: 0, transform: "translateY(10px) scale(.86)", transformOrigin: "0 100%" },
         { opacity: 1, transform: "none", transformOrigin: "0 100%" },
-      ], "settle", 400);
-    } else if (!capsule.hidden) {
-      const a = BirchMotion.animate(capsule, [
+      ], "settle", BirchMotion.timings.capsuleIn), capsule);
+    } else if (!capsule.hidden && !capsuleGoing) {
+      const a = capsuleGoing = BirchMotion.animate(capsule, [
         { opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.94)" },
-      ], "leave", 200);
-      a.finished.then(() => { capsule.hidden = true; }, () => {});
+      ], "leave", BirchMotion.timings.downloadOut);
+      a.finished.then(() => {
+        if (capsuleGoing !== a) return;  // shown again meanwhile
+        capsuleGoing = null;
+        capsule.hidden = true;
+        a.cancel?.();
+      }, () => {});
     }
   });
 

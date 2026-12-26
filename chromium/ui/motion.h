@@ -28,9 +28,13 @@ enum class Curve { kSettle, kLeave, kGlide, kLinear };
 // motion.css).
 double Ease(Curve curve, double t);
 
-// The person's Reduce Motion / "no animations" setting. Test runs also
-// honour BIRCH_REDUCE_MOTION=1 (never read outside test runs).
+// The person's Reduce Motion / "no animations" setting, as the sidebar page
+// reads it from Chromium (prefers-reduced-motion: GTK's switch on Linux,
+// "Animation effects" on Windows) at its start and at every change. One source:
+// the pages and the native pieces cannot disagree. Test runs also honour
+// BIRCH_REDUCE_MOTION=1 (never read outside test runs).
 bool ReducedMotion();
+void SetReducedMotion(bool reduced);
 
 // Test runs only: -1 = the real setting, 0 / 1 = off / on.
 void ForceReducedForTest(int value);

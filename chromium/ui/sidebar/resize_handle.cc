@@ -129,9 +129,15 @@ void MainWindow::SidebarResizeHandle::OnUiClosed() {
   window_->SidebarClosed();
 }
 
+// A state file from elsewhere may hold any width; what shows is what the
+// handle can reach (sidebar.js applyMode has the same limits).
+static int StoredSidebarWidth(double width) {
+  return static_cast<int>(std::clamp(width, double{kMacMinWidth}, double{kMacMaxWidth}));
+}
+
 int MainWindow::SidebarWidth() const {
   return sidebar_resize_width_.value_or(
-      static_cast<int>(std::clamp(ctx_.store->state().sidebar_width, 180.0, 480.0)));
+      StoredSidebarWidth(ctx_.store->state().sidebar_width));
 }
 
 void MainWindow::CreateSidebarResizeHandle() {
@@ -172,7 +178,7 @@ void MainWindow::ResizeSidebar(const std::string& phase, double delta) {
     if (!moved) {
       // A click or a cancelled drag should also respect a width that another
       // window sharing this Store saved in the meantime.
-      sidebar_resize_target_ = static_cast<int>(std::clamp(ctx_.store->state().sidebar_width, 180.0, 480.0));
+      sidebar_resize_target_ = StoredSidebarWidth(ctx_.store->state().sidebar_width);
     }
     ApplySidebarResizeFrame();
     const bool changed = moved && ctx_.store->SetSidebarWidth(sidebar_resize_target_);
