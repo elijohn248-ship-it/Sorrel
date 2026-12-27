@@ -649,7 +649,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         peek = nil
         let page = overlay.page
         overlay.removeFromSuperview()
-        let tab = store.newTab(url: page.displayURL ?? "", title: page.webView.title ?? "", after: base,
+        let tab = store.newTab(url: page.savedAddress, title: page.webView.title ?? "", after: base,
                                select: false, page: page)
         if store.makeSplit(base, with: tab) == nil {
             store.select(tab)
@@ -736,7 +736,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         guard let overlay = peek else { return }
         peek = nil   // cleared first: selecting the new tab must not tear the page down
         let page = overlay.page
-        store.newTab(url: page.displayURL ?? "", title: page.webView.title ?? "", page: page)
+        store.newTab(url: page.savedAddress, title: page.webView.title ?? "", page: page)
         overlay.removeFromSuperview()
     }
 

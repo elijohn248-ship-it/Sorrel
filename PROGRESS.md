@@ -4,6 +4,8 @@ Snapshot from supplied documentation (latest recorded publication 2026-11-26). V
 
 ## Mac WebKit
 
+- **Committed address only (2026-12-27, branch `address-commit` from `main` 6135c86, worktree `~/sorrel-address-commit`, local, not pushed or merged):** a pending address no longer names the page on screen (BUGS.md, spec S6). Mac: `tools/address-test.py` and the security, pop-up, private, find, window, memory and Peek hooks run. Chromium: test written, not built or run. Owner check pending.
+
 - **Renamed to Aureo (2026-12-24, branch `aureo-name` from `main` e14cc0c, worktree `~/sorrel-aureo-name`, local, not pushed or merged):** everything a person sees in the Mac and Chromium editions, live docs and comments; identities kept (archive CLAUDE.md ▸ Name). Spec 5.0.0. Mac build, launch identity and window tests, spec dump and old-address check run; Chromium app not built (needs Linux/Windows CI). `spec/visual/` not regenerated. Entries below keep the name of their time. Owner check pending.
 
 - **New icon, Aureo doorways (2026-12-24, branch `aureo-icon` from `main` edcb248, worktree `~/sorrel-aureo-icon`, local, not pushed or merged):** `Resources/AppIcon.icns` is now rendered from `Resources/logo.svg` and `logo-small.svg`. Icon only: name, bundle ids, profile and the disk image's pastel background are unchanged. Mac build checked; the Windows/Linux icon conversion ran, but those editions were not built. Owner check pending.

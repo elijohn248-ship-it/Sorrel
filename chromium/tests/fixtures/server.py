@@ -109,6 +109,11 @@ class Handler(BaseHTTPRequestHandler):
             log_request(self.scheme, host, path)
         q = lambda k: "".join(c for c in query.get(k, [""])[0] if c.isalnum())[:40]
 
+        if path == "/hang":
+            # Never answers, so a load of it never commits (BIRCH_TEST=address).
+            time.sleep(60)
+            self.close_connection = True
+            return None
         if path == "/reload-check":
             bypass = "no-cache" in self.headers.get("Cache-Control", "").lower().split(", ")
             title = "cache bypassed" if bypass else "initial load"

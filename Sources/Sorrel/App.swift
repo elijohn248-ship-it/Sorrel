@@ -403,7 +403,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let sel = self.store.selected { self.store.toggleFavorite(sel) }
         }
         c.register("tab.copyURL", "Copy Link") { [unowned self] in
-            guard let u = self.activeWebView?.url?.absoluteString else { return }
+            guard let u = self.activeWebView?.committedURL?.absoluteString else { return }
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(u, forType: .string)
             self.main.showToast("Link copied")
@@ -480,7 +480,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 wv.pageZoom = max(0.3, min(3, change(wv.pageZoom)))
                 // Remembered per site, except in private windows.
                 if (wv as? SorrelWebView)?.page?.isPrivate != true {
-                    ZoomStore.shared.set(Double(wv.pageZoom), forHost: wv.url?.host)
+                    ZoomStore.shared.set(Double(wv.pageZoom), forHost: wv.committedURL?.host)
                 }
             }
         }
@@ -550,7 +550,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         c.register("data.clearRecent", "Clear Browsing Data…") { ClearDataPanel.present() }
         c.register("data.manage", "Manage Website Data…") { WebsiteDataPanel.present() }
         c.register("site.forget", "Forget This Site…") { [unowned self] in
-            guard let site = Site.key(self.activeWebView?.url?.host) else { self.main.showToast("Open a website first"); return }
+            guard let site = Site.key(self.activeWebView?.committedURL?.host) else { self.main.showToast("Open a website first"); return }
             LibraryView.confirmForget(site: site)
         }
         c.register("cache.empty", "Empty Cache") { [unowned self] in
@@ -625,7 +625,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func toggleBlockingForSite() {
-        guard let page = (activeWebView as? SorrelWebView)?.page, let url = page.webView.url,
+        guard let page = (activeWebView as? SorrelWebView)?.page, let url = page.webView.committedURL,
               url.scheme?.hasPrefix("http") == true, let site = Site.display(url.host) else { return }
         guard Settings.current.blockAds else { main.showToast("Ad blocking is off in Settings"); return }
         let off = !SiteRules.applies(.blockingOff, to: page)
@@ -689,7 +689,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func openInFallbackBrowser() {
-        guard let url = activeWebView?.url, url.scheme?.hasPrefix("http") == true else { return }
+        guard let url = activeWebView?.committedURL, url.scheme?.hasPrefix("http") == true else { return }
         let name = Settings.current.fallbackBrowser
         let candidates = ["/Applications/\(name).app", Sandbox.realHome.path + "/Applications/\(name).app"]
         guard let path = candidates.first(where: { FileManager.default.fileExists(atPath: $0) }) else {
@@ -1394,6 +1394,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
 
+        if let part = env["SORREL_ADDRTEST"] { debugAddressTest(part, port: env["SORREL_ADDRPORT"] ?? "0", log: log) }
         if env["SORREL_FINDTEST"] != nil {
             // Find bar along the bottom of the page: local pages only (FindBar.swift, debugFindTest).
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {

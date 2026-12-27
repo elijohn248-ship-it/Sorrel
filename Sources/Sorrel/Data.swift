@@ -120,7 +120,7 @@ final class FaviconStore {
     """
 
     func fetch(for webView: WKWebView, completion: @escaping (NSImage?) -> Void) {
-        guard let host = webView.url?.host else { completion(nil); return }
+        guard let host = webView.committedURL?.host else { completion(nil); return }
         webView.evaluateJavaScript(Self.script) { [weak self] result, _ in
             guard let self else { return }
             let info = result as? [String: Any]

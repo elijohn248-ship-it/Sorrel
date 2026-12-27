@@ -88,8 +88,9 @@ extension ExtensionTab: WKWebExtensionTab {
         return Store.normal.isPinned(item) || Store.normal.isFavorite(item)
     }
 
-    func url(for context: WKWebExtensionContext) -> URL? {
-        item?.page?.webView.url ?? item?.url.flatMap { URL(string: $0) }
+    func url(for context: WKWebExtensionContext) -> URL? { pageURL }
+    var pageURL: URL? {
+        item?.page?.webView.committedURL ?? item?.url.flatMap { URL(string: $0) }
     }
 
     func isLoadingComplete(for context: WKWebExtensionContext) -> Bool {
@@ -103,8 +104,9 @@ extension ExtensionTab: WKWebExtensionTab {
 
     func loadURL(_ url: URL, for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {
         if let item {
-            item.url = url.absoluteString
-            Engine.shared.load(url.absoluteString, in: Engine.shared.ensurePage(for: item))
+            // A tab with a page on screen keeps that page's address until the new one arrives.
+            if item.page == nil { item.url = url.absoluteString }
+            Engine.shared.load(url.absoluteString, in: Engine.shared.ensurePage(for: item), byPerson: false)
         }
         completionHandler(nil)
     }

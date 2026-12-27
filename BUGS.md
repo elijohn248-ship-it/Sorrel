@@ -22,6 +22,15 @@ From the branches merged into `cx-baseline` (2026-11-30); full entries and every
 
 ## Recent Mac WebKit fixes
 
+### A page could wear another site's address (fixed 2026-12-27, branch `address-commit`, owner check pending)
+
+- **Repro:** `tools/address-test.py` on the old code (found on iOS: `docs/ios-audit/report.md` items 1 and 2). A page sends itself to a site that never answers, once or every 60 ms.
+- **Expected:** the page's own address until another page arrives (spec S6). **Actual:** the address box, saved tab, site panel and extensions named the other site for as long as the load was pending, with the first page still on screen. An ordinary slow link was enough; the https upgrade and the tracking clean-up only made it easy to repeat.
+- **Cause and fix:** `WKWebView.url` is the address being requested, not the page's. Everything that names a page or decides for its site now uses `committedURL` (address box, mini window, saved tab, history, site icon, zoom, Copy Link, site panel, per-site blocking / JavaScript / pop-ups, camera, microphone, location, downloads, other apps, Peek's same-site rule, extensions). Only a load the person started shows its address while pending (`Page.requested`), also across Aureo's own restarts and redirects. Two related leaks closed: a page could borrow a site's blocking exception by keeping a load to it pending, and a pop-up emptied by its opener kept the last site's name.
+- **Side effect:** a tab opened by a page (`target=_blank`) shows no address until its page arrives.
+- **Passwords:** this edition fills none on `main`. The website sign-in question keeps using the requested address on purpose: it names the site that gets the password.
+- **Editions:** Mac fixed. iOS fixed separately (`~/birch-mobile` a0302b4). Chromium: not affected from reading the code (`OnAddressChange` comes only after a commit); test added, not run yet: PARITY.md.
+
 ### Two downloads with the same name at the same moment: one was lost (fixed 2026-12-24, branch `download-names`)
 
 - **Repro:** `SORREL_SAMENAMETEST` with `tools/same-name-server.py`: six downloads named Report.pdf / report.pdf, answered together.

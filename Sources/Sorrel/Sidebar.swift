@@ -1670,12 +1670,14 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
         backButton.isEnabled = wv?.canGoBack ?? false
         forwardButton.isEnabled = wv?.canGoForward ?? false
         reloadButton.isEnabled = item != nil
-        if let u = item?.url, BundledPage.isBundled(u) {
+        let address = item?.page?.shownAddress ?? item?.url
+        if let address, BundledPage.isBundled(address) {
             pill.set("Aureo", canCopy: false)
         } else {
-            pill.set(Site.display(item?.host) ?? item?.url,
-                     canCopy: item?.url?.hasPrefix("http") ?? false,
-                     insecure: item?.host != nil && item?.url?.lowercased().hasPrefix("http://") == true)
+            let host = address.flatMap { URL(string: $0)?.host }
+            pill.set(Site.display(host) ?? address,
+                     canCopy: address?.hasPrefix("http") ?? false,
+                     insecure: host != nil && address?.lowercased().hasPrefix("http://") == true)
         }
         pill.setSiteState(SiteButtonState.of(item?.page))
     }
@@ -1691,6 +1693,8 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
     var popupIconShown: Bool { if case .blocked = pill.siteState { return !pill.siteButton.isHidden }; return false }
     var popupIconTip: String? { pill.siteButton.toolTip }
     var siteButtonState: SiteButtonState { pill.siteState }
+    /// For tests: what the address box says.
+    var debugAddress: String { pill.label.stringValue }
     var siteButtonView: NSView { pill.siteButton }
     func debugClickSiteButton() { pill.siteButton.performClick(nil) }
     func debugRightClickAddress() {

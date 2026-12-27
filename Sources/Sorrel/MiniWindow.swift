@@ -155,7 +155,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSTextFi
 
         window.title = page.webView.title?.nonEmpty ?? "Aureo"
         if address.currentEditor() == nil {
-            address.stringValue = Site.display(page.webView.url?.host) ?? ""
+            address.stringValue = Site.display(page.shownAddress.flatMap { URL(string: $0)?.host }) ?? ""
         }
         let state = SiteButtonState.of(page)
         switch state {
@@ -191,7 +191,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSTextFi
     }
 
     func focusAddress() {
-        address.stringValue = page.webView.url?.absoluteString ?? ""
+        address.stringValue = page.shownAddress ?? ""
         window?.makeFirstResponder(address)
         address.currentEditor()?.selectAll(nil)
     }
@@ -224,7 +224,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         page.webView.appearance = nil
         AppDelegate.shared.showNormalWindow()
         let space = Store.normal.space(id: targetSpace.id) ?? Store.normal.currentSpace
-        Store.normal.newTab(url: page.displayURL ?? "", title: page.webView.title ?? "", in: space, page: page)
+        Store.normal.newTab(url: page.savedAddress, title: page.webView.title ?? "", in: space, page: page)
         close()
     }
 
