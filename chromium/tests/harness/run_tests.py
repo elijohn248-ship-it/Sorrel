@@ -2236,6 +2236,28 @@ def test_regress():
            "PASS" if passed(run) else "FAIL", check_lines(run) + grep(run, "library:"))
 
 
+def ci_animations(wanted=None):
+    """Windows' "Animation effects" setting on GitHub's CI machine, where it
+    is off: Chromium then reports Reduce Motion and the app rightly skips the
+    movement that motion, downloadfx and sidebarlayout look at. Sets it to
+    |wanted| (None: on) for this session only and returns what it was; None
+    when nothing was changed. Never touches anyone's own computer. Reduce
+    Motion itself is still tested: those checks ask for it by themselves."""
+    if A.platform != "windows" or os.environ.get("GITHUB_ACTIONS") != "true":
+        return None
+    import ctypes
+    from ctypes import wintypes as w
+    call = ctypes.WinDLL("user32", use_last_error=True).SystemParametersInfoW
+    call.argtypes, call.restype = (w.UINT, w.UINT, ctypes.c_void_p, w.UINT), w.BOOL
+    get, put, tell = 0x1042, 0x1043, 0x0002  # client area animation; SPIF_SENDCHANGE, not saved
+    before, after = w.BOOL(), w.BOOL()
+    ok = call(get, 0, ctypes.byref(before), 0)
+    ok = ok and call(put, 0, ctypes.c_void_p(1 if wanted is None else int(wanted)), tell)
+    ok = ok and call(get, 0, ctypes.byref(after), 0)
+    print(f"windows animations: were {bool(before.value)}, now {bool(after.value)}, ok={bool(ok)}", flush=True)
+    return bool(before.value) if ok else None
+
+
 def main():
     global A, WORK
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -2261,7 +2283,9 @@ def main():
     server = start_server(WORK)
     only = set(filter(None, A.only.split(",")))
     want = lambda n: not only or n in only  # noqa: E731
+    animations = None
     try:
+        animations = ci_animations()
         shell_run = test_shell() if want("shell") else None
         if want("restore") and shell_run:
             test_restore(shell_run)
@@ -2359,6 +2383,8 @@ def main():
             test_regress()
     finally:
         server.terminate()
+        if animations is not None:
+            ci_animations(animations)
     with open(os.path.join(A.out, "results.json"), "w") as f:
         json.dump(RESULTS, f, indent=1)
     with open(os.path.join(A.out, "summary.md"), "w", encoding="utf-8") as f:
