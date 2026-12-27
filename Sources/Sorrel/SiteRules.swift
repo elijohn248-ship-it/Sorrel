@@ -28,7 +28,7 @@ enum SiteRules {
     }
 
     static func applies(_ kind: Kind, to page: Page) -> Bool {
-        applies(kind, to: page.webView.url?.host, privateStore: privateStore(of: page.webView, isPrivate: page.isPrivate))
+        applies(kind, to: page.webView.committedURL?.host, privateStore: privateStore(of: page.webView, isPrivate: page.isPrivate))
     }
 
     static func privateStore(of webView: WKWebView, isPrivate: Bool) -> WKWebsiteDataStore? {

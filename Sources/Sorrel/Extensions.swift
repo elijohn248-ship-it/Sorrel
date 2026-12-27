@@ -88,8 +88,10 @@ extension ExtensionTab: WKWebExtensionTab {
         return Store.normal.isPinned(item) || Store.normal.isFavorite(item)
     }
 
-    func url(for context: WKWebExtensionContext) -> URL? {
-        item?.page?.webView.url ?? item?.url.flatMap { URL(string: $0) }
+    func url(for context: WKWebExtensionContext) -> URL? { pageURL }
+    /// The page on screen: password managers fill by this address.
+    var pageURL: URL? {
+        item?.page?.webView.committedURL ?? item?.url.flatMap { URL(string: $0) }
     }
 
     func isLoadingComplete(for context: WKWebExtensionContext) -> Bool {

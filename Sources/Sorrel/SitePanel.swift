@@ -22,7 +22,7 @@ struct SiteInfo: Equatable {
 
     /// Nil for pages without a website behind them (Aureo's own pages, blank tabs, files).
     static func of(_ page: Page) -> SiteInfo? {
-        guard let url = page.webView.url, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+        guard let url = page.webView.committedURL, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
               let host = url.host?.lowercased(), !host.isEmpty else { return nil }
         let blocked = page.blockedPopups.reversed().map { entry -> String in
             guard let u = entry.request.url else { return "a page" }

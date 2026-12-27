@@ -78,6 +78,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         address.delegate = self
         address.usesSingleLineMode = true
         address.cell?.isScrollable = true
+        address.cell?.lineBreakMode = .byTruncatingHead      // like the address box: the real domain stays visible
         address.cell?.sendsActionOnEndEditing = false
         address.target = self
         address.action = #selector(addressEntered)
@@ -155,7 +156,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSTextFi
 
         window.title = page.webView.title?.nonEmpty ?? "Aureo"
         if address.currentEditor() == nil {
-            address.stringValue = Site.display(page.webView.url?.host) ?? ""
+            address.stringValue = Site.display(page.displayURL.flatMap { URL(string: $0)?.host }) ?? ""
         }
         let state = SiteButtonState.of(page)
         switch state {
@@ -191,7 +192,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSTextFi
     }
 
     func focusAddress() {
-        address.stringValue = page.webView.url?.absoluteString ?? ""
+        address.stringValue = page.displayURL ?? ""
         window?.makeFirstResponder(address)
         address.currentEditor()?.selectAll(nil)
     }

@@ -758,7 +758,7 @@ final class Store {
         if let played = item.page?.lastPlayed, Date().timeIntervalSince(played) < 60 { return false }
         if wv.isLoading || wv.cameraCaptureState != .none || wv.microphoneCaptureState != .none { return false }
         if wv.responds(to: Selector(("_isPlayingAudio"))), (wv.value(forKey: "_isPlayingAudio") as? Bool) == true { return false }
-        if let u = wv.url, !(u.scheme ?? "").hasPrefix("http") { return false }
+        if let u = wv.committedURL, !(u.scheme ?? "").hasPrefix("http") { return false }
         return true
     }
 

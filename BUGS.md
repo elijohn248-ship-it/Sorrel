@@ -3,6 +3,15 @@
 ## Open
 From the branches merged into `cx-baseline` (2026-11-30); full entries and every fixed entry since 50bfb7b: `docs/agent-reference/archive/branches-2026-11-30/BUGS.md`.
 
+- **Security, Mac: a page could make the address box name another site (fixed 2026-12-27 on `claude/sweet-almeida-7e7f06`, owner check pending).** Expected (S6): the box names the page on screen. Actual: a page repeating `location='https://other.site/?utm_source='+Math.random()` every 60 ms held the box on that site over its own content whenever the site answered more slowly than that.
+  - The site panel, the address given to extensions (password managers), the saved tab address, and the download and "open another app" questions named it too. Also without Aureo's restarts (flickering), and in a Peek made into a tab.
+  - A second way in: a pop-up sent to a real site and back to `about:blank`, then filled in by its opener, kept the real site's name.
+  - Cause: `webView.url` is the address being asked for; a committed `about:blank` was ignored. Fix: `PageAddress.swift` (committed address; only the person's own load is named early).
+  - Now on the committed address: address box, mini window, saved tab address, site panel, per-site rules (blocking, JavaScript, pop-ups), extensions' tab address, camera/microphone grants and question, location question, opening other apps, downloads (question, grant, quarantine origin), the not-secure warning's Continue, history, site icons, zoom, Peek's same-site rule, Copy Link, Forget This Site, open in another browser, YouTube script, tab sleep.
+  - Long hosts were already cut at the front in the address box and site panel; the mini window's address now is too.
+  - Tests: `tools/address-spoof-test.py` (47 checks; 19 fail on the old code). Not run: the camera/microphone question (it would raise macOS's own prompt), a real password manager.
+  - Editions: Mac fixed; iOS fixed 2026-12-26 (`a0302b4`); Chromium takes the address only at commit (read, not run: PARITY).
+
 - **Linux test updater: wrong or missing answers (audit, fixed 2026-12-26 on `cx-updater-audit`, owner check pending: one real install with the password prompt).** Expected: each check and install says what happened. Actual and fix:
   - Settings ▸ Updates never showed the result of a check or install; only the sidebar was told. `MainWindow::RefreshUpdate` now refreshes both.
   - Settings showed the offered version as the one you have. The title is now the running copy; the message names the offer.

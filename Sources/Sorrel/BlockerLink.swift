@@ -187,10 +187,10 @@ final class BlockerLink {
     /// have no extension, and forget the choice when they close.
     func setBlocking(off: Bool, on page: Page, done: ((Bool) -> Void)? = nil) {
         let web = page.webView
-        guard let host = web.url?.host else { done?(false); return }
+        guard let host = web.committedURL?.host else { done?(false); return }
         let reload = { [weak web] (ok: Bool) in
             if ok, let web {
-                Blocker.shared.willNavigate(toHost: web.url?.host, webView: web)
+                Blocker.shared.willNavigate(toHost: web.committedURL?.host, webView: web)
                 web.reload()
             }
             done?(ok)

@@ -27,6 +27,10 @@ Everything the branches added after the snapshot (Chromium wave 3: command bar, 
 
 Prefer Sonnet for bounded implementation and integration; escalate genuine architecture blockers to a stronger model. Do not spawn parallel agents by default. Use concise reports and batched tool output. Preserve required verification even when optimizing token use.
 
+## Mac WebKit page address
+
+`webView.url` names a load as soon as it is asked for, with the old page still on screen and running. Everything that names or judges the page reads `webView.committedURL` (`PageAddress.swift`: WebKit's `_committedURL`, or `Page.settledURL` without it). Only a load the person started may be named while it loads: start those with `Page.load`; restart one from the navigation policy with `Page.restart`, never `webView.load`. The sign-in prompt alone keeps `webView.url`, on purpose. Test: `python3 -I tools/address-spoof-test.py` (also with `SORREL_NOCOMMITTEDURL=1`).
+
 ## Mac WebKit downloads
 
 The navigation delegate supplies the tab for the download approval sheet. On a download targeted at a temporary tab, WebKit can report its detached opener on `WKDownload.webView`. The approval rules still use WebKit’s gesture flag and the existing site grant. Hidden tabs and additional requests while a sheet is open cannot ask. Allow supplies a destination to the same download. WebKit’s subsequent failure callback leaves Aureo’s block or denial message in place when Aureo declined to supply a destination.
