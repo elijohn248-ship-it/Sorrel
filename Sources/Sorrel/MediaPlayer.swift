@@ -98,16 +98,20 @@ enum TabMedia {
     }
 }
 
-/// A small player above the space icons. Its sources are its own window's kind of tabs: the normal tabs, or in a
-/// private window that window's. Nothing is saved.
+/// A small player above the space icons, for the media of the space on screen: that space's tabs and the favorites,
+/// which are in every space. Media elsewhere plays on without it. A private window's player sees only that window's
+/// tabs. Nothing is saved.
 final class SidebarMediaPlayer: NSView {
     private var store: Store { (window?.windowController as? MainWindowController)?.store ?? .normal }
+    /// Every loaded tab, whatever its space: polled for all of them, since playing media also keeps a tab awake.
     private var sources: [Item] {
         let home = store.isPrivate ? store : Store.normal
         return home.allTabs.map(\.item).filter { $0.page != nil && $0.page?.isPrivate == home.isPrivate }
     }
     var isSuppressed = false { didSet { render() } }
     private(set) weak var source: Item?
+    /// The tab each space's player last showed, so coming back to a space finds the same one.
+    private var lastSource: [UUID: UUID] = [:]
     private var states: [UUID: WKMediaPlaybackState] = [:]
     private var previouslyPlaying: Set<UUID> = []
     private var audible: Set<UUID> = []
@@ -193,6 +197,7 @@ final class SidebarMediaPlayer: NSView {
         for name in [Notification.Name.sorrelStructure, .sorrelItem] {
             NotificationCenter.default.addObserver(self, selector: #selector(tabsChanged), name: name, object: nil)
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(spaceChanged), name: .sorrelSpace, object: nil)
     }
     required init?(coder: NSCoder) { fatalError() }
     deinit { timer?.invalidate(); NotificationCenter.default.removeObserver(self) }
@@ -207,6 +212,8 @@ final class SidebarMediaPlayer: NSView {
         if let source { store.select(source) }
     }
     @objc private func tabsChanged() { refresh() }
+    /// The states are already known, so the player changes with the space instead of at the next poll.
+    @objc private func spaceChanged() { chooseSource() }
 
     /// One native state request per loaded tab per second; a stalled request cannot accumulate more polls.
     func refresh() {
@@ -246,19 +253,25 @@ final class SidebarMediaPlayer: NSView {
     }
 
     private var candidates: [Item] {
-        sources.filter {
+        let store = self.store
+        let space = store.currentSpace
+        return sources.filter {
             previouslyPlaying.contains($0.id)
+                && (store.isFavorite($0) || store.space(containing: $0) === space)
                 && states[$0.id] != WKMediaPlaybackState.none && states[$0.id] != nil
         }
     }
 
     private func chooseSource(newlyPlaying: Set<UUID> = []) {
         let tabs = candidates
-        // Follow new playback automatically; retain the source through pauses and space switches.
+        let spaceID = store.currentSpace.id
+        let last = lastSource[spaceID]
+        // Follow new playback in this space automatically; retain its source through pauses and space switches.
         let started = tabs.first { $0 === store.selected && newlyPlaying.contains($0.id) }
             ?? tabs.first { newlyPlaying.contains($0.id) }
-        let next = started ?? tabs.first { $0 === source && states[$0.id] == .playing }
-            ?? tabs.first { states[$0.id] == .playing } ?? tabs.first { $0 === source } ?? tabs.first
+        let next = started ?? tabs.first { $0.id == last && states[$0.id] == .playing }
+            ?? tabs.first { states[$0.id] == .playing } ?? tabs.first { $0.id == last } ?? tabs.first
+        lastSource[spaceID] = next?.id
         if source !== next {
             source = next
             mediaTitle = nil
@@ -444,6 +457,45 @@ extension SidebarMediaPlayer {
                 log("fixture play expected=true result=\(result)")
             }
         }
+        // SORREL_MEDIATEST=spaces: the card belongs to the space on screen; media in another space plays on without it.
+        if ProcessInfo.processInfo.environment["SORREL_MEDIATEST"] == "spaces" {
+            let home = store.currentSpace
+            after(2) { play(page) }
+            after(4) {
+                log("before space switch expected=shown=true playing=true: \(self.debugState)")
+                let other = store.addSpace(name: "Other Space")
+                let second = store.newTab(url: "about:blank", title: "Second Media Fixture")
+                log("other space expected=shown=false sources=0: \(self.debugState)")
+                let secondPage = Engine.shared.ensurePage(for: second)
+                secondPage.webView.loadHTMLString(html, baseURL: nil)
+                after(2) {
+                    log("other space later expected=shown=false sources=0: \(self.debugState)")
+                    log("its media plays on expected=true sleep=false: \(page.mediaIsPlaying) sleep=\(store.canSleep(first))")
+                    store.switchSpace(to: home)
+                    log("back expected=first=true shown=true: first=\(self.source === first) \(self.debugState)")
+                    store.toggleFavorite(first)
+                    store.switchSpace(to: other)
+                    log("favorite expected=first=true shown=true: first=\(self.source === first) \(self.debugState)")
+                    store.switchSpace(to: home)
+                    store.toggleFavorite(first)
+                    store.switchSpace(to: other)
+                    log("unfavorited expected=home=true shown=false: home=\(store.space(containing: first) === home) \(self.debugState)")
+                    play(secondPage)
+                }
+                after(4.5) {
+                    log("second space expected=second=true sources=1: second=\(self.source === second) \(self.debugState)")
+                    store.switchSpace(to: home)
+                    log("first space expected=first=true sources=1: first=\(self.source === first) \(self.debugState)")
+                    store.moveToSpace(second, home)
+                }
+                after(6.5) {
+                    log("moved in expected=first=true sources=2: first=\(self.source === first) \(self.debugState)")
+                    store.moveToSpace(first, other)
+                }
+                after(8.5) { log("moved out expected=second=true sources=1: second=\(self.source === second) \(self.debugState)") }
+            }
+            return
+        }
         after(2) { play(page) }
         after(4) {
             checkSilent("early")
@@ -464,7 +516,6 @@ extension SidebarMediaPlayer {
         after(10) {
             log("muted expected=true playing=true sleep=false: \(self.debugState) sleep=\(store.canSleep(first))")
             self.toggleMute()
-            _ = store.addSpace(name: "Other Space")
             _ = store.newTab(url: "about:blank")
         }
         after(12) {

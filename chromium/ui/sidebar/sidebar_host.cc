@@ -227,6 +227,7 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
       new_tab_mode_ = false;
       break;
     case uc::Kind::kAskAnswer:
+    case uc::Kind::kAskSignIn:
       actions_->AskAnswer(m);
       break;
     case uc::Kind::kSiteBlockSet:
@@ -248,6 +249,9 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kMediaSeek:
     case uc::Kind::kMediaSelect:
       actions_->MediaAction(m);
+      break;
+    case uc::Kind::kMotionFrame:
+      actions_->MotionFrame(static_cast<int>(m.index), m.value);
       break;
     case uc::Kind::kTabCopyUrl:
       actions_->CopyCurrentUrl();
@@ -289,6 +293,7 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kSettingsBool:
     case uc::Kind::kSettingsNumber:
     case uc::Kind::kSettingsSearch:
+    case uc::Kind::kSettingsFallback:
     case uc::Kind::kSettingsUnblock:
     case uc::Kind::kSettingsClose:
     case uc::Kind::kSettingsClear:
@@ -302,6 +307,7 @@ void SidebarHost::OnUiMessage(const uc::Message& m) {
     case uc::Kind::kSettingsHistory:
     case uc::Kind::kSettingsEmptyCache:
     case uc::Kind::kSettingsDefaultBrowser:
+    case uc::Kind::kSettingsDrm:
     case uc::Kind::kWebsiteDataList:
     case uc::Kind::kWebsiteDataRemove:
     case uc::Kind::kShortcutSet:

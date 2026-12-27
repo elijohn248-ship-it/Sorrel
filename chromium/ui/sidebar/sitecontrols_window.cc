@@ -9,6 +9,7 @@
 
 #include "app/clear_data.h"
 #include "app/site_controls.h"
+#include "core/codec.h"
 #include "core/clear_data.h"
 #include "core/site_controls.h"
 #include "engine/extensions/ubol_page.h"
@@ -57,6 +58,120 @@ void MainWindow::ShowClearData() {
   }
 }
 
+// The Mac's commands that act on the active page or on the app: print, the
+// settings folder, Empty Cache, ad blocking for this site, Check for Updates,
+// Show Main Window. False when the command cannot run here.
+bool MainWindow::RunBrowserCommand(const std::string& id) {
+  if (destroyed_ || closing_window_) return false;
+  if (id == "window.show") {
+    ctx_.host->ShowMainWindow();
+    return true;
+  }
+  if (id == "tab.print") {
+    // The selected page (or focused split pane); never one of Aureo's own
+    // pages and never a preview.
+    engine::Page* page = peek_open() ? nullptr : FindPage();
+    const std::string& url = page ? page->committed_url() : std::string();
+    if (!page || url.empty() || url.rfind("aureo:", 0) == 0) return false;
+    return page->Print();
+  }
+  if (id == "tab.openInFallback") {
+    // The Backup browser (Settings ▸ General) gets the page's address as its
+    // one argument; never from a private window (its pages stay in Aureo).
+    if (ctx_.is_private || peek_open()) return false;
+    engine::Page* page = FindPage();
+    const std::string url = page ? page->committed_url() : std::string();
+    if (!IsWebAddress(url)) return false;
+    const std::string name = ctx_.settings->fallbackBrowser;
+    last_action_ = "fallback";
+    switch (platform::OpenInBrowser(name, url)) {
+      case platform::BrowserLaunch::kLaunched:
+        return true;
+      case platform::BrowserLaunch::kNotInstalled:
+        Toast(name + " isn\u2019t installed");
+        return false;
+      case platform::BrowserLaunch::kFailed:
+        Toast("Aureo can't open " + name + ".");
+        return false;
+    }
+    return false;
+  }
+  if (id == "config.open") {
+    if (ctx_.is_private) return false;
+    last_action_ = "folder";
+    if (platform::IsTestRun()) {
+      platform::Log("config: would show the settings folder");
+      return true;
+    }
+    // The file manager action opens the folder of the path it is given.
+    if (!platform::ShowInFileManager(core::JoinPath(platform::ProfileDir(), "settings.json"))) {
+      Toast("Aureo can't open the settings folder.");
+      return false;
+    }
+    return true;
+  }
+  if (id == "cache.empty") {
+    if (ctx_.is_private) return false;
+    SettingsEmptyCache([this] {
+      if (!destroyed_) Toast("Cache emptied");
+    });
+    return true;
+  }
+  if (id == "updates.check") {
+    // The Linux test updater (Windows has none: the command is not listed).
+#if defined(__linux__)
+    if (ctx_.is_private) return false;
+    CheckForUpdates();
+    if (settings_ && !destroyed_) {
+      ClosePeek();
+      if (find_open()) find_->Close(false);
+      settings_->Show("updates");
+    }
+    return true;
+#else
+    return false;
+#endif
+  }
+  if (id == "blocking.toggleSite") {
+    // The site shield's change (siteblock.set) for the selected page's site.
+    std::optional<std::string> sel = selected_id();
+    std::optional<std::string> url = sel ? UrlOf(*sel) : std::nullopt;
+    if (!url || !IsWebAddress(*url)) {
+      Toast("Open a website first");
+      return false;
+    }
+    const bool was_off = app::site_controls::IsOff(*url, ctx_.is_private);
+    std::string site;
+    if (!SetSiteBlocking(*sel, *url, !was_off, &site)) return false;
+    Toast(std::string("Ad blocking is ") + (was_off ? "on" : "off") + " for " + site);
+    return true;
+  }
+  return false;
+}
+
+// As the Mac: the page loads again under the new rule, once the blocker that
+// runs in its profile follows (uBlock Origin Lite takes a moment).
+bool MainWindow::SetSiteBlocking(const std::string& tab_id, const std::string& url, bool off,
+                                 std::string* site) {
+  const bool ubol_here = !ctx_.is_private && ProfileForTab(tab_id) == engine::Profile::Normal();
+  CefRefPtr<MainWindow> self(this);
+  auto reload = [self, tab_id] {
+    if (self->destroyed_ || self->closing_window_) return;
+    if (engine::Page* page = self->PageFor(tab_id)) page->Reload();
+  };
+  const bool changed = app::site_controls::SetOff(
+      url, off, ctx_.is_private, site, [self, reload, ubol_here](bool ok) {
+        if (self->destroyed_ || self->closing_window_) return;
+        if (!ok) self->Toast("Blocking couldn\u2019t be changed. Try again.");
+        else if (ubol_here) reload();
+        self->PushSiteControls();
+      });
+  if (!changed) return false;
+  if (!ubol_here) reload();
+  PushSiteControls();
+  return true;
+}
+
 void MainWindow::SiteControl(const core::ui_channel::Message& m) {
   namespace uc = core::ui_channel;
   if (destroyed_ || closing_window_ || !sidebar_) {
@@ -75,10 +190,7 @@ void MainWindow::SiteControl(const core::ui_channel::Message& m) {
         return;
       }
       std::string site;
-      if (app::site_controls::SetOff(*url, !m.enabled, ctx_.is_private, &site)) {
-        Reload();  // as the Mac: the page loads again under the new rule
-        PushSiteControls();
-      }
+      SetSiteBlocking(*sel, *url, !m.enabled, &site);
       return;
     }
     case uc::Kind::kUbolOpen: {

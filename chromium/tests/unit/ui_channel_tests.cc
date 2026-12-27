@@ -110,6 +110,12 @@ int main() {
   Check("split.drag without a delta", "refused", Verdict("split.drag", "{\"phase\":\"move\"}"));
   Check("split.drag with an id", "refused", Verdict("split.drag", "{\"phase\":\"move\",\"delta\":1,\"id\":" + id + "}"));
   Check("split.drag with a path", "refused", Verdict("split.drag", "{\"phase\":\"move\",\"delta\":1,\"path\":\"/etc/passwd\"}"));
+  Check("motion.frame", "accepted", Verdict("motion.frame", "{\"run\":3,\"at\":16.7}"));
+  Check("motion.frame without a run", "refused", Verdict("motion.frame", "{\"at\":16.7}"));
+  Check("motion.frame with a negative run", "refused", Verdict("motion.frame", "{\"run\":-1,\"at\":16.7}"));
+  Check("motion.frame with a fraction of a run", "refused", Verdict("motion.frame", "{\"run\":1.5,\"at\":16.7}"));
+  Check("motion.frame time as text", "refused", Verdict("motion.frame", "{\"run\":3,\"at\":\"16\"}"));
+  Check("motion.frame with an id", "refused", Verdict("motion.frame", "{\"run\":3,\"at\":16.7,\"id\":" + id + "}"));
   Check("split.drag with a phase that is script", "refused", Verdict("split.drag", "{\"phase\":\"alert(1)\",\"delta\":1}"));
   for (const char* action : {"split.open", "split.separate"}) {
     const std::string full = std::string("{\"action\":\"") + action + "\",\"id\":" + id +
@@ -247,7 +253,7 @@ int main() {
     Check("downloads state JSON", "yes",
           ok && j["running"] == 1 && j["rows"].size() == 1 ? "yes" : "no");
   }
-  Check("names listed", "82", std::to_string(uc::Names().size()));
+  Check("names listed", "86", std::to_string(uc::Names().size()));
   {
     uc::ParseResult r =
         Parse("tab.select", "{\"id\":\"0f8fad5b-d9cb-469f-a165-70867728950e\"}");
@@ -296,6 +302,14 @@ int main() {
     Json a={{"action","space.select"},{"id","x"},{"target",""},{"index",0},
             {"text",""},{"extra",""},{"value",0}};
     Check("sidebar typed action","accepted",Verdict("sidebar.action",a.dump()));
+    {
+      auto motion = a;
+      motion["action"] = "motion.reduced";
+      motion["value"] = 1;
+      Check("sidebar motion.reduced 1", "accepted", Verdict("sidebar.action", motion.dump()));
+      motion["value"] = 2;
+      Check("sidebar motion.reduced 2", "refused", Verdict("sidebar.action", motion.dump()));
+    }
     a["action"]="script.execute";
     Check("sidebar unknown action","refused",Verdict("sidebar.action",a.dump()));
     a["action"]="space.select";a["index"]=-1;
@@ -334,6 +348,25 @@ int main() {
           Verdict("ask.answer", "{\"id\":" + id + ",\"allow\":true,\"silence\":false,\"text\":\"a\\nb\"}"));
     Check("ask.answer text too long", "refused",
           Verdict("ask.answer", "{\"id\":" + id + ",\"allow\":true,\"silence\":false,\"text\":\"" + std::string(5000, 'a') + "\"}"));
+  }
+  // A website's sign-in: an id Aureo made, a name and a password.
+  {
+    const std::string ok = "{\"id\":" + id + ",\"text\":\"wren\",\"password\":\"p w\"}";
+    uc::ParseResult r = Parse("ask.signin", ok);
+    Check("ask.signin fields", "wren|p w|0F8FAD5B-D9CB-469F-A165-70867728950E",
+          r.message ? r.message->text + "|" + r.message->extra + "|" + r.message->id : "refused");
+    Check("ask.signin without a password", "refused",
+          Verdict("ask.signin", "{\"id\":" + id + ",\"text\":\"wren\"}"));
+    Check("ask.signin id not a UUID", "refused",
+          Verdict("ask.signin", "{\"id\":\"x\",\"text\":\"wren\",\"password\":\"p\"}"));
+    Check("ask.signin with a site", "refused",
+          Verdict("ask.signin", "{\"id\":" + id + ",\"text\":\"wren\",\"password\":\"p\",\"site\":\"evil.example\"}"));
+    uc::ParseResult bad = Parse("ask.signin", "{\"id\":" + id + ",\"text\":\"wren\",\"password\":\"se\\ncret\"}");
+    Check("ask.signin refusal never repeats the password", "refused|clean",
+          std::string(bad.message ? "accepted" : "refused") + "|" +
+              (bad.error.find("cret") == std::string::npos ? "clean" : "leaked"));
+    Check("ask.signin password too long", "refused",
+          Verdict("ask.signin", "{\"id\":" + id + ",\"text\":\"wren\",\"password\":\"" + std::string(300, 'a') + "\"}"));
   }
   // Site controls: per-site blocking toggle, Clear Browsing Data, Forget This Site.
   {
@@ -493,14 +526,9 @@ int main() {
     ps.mode = "popup";
     ok = birch::core::ParseJson(uc::PeekStateJson(ps), &parsed);
     Check("a sign-in pop-up's strip has its own mode", "popup", ok ? parsed["mode"].get<std::string>() : "x");
-    ps.window_controls = true;
-    ok = birch::core::ParseJson(uc::PeekStateJson(ps), &parsed);
-    Check("caption buttons belong to a private window's strip only", "no",
-          ok && parsed["windowControls"] == true ? "yes" : "no");
     ps.mode = "private";
     ok = birch::core::ParseJson(uc::PeekStateJson(ps), &parsed);
-    Check("a private window's strip has its own mode", "private|yes",
-          ok ? parsed["mode"].get<std::string>() + "|" + (parsed["windowControls"] == true ? "yes" : "no") : "x");
+    Check("a private window has no strip of its own", "peek", ok ? parsed["mode"].get<std::string>() : "x");
   }
   {
     // Site icons: only valid hosts and real PNG bytes reach the sidebar.
@@ -663,6 +691,12 @@ int main() {
     }
     Check("settings.search too long", "refused",
           accepted("settings.search", Json({{"name", "X"}, {"template", "https://a.example/?q=%s&" + std::string(600, 'a')}}).dump()));
+    Check("settings.fallback", "accepted", accepted("settings.fallback", "{\"name\":\"Firefox\"}"));
+    for (const char* bad : {"", "   ", "../firefox", "C:\\x", "a/b", "fire\nfox", "a|b", "a:b"}) {
+      Check(std::string("settings.fallback refuses ") + bad, "refused", accepted("settings.fallback", Json({{"name", bad}}).dump()));
+    }
+    Check("settings.fallback long name", "refused", accepted("settings.fallback", Json({{"name", std::string(49, 'n')}}).dump()));
+    Check("settings.fallback extra field", "refused", accepted("settings.fallback", "{\"name\":\"Firefox\",\"path\":\"/bin/sh\"}"));
     Check("settings.search empty name", "refused", accepted("settings.search", "{\"name\":\"\",\"template\":\"" + good + "\"}"));
     Check("settings.search blank name", "refused", accepted("settings.search", "{\"name\":\"   \",\"template\":\"" + good + "\"}"));
     Check("settings.search long name", "refused", accepted("settings.search", Json({{"name", std::string(49, 'n')}, {"template", good}}).dump()));
@@ -681,6 +715,10 @@ int main() {
       Check(std::string("settings.section ") + sec, "accepted", accepted("settings.section", std::string("{\"section\":\"") + sec + "\"}"));
     }
     Check("settings.section unknown", "refused", accepted("settings.section", "{\"section\":\"downloads\"}"));
+    Check("settings.drm on", "accepted", accepted("settings.drm", "{\"enabled\":true}"));
+    Check("settings.drm off", "accepted", accepted("settings.drm", "{\"enabled\":false}"));
+    Check("settings.drm wrong type", "refused", accepted("settings.drm", "{\"enabled\":\"yes\"}"));
+    Check("settings.drm extra key", "refused", accepted("settings.drm", "{\"enabled\":true,\"path\":\"/opt\"}"));
     Check("settings.section the Mac's id for Memory & Storage", "refused", accepted("settings.section", "{\"section\":\"memory-storage\"}"));
     // Websites ▸ Page Display (spec 3.0.0) and Link Previews.
     Check("settings.number default zoom", "accepted", accepted("settings.number", "{\"setting\":\"defaultPageZoom\",\"value\":1.25}"));
@@ -705,7 +743,10 @@ int main() {
       const std::string n = name;
       Check(n + " a site", "accepted", accepted(name, "{\"list\":\"peekExcludedSites\",\"site\":\"example.org\"}"));
       Check(n + " a bare name", "accepted", accepted(name, "{\"list\":\"peekExcludedSites\",\"site\":\"google\"}"));
-      Check(n + " another list", "refused", accepted(name, "{\"list\":\"blockingDisabledSites\",\"site\":\"example.org\"}"));
+      for (const char* list : {"blockingDisabledSites", "scriptsBlockedSites"}) {
+        Check(n + " " + list, "accepted", accepted(name, std::string("{\"list\":\"") + list + "\",\"site\":\"example.org\"}"));
+      }
+      Check(n + " another list", "refused", accepted(name, "{\"list\":\"searchEngineURL\",\"site\":\"example.org\"}"));
       Check(n + " a list that does not exist", "refused", accepted(name, "{\"list\":\"../x\",\"site\":\"example.org\"}"));
       Check(n + " an address", "refused", accepted(name, "{\"list\":\"peekExcludedSites\",\"site\":\"https://example.org/\"}"));
       Check(n + " a path", "refused", accepted(name, "{\"list\":\"peekExcludedSites\",\"site\":\"/etc/passwd\"}"));
@@ -803,7 +844,7 @@ int main() {
       Check("list add twice keeps one", "yes", se::ListAdd(&l, "peekExcludedSites", "example.org") && l.peekExcludedSites.size() == n + 1 ? "yes" : "no");
       Check("list remove", "yes", se::ListRemove(&l, "peekExcludedSites", "google") && l.peekExcludedSites.size() == n ? "yes" : "no");
       Check("list remove a site not there", "no", se::ListRemove(&l, "peekExcludedSites", "google") ? "yes" : "no");
-      Check("list add to another list", "no", se::ListAdd(&l, "blockingDisabledSites", "a.org") ? "yes" : "no");
+      Check("list add to another list", "no", se::ListAdd(&l, "blockingSitesSync", "a.org") ? "yes" : "no");
       Check("list add an address", "no", se::ListAdd(&l, "peekExcludedSites", "https://a.org/") ? "yes" : "no");
     }
     Check("site valid", "yes", se::ValidSite("sub.example-site.co.uk") ? "yes" : "no");
@@ -843,7 +884,7 @@ int main() {
     Check("shortcut Ctrl+Tab for the cycle command", "ok", verdict("tab.cycleNext", "ctrl+tab"));
     Check("shortcut a chord", "bad", verdict("tab.new", "ctrl+k ctrl+t"));
     Check("shortcut unknown key", "bad", verdict("tab.new", "ctrl+f13"));
-    Check("shortcut the plus key", "bad", verdict("tab.new", "ctrl++"));
+    Check("shortcut the plus key", "inuse:view.zoomIn", verdict("tab.new", "ctrl++"));
     Check("shortcut unknown command", "unknown", verdict("tab.explode", "ctrl+j"));
     // Editing keybindings.json: set, reset, customized, strokes.
     const std::string set = keys.SetShortcut(std::string("ctrl+shift+j"), "tab.new", birch::core::Keybindings::kEmptyUserFile);

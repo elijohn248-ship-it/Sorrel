@@ -2,9 +2,19 @@
 
 Snapshot from supplied documentation (latest recorded publication 2026-11-26). Verify live git ancestry, current worktrees, CI and branch permissions before implementation. No merge or release authorization is implied.
 
+## Chromium: UI audit fixes (2026-12-26, `cx-ui-findings`)
+
+- Local branch `worktree-cx-ui-findings`, not pushed or merged: the 25 UI findings in BUGS.md. Owner to decide: the darker accent under white text, and the tighter top row under 227 px (`spec/visual/allowed-differences.md`). `main` (9871f36) is merged in. Tested on Linux, stock CEF, private display. Not built on Windows, not run on the see-through CEF.
+
+## Chromium: page tools, Ad Blocking, private window
+
+- **`cx-missing-features` (2026-12-26):** F11, F12 / Ctrl+Shift+I, New Folder and Edit Space Theme by command, link address on hover, Translate Page (opens Google Translate only when chosen; owner approved 2026-12-26; not in private windows), spell check with a shipped dictionary (owner approved), smartcard message, Settings ▸ Ad Blocking, the full private window. Passwords and form filling are a design only: `docs/chromium-passwords-design.md`, waiting for the owner's decisions. Tests: `run_tests.py --only pagetools,clientcert` and the updated groups. Windows not built. Owner check pending.
+
 ## Mac WebKit
 
-- **Committed address only (2026-12-27, branch `address-commit` from `main` 6135c86, worktree `~/sorrel-address-commit`, local, not pushed or merged):** a pending address no longer names the page on screen (BUGS.md, spec S6). Mac: `tools/address-test.py` and the security, pop-up, private, find, window, memory and Peek hooks run. Chromium: test written, not built or run. Owner check pending.
+- **Address spoof leftovers (2026-12-27, branch `address-commit`, worktree `~/sorrel-address-commit`, merged with `main` 8749c14, not pushed):** `main`'s address fix kept; three small gaps closed, a second test and the S6 case added (BUGS.md). Chromium test written, not built or run. Owner check pending.
+- **Address box spoof fixed (2026-12-27, branch `claude/sweet-almeida-7e7f06` from `origin/main` 1e15b6e, local, not pushed or merged):** the committed address is the only source for the address box and per-site decisions (BUGS.md). The same branch closes two ways past the not-secure warning. Mac suites run; Chromium not run. Owner check pending.
+- **Media card keeps to its space (2026-12-27, branch `media-space` from `main` 6135c86, worktree `~/sorrel-media-space`, local, not pushed or merged):** BUGS.md. Media tests run; Chromium owed (PARITY.md). Owner check pending.
 
 - **Renamed to Aureo (2026-12-24, branch `aureo-name` from `main` e14cc0c, worktree `~/sorrel-aureo-name`, local, not pushed or merged):** everything a person sees in the Mac and Chromium editions, live docs and comments; identities kept (archive CLAUDE.md ▸ Name). Spec 5.0.0. Mac build, launch identity and window tests, spec dump and old-address check run; Chromium app not built (needs Linux/Windows CI). `spec/visual/` not regenerated. Entries below keep the name of their time. Owner check pending.
 
@@ -36,11 +46,33 @@ Snapshot from supplied documentation (latest recorded publication 2026-11-26). V
 - Download feedback parity (2026-12-06, `cx-download-extras` from `main` 97bd834, local, not pushed): the Mac's download flight, capsule and hover preview on Chromium. A started download's icon flies from where the pointer was (CEF gives the app no page mouse-down, so the pointer at download start, else the page centre; the Mac keeps the last mouse-down 4 s) to the Library button on the Mac's curve and timings (`DownloadFx`: 860 ms, 170 ms lift, cubic-bezier(.5,0,.2,1), landing catch at 800 ms), the app moving an 80 px see-through overlay while `ui/web/downloadfx/` animates the icon (scale, tilt, halo, fade); no comet trail. The ring, strip, capsule and preview leave a download out until it lands. Reduce Motion: no flight. The Library button gives under it and sends two rings (`downloads.land`). With the sidebar hidden a capsule card (the same page, role `capsule`, the space's gradient) sits at the page's bottom left with the strip rows. Resting 0.45 s on the Library button lists the 5 newest downloads, newest first, in the sidebar page (`downloads.recent`, app to UI only; a click cancels it); private downloads only reach private windows' lists. `downloads.show` opens the Downloads folder through the existing `ShowInFileManager` and is in `Supported()`. No new UI-to-app message (the owner approval line in the prompt was left blank, so none was used). Estimates to know: the Library button's landing point is a fixed offset from the sidebar overlay (checked within 3 px by the test). The flight/capsule pages are created on first use. New scenario `BIRCH_TEST=downloadfx` (23 checks, harness group `downloadfx`, screenshots `downloadfx-{flight,capsule,preview}-linux.png`).
 - Removed 2026-12-05 (all commits kept in `chromium`): worktrees `birch-baseline`, `birch-linux-frame`, the parity-audit worktree, `birch-site-permissions`. Its uncommitted camera/microphone site-request work is saved as WIP commit 61d9b53 on local branch `site-permissions` (unreviewed, based on 50bfb7b).
 
+## Chromium: ten audit fixes (2026-12-26, `cx-ten-fixes`)
+
+- From `origin/main` 6135c86, worktree `../birch-ten-fixes`; merge into `main`, push and clean-up asked for by the owner. Closing and unsaved changes, running downloads, page fullscreen, error pages, link and image menus, site sign-in, input methods, spec runner (BUGS.md). New harness groups `leave`, `pagefull`, `errorpage`, `pagemenu`, `signin`, `ime`.
+- Not run here: Windows. Owner check pending: a real site's fullscreen video, a real input method, a real sign-in.
+
+## Chromium: animations match the Mac's (2026-12-26, `cx-animation-parity`)
+
+- Thirteen motion differences the owner listed (BUGS.md). New channel message `motion.frame {run, at}` from the sidebar page (a frame count and a time, nothing else). `ui/web/sidebar/sitepanel.*` moved to the shared motion tokens, which had kept the `motion` group's lint failing. Merge into `main` and push asked for by the owner the same day.
+- Verified on Zorin with `main` @ ccb250b merged in, private Xvfb + Openbox: see the merge commit. The `motion` and `downloadfx` groups check each fix. Patched CEF: `motion`, `sidebarlayout`, `commandbar`, `downloadfx`, `peek`, `sidebar`.
+- Not run here: Windows. Owner check pending: how it feels at the real display's refresh rate, above all Ctrl+S on a heavy page (the page lays out at each step, as when dragging the sidebar's edge).
+
+## Chromium: nine audit fixes (2026-12-26, `cx-nine-fixes`)
+
+- From `origin/main` 6135c86, worktree `../birch-nine-fixes`; merge into `main` and push asked for by the owner the same day. Background tabs, row menu, download ring, notices, long file names, Ctrl+N in private windows, zoom keys, page dialogs by keyboard, Library test (BUGS.md). New harness group `everyday`. The audit's other ten items are on `cx-ten-fixes`, among them the spec tests' version check (`spec_runner.cc` still expects major 3, so it rejects every fixture; with the check opened in a scratch copy 844 pass and 20 fail, the same as before this branch).
+- Not run here: Windows. Owner check pending: the number pad and Return/Esc on the real desktop.
+
 ## Integration into `main` (2026-12-06, owner-requested)
 
 - Branch `integrate-2026-12-06` (worktree `../birch-integrate`) = `chromium` @ d52f3be (Copy Link, row menus, rename, Space menu, sidebar resize; contains `origin/main` 3abaf43, `cx-visual-match`, `visual-reference`) merged with `cx-settings-redesign` @ 83fd2e5. Four conflicts, all additive (UI-channel schema list, name count 66+2+5 = 73, icons, private context: display prefs applied before the ready callback). `main` fast-forwarded to it; not pushed.
 - Verified on Zorin, stock CEF, private Xvfb + Openbox: zero Birch warnings; unit spec 857, ui-channel 689, sidebar-store 87, commandbar 30, import 157; full `run_tests.py` 34/34 groups, 1,234 app checks, NetLog, NetLog control and sandbox all pass. Patched CEF and Windows not run.
 - Not merged: `site-permissions` (WIP 61d9b53, unreviewed, based on 50bfb7b; needs porting and owner approval as a security behaviour change), `origin/chromium-cef-proto` and `origin/chromium-qt-proto` (superseded prototypes).
+
+## Owner's daily Linux app from `main` (2026-12-06, owner-requested)
+
+- `chromium/tools/install_local_linux.sh` builds a clean `main` (outside the repo, `../birch-main-build`), runs the five unit suites, and only then installs for the current user: `~/.local/opt/birch` (previous build kept as `birch.old`), launcher `~/.local/bin/birch` (clears every `BIRCH_*` variable, so never a test run), `birch.desktop` + hicolor icon (web-link MIME types listed, default browser only if the owner picks it; `StartupWMClass=Birch` as measured). Normal profile `~/.local/share/birch`. No root, AppArmor or system change: it relies on Zorin's `apparmor_restrict_unprivileged_userns = 0` and stops if namespaces are restricted. Agents run it only when the owner asks (AGENTS.md: rebuilding the daily app).
+- First install: `main` @ 20bee1c. Unit spec 857, ui-channel 758, sidebar-store 87, commandbar 39, import 157; `run_tests.py` on the installed binary (private Xvfb + Openbox, scratch profiles) shell, private, perm, perm-location, tls, privacy, blocking, identity, settings, settings-relaunch, NetLog, NetLog control, sandbox: 14/14 groups pass. Not opened on the owner's desktop by the agent.
+- Open caveat for daily use: CEF pin 158.0.3 (Chromium 158.0.8127.18) is behind stable CEF 158.0.7 (8127.108, 2026-12-03); a local build gets security fixes only when the pin is raised (owner approval) and the script re-run.
 
 ## Chromium Settings redesign (2026-12-06, `cx-settings-redesign`)
 
@@ -86,6 +118,9 @@ Snapshot from supplied documentation (latest recorded publication 2026-11-26). V
 
 ## Remaining Chromium work
 Consult current `docs/chromium-agents.md` and verify actual branch contents for remaining command bar, bangs, keybindings, Control+Tab, Peek, split, Library/history/downloads, blocking/extensions, HTTPS-first, settings and production packaging/updating. Do not infer completion from a green early shell test.
+
+## cx-commands (2026-12-06, from main 69269a2)
+Chromium now runs and lists tab.print, window.show, config.open, cache.empty, blocking.toggleSite, extensions.manage, updates.check (Linux only) and data.clear/history.clear (private windows hide all but tab.print, window.show and blocking.toggleSite). Verified on Linux (xvfb+Openbox): commandbar 72/72, private 23/23, settings 93/93 + relaunch 20/20, sitecontrols 39/39 (+lab 8, ubol 10), blocking 7/7. **tab.openInFallback** added after the owner's chat approval (2026-12-06): Settings ▸ General ▸ Backup browser (new `settings.fallback {name}` channel message, name only), launcher in `platform/` (Linux: PATH then .desktop Name; Windows: App Paths registry, written but not compiled here), no shell, http/https only, URL a single argument, hidden in private windows, test runs start only a program inside the test profile. Linux: commandbar 78/78, private 24/24, channel 47/47. cache.empty toasts "Cache emptied" without the Mac's freed-bytes figure (no live storage measurement yet). Not re-run: Windows, other groups.
 
 ## Outstanding verification and limitations
 - Zorin actual installer/authentication, keyboard/mouse/hover/swipe/drag, animation, DPI/multi-monitor and signed-in behavior.

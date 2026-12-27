@@ -7,6 +7,7 @@
 // without a user gesture are blocked; another app is never launched (CEF's
 // default for external protocols is to refuse).
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <deque>
 #include <map>
@@ -26,14 +27,18 @@
 
 #include "core/json.h"
 #include "core/asks.h"
+#include "core/client_certificate.h"
 #include "core/codec.h"
 #include "core/extension_id.h"
+#include "core/file_name.h"
 #include "core/https_first.h"
 #include "engine/cef/internal.h"
 #include "engine/engine.h"
+#include "engine/media/media.h"
 #include "engine/extensions/bundled.h"
 #include "engine/privacy/identity.h"
 #include "engine/privacy/privacy.h"
+#include "engine/site_tweaks.h"
 #include "platform/platform.h"
 
 namespace birch::engine {
@@ -165,10 +170,12 @@ std::string PermissionNames(uint32_t bits) {
   if (bits & CEF_PERMISSION_TYPE_MIC_STREAM) add("microphone");
   if (bits & CEF_PERMISSION_TYPE_GEOLOCATION) add("geolocation");
   if (bits & CEF_PERMISSION_TYPE_NOTIFICATIONS) add("notifications");
+  if (bits & CEF_PERMISSION_TYPE_PROTECTED_MEDIA_IDENTIFIER) add("protected-media");
   uint32_t known = CEF_PERMISSION_TYPE_CAMERA_STREAM |
                    CEF_PERMISSION_TYPE_MIC_STREAM |
                    CEF_PERMISSION_TYPE_GEOLOCATION |
-                   CEF_PERMISSION_TYPE_NOTIFICATIONS;
+                   CEF_PERMISSION_TYPE_NOTIFICATIONS |
+                   CEF_PERMISSION_TYPE_PROTECTED_MEDIA_IDENTIFIER;
   if (bits & ~known) add("other:" + std::to_string(bits & ~known));
   return out;
 }
@@ -253,6 +260,7 @@ class PrivateContextHandler : public CefRequestContextHandler {
     RegisterBirchSchemeHandler(context);
     privacy::ApplyProfilePrefs(context, "private");
     ApplyDisplayPrefs(context, false);
+    ApplyScriptRules(context);
     if (ready_) std::exchange(ready_, {})();
   }
 
@@ -313,6 +321,11 @@ void ApplyDisplayPrefs(CefRefPtr<CefRequestContext> context, bool ui) {
   CefRefPtr<CefValue> zoom = CefValue::Create();
   zoom->SetDictionary(partitions);
   SetPref(context, "partition.default_zoom_level", zoom, label);
+}
+
+void ApplyScriptRulesEverywhere();
+void ApplyScriptRulesEverywhere() {
+  for (const auto& profile : WebProfiles()) ApplyScriptRules(profile->context());
 }
 
 void SetPageDisplay(const PageDisplay& display) {
@@ -500,6 +513,7 @@ class Page::Client : public CefClient,
                      public CefPermissionHandler,
                      public CefJSDialogHandler,
                      public CefFindHandler,
+                     public CefContextMenuHandler,
                      public CefDevToolsMessageObserver,
                      public CefBrowserViewDelegate {
  public:
@@ -510,6 +524,7 @@ class Page::Client : public CefClient,
   // Page is going away: no more observer calls.
   void Detach() { observer_ = nullptr; find_listener_ = nullptr; }
   void SetObserver(PageObserver* observer) { observer_ = observer; }
+  PageObserver* observer() const { return observer_; }
 
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
@@ -521,6 +536,7 @@ class Page::Client : public CefClient,
   }
   CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
   CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
+  CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
 
   // CefFindHandler: Chromium's own count and active match (Find on page).
   void OnFindResult(CefRefPtr<CefBrowser>, int identifier, int count,
@@ -607,9 +623,22 @@ class Page::Client : public CefClient,
     if (warning_committed_) {
       ClearWarning();  // the warning is no longer the page showing
     }
-    if (observer_) {
-      observer_->OnPageAddress(committed_url_, IsErrorPageUrl(committed_url_));
+    const bool error_page = IsErrorPageUrl(committed_url_);
+    if (error_page) {
+      // The address box keeps the address that failed.
+      const std::string failed = FailedUrl();
+      if (!failed.empty()) display_url_ = failed;
     }
+    if (observer_) {
+      observer_->OnPageAddress(display_url_, error_page);
+    }
+  }
+  // The Fullscreen API. Chromium has only told the page it is fullscreen;
+  // the window makes that true.
+  void OnFullscreenModeChange(CefRefPtr<CefBrowser>, bool fullscreen) override {
+    fullscreen_ = fullscreen;
+    platform::Log(std::string("page: fullscreen ") + (fullscreen ? "on" : "off"));
+    if (observer_) observer_->OnPageFullscreen(fullscreen);
   }
   // The icons the page declares (link rel=icon), or Chromium's guess of
   // /favicon.ico. Private pages never fetch an icon.
@@ -624,6 +653,12 @@ class Page::Client : public CefClient,
     if (observer_) {
       observer_->OnPageTitle(title_);
     }
+  }
+
+  // The link under the pointer. (Chromium reports the canonical address:
+  // punycode host, percent-encoded path.)
+  void OnStatusMessage(CefRefPtr<CefBrowser>, const CefString& value) override {
+    if (observer_) observer_->OnPageLinkHover(value.ToString());
   }
 
   // CefLoadHandler
@@ -667,14 +702,63 @@ class Page::Client : public CefClient,
       ShowInsecureWarning(frame, failed);
       return;
     }
-    // Certificate errors are -200 … -299. Aureo's own page; the failed
-    // address is not put into it.
+    // Certificate errors are -200 … -299. Aureo's own page.
     bool cert = code <= -200 && code > -300;
-    frame->LoadURL(ErrorPageUrl(cert ? "cert" : "net", code));
+    const bool asked = !certificate_host_.empty() && certificate_host_ == HostOf(failed);
+    certificate_host_.clear();
+    const bool needs = core::NeedsClientCertificate(code, asked);
+    ShowError(frame, needs ? "clientcert" : cert ? "cert" : "net", code, failed);
+  }
+
+  // Aureo's error page in place of |failed|. The address stays here (the page
+  // gets only its host): the address box shows it, and Reload and the page's
+  // Try Again load it again. A few are kept, for errors further back in the
+  // history.
+  void ShowError(CefRefPtr<CefFrame> frame, const std::string& reason, int code,
+                 const std::string& failed) {
+    const std::string nonce = Nonce();
+    errors_.push_back({nonce, failed});
+    if (errors_.size() > 32) errors_.pop_front();
+    frame->LoadURL(ErrorPageUrl(reason, code, HostOf(failed), nonce));
+  }
+  // The address the error page now showing stands for ("" for any other page).
+  std::string FailedUrl() const {
+    if (!IsErrorPageUrl(committed_url_)) return std::string();
+    const std::string nonce = QueryParam(committed_url_, "n");
+    for (const auto& [n, url] : errors_) {
+      if (!nonce.empty() && n == nonce) return url;
+    }
+    return std::string();
+  }
+  // Reload or Try Again on the error page. The failed attempt is normally the
+  // entry just before it, so going back tries it again without the history
+  // growing with every try.
+  void RetryFailed() {
+    const std::string failed = FailedUrl();
+    if (failed.empty() || !browser_) return;
+    g_stats.error_retries++;
+    platform::Log("load: trying again origin=" + Origin(failed));
+    CefRefPtr<EntryList> list = new EntryList();
+    browser_->GetHost()->GetNavigationEntries(list, false);
+    const int before = list->current_ - 1;
+    const bool back = before >= 0 && before < static_cast<int>(list->urls_.size()) &&
+                      list->urls_[static_cast<size_t>(before)] == failed;
+    NotePersonNavigation(failed);
+    CefRefPtr<Client> self(this);
+    PostUI([self, failed, back] {
+      if (!self->browser_) return;
+      if (back) {
+        self->retrying_ = true;
+        self->browser_->GoBack();
+      } else {
+        self->browser_->GetMainFrame()->LoadURL(failed);
+      }
+    });
   }
 
   void OnLoadEnd(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
                  int http_status_code) override {
+    if (frame->IsMain() && http_status_code > 0) skip_failed_.clear();
     // An answer over https: the attempt worked; nothing more to watch.
     if (frame->IsMain() && attempt_ && http_status_code > 0 &&
         SchemeOf(committed_url_) == "https" &&
@@ -844,7 +928,11 @@ class Page::Client : public CefClient,
   void OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
                    TransitionType) override {
     // A reload or a new document: the location question starts over.
-    if (frame->IsMain()) EndLocation();
+    if (frame->IsMain()) {
+      EndLocation();
+      MediaDocumentReplaced();
+    }
+    ApplyYouTubeTweaks(frame);
   }
   void OnBeforePopupAborted(CefRefPtr<CefBrowser>, int) override {
     pending_popups_.clear();
@@ -903,6 +991,19 @@ class Page::Client : public CefClient,
     identity_ready_ = !privacy::ApplyIdentity(browser->GetHost(), 3);
   }
   bool DoClose(CefRefPtr<CefBrowser>) override {
+    if (leave_cb_) {
+      // Only the question was asked (ConfirmLeave): the page said yes and
+      // stays alive until its tab or window really closes.
+      if (leave_calling_) {
+        leave_passed_ = true;  // ConfirmLeave answers when CEF returns
+      } else {
+        CefRefPtr<Client> self(this);
+        PostUI([self, generation = leave_generation_] {
+          if (generation == self->leave_generation_) self->FinishLeave(true);
+        });
+      }
+      return true;
+    }
     if (!closing_single_ || window_closing_) {
       return false;  // the window is closing; Views closes the browser with it
     }
@@ -920,8 +1021,91 @@ class Page::Client : public CefClient,
     });
     return true;
   }
+  // ---- may the page go? (Page::ConfirmLeave) ------------------------------------
+  // CEF's own close does the asking: CloseBrowser(false) runs the page's
+  // beforeunload handler, then either OnBeforeUnloadDialog (something is
+  // unsaved) or DoClose (it may go). DoClose keeps the browser alive while
+  // only the question was asked.
+  void ConfirmLeave(std::function<void(bool)> done, bool quiet) {
+    if (!browser_ || closed_ || closing_single_ || window_closing_) {
+      done(true);
+      return;
+    }
+    if (leave_cb_) {
+      if (quiet) {
+        done(false);
+        return;
+      }
+      // Asked again (Ctrl+W twice): the newest caller gets the answer.
+      std::function<void(bool)> old = std::exchange(leave_cb_, std::move(done));
+      leave_quiet_ = false;
+      if (!leave_native_) {
+        old(false);
+        return;
+      }
+      // Chromium's own dialog doesn't say when it is cancelled, so the page
+      // is asked again (nothing happens while the dialog is still open).
+      ++leave_generation_;
+      leave_passed_ = false;
+      old(false);
+      AskToLeave();
+      return;
+    }
+    // After a Cancel, Chromium needs a moment to put its closing state back;
+    // a new close before that would be ignored.
+    const int64_t wait = leave_refused_ms_ + 400 - NowMs();
+    if (leave_refused_ms_ > 0 && wait > 0) {
+      CefRefPtr<Client> self(this);
+      PostUI([self, done = std::move(done), quiet] { self->ConfirmLeave(done, quiet); }, wait);
+      return;
+    }
+    leave_cb_ = std::move(done);
+    leave_quiet_ = quiet;
+    leave_passed_ = leave_asking_ = false;
+    ++leave_generation_;
+    AskToLeave();
+  }
+  void AskToLeave() {
+    if (!browser_) return;
+    leave_calling_ = true;
+    browser_->GetHost()->CloseBrowser(false);
+    leave_calling_ = false;
+    if (leave_passed_) {
+      FinishLeave(true);
+    } else if (leave_cb_) {
+      WatchLeave();
+    }
+  }
+  // A page that never answers doesn't keep its tab open.
+  void WatchLeave() {
+    CefRefPtr<Client> self(this);
+    PostUI(
+        [self, generation = leave_generation_] {
+          if (generation != self->leave_generation_ || self->leave_asking_) return;
+          platform::Log("page: no answer about closing; going ahead");
+          self->FinishLeave(true);
+        },
+        5000);
+  }
+  void FinishLeave(bool ok) {
+    if (!leave_cb_) return;
+    std::function<void(bool)> done = std::exchange(leave_cb_, nullptr);
+    ++leave_generation_;
+    leave_quiet_ = leave_passed_ = leave_asking_ = leave_native_ = false;
+    if (!ok) leave_refused_ms_ = NowMs();
+    done(ok);
+  }
+  // The person answered the page's "Leave site?" (or it went unanswered).
+  void LeaveAnswered(bool leave) {
+    if (!leave_cb_) return;  // the page's own navigation asked, not a close
+    leave_asking_ = false;
+    if (leave) WatchLeave();  // DoClose follows
+    else FinishLeave(false);
+  }
+
   void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {
     DropAsk("page closed");
+    FinishLeave(true);
     ForgetStoredLocation(browser->GetHost()->GetRequestContext(), "page closed");
     browser_ = nullptr;
     devtools_ = nullptr;
@@ -939,7 +1123,7 @@ class Page::Client : public CefClient,
 
   // CefRequestHandler: the navigation policy (engine.h). Returning true
   // cancels the navigation; a replacement is loaded on the next UI turn.
-  bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
+  bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                       CefRefPtr<CefRequest> request, bool user_gesture,
                       bool is_redirect) override {
     if (!frame->IsMain()) {
@@ -962,6 +1146,8 @@ class Page::Client : public CefClient,
     const int source = transition & TT_SOURCE_MASK;
     const bool get = request->GetMethod().ToString() == "GET";
     NoteNavigation(url, user_gesture, source, is_redirect);
+    MediaNavigationStarts();
+    PrepareScriptRule(browser->GetHost()->GetRequestContext(), HostOf(url));
 
     // 0. Aureo's warning page's own two actions. Web pages can't navigate to
     //    aureo:// at all (display-isolated); these are honoured only while
@@ -969,6 +1155,19 @@ class Page::Client : public CefClient,
     if (scheme == "aureo" && HostOf(url) == "insecure" &&
         PathOf(url) != "/" && !PathOf(url).empty()) {
       InsecureAction(PathOf(url), QueryParam(url, "n"));
+      return true;
+    }
+    // ... and the error page's Try Again, by the same rule.
+    if (scheme == "aureo" && HostOf(url) == "error" && PathOf(url) != "/" &&
+        !PathOf(url).empty()) {
+      const std::string nonce = QueryParam(url, "n");
+      if (PathOf(url) == "/retry" && !nonce.empty() && !FailedUrl().empty() &&
+          nonce == QueryParam(committed_url_, "n")) {
+        RetryFailed();
+      } else {
+        g_stats.error_actions_refused++;
+        platform::Log("load: error page action refused");
+      }
       return true;
     }
     // An extension's own page (uBOL's settings) is opened by Aureo only: a
@@ -1000,6 +1199,10 @@ class Page::Client : public CefClient,
     // past it instead of showing the warning (or an error) again.
     if (back_forward && warning_committed_ && IsShowingWarning() &&
         !warning_failed_url_.empty() && url == warning_failed_url_) {
+      skip_failed_ = url;
+    }
+    // The same from Aureo's error page, unless this is Try Again.
+    if (!std::exchange(retrying_, false) && back_forward && url == FailedUrl()) {
       skip_failed_ = url;
     }
     const std::string host = HostOf(url);
@@ -1089,18 +1292,235 @@ class Page::Client : public CefClient,
                   " decision=cancel");
     return false;
   }
+  // The site asks who this is (often answered by a smartcard). Chromium still
+  // answers as before; this only lets OnLoadError explain a refusal.
+  bool OnSelectClientCertificate(CefRefPtr<CefBrowser>, bool is_proxy, const CefString& host, int,
+                                 const X509CertificateList& certificates,
+                                 CefRefPtr<CefSelectClientCertificateCallback>) override {
+    if (!is_proxy) certificate_host_ = host.ToString();
+    platform::Log("tls: a site asked for a client certificate; choices=" +
+                  std::to_string(certificates.size()));
+    return false;
+  }
   void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser,
                                  TerminationStatus status, int error_code,
                                  const CefString&) override {
     platform::Log("crash: renderer terminated status=" +
                   std::to_string(status) + " code=" +
                   std::to_string(error_code));
+    players_.clear();
+    audio_contexts_.clear();
+    media_audible_ = false;
     if (!window_closing_ && !closing_single_) {
-      browser->GetMainFrame()->LoadURL(ErrorPageUrl("crash", status));
+      // As the Mac: the first two crashes within a minute load the page
+      // again; a page that keeps crashing gets the error page.
+      const auto now = std::chrono::steady_clock::now();
+      std::erase_if(crashes_, [now](auto at) { return now - at >= std::chrono::minutes(1); });
+      crashes_.push_back(now);
+      // A page a form was sent to is never sent again unasked.
+      CefRefPtr<CefNavigationEntry> entry = browser->GetHost()->GetVisibleNavigationEntry();
+      const bool posted = entry && entry->IsValid() && entry->HasPostData();
+      if (crashes_.size() <= 2 && !committed_url_.empty() && !posted) {
+        g_stats.crash_reloads++;
+        platform::Log("crash: reloading the page");
+        CefRefPtr<Client> self(this);
+        PostUI([self] {
+          if (self->browser_ && !self->closed_) self->browser_->Reload();
+        });
+      } else {
+        crashes_.clear();
+        ShowError(browser->GetMainFrame(), "crash", status, display_url_);
+      }
     }
+    fullscreen_ = false;
+    LeaveAnswered(true);  // nothing left to lose
     if (observer_) {
+      observer_->OnPageMedia();
       observer_->OnPageCrashed();
     }
+  }
+
+  // A website's own sign-in (HTTP Basic, Digest, NTLM). IO thread: the
+  // question is raised on the UI thread. A proxy's is refused, as on the Mac.
+  bool GetAuthCredentials(CefRefPtr<CefBrowser>, const CefString& origin_url,
+                          bool is_proxy, const CefString& host, int,
+                          const CefString& realm, const CefString& scheme,
+                          CefRefPtr<CefAuthCallback> callback) override {
+    if (is_proxy) return false;
+    CefRefPtr<Client> self(this);
+    const bool secure = SchemeOf(origin_url.ToString()) == "https";
+    PostUI([self, secure, host = host.ToString(), realm = realm.ToString(),
+            scheme = scheme.ToString(), callback] {
+      self->SignInAsked(host, realm, scheme, secure, callback);
+    });
+    return true;
+  }
+  // The Mac's rules (Web.swift, didReceive challenge): only the site the page
+  // is from may ask (a picture or frame from elsewhere could phish), three
+  // tries, and a plain warning when the password would travel unencrypted.
+  // Name and password go to Chromium's memory for this storage context and
+  // nowhere else. Cancel shows the site's own "not signed in" page.
+  void SignInAsked(std::string host, const std::string& realm, std::string scheme,
+                   bool secure, CefRefPtr<CefAuthCallback> callback) {
+    for (std::string* s : {&host, &scheme}) {
+      for (char& c : *s) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+    }
+    auto bare = [](const std::string& h) {
+      return h.size() > 2 && h.front() == '[' ? h.substr(1, h.size() - 2) : h;
+    };
+    const std::string going = nav_urls_.empty() ? std::string() : HostOf(nav_urls_.back());
+    const bool own = !host.empty() && (bare(host) == bare(HostOf(committed_url_)) ||
+                                       bare(host) == bare(going));
+    const std::string key = host + "|" + realm;
+    if (key != signin_key_) signin_tries_ = 0;
+    signin_key_ = key;
+    const char* why = scheme != "basic" && scheme != "digest" && scheme != "ntlm" ? "kind of sign-in"
+                      : !own                ? "not the page's site"
+                      : signin_tries_ >= 3  ? "three tries"
+                      : !browser_ || Hidden() ? "hidden page"
+                                              : nullptr;
+    if (!why) {
+      PendingAsk ask;
+      ask.request.kind = core::asks::Kind::kSignIn;
+      ask.request.site = host;
+      ask.request.message = core::asks::Shorten(realm, 200);
+      ask.request.what = secure ? "secure" : "plain";
+      ask.request.dialog = signin_tries_ > 0 ? "again" : "";
+      ask.auth_cb = callback;
+      if (RaisePermission(std::move(ask))) {
+        g_stats.signins_asked++;
+        return;
+      }
+      why = "nowhere to ask";
+    }
+    g_stats.signins_refused++;
+    platform::Log(std::string("signin: refused (") + why + ")");
+    callback->Cancel();
+  }
+
+  // CefContextMenuHandler: rows for the link, picture or selected text under
+  // the pointer, above CEF's own (Back, Forward, Copy, spelling, …), which all
+  // stay. The Mac's wording. What a row acts on is kept here, from Chromium's
+  // own parameters.
+  enum MenuRow {
+    kMenuOpenLink = MENU_ID_USER_FIRST,
+    kMenuCopyLink,
+    kMenuDownloadLink,
+    kMenuOpenImage,
+    kMenuDownloadImage,
+    kMenuCopyImageLink,
+    kMenuSearch,
+  };
+  void OnBeforeContextMenu(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                           CefRefPtr<CefContextMenuParams> params,
+                           CefRefPtr<CefMenuModel> model) override {
+    menu_link_ = params->GetLinkUrl().ToString();
+    menu_image_ = params->GetMediaType() == CM_MEDIATYPE_IMAGE
+                      ? params->GetSourceUrl().ToString()
+                      : std::string();
+    menu_text_ = core::asks::Shorten(params->GetSelectionText().ToString(), 1000);
+    // The dictionary is a file: a private window adds no words to it.
+    if (private_) model->Remove(MENU_ID_ADD_TO_DICTIONARY);
+    const bool can_copy = observer_ && observer_->PageCanCopy();
+    std::vector<std::pair<int, std::string>> rows;
+    if (SchemeIsWeb(menu_link_)) {
+      rows.push_back({kMenuOpenLink, "Open Link in New Tab"});
+      if (can_copy) rows.push_back({kMenuCopyLink, "Copy Link"});
+      rows.push_back({kMenuDownloadLink, "Download Linked File"});
+    } else if (const std::string s = SchemeOf(menu_link_); can_copy && (s == "mailto" || s == "tel")) {
+      rows.push_back({kMenuCopyLink, "Copy Link"});
+    }
+    if (SchemeIsWeb(menu_image_)) {
+      if (!rows.empty()) rows.push_back({0, ""});
+      rows.push_back({kMenuOpenImage, "Open Image in New Tab"});
+      rows.push_back({kMenuDownloadImage, "Download Image"});
+      if (can_copy) rows.push_back({kMenuCopyImageLink, "Copy Image Address"});
+    }
+    const std::string engine = observer_ ? observer_->PageSearchName() : std::string();
+    if (std::string shown = OneLine(menu_text_); !shown.empty() && !engine.empty() && !params->IsEditable()) {
+      const std::string cut = core::asks::Shorten(shown, 32);
+      if (cut.size() < shown.size()) shown = cut + "\xE2\x80\xA6";
+      if (!rows.empty()) rows.push_back({0, ""});
+      rows.push_back({kMenuSearch, "Search " + engine + " for \xE2\x80\x9C" + shown + "\xE2\x80\x9D"});
+    }
+    size_t at = 0;
+    for (const auto& [id, label] : rows) {
+      // '&' marks a menu's shortcut letter; doubled, it is itself.
+      std::string text;
+      for (char c : label) text += c == '&' ? std::string("&&") : std::string(1, c);
+      if (id == 0) model->InsertSeparatorAt(at++);
+      else model->InsertItemAt(at++, id, text);
+    }
+    if (!rows.empty() && model->GetCount() > at) model->InsertSeparatorAt(at);
+  }
+  bool OnContextMenuCommand(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                            CefRefPtr<CefContextMenuParams>, int id, EventFlags) override {
+    switch (id) {
+      case kMenuOpenLink:
+      case kMenuOpenImage:
+        // In front, as the Mac's; in a private window its own new tab.
+        OpenInNewTab(id == kMenuOpenLink ? menu_link_ : menu_image_, true);
+        return true;
+      case kMenuCopyLink:
+      case kMenuCopyImageLink:
+        if (observer_) observer_->OnPageCopyLink(id == kMenuCopyLink ? menu_link_ : menu_image_);
+        return true;
+      case kMenuDownloadLink:
+      case kMenuDownloadImage:
+        DownloadFromMenu(id == kMenuDownloadLink ? menu_link_ : menu_image_);
+        return true;
+      case kMenuSearch:
+        if (observer_) observer_->OnPageSearch(OneLine(menu_text_));
+        return true;
+      default:
+        return false;  // CEF's own rows
+    }
+  }
+  // Test runs: the menu is recorded and never drawn (a native menu would hold
+  // the UI thread), except with BIRCH_SHOW_MENU, for a screenshot.
+  bool RunContextMenu(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                      CefRefPtr<CefContextMenuParams>, CefRefPtr<CefMenuModel> model,
+                      CefRefPtr<CefRunContextMenuCallback> callback) override {
+    if (!platform::IsTestRun()) return false;
+    menu_rows_.clear();
+    for (size_t i = 0; i < model->GetCount(); ++i) {
+      if (model->GetTypeAt(i) == MENUITEMTYPE_SEPARATOR) continue;
+      menu_rows_.push_back({model->GetCommandIdAt(i), model->GetLabelAt(i).ToString()});
+    }
+    if (platform::EnvOn("BIRCH_SHOW_MENU")) return false;
+    menu_callback_ = callback;
+    return true;
+  }
+  void OnContextMenuDismissed(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>) override {
+    menu_callback_ = nullptr;
+  }
+  // |text| on one line, runs of spaces as one.
+  static std::string OneLine(const std::string& text) {
+    std::string out;
+    for (char c : text) {
+      const bool space = c == ' ' || c == '\n';
+      if (!space) out += c;
+      else if (!out.empty() && out.back() != ' ') out += ' ';
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    return out;
+  }
+  // "Download Linked File" / "Download Image": the person asked, so there is
+  // no question (DownloadStarting). HTTPS-first holds here too: an http
+  // address is fetched over https unless its host was allowed over http.
+  void DownloadFromMenu(const std::string& url) {
+    if (!browser_ || !SchemeIsWeb(url)) return;
+    std::string target = url;
+    const std::string host = HostOf(url);
+    const bool allowed = private_ ? (profile_ && profile_->IsPrivateHttpAllowed(host))
+                                  : AllowedHttpHosts().count(host) > 0;
+    if (SchemeOf(url) == "http" && g_policy.https_first && !allowed) {
+      if (std::optional<std::string> up = core::HttpsUpgrade(url)) target = *up;
+    }
+    menu_downloads_.push_back(target);
+    if (menu_downloads_.size() > 16) menu_downloads_.pop_front();
+    platform::Log("download: chosen from the menu origin=" + Origin(target));
+    browser_->GetHost()->StartDownload(target);
   }
 
   // CefDownloadHandler
@@ -1182,7 +1602,8 @@ class Page::Client : public CefClient,
     uint32_t known = CEF_PERMISSION_TYPE_CAMERA_STREAM |
                      CEF_PERMISSION_TYPE_MIC_STREAM |
                      CEF_PERMISSION_TYPE_GEOLOCATION |
-                     CEF_PERMISSION_TYPE_NOTIFICATIONS;
+                     CEF_PERMISSION_TYPE_NOTIFICATIONS |
+                     CEF_PERMISSION_TYPE_PROTECTED_MEDIA_IDENTIFIER;
     if (requested_permissions & CEF_PERMISSION_TYPE_CAMERA_STREAM) {
       g_stats.camera_requests++;
     }
@@ -1225,6 +1646,17 @@ class Page::Client : public CefClient,
         platform::Log("perm: location refused, nowhere to ask");
         DenyLocation(callback);
       }
+      return true;
+    }
+    if (requested_permissions == CEF_PERMISSION_TYPE_PROTECTED_MEDIA_IDENTIFIER) {
+      const bool allow =
+          media::DrmEnabled() && !Hidden() &&
+          !WebOrigin(requesting_origin.ToString()).empty();
+      platform::Log("perm: prompt id=" + std::to_string(prompt_id) + " origin=" +
+                    Origin(requesting_origin.ToString()) + " types=" + names +
+                    " decision=" + (allow ? "allow" : "deny"));
+      callback->Continue(allow ? CEF_PERMISSION_RESULT_ACCEPT
+                               : CEF_PERMISSION_RESULT_DENY);
       return true;
     }
     // Notifications and everything else: refused, never asked, never stored
@@ -1278,6 +1710,40 @@ class Page::Client : public CefClient,
     }
     return true;
   }
+  // "Leave site?": the page has something unsaved, and it is being closed,
+  // reloaded or left. The card in the sidebar, like every page dialog; a
+  // window without a sidebar (mini, sign-in, preview) gets Chromium's own.
+  bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser>, const CefString&, bool is_reload,
+                            CefRefPtr<CefJSDialogCallback> callback) override {
+    if (closing_single_) {
+      callback->Continue(true, CefString());  // its tab is gone already
+      return true;
+    }
+    if (leave_cb_ && leave_quiet_) {
+      platform::Log("page: has unsaved changes; stays awake");
+      callback->Continue(false, CefString());
+      CefRefPtr<Client> self(this);
+      PostUI([self, generation = leave_generation_] {
+        if (generation == self->leave_generation_) self->FinishLeave(false);
+      });
+      return true;
+    }
+    if (!leave_cb_ && Hidden()) {
+      g_stats.hidden_dialogs_cancelled++;  // S14: Cancel, so it stays
+      callback->Continue(false, CefString());
+      return true;
+    }
+    leave_asking_ = static_cast<bool>(leave_cb_);
+    g_stats.leave_asked++;
+    DropAsk("the page is being left");
+    PendingAsk ask;
+    ask.request.kind = core::asks::Kind::kDialog;
+    ask.request.dialog = is_reload ? "reload" : "leave";
+    ask.dialog_cb = callback;
+    if (observer_ && TryRaise(ask)) return true;
+    leave_native_ = leave_asking_;
+    return false;
+  }
   // Navigation cancels dialogs; the card goes with them.
   void OnResetDialogState(CefRefPtr<CefBrowser>) override {
     if (ask_ && ask_->request.kind == core::asks::Kind::kDialog) {
@@ -1296,8 +1762,50 @@ class Page::Client : public CefClient,
         params_size <= 256 * 1024) {
       NoteMediaEvent(name, std::string(static_cast<const char*>(params), params_size));
     }
-    if (name == "Media.playersCreated" || name == "WebAudio.contextCreated")
-      has_media_ = true;
+    if ((name == "WebAudio.contextCreated" || name == "WebAudio.contextWillBeDestroyed") && params) {
+      NoteAudioContext(name, std::string(static_cast<const char*>(params), params_size));
+    }
+  }
+  // A page's live WebAudio contexts. Whether one is audible isn't known, so
+  // any live context keeps the tab awake.
+  void NoteAudioContext(const std::string& method, const std::string& text) {
+    core::Json params;
+    if (!core::ParseJson(text, &params) || !params.is_object()) return;
+    if (method == "WebAudio.contextCreated") {
+      if (!params.contains("context") || !params["context"].is_object()) return;
+      params = core::Json(params["context"]);
+    }
+    if (!params.contains("contextId") || !params["contextId"].is_string()) return;
+    const std::string id = params["contextId"].get<std::string>().substr(0, 64);
+    if (method == "WebAudio.contextCreated") {
+      audio_contexts_.insert(id);
+    } else {
+      audio_contexts_.erase(id);
+    }
+  }
+  // Leaving a document can end its renderer before Chromium reports its media
+  // gone. What was there when the navigation began is forgotten once the next
+  // document commits; the new document's own reports may already be in.
+  void MediaNavigationStarts() {
+    leaving_media_ = audio_contexts_;
+    for (const auto& [id, player] : players_) leaving_media_.insert(id);
+  }
+  void MediaDocumentReplaced() {
+    const MediaFacts before = Facts();
+    for (const std::string& id : leaving_media_) {
+      audio_contexts_.erase(id);
+      players_.erase(id);
+    }
+    leaving_media_.clear();
+    const MediaFacts after = Facts();
+    if (observer_ && (after.playing != before.playing || after.players != before.players)) {
+      observer_->OnPageMedia();
+    }
+  }
+  // Playing media (muted too, spec/tab-lifecycle.md) or a live audio context.
+  bool HoldsMedia() const {
+    for (const auto& [id, player] : players_) if (player.playing) return true;
+    return !audio_contexts_.empty();
   }
   // The media player's facts from Chromium's media log (JSON from the
   // renderer, so read defensively: only event and property names). A player
@@ -1410,6 +1918,7 @@ class Page::Client : public CefClient,
     std::string media_key;
     std::vector<CefRefPtr<CefPermissionPromptCallback>> location_cbs;
     std::string location_origin;
+    CefRefPtr<CefAuthCallback> auth_cb;  // kSignIn
   };
 
   // The real host of the page showing (http/https only), "" otherwise.
@@ -1469,16 +1978,21 @@ class Page::Client : public CefClient,
     if (a.dialog_cb) {
       a.dialog_cb->Continue(false, CefString());
     }
-    if (a.request.kind == core::asks::Kind::kPermission) {
+    if (a.request.kind == core::asks::Kind::kPermission ||
+        a.request.kind == core::asks::Kind::kSignIn) {
       ResolvePermission(a, false);  // no answer is a no
     }
     // a download's callback is dropped unexecuted: CEF cancels the download.
     if (observer_) {
       observer_->OnPageAskEnded(a.request.id);
     }
+    if (IsLeave(a.request)) LeaveAnswered(false);
+  }
+  static bool IsLeave(const core::asks::Request& r) {
+    return r.kind == core::asks::Kind::kDialog && (r.dialog == "leave" || r.dialog == "reload");
   }
   bool Answer(const std::string& id, bool allow, bool silence,
-              const std::string& text) {
+              const std::string& text, const std::string& password) {
     if (!ask_ || ask_->request.id != id) {
       g_stats.asks_bad_id++;
       platform::Log("asks: answer for a question this page isn't showing refused");
@@ -1523,7 +2037,20 @@ class Page::Client : public CefClient,
         if (a.dialog_cb) {
           a.dialog_cb->Continue(allow, allow ? CefString(text) : CefString());
         }
+        if (IsLeave(a.request)) LeaveAnswered(allow);
         break;
+      case core::asks::Kind::kSignIn:
+        if (allow && a.auth_cb) {
+          signin_tries_++;
+          a.auth_cb->Continue(text, password);
+          a.auth_cb = nullptr;
+        } else {
+          signin_tries_ = 0;
+          ResolvePermission(a, false);
+        }
+        break;
+      case core::asks::Kind::kClose:
+        break;  // the window's own question, never a page's
     }
     RaiseQueued();
     return true;
@@ -1568,6 +2095,10 @@ class Page::Client : public CefClient,
   // The answer reaches Chromium's callbacks; |allow| false is also what a
   // question that went away unanswered gets.
   void ResolvePermission(PendingAsk& a, bool allow) {
+    if (a.auth_cb) {
+      a.auth_cb->Cancel();  // a sign-in that got no name and password
+      a.auth_cb = nullptr;
+    }
     if (a.media_cb) {
       if (allow) {
         g_stats.permissions_granted++;
@@ -1633,6 +2164,7 @@ class Page::Client : public CefClient,
     if (scheme == "http" || scheme == "https" || scheme == "aureo") {
       dialog_count_ = 0;
       silenced_ = false;
+      if (!redirect) signin_tries_ = 0;
     }
     if (redirect && !nav_urls_.empty()) {
       nav_urls_.push_back(url);  // same navigation, same person
@@ -1684,7 +2216,12 @@ class Page::Client : public CefClient,
     const std::string site = AskSite();
     const std::vector<std::string> urls = {item->GetURL().ToString(),
                                            item->GetOriginalUrl().ToString()};
-    if (NavigationWasPersons(urls)) {
+    bool from_menu = false;
+    for (auto it = menu_downloads_.begin(); it != menu_downloads_.end() && !from_menu;) {
+      from_menu = *it == urls[0] || *it == urls[1];
+      it = from_menu ? menu_downloads_.erase(it) : it + 1;
+    }
+    if (from_menu || NavigationWasPersons(urls)) {
       g_stats.downloads_allowed_unasked++;
       const bool handled = HandleBeforeDownload(browser, private_, item,
                                                 suggested_name, callback);
@@ -1708,8 +2245,10 @@ class Page::Client : public CefClient,
     }
     PendingAsk ask;
     ask.request.kind = core::asks::Kind::kDownload;
-    ask.request.file_name =
-        core::asks::Shorten(suggested_name.ToString(), 120);
+    // The name the file will be saved under, so what is agreed to is what
+    // arrives: its type shows, and nothing can disguise it.
+    ask.request.file_name = core::ShortenFileName(
+        core::SafeFileName(suggested_name.ToString()), 120);
     ask.download_id = item->GetId();
     ask.download_name = suggested_name.ToString();
     ask.download_cb = callback;
@@ -1791,9 +2330,11 @@ class Page::Client : public CefClient,
   CefRefPtr<CefBrowser> browser_;
   CefRefPtr<CefRegistration> devtools_;
   std::string committed_url_, display_url_, title_;
-  bool has_media_ = false, capturing_ = false, media_monitor_ = false, audio_monitor_ = false;
+  bool capturing_ = false, media_monitor_ = false, audio_monitor_ = false;
   struct MediaPlayerFacts { bool audio = false, playing = false; };
   std::map<std::string, MediaPlayerFacts> players_;
+  std::set<std::string> audio_contexts_, leaving_media_;
+  std::vector<std::chrono::steady_clock::time_point> crashes_;  // within the last minute
   bool media_audible_ = false;  // a player with sound played in this document
   bool loading_ = false, can_back_ = false, can_forward_ = false;
   bool closing_single_ = false, window_closing_ = false, closed_ = false;
@@ -1809,6 +2350,20 @@ class Page::Client : public CefClient,
   CefRefPtr<Client> delegated_popup_;
   PopupInfo popup_info_;
   std::shared_ptr<Profile> profile_owner_;
+  bool fullscreen_ = false;
+  // ConfirmLeave: who waits for the answer; set while CloseBrowser runs, when
+  // DoClose came inside it, while a dialog is open, when the answer was given
+  // up on (a late DoClose is then still only the question's).
+  std::function<void(bool)> leave_cb_;
+  bool leave_quiet_ = false, leave_calling_ = false, leave_passed_ = false;
+  bool leave_asking_ = false;
+  bool leave_native_ = false;  // asked by Chromium's dialog, not a card
+  bool leave_forced_ = false;  // TryCloseForWindow has closed the page
+  int leave_generation_ = 0;
+  int64_t leave_refused_ms_ = 0;
+  // The last right-click menu (test runs read and choose its rows).
+  std::vector<std::pair<int, std::string>> menu_rows_;
+  CefRefPtr<CefRunContextMenuCallback> menu_callback_;
 
  private:
   // HTTPS-first state for this page. An attempt: an http address was
@@ -1818,6 +2373,7 @@ class Page::Client : public CefClient,
   bool attempt_ = false;
   std::string attempt_host_, attempt_http_url_;
   std::string warning_nonce_, warning_host_, warning_http_url_;
+  std::string certificate_host_;  // asked who this is during this load
   std::string warning_url_, warning_failed_url_, skip_failed_;
   bool warning_committed_ = false;
 
@@ -1825,6 +2381,13 @@ class Page::Client : public CefClient,
     return !warning_nonce_.empty() && SchemeOf(committed_url_) == "aureo" &&
            HostOf(committed_url_) == "insecure" &&
            QueryParam(committed_url_, "n") == warning_nonce_;
+  }
+  static std::string Nonce() {
+    std::string nonce;
+    for (char c : core::NewUuid()) {
+      if (c != '-') nonce += static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+    }
+    return nonce;
   }
   void ClearWarning() {
     warning_nonce_.clear();
@@ -1844,11 +2407,7 @@ class Page::Client : public CefClient,
   // |failed_url|: the https attempt's address when its error page took a
   // place in the back/forward list ("" after a redirect back).
   void ShowInsecureWarning(CefRefPtr<CefFrame>, const std::string& failed_url) {
-    std::string nonce;
-    for (char c : core::NewUuid()) {
-      if (c != '-') nonce += static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
-    }
-    warning_nonce_ = nonce;
+    warning_nonce_ = Nonce();
     warning_host_ = attempt_host_;
     warning_http_url_ = attempt_http_url_;
     warning_failed_url_ = failed_url;
@@ -1918,6 +2477,8 @@ class Page::Client : public CefClient,
     return k == core::asks::Kind::kOpenApp       ? "app"
            : k == core::asks::Kind::kDownload    ? "download"
            : k == core::asks::Kind::kPermission  ? "permission"
+           : k == core::asks::Kind::kSignIn      ? "signin"
+           : k == core::asks::Kind::kClose       ? "close"
                                                  : "dialog";
   }
   std::optional<PendingAsk> ask_;
@@ -1932,6 +2493,16 @@ class Page::Client : public CefClient,
   // whether the person silenced it.
   int dialog_count_ = 0;
   bool silenced_ = false;
+  // Recent error pages: nonce and the address that failed; Try Again is
+  // under way. Website sign-ins: host and realm last asked for, and how many
+  // names and passwords were sent to it. What the right-click menu is about,
+  // and the downloads chosen from it that have not started yet.
+  std::deque<std::pair<std::string, std::string>> errors_;
+  bool retrying_ = false;
+  std::string signin_key_;
+  int signin_tries_ = 0;
+  std::string menu_link_, menu_image_, menu_text_;
+  std::deque<std::string> menu_downloads_;
 
   // The site icon (RequestIcon): candidates from the page, whether a real
   // page has finished loading, and the address already asked for.
@@ -2155,6 +2726,7 @@ Page::~Page() {
     return;
   }
   client_->Detach();
+  client_->leave_cb_ = nullptr;
   client_->DropAsk("page removed");
   if (client_->browser_ && !client_->closed_) {
     client_->closing_single_ = true;
@@ -2189,6 +2761,10 @@ void Page::Forward() {
 }
 void Page::Reload(bool ignore_cache) {
   if (!client_->browser_) return;
+  if (!client_->FailedUrl().empty()) {
+    client_->RetryFailed();  // the error page itself is nothing to reload
+    return;
+  }
   if (ignore_cache) {
     client_->browser_->ReloadIgnoreCache();
   } else {
@@ -2213,6 +2789,99 @@ void Page::EndLocation() {
 void Page::SetPopupAllowCheck(std::function<bool(const std::string&)> check) {
   client_->popup_allowed_ = std::move(check);
 }
+namespace {
+int g_print_requests = 0;
+}  // namespace
+int PrintRequestsForTest() { return g_print_requests; }
+bool Page::Print() {
+  if (!client_ || !client_->browser_) return false;
+  if (platform::IsTestRun()) {
+    ++g_print_requests;  // never open a print dialog under test
+    platform::Log("print: the print dialog would open");
+    return true;
+  }
+  client_->browser_->GetHost()->Print();
+  return true;
+}
+namespace {
+// CEF opens developer tools as a Chrome-style window whatever style is asked
+// for. When a profile's last Chrome window closes, Chromium deletes the
+// profile's session cookies, unless it is set to continue where it left off,
+// so closing the tools signed people out of sites. The setting is on only
+// while the profile has tools open: it would also bring session cookies back
+// after a quit. (privacy.cc turns it off at every start, should a crash leave
+// it on.)
+void DevToolsOpened(Profile* profile, int change) {
+  if (!profile || !profile->context()) return;
+  profile->devtools_open += change;
+  CefRefPtr<CefValue> value = CefValue::Create();
+  value->SetInt(profile->devtools_open > 0 ? 1 : 5);  // 1: the last session; 5: a new tab
+  CefString error;
+  if (!profile->context()->SetPreference("session.restore_on_startup", value, error)) {
+    platform::Log("devtools: session cookie setting not changed: " + error.ToString());
+  }
+}
+
+// The developer tools' own browser: counted like every browser (quitting waits
+// for it) and never given the page's handlers. A link followed in the tools
+// opens as a tab.
+class DevToolsClient : public CefClient,
+                       public CefLifeSpanHandler {
+ public:
+  DevToolsClient(std::shared_ptr<Profile> profile, std::function<void(const std::string&)> open)
+      : profile_(std::move(profile)), open_(std::move(open)) {}
+  CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+  void OnAfterCreated(CefRefPtr<CefBrowser>) override {
+    NoteBrowserCreated();
+    DevToolsOpened(profile_.get(), 1);
+  }
+  void OnBeforeClose(CefRefPtr<CefBrowser>) override {
+    open_ = nullptr;
+    // Chromium looks at the setting once the window is gone, just after this.
+    // The browser counts as closed only then, so a quit waits for it too.
+    PostUI([profile = std::move(profile_)] {
+      DevToolsOpened(profile.get(), -1);
+      NoteBrowserClosed();
+    }, 250);
+  }
+  bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int, const CefString& target_url,
+                     const CefString&, cef_window_open_disposition_t, bool user_gesture,
+                     const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&,
+                     CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&, bool*) override {
+    const std::string url = target_url.ToString();
+    const std::string scheme = SchemeOf(url);
+    if (user_gesture && open_ && (scheme == "http" || scheme == "https")) open_(url);
+    return true;
+  }
+
+ private:
+  std::shared_ptr<Profile> profile_;
+  std::function<void(const std::string&)> open_;
+  IMPLEMENT_REFCOUNTING(DevToolsClient);
+};
+}  // namespace
+
+bool Page::HasDevTools() const {
+  return client_ && client_->browser_ && client_->browser_->GetHost()->HasDevTools();
+}
+
+bool Page::ToggleDevTools() {
+  if (!client_ || !client_->browser_) return false;
+  CefRefPtr<CefBrowserHost> host = client_->browser_->GetHost();
+  if (host->HasDevTools()) {
+    host->CloseDevTools();
+    return true;
+  }
+  CefRefPtr<Client> client = client_;
+  CefWindowInfo info;
+  CefString(&info.window_name) = "Developer Tools";
+  host->ShowDevTools(info, new DevToolsClient(profile_, [client](const std::string& url) {
+                       if (client->observer()) client->observer()->OnPageWantsNewTab(url, true);
+                     }),
+                     CefBrowserSettings(), CefPoint());
+  return true;
+}
+
 bool Page::Zoom(int direction) {
   if (!client_ || !client_->browser_ || !profile_) return false;
   const double now = zoom_factor();
@@ -2290,8 +2959,8 @@ void Page::SetFindListener(std::function<void(const FindResult&)> listener) {
   client_->find_listener_ = std::move(listener);
 }
 bool Page::AnswerAsk(const std::string& id, bool allow, bool silence,
-                     const std::string& text) {
-  return client_->Answer(id, allow, silence, core::asks::Shorten(text, 4096));
+                     const std::string& text, const std::string& password) {
+  return client_->Answer(id, allow, silence, core::asks::Shorten(text, 4096), password);
 }
 void Page::ExpireAsks() {
   client_->DropAsk("tab switch");
@@ -2342,12 +3011,43 @@ void Page::ToggleMediaPlayback() {
   RunInFrames(client_->browser_, client_->Facts().playing ? kMediaPause : kMediaResume);
 }
 
+void Page::TogglePictureInPicture(std::function<void(bool)> done) {
+  static const char kPictureInPicture[] =
+      "(async function(){const docs=[];"
+      "function walk(w){let d;try{d=w.document;}catch(e){return;}docs.push(d);"
+      "for(const f of d.querySelectorAll('iframe,frame')){try{walk(f.contentWindow);}catch(e){}}}"
+      "walk(window);"
+      "for(const d of docs){if(d.pictureInPictureElement){await d.exitPictureInPicture();return 'closed';}}"
+      "const v=[];for(const d of docs)for(const e of d.querySelectorAll('video'))"
+      "if(e.readyState>=1&&e.videoWidth>0&&!e.disablePictureInPicture)v.push(e);"
+      "v.sort((a,b)=>Number(a.paused)-Number(b.paused)||b.videoWidth*b.videoHeight-a.videoWidth*a.videoHeight);"
+      "if(!v[0])return 'none';"
+      "try{await v[0].requestPictureInPicture();return 'opened';}catch(e){return 'none';}})()";
+  if (!client_->browser_ || !client_->devtools_) {
+    if (done) done(false);
+    return;
+  }
+  CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+  params->SetString("expression", kPictureInPicture);
+  params->SetBool("userGesture", true);
+  params->SetBool("awaitPromise", true);
+  params->SetBool("returnByValue", true);
+  int id = client_->next_message_id_++;
+  client_->pending_[id] = [done](bool ok, const std::string& json) {
+    if (done) done(ok && json.find("\"value\":\"none\"") == std::string::npos);
+  };
+  if (client_->browser_->GetHost()->ExecuteDevToolsMethod(id, "Runtime.evaluate", params) == 0) {
+    client_->pending_.erase(id);
+    if (done) done(false);
+  }
+}
+
 void Page::SeekMedia(bool forward) {
   RunInFrames(client_->browser_, std::string(kMediaSeekBody) + (forward ? "(15);" : "(-15);"));
 }
 
 bool Page::SafeToSleep() const {
-  return client_->media_monitor_ && client_->audio_monitor_ && !client_->has_media_ &&
+  return client_->media_monitor_ && client_->audio_monitor_ && !client_->HoldsMedia() &&
     !client_->capturing_ && !client_->loading_;
 }
 bool Page::closed() const {
@@ -2358,10 +3058,42 @@ void Page::Close(bool force) {
   if (client_->closed_) {
     return;
   }
+  // Someone still waits to hear whether it may go: it is going.
+  client_->FinishLeave(true);
   client_->closing_single_ = true;
   if (client_->browser_) {
     client_->browser_->GetHost()->CloseBrowser(force);
   }
+}
+
+void Page::ConfirmLeave(std::function<void(bool ok)> done, bool quiet) {
+  client_->ConfirmLeave(std::move(done), quiet);
+}
+
+bool Page::IsFullscreen() const { return client_->fullscreen_; }
+void Page::ExitFullscreen() {
+  if (client_->browser_ && client_->fullscreen_) {
+    client_->browser_->GetHost()->ExitFullscreen(/*will_cause_resize=*/true);
+  }
+}
+
+std::string Page::MenuForTest() const {
+  std::string out;
+  for (const auto& [id, label] : client_->menu_rows_) out += (out.empty() ? "" : "|") + label;
+  return out;
+}
+void Page::ForgetMenuForTest() { client_->menu_rows_.clear(); }
+bool Page::ChooseMenuForTest(const std::string& label) {
+  CefRefPtr<CefRunContextMenuCallback> callback = std::move(client_->menu_callback_);
+  client_->menu_callback_ = nullptr;
+  if (!platform::IsTestRun() || !callback) return false;
+  for (const auto& [id, text] : client_->menu_rows_) {
+    if (text != label) continue;
+    callback->Continue(id, EVENTFLAG_NONE);
+    return true;
+  }
+  callback->Cancel();
+  return false;
 }
 
 bool Page::TryCloseForWindow() {
@@ -2369,6 +3101,12 @@ bool Page::TryCloseForWindow() {
   if (!client_->browser_ || client_->closed_) {
     return true;
   }
+  if (!client_->leave_forced_) {
+    // The window asked first (ConfirmLeave): close without asking again.
+    client_->leave_forced_ = true;
+    client_->browser_->GetHost()->CloseBrowser(true);
+  }
+  if (!client_->browser_ || client_->closed_) return true;
   return client_->browser_->GetHost()->TryCloseBrowser();
 }
 

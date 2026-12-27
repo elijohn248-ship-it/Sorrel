@@ -6,6 +6,9 @@
 //    860) while its page (ui/web/downloadfx/) animates the icon (scale,
 //    tilt, fade). The overlay is 80 px square, so only that spot ever takes
 //    input, for under a second. Reduce Motion: no flight, it lands at once.
+//    Where UI pages cannot be see-through (stock CEF) the page would fly as
+//    a pale square, so the app draws the same icon and keyframes itself
+//    (core/flight_art) into an image view, which has real transparency.
 //  * the capsule: while the sidebar is hidden, a card at the bottom left of
 //    the page lists downloads in progress (the same rows as the sidebar's
 //    strip) in the space's colours.
@@ -23,6 +26,7 @@
 #include <utility>
 #include <vector>
 
+#include "include/views/cef_label_button.h"
 #include "include/views/cef_overlay_controller.h"
 #include "include/views/cef_window.h"
 
@@ -78,6 +82,8 @@ class DownloadFx {
   std::string CapsuleBoundsForTest() const;
   // The flight overlay's bounds right now ("" when it is not in the air).
   std::string FlightBoundsForTest() const;
+  // Tests: the native icon flies (stock CEF) rather than the page.
+  bool flight_native() const { return flight_picture_ != nullptr; }
   int flights_started() const { return flights_started_; }
   int flights_landed() const { return flights_landed_; }
 
@@ -101,11 +107,14 @@ class DownloadFx {
   };
   void Ensure(Piece* piece, const char* role);
   void SetVisible(Piece* piece, bool visible);
+  void EnsureFlight();
+  void PaintFlight(double t);
 
   DownloadFxHost* host_;
   bool is_private_;
   CefRefPtr<CefWindow> window_;
   Piece flight_, capsule_;
+  CefRefPtr<CefLabelButton> flight_picture_;  // stock CEF: in flight_.overlay instead of a page
   motion::Tween tween_;
   bool flying_ = false, closing_ = false;
   int flights_started_ = 0, flights_landed_ = 0;

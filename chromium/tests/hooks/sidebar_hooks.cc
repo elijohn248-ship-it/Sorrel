@@ -514,11 +514,11 @@ BIRCH_TEST_SCENARIO(sidebar) {
                   "document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));"
                   "const active1 = document.activeElement?.textContent;"
                   "document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));"
-                  "const sub = m.querySelector('.row-submenu');"
+                  "const sub = document.querySelector('.row-submenu');"
                   "const subOpen = Boolean(sub && !sub.hidden);"
                   "const subFirst = sub ? sub.querySelector('button')?.textContent : '';"
                   "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));"
-                  "const subClosed = !m.querySelector('.row-submenu');"
+                  "const subClosed = !document.querySelector('.row-submenu');"
                   "document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));"
                   "const active2 = document.activeElement?.textContent;"
                   "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));"
@@ -528,6 +528,35 @@ BIRCH_TEST_SCENARIO(sidebar) {
     Expect("sidebar", "row menu keyboard and submenu navigation",
            "Open in Split View|true|Beside Current Tab|true|Copy Link|true",
            Value("menu-keys"));
+  });
+
+  // Opened while the menu itself is still arriving: the submenu is placed from
+  // the window, not from the moving menu, and a press in it is not "outside".
+  SidebarEvalStep("submenu placed during the menu's entrance", Main, "submenu-place",
+                  "(async () => {"
+                  "const li = document.querySelector('#tabs li.tab[data-kind=\"today\"]:not(.selected)');"
+                  "const r = li.getBoundingClientRect();"
+                  "li.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:20,clientY:Math.round(r.top+r.height/2)}));"
+                  "const m = document.getElementById('row-menu');"
+                  "m.querySelector('[aria-haspopup]').click();"
+                  "const sub = document.querySelector('.row-submenu');"
+                  "sub.getAnimations().forEach(a => a.finish());"
+                  "const at = () => { const b = sub.getBoundingClientRect(); return [b.left, b.top].map(Math.round).join(); };"
+                  "const first = at();"
+                  "await new Promise(done => setTimeout(done, 400));"
+                  "const still = first === at();"
+                  "const b = sub.getBoundingClientRect();"
+                  "const inside = b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight;"
+                  "sub.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));"
+                  "const kept = !m.hidden;"
+                  "document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));"
+                  "const closed = m.hidden;"
+                  "await new Promise(done => setTimeout(done, 400));"
+                  "return [still, inside, kept, closed, !document.querySelector('.row-submenu')].join('|');"
+                  "})()");
+  Then("verify the submenu's place", [] {
+    Expect("sidebar", "a submenu stands still, inside the window, and belongs to its menu",
+           "true|true|true|true|true", Value("submenu-place"));
   });
 
   SidebarEvalStep("click Copy Link in row menu for unselected rm2", Main, "menu-copy",
@@ -1290,6 +1319,28 @@ BIRCH_TEST_SCENARIO(sidebarrestore) {
           home.theme.colors == std::vector<std::string>{"#f1535a"} &&
           home.theme.angle == 320 && home.theme.grain == 0.65);
     Check("the preset preserves the Space's login profile", !home.profile_id.has_value());
+  });
+
+  // A long host is cut at the front, so the end (whose site it is: the
+  // registrable domain, "birch.test", 10 letters) shows, also beside "Not secure".
+  const std::string long_url = Site("accounts.example.com.login-session.evil") + "/page1.html";
+  const auto long_tab = std::make_shared<std::string>();
+  Do("open a page on a long host", [long_tab, long_url] { *long_tab = Main()->NewTab(long_url, true); },
+     [long_tab] { return SelectedAndSettled(*long_tab); });
+  SidebarEvalStep("read the address box at rest and focused", Main, "long-host",
+                  "new Promise(done=>{const i=document.getElementById('address'),h=document.getElementById('address-host'),"
+                  "b=h.parentElement;let n=0;(function go(){"
+                  "if(!h.textContent.startsWith('accounts.example.com.')&&n++<60){setTimeout(go,50);return}"
+                  "const t=h.firstChild,r=document.createRange(),box=b.getBoundingClientRect();"
+                  "r.selectNodeContents(t);const whole=r.getBoundingClientRect();"
+                  "r.setStart(t,t.length-10);const end=r.getBoundingClientRect();"
+                  "const shown=getComputedStyle(b).display!=='none'&&getComputedStyle(i).opacity==='0';"
+                  "const out=[shown,whole.left<box.left,end.left>=box.left&&end.right<=box.right+1,"
+                  "i.parentElement.title===h.textContent,i.value===h.textContent];"
+                  "done(out.join('|'))})()})");
+  Then("a long host shows its end", [] {
+    Expect("sidebar", "the label shows, is cut at the front, keeps its registrable domain, tooltip and value whole",
+           "true|true|true|true|true", Value("long-host"));
   });
 }
 

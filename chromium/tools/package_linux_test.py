@@ -64,7 +64,7 @@ def main():
         shutil.copyfile(source, target)
         # Never carry setuid/setgid bits into the test package.
         target.chmod(0o755 if source.stat().st_mode & 0o111 else 0o644)
-    for needed in ("birch", "libcef.so", "birch.png", "bangs.json", "licenses"):
+    for needed in ("birch", "libcef.so", "birch.png", "bangs.json", "licenses", "spelling"):
         if not (app / needed).exists():
             sys.exit("package: missing " + needed)
     (app / "birch").chmod(0o755)
@@ -102,6 +102,8 @@ Description: Early Aureo Chromium interface test
     dependencies += ", apparmor"
     if build:
         dependencies += ", python3, openssl, pkexec, libglib2.0-bin, gsettings-desktop-schemas"
+    # Pre-Depends, not Depends: the updater runs plain dpkg, which would unpack
+    # over a working browser before noticing a missing Depends.
     size = sum(p.stat().st_size for p in app.rglob("*") if p.is_file())
     write(root / "DEBIAN/control", f"""Package: {NAME}
 Version: {version}
@@ -109,7 +111,7 @@ Architecture: amd64
 Section: web
 Priority: optional
 Maintainer: Aureo contributors <noreply@users.noreply.github.com>
-Depends: {dependencies}
+Pre-Depends: {dependencies}
 Installed-Size: {(size + 1023) // 1024}
 Homepage: https://github.com/elijohn248-ship-it/Sorrel
 Description: Early Aureo Chromium interface test for Ubuntu 24.04 and Zorin 18

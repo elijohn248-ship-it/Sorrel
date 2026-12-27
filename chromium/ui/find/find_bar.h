@@ -29,6 +29,7 @@
 #include "core/ui_channel.h"
 #include "engine/engine.h"
 #include "engine/ui_page.h"
+#include "ui/motion.h"
 
 namespace birch::ui {
 
@@ -108,6 +109,7 @@ class FindBar : public engine::UiPageObserver {
   std::string BoundsForTest() const;
 
  private:
+  void Leave();  // the overlay goes (Close)
   void StartSearch(bool forward, bool next);
   void OnResult(const engine::Page::FindResult& result);
   void StopTarget(bool clear_selection);
@@ -128,7 +130,7 @@ class FindBar : public engine::UiPageObserver {
   std::string base_url_;  // the target's address without #fragment, when opened
   std::string query_, label_;
   int count_ = 0, active_ = 0, latest_id_ = 0, results_seen_ = 0;
-  int generation_ = 0;
+  motion::Tween leaving_;  // the overlay folding away
   // Callbacks and delayed tasks hold this and do nothing once the bar is gone.
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };

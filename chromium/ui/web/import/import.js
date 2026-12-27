@@ -14,7 +14,6 @@
 
   let state = null;
   let lastStep = "";
-  let hideAnimation = null;
   let flyFrom = null; // where the chosen browser's icon was, for the fly into the header
 
   const ORDER = { pick: 0, choose: 1, done: 2, error: 1, working: 1 };
@@ -97,7 +96,18 @@
     actions.replaceChildren(button("Cancel", "", () => Birch.send("import.close", {})));
   }
 
+  // A tick changes the rows in place: the one with the keyboard keeps it.
+  function updateChoose(msg) {
+    const entries = msg.entries || [];
+    const rows = [...stepEl.querySelectorAll("[data-entry]")];
+    if (rows.length !== entries.length || rows.some((row, i) => row.dataset.entry !== String(entries[i].id))) return false;
+    rows.forEach((row, i) => row.setAttribute("aria-checked", String(Boolean(entries[i].checked))));
+    actions.querySelector(".primary").disabled = !entries.some((e) => e.checked);
+    return true;
+  }
+
   function renderChoose(msg) {
+    if (lastStep === msg.step && updateChoose(msg)) return;
     stepEl.replaceChildren();
     stepEl.appendChild(el("p", "", "Choose what to bring in. Pages you already have are skipped."));
     const list = el("ul", "list");
@@ -142,9 +152,9 @@
     stepEl.appendChild(box);
     actions.replaceChildren(button("Done", "primary", () => Birch.send("import.close", {})));
     // The ring draws itself (Reduce Motion: it simply shows complete).
-    BirchMotion.animate(circle, [{ strokeDashoffset: 100 }, { strokeDashoffset: 0 }], "settle", 420);
-    BirchMotion.animate(tick, [{ strokeDashoffset: 100 }, { strokeDashoffset: 0 }], "settle", 320);
-    BirchMotion.animate(ring, [{ opacity: 0 }, { opacity: 1 }], "settle", 140);
+    BirchMotion.animate(circle, [{ strokeDashoffset: 100 }, { strokeDashoffset: 0 }], "settle", BirchMotion.timings.importRing);
+    BirchMotion.animate(tick, [{ strokeDashoffset: 100 }, { strokeDashoffset: 0 }], "settle", BirchMotion.timings.importTick);
+    BirchMotion.fadeIn(ring);
   }
 
   function renderError(msg) {
@@ -155,18 +165,20 @@
       button("Back", "primary", () => Birch.send("import.back", {}))
     );
     // An error shakes the card.
-    BirchMotion.animate(
+    BirchMotion.release(BirchMotion.animate(
       card,
       [{ transform: "translateX(0)" }, { transform: "translateX(-8px)" }, { transform: "translateX(7px)" },
        { transform: "translateX(-4px)" }, { transform: "translateX(0)" }],
-      "glide", 260
-    );
+      "glide", BirchMotion.timings.importShake
+    ), card);
   }
 
   // ---- the whole card ------------------------------------------------------------------
 
   function render(msg) {
     const previous = lastStep;
+    const hadKeyboard = stepEl.contains(document.activeElement) || actions.contains(document.activeElement) ||
+      document.activeElement === $("back");
     const step = msg.step || "pick";
     look(msg);
     wash(step === "done" ? msg.wash : null);
@@ -185,28 +197,31 @@
     if (previous && previous !== step) {
       // Steps slide by direction: forward from the right, back from the left.
       const dir = (ORDER[step] || 0) >= (ORDER[previous] || 0) ? 1 : -1;
-      BirchMotion.animate(stepEl, [{ opacity: 0, transform: "translateX(" + 18 * dir + "px)" },
-                                   { opacity: 1, transform: "none" }], "settle");
+      BirchMotion.release(BirchMotion.animate(stepEl, [{ opacity: 0, transform: "translateX(" + 18 * dir + "px)" },
+                                                       { opacity: 1, transform: "none" }], "settle"), stepEl);
       if (step === "choose" && icon.textContent && flyFrom) {
         // The chosen browser's icon flies from its row into the header.
         const to = icon.getBoundingClientRect();
-        BirchMotion.animate(icon, [
+        BirchMotion.release(BirchMotion.animate(icon, [
           { transform: "translate(" + (flyFrom.left - to.left) + "px," + (flyFrom.top - to.top) + "px) scale(1.2)" },
           { transform: "none" },
-        ], "glide");
+        ], "glide"), icon);
         flyFrom = null;
       }
       if (step === "choose" && previous !== "choose") {
         // Rows rise in sequence.
-        const rows = stepEl.querySelectorAll(".row");
-        rows.forEach((row, i) => {
-          row.style.opacity = "0";
-          setTimeout(() => {
-            const a = BirchMotion.enter(row);
-            a.finished.then(() => { row.style.opacity = ""; }, () => { row.style.opacity = ""; });
-          }, 40 * i);
+        stepEl.querySelectorAll(".row").forEach((row, i) => {
+          BirchMotion.release(BirchMotion.animate(row, [
+            { opacity: 0, transform: "translateY(-4px) scale(0.98)" }, { opacity: 1, transform: "none" },
+          ], "settle", undefined, BirchMotion.timings.importStagger * i), row);
         });
       }
+    }
+    // What had the keyboard went with its step: the next one's first row, or
+    // its button, gets it.
+    if (hadKeyboard && !(card.contains(document.activeElement) && document.activeElement.checkVisibility())) {
+      (stepEl.querySelector(".row:not(:disabled)") || actions.querySelector(".primary:not(:disabled)") || $("close"))
+        .focus({ preventScroll: true });
     }
     lastStep = step;
     state = msg;
@@ -214,26 +229,17 @@
 
   Birch.on("import.state", (msg) => {
     if (!msg) return;
-    if (hideAnimation) {
-      hideAnimation.cancel();
-      hideAnimation = null;
-    }
     const opening = card.hidden;
     if (opening) lastStep = "";
     card.hidden = false;
     render(msg);
-    if (opening) {
-      BirchMotion.enter(card);
-      $("close").focus();
-    }
+    if (opening) $("close").focus();
   });
 
-  // import.hide: leave; the app hides the overlay after this plays.
+  // import.hide: the app takes the card away at once.
   Birch.on("import.hide", () => {
     lastStep = "";
-    hideAnimation = BirchMotion.animate(card, [{ opacity: 1, transform: "none" },
-                                               { opacity: 0, transform: "scale(0.97)" }], "leave");
-    hideAnimation.finished.then(() => { if (hideAnimation) card.hidden = true; }, () => {});
+    card.hidden = true;
   });
 
   $("close").addEventListener("click", () => Birch.send("import.close", {}));

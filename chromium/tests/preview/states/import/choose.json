@@ -2,15 +2,40 @@
  {
   "name": "import.state",
   "data": {
-   "step": "pick",
+   "step": "choose",
    "private": false,
    "colors": [
     "#7c6cf0",
     "#4fb6d6"
    ],
+   "background": "#ECE9F7",
    "sources": [],
-   "items": [],
-   "message": ""
+   "chosen": {
+    "id": "chrome",
+    "name": "Google Chrome",
+    "kind": "chromium",
+    "icon": "🌐",
+    "found": true
+   },
+   "entries": [
+    {
+     "id": "p0",
+     "title": "Personal",
+     "detail": "128 pages in 9 folders",
+     "checked": true
+    },
+    {
+     "id": "p1",
+     "title": "Work",
+     "detail": "42 pages in 3 folders",
+     "checked": false
+    }
+   ],
+   "summary": "",
+   "detail": "",
+   "message": "",
+   "wash": [],
+   "note": "History is not imported yet. Passwords and cookies are never read."
   }
  }
 ]

@@ -465,6 +465,8 @@ std::unique_ptr<UiPage> UiPage::Create(const std::string& page,
   return ui;
 }
 
+bool UiPage::CanBeTransparent() { return kCefTransparentUi; }
+
 bool UiPage::transparent() const {
   return client_->transparent_;
 }
@@ -502,6 +504,9 @@ void UiPage::Focus() {
   if (client_->view_) {
     client_->view_->RequestFocus();
   }
+}
+bool UiPage::HasFocus() const {
+  return client_->view_ && client_->view_->HasFocus();
 }
 void UiPage::Copy() {
   if (!client_->browser_ || client_->closed_) {

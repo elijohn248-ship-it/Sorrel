@@ -373,7 +373,10 @@ void SpaceDeletion() {
   first.SetSelected(work, pinned);
   first.SetSelected(lab, other);
   WindowSession second{NewUuid(), lab, {{lab, other}, {work, ordinary}}};
+  store.SnapshotWindows({first, second}, second);
+  Check("the saved file says the second window had the focus", store.FocusedRestoredWindow() == 1);
   store.SnapshotWindows({first, second}, first);
+  Check("the saved file says the first window had the focus", store.FocusedRestoredWindow() == 0);
   std::string replacement;
   Check("delete selects the previous Space and removes the whole subtree",
         store.DeleteSpace(work, &replacement) && replacement == home &&

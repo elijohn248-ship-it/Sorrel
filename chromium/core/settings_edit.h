@@ -39,6 +39,9 @@ double GetNumber(const Settings& s, const std::string& name);
 // query, contains %s, is at most 512 characters of plain printable ASCII.
 // The template is data: it is only ever filled with typed text.
 constexpr size_t kMaxSearchNameBytes = 48;
+// The Backup browser's name (Settings ▸ General): printable text without
+// path or drive characters; it is only ever looked up, never run as typed.
+bool ValidBrowserName(const std::string& name);
 constexpr size_t kMaxSearchTemplateBytes = 512;
 bool ValidSearchName(const std::string& name);
 bool ValidSearchTemplate(const std::string& tmpl, std::string* why = nullptr);
@@ -98,6 +101,9 @@ struct SettingsView {
   bool default_browser_supported = true;
   bool is_default_browser = false;
   std::string default_browser_name;
+  bool drm_enabled = false;
+  bool drm_restart_required = false;
+  std::string drm_status;
 };
 std::string SettingsStateJson(const SettingsView& view);
 std::string WebsiteDataStateJson(bool loading, bool removing,

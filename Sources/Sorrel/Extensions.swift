@@ -89,6 +89,7 @@ extension ExtensionTab: WKWebExtensionTab {
     }
 
     func url(for context: WKWebExtensionContext) -> URL? { pageURL }
+    /// The page on screen: password managers fill by this address.
     var pageURL: URL? {
         item?.page?.webView.committedURL ?? item?.url.flatMap { URL(string: $0) }
     }
@@ -103,12 +104,14 @@ extension ExtensionTab: WKWebExtensionTab {
     func shouldGrantPermissionsOnUserGesture(for context: WKWebExtensionContext) -> Bool { true }
 
     func loadURL(_ url: URL, for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {
-        if let item {
-            // A tab with a page on screen keeps that page's address until the new one arrives.
-            if item.page == nil { item.url = url.absoluteString }
-            Engine.shared.load(url.absoluteString, in: Engine.shared.ensurePage(for: item), byPerson: false)
-        }
+        load(url)
         completionHandler(nil)
+    }
+    func load(_ url: URL) {
+        guard let item else { return }
+        // A tab with a page on screen keeps that page's address until the new one arrives.
+        if item.page == nil { item.url = url.absoluteString }
+        Engine.shared.load(url.absoluteString, in: Engine.shared.ensurePage(for: item), byPerson: false)
     }
 
     func reload(fromOrigin: Bool, for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {

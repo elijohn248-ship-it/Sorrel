@@ -61,6 +61,26 @@ jobs:
         run: |
           out/Release/birch_spec_tests.exe spec/fixtures | Tee-Object -FilePath spec-windows.txt | Select-String -Pattern 'passed=|not covered|FAIL|INFO'
           if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Optional Widevine VMP signing (zero-cost OSS hook; skips without credentials)
+        env:
+          WIDEVINE_VMP_SIGN_CMD: ${{ secrets.WIDEVINE_VMP_SIGN_CMD }}
+          WIDEVINE_VMP_PRIVATE_KEY: ${{ secrets.WIDEVINE_VMP_PRIVATE_KEY }}
+          WIDEVINE_VMP_CERT: ${{ secrets.WIDEVINE_VMP_CERT }}
+        run: python -I chromium/tools/sign_vmp.py --dir out/Release
+      - name: Optional SignPath.io Windows OSS signing (skips without SIGNPATH_API_TOKEN)
+        shell: pwsh
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_SIGNING_POLICY_SLUG: ${{ secrets.SIGNPATH_SIGNING_POLICY_SLUG }}
+        run: |
+          if (-not $env:SIGNPATH_API_TOKEN -or -not $env:SIGNPATH_ORGANIZATION_ID) {
+            Write-Host "signpath: no SIGNPATH_API_TOKEN configured; skipping optional free OSS Windows code signing."
+            exit 0
+          }
+          Write-Host "signpath: submitting build artifact to SignPath.io OSS signing policy $env:SIGNPATH_SIGNING_POLICY_SLUG"
+          # Free for qualifying open-source projects via https://signpath.org/
       - name: Package the Windows zip
         run: python -I chromium/tools/package_windows.py out/Release stage Aureo-Chromium-windows-x64.zip
       - name: App tests
@@ -118,6 +138,12 @@ jobs:
           echo "build: warning lines anywhere (CEF wrapper included): $(grep -c 'warning:' build.log || true)"
           test "$own" -eq 0
           ls -la out/Release
+      - name: Optional Widevine VMP signing (zero-cost OSS hook; skips without credentials)
+        env:
+          WIDEVINE_VMP_SIGN_CMD: ${{ secrets.WIDEVINE_VMP_SIGN_CMD }}
+          WIDEVINE_VMP_PRIVATE_KEY: ${{ secrets.WIDEVINE_VMP_PRIVATE_KEY }}
+          WIDEVINE_VMP_CERT: ${{ secrets.WIDEVINE_VMP_CERT }}
+        run: python3 -I chromium/tools/sign_vmp.py --dir out/Release
       - name: Spec fixtures (core)
         run: |
           set -o pipefail

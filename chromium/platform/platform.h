@@ -7,6 +7,7 @@
 #define BIRCH_PLATFORM_PLATFORM_H_
 
 #include <cstdint>
+#include <functional>
 #include <string>
 
 namespace birch::platform {
@@ -73,6 +74,14 @@ std::string PrepareAppFolderForSandbox();
 bool OpenWithDefaultApp(const std::string& path);
 bool ShowInFileManager(const std::string& path);
 
+// tab.openInFallback: starts the browser the person named (Settings ▸ General
+// ▸ Backup browser) with |url| as its one argument. No shell is involved and
+// the name is only looked up, never run as typed: Linux searches PATH and the
+// installed .desktop launchers, Windows the App Paths registry. |url| must be
+// http or https. Test runs launch only a program inside the test profile.
+enum class BrowserLaunch { kLaunched, kNotInstalled, kFailed };
+BrowserLaunch OpenInBrowser(const std::string& name, const std::string& url);
+
 // Seconds east of UTC for the person's time zone now (history grouping).
 int64_t LocalUtcOffsetSeconds();
 
@@ -85,7 +94,9 @@ int64_t LocalUtcOffsetSeconds();
 void SetWindowCornerRadius(unsigned long window, int radius_px);
 
 // A free file name in |dir| for |name| ("a.pdf", "a (1).pdf", …).
-std::string UniqueFilePath(const std::string& dir, const std::string& name);
+// |taken|: names promised to files not on disk yet (nullptr = none).
+std::string UniqueFilePath(const std::string& dir, const std::string& name,
+                           const std::function<bool(const std::string&)>& taken = nullptr);
 
 // Default browser status and registration (Settings ▸ General).
 struct DefaultBrowserInfo {

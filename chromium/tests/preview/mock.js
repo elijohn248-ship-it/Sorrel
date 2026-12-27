@@ -22,11 +22,12 @@
     return data;
   }
   window.__previewReplay = function (messages) {
-    if (params.get("dark") === "1") document.documentElement.classList.add("dark");
     for (const m of messages) {
       const data = params.get("private") === "1" ? markPrivate(m.data) : m.data;
       if (handler) handler(m.name, data);
     }
+    // After the messages: a page takes light or dark from the space's colours.
+    if (params.get("dark") === "1") document.documentElement.classList.add("dark");
   };
   document.addEventListener("DOMContentLoaded", () => {
     const page = location.pathname.split("/")[1] || "";

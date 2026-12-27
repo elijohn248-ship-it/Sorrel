@@ -101,6 +101,10 @@ std::vector<Accel> AccelsFor(const std::string& stroke) {
     parts.push_back(stroke.substr(start, plus - start));
     start = plus + 1;
   }
+  if (core::EndsWith(stroke, "++")) {  // "ctrl++": the plus key itself
+    parts.pop_back();
+    parts.back() = "+";
+  }
   if (parts.size() < 2 && stroke.find('+') != std::string::npos) {
     return {};
   }
@@ -122,6 +126,8 @@ std::vector<Accel> AccelsFor(const std::string& stroke) {
   bool function_key = false;
   if (key == "delete") {
     vks = {0x08, 0x2E};  // Backspace (the Mac's delete) and Delete
+  } else if (key == "+") {
+    vks = {0x6B};  // the number pad's; the main keyboard's is "=" (0xBB)
   } else if (named.count(key)) {
     vks = {named.at(key)};
   } else if (key.size() == 1 && ((key[0] >= 'a' && key[0] <= 'z') || (key[0] >= '0' && key[0] <= '9'))) {
@@ -136,6 +142,12 @@ std::vector<Accel> AccelsFor(const std::string& stroke) {
   }
   if (!(ctrl || alt || function_key)) {
     return {};
+  }
+  // The number pad's - and 0 are the same strokes as the main keyboard's.
+  // Not with Alt, where Windows types characters by number.
+  if (ctrl && !alt) {
+    if (key == "-") vks.push_back(0x6D);
+    if (key == "0") vks.push_back(0x60);
   }
   std::vector<Accel> out;
   for (int vk : vks) out.push_back({vk, shift, ctrl, alt});
@@ -154,7 +166,14 @@ const std::set<std::string>& Supported() {
                                "split.focusNext", "split.focusPrevious", "split.rotate", "split.swap", "split.peek", "library.archive", "library.open", "library.downloads", "downloads.show", "history.show", "archive.now", "tabs.sleepNow", "tabs.sleepSpace", "config.reload",
                                "find.show", "find.next", "find.previous", "import.browser",
                                "settings.open", "settings.storage", "data.clearRecent", "data.manage", "site.forget",
-                               "mini.new", "space.new"};
+                               "mini.new", "space.new",
+                               "tab.print", "window.show", "config.open", "cache.empty", "blocking.toggleSite",
+                               "extensions.manage", "data.clear", "history.clear", "tab.openInFallback",
+                               "video.pictureInPicture", "folder.new", "theme.edit",
+                               "sidebar.resize", "split.resize", "window.fullscreen", "page.devTools", "page.translate"};
+#if defined(__linux__)
+    s.insert("updates.check");  // the Linux test updater; Windows has none
+#endif
     for (int i = 1; i <= 9; ++i) {
       s.insert("tab.select." + std::to_string(i));
       s.insert("space." + std::to_string(i));
@@ -298,7 +317,8 @@ CefRect MainWindow::BarPanelBounds() const {
     }
     case CommandBarHost::Mode::kEdit: {
       int w = std::clamp(std::max(reserved - 16, 420), 320, std::max(320, w_all - 16));
-      int h = 34 + (rows ? rows * 34 + 8 : 0);
+      // On a short window the list ends above its edge and scrolls.
+      int h = std::min(34 + (rows ? rows * 34 + 8 : 0), std::max(34, h_all - 46 - 8));
       return CefRect(8, 46, w, h);
     }
     case CommandBarHost::Mode::kSwitcher: {
@@ -316,12 +336,14 @@ CefRect MainWindow::BarPanelBounds() const {
 void MainWindow::PlaceBar() {
   if (!bar_overlay_ || !bar_) return;
   if (bar_->mode() == CommandBarHost::Mode::kHidden) {
-    bar_overlay_->SetVisible(false);
+    if (bar_placed_) LeaveBar();
+    else if (!bar_leaving_.running()) bar_overlay_->SetVisible(false);
     bar_height_.Snap(0);
     bar_placed_ = false;
     bar_placed_mode_ = CommandBarHost::Mode::kHidden;
     return;
   }
+  bar_leaving_.Cancel();  // opened again before the last one was gone
   CefRect bounds = BarBounds();
   // Opening (or another kind of bar) jumps to its height; later changes of
   // the row count glide: the top edge stays, the height follows a spring.
@@ -342,6 +364,26 @@ void MainWindow::PlaceBar() {
   bar_overlay_->SetVisible(true);
   bar_placed_ = true;
   bar_placed_mode_ = bar_->mode();
+}
+
+// The bar and the switcher are closed (mode, keyboard) at once; their picture
+// takes the Mac's 130 and 140 ms to go. The page fades what it draws. A
+// see-through page needs nothing else; an opaque one (stock CEF) would leave
+// an empty card behind, so that folds away under the fade: the bar up to its
+// top edge, the switcher to its middle. Reduce Motion: the fade alone.
+void MainWindow::LeaveBar() {
+  const bool switcher = bar_placed_mode_ == CommandBarHost::Mode::kSwitcher;
+  const bool fold = !bar_->glass() && !motion::ReducedMotion();
+  const CefRect from = bar_overlay_->GetBounds();
+  bar_leaving_.Start(switcher ? motion::kSwitcherCloseMs : motion::kBarCloseMs, motion::Curve::kLeave,
+    [this, from, fold, switcher](double t) {
+      if (!fold || t <= 0 || !bar_overlay_ || !bar_overlay_->IsValid()) return;
+      CefRect now = from;
+      now.height = std::max(1, static_cast<int>(std::lround(from.height * (1 - t))));
+      if (switcher) now.y += (from.height - now.height) / 2;
+      bar_overlay_->SetBounds(now);
+    },
+    [this] { if (bar_overlay_ && bar_overlay_->IsValid()) bar_overlay_->SetVisible(false); }, 8);
 }
 
 void MainWindow::OpenCommandBar(bool edit) {
@@ -409,18 +451,23 @@ core::SuggestInput MainWindow::BarSuggestInput(const std::string& text) {
     return (x ? x->last_active : 0) > (y ? y->last_active : 0);
   });
   in.recent = recent;
-  for (const core::CommandInfo& c : core::AllCommands()) {
+  for (const core::CommandInfo& c : core::EditionCommands()) {
     const std::string_view id = c.id;
+    if (id == "sidebar.resize" && sidebar_mode_ != "pinned") continue;
+    if (id == "split.resize" && !split_shown()) continue;
     if (!Supported().count(c.id) ||
         (ctx_.is_private && (id == "library.archive" || id == "history.show" ||
                             id == "import.browser" || id == "settings.open" ||
                             id == "settings.storage" || id == "data.clearRecent" ||
                             id == "data.manage" || id == "site.forget" ||
+                            id == "tab.openInFallback" || id == "config.open" || id == "cache.empty" || id == "extensions.manage" ||
+                            id == "updates.check" || id == "data.clear" || id == "history.clear" ||
                             id == "mini.new" || id == "space.new" ||
+                            id == "folder.new" || id == "theme.edit" || id == "page.translate" ||
                             id == "tab.togglePin" || id == "tab.toggleFavorite"))) continue;
     std::string hint = Keys().DisplayAll(c.id, core::StrokeStyle::kPc);
     size_t gap = hint.find("   ");
-    in.commands.push_back({c.id, c.title, gap == std::string::npos ? hint : hint.substr(0, gap)});
+    in.commands.push_back({c.id, id == "tab.openInFallback" ? "Open Page in " + ctx_.settings->fallbackBrowser : std::string(c.title), gap == std::string::npos ? hint : hint.substr(0, gap)});
   }
   return in;
 }

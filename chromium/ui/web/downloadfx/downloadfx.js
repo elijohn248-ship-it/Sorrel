@@ -66,7 +66,7 @@
     const node = nodes.get(id);
     if (!node) return;
     nodes.delete(id);
-    BirchMotion.leave(node, () => node.remove(), 200);
+    BirchMotion.leave(node, () => node.remove(), BirchMotion.timings.downloadOut);
   }
 
   function render(row) {
@@ -75,11 +75,18 @@
       node = el("button", "strip-row");
       node.type = "button";
       node.setAttribute("role", "listitem");
-      node.append(el("span", "lib-title"), el("span", "lib-sub"), el("div", "bar"));
+      const track = el("div", "bar");
+      track.append(el("div", "bar-fill"));
+      node.append(el("span", "lib-title"), el("span", "lib-sub"), track);
       node.addEventListener("click", () => Birch.send("library.show", { section: "downloads" }));
       rowsBox.append(node);
       nodes.set(row.id, node);
-      BirchMotion.enter(node, 360);
+      BirchMotion.enter(node, BirchMotion.timings.downloadIn);
+      // The bar's first growth takes its time (the Mac's 550 ms), later ones 300.
+      const fresh = node;
+      fresh.classList.add("fresh");
+      setTimeout(() => fresh.classList.remove("fresh"), BirchMotion.timings.downloadFirst);
+      track.firstChild.getBoundingClientRect();  // from empty, not at once full
     }
     node.classList.toggle("finished", row.state !== "running");
     node.dataset.state = row.state;
@@ -88,12 +95,13 @@
       ? (row.fraction >= 0 ? Math.round(row.fraction * 100) + "%" : formatBytes(row.received))
       : (row.state === "done" ? "Finished" : "Didn't finish");
     const bar = node.children[2];
-    bar.replaceChildren();
-    const fill = el("div", "bar-fill");
+    // The same fill between updates: its width glides, and an unknown size's
+    // loop runs on.
+    const fill = bar.firstChild;
     const known = row.state !== "running" || row.fraction >= 0;
     bar.classList.toggle("unknown", !known);
     if (known) fill.style.setProperty("--p", String(Math.round((row.state === "done" ? 1 : Math.max(0, row.fraction)) * 100)));
-    bar.append(fill);
+    else fill.style.removeProperty("--p");
   }
 
   // Same rows the sidebar's strip gets; a finished one stays 2.6 s, as there.
@@ -114,19 +122,27 @@
 
   // fx.capsule {show}: pop in (0.18 s fade, 0.4 s settle from .86 and 10 px
   // low) or out (0.2 s leave), as the Mac's DownloadsCapsule.
+  let capsuleGoing = null;
   Birch.on("fx.capsule", (msg) => {
     const show = Boolean(msg && msg.show);
     if (show) {
+      capsuleGoing?.cancel?.();
+      capsuleGoing = null;
       capsule.hidden = false;
-      BirchMotion.animate(capsule, [
+      BirchMotion.release(BirchMotion.animate(capsule, [
         { opacity: 0, transform: "translateY(10px) scale(.86)", transformOrigin: "0 100%" },
         { opacity: 1, transform: "none", transformOrigin: "0 100%" },
-      ], "settle", 400);
-    } else if (!capsule.hidden) {
-      const a = BirchMotion.animate(capsule, [
+      ], "settle", BirchMotion.timings.capsuleIn), capsule);
+    } else if (!capsule.hidden && !capsuleGoing) {
+      const a = capsuleGoing = BirchMotion.animate(capsule, [
         { opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.94)" },
-      ], "leave", 200);
-      a.finished.then(() => { capsule.hidden = true; }, () => {});
+      ], "leave", BirchMotion.timings.downloadOut);
+      a.finished.then(() => {
+        if (capsuleGoing !== a) return;  // shown again meanwhile
+        capsuleGoing = null;
+        capsule.hidden = true;
+        a.cancel?.();
+      }, () => {});
     }
   });
 

@@ -3,7 +3,7 @@
 // first run's state.json): split view (prompt 8 part 3, spec/split-view.md;
 // the store rules are the split-view fixture in birch_spec_tests).
 //
-//  * Ctrl+Shift+= opens the command bar to pick a tab beside the selected
+//  * Alt+= opens the command bar to pick a tab beside the selected
 //    one; picking makes ONE sidebar row holding both, both pages on screen in
 //    two cards with an 8 px gap, the picked tab focused;
 //  * focus follows the pane that takes the keyboard; the address box, Ctrl+L
@@ -95,10 +95,10 @@ BIRCH_TEST_SCENARIO(split) {
   Sleep(600);
   Then("note the rows", [st] { st->rows = Rows(M()); });
 
-  // ---- Ctrl+Shift+= picks a tab beside the current one --------------------------------------
-  Then("press Ctrl+Shift+=", [] { M()->HandleStroke("ctrl+shift+="); });
+  // ---- Alt+= picks a tab beside the current one --------------------------------------------
+  Then("press Alt+=", [] { M()->HandleStroke("alt+="); });
   Then("the bar asks for a tab", [] {
-    Expect("split", "Ctrl+Shift+= opens the command bar in pick mode", "new|yes",
+    Expect("split", "Alt+= opens the command bar in pick mode", "new|yes",
            M()->command_bar_mode() + "|" + YesNo(M()->split_pick()));
   });
   Then("pick B", [st] { M()->BarSelectTab(st->b); });
@@ -252,6 +252,26 @@ BIRCH_TEST_SCENARIO(split) {
            YesNo(M()->split_view()->divider_visible(0) && M()->split_view()->divider_visible(2) &&
                  !M()->split_view()->divider_visible(3)));
   });
+  // The keyboard: the command focuses the divider beside the focused pane.
+  Then("Resize Split View", [st] {
+    M()->SelectTab(st->a);
+    st->url = M()->split_view()->BoundsForTest();
+    Expect("split", "split.resize runs", "yes", YesNo(M()->RunCommand("split.resize")));
+  });
+  Sleep(500);
+  UiEvalStep("arrow keys on the divider", [] { return M()->split_view()->divider_page(0); }, "keys",
+             "new Promise(function(done){var d=document.getElementById('divider');"
+             "var was=+d.getAttribute('aria-valuenow'),focused=document.activeElement===d;"
+             "d.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',shiftKey:true,bubbles:true,cancelable:true}));"
+             "setTimeout(function(){var now=+d.getAttribute('aria-valuenow');"
+             "done([focused,d.tabIndex,now<was,+d.getAttribute('aria-valuemin')<now,now<+d.getAttribute('aria-valuemax')].join('|'))},600)})");
+  Then("check the keyboard resize", [st] {
+    Expect("split", "focused, tabbable, its value fell and sits inside its limits", "true|0|true|true|true", Value("keys"));
+    Expect("split", "the panes moved", "yes", YesNo(st->url != M()->split_view()->BoundsForTest()));
+  });
+  UiEvalStep("Escape on the divider", [] { return M()->split_view()->divider_page(0); }, "esc",
+             "(document.getElementById('divider').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})),'sent')");
+  Do("Escape gives the keyboard back to the pane", [] {}, [st] { return M()->PageFor(st->a)->HasFocus(); }, 5000);
   // Dragging far cannot squeeze a pane away.
   UiEvalStep("drag divider 0 far to the left", [] { return M()->split_view()->divider_page(0); }, "drag2",
              "(function(){var d=document.getElementById('divider');"

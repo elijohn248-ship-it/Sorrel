@@ -52,20 +52,57 @@ CefRefPtr<CefView> Backdrop::NewPiece(CefSize preferred) {
   return piece.view;
 }
 
-bool Backdrop::SetTheme(const std::array<core::RGB, 16>& stops, double angle, double grain) {
-  bool same = themed_ && angle == angle_ && grain == grain_;
-  for (size_t i = 0; same && i < stops.size(); ++i) {
-    same = stops[i].r == stops_[i].r && stops[i].g == stops_[i].g && stops[i].b == stops_[i].b;
-  }
-  if (same) return false;
-  stops_ = stops;
-  angle_ = angle;
-  grain_ = grain;
-  themed_ = true;
+void Backdrop::Repaint() {
   for (size_t i = 0; i < pieces_.size(); ++i) {
     pieces_[i].painted_scale = 0;
     PaintPiece(i);
   }
+}
+
+void Backdrop::SetMoving(bool moving) {
+  if (moving_ == moving) return;
+  moving_ = moving;
+  if (!moving_) Refresh();
+}
+
+bool Backdrop::SetTheme(const std::array<core::RGB, 16>& stops, double angle, double grain, bool fade) {
+  bool same = themed_ && angle == look_.angle && grain == look_.grain;
+  for (size_t i = 0; same && i < stops.size(); ++i) {
+    same = stops[i].r == look_.stops[i].r && stops[i].g == look_.stops[i].g &&
+           stops[i].b == look_.stops[i].b;
+  }
+  if (same) return false;
+  fade_.Cancel();
+  if (fade && themed_) {
+    // From what shows now, also when a fade was still under way.
+    auto between = [this](double a, double b) { return a + (b - a) * mix_; };
+    for (size_t i = 0; i < stops.size(); ++i) {
+      from_.stops[i] = {between(from_.stops[i].r, look_.stops[i].r), between(from_.stops[i].g, look_.stops[i].g),
+                        between(from_.stops[i].b, look_.stops[i].b)};
+    }
+    from_.angle = between(from_.angle, look_.angle);
+    from_.grain = between(from_.grain, look_.grain);
+  }
+  look_ = {stops, angle, grain};
+  for (Piece& piece : pieces_) piece.fade = {};
+  if (fade && themed_) {
+    mix_ = 0;
+    fade_.Start(motion::kFadeThemeMs, motion::Curve::kGlide,
+                [this](double t) {
+                  mix_ = std::min(t, 0.999);
+                  Repaint();
+                  if (fade_listener_) fade_listener_();
+                },
+                [this] {
+                  mix_ = 1;
+                  Repaint();
+                  if (fade_listener_) fade_listener_();
+                });
+    return true;
+  }
+  themed_ = true;
+  mix_ = 1;
+  Repaint();
   return true;
 }
 
@@ -73,10 +110,7 @@ bool Backdrop::SetCard(const CefRect& card, int radius) {
   if (card == card_ && radius == card_radius_) return false;
   card_ = card;
   card_radius_ = radius;
-  for (size_t i = 0; i < pieces_.size(); ++i) {
-    pieces_[i].painted_scale = 0;
-    PaintPiece(i);
-  }
+  Repaint();
   return true;
 }
 
@@ -92,13 +126,37 @@ float Backdrop::scale() const {
 
 void Backdrop::Paint(const CefRect& r, float s, int* width, int* height,
                      std::vector<unsigned char>* rgba) const {
+  FadePixels once;
+  PaintInto(r, s, width, height, rgba, &once);
+}
+
+void Backdrop::PaintInto(const CefRect& r, float s, int* width, int* height,
+                         std::vector<unsigned char>* rgba, FadePixels* kept) const {
   const CefRect window = window_ ? window_->GetBounds() : CefRect();
   const int x0 = static_cast<int>(std::lround(r.x * s));
   const int y0 = static_cast<int>(std::lround(r.y * s));
   *width = std::max(1, static_cast<int>(std::lround((r.x + r.width) * s)) - x0);
   *height = std::max(1, static_cast<int>(std::lround((r.y + r.height) * s)) - y0);
-  core::PaintBackdrop(stops_, angle_, grain_, window.width, window.height, s,
-                      x0, y0, *width, *height, rgba);
+  auto paint = [&](const Look& look, std::vector<unsigned char>* out) {
+    core::PaintBackdrop(look.stops, look.angle, look.grain, window.width, window.height, s,
+                        x0, y0, *width, *height, out);
+  };
+  if (mix_ < 1) {
+    if (kept->to.empty() || kept->rect != r || kept->scale != s) {
+      kept->rect = r;
+      kept->scale = s;
+      paint(from_, &kept->from);
+      paint(look_, &kept->to);
+    }
+    const int share = static_cast<int>(std::lround(mix_ * 256));
+    rgba->resize(kept->to.size());
+    for (size_t i = 0; i < rgba->size() && i < kept->from.size(); ++i) {
+      (*rgba)[i] = static_cast<unsigned char>(
+          (kept->from[i] * (256 - share) + kept->to[i] * share + 128) >> 8);
+    }
+  } else {
+    paint(look_, rgba);
+  }
   if (card_.width > 0 && card_.height > 0) {
     core::PaintCardLine(card_.x, card_.y, card_.width, card_.height, card_radius_, s,
                         x0, y0, *width, *height, rgba);
@@ -111,6 +169,8 @@ void Backdrop::PaintPiece(size_t index) {
   if (!piece.view || !piece.view->IsValid()) return;
   CefPoint origin(0, 0);
   const CefSize size = piece.view->GetSize();
+  constexpr int kStrip = 32;  // wider and taller: the piece under the sidebar
+  if (moving_ && size.width > kStrip && size.height > kStrip) return;
   if (size.width <= 0 || size.height <= 0 || !piece.view->ConvertPointToWindow(origin)) return;
   const CefRect rect(origin.x, origin.y, size.width, size.height);
   const float s = scale();
@@ -124,7 +184,8 @@ void Backdrop::PaintPiece(size_t index) {
   piece.painted_scale = s;
   int w = 0, h = 0;
   std::vector<unsigned char> rgba;
-  Paint(rect, s, &w, &h, &rgba);
+  PaintInto(rect, s, &w, &h, &rgba, &piece.fade);
+  if (mix_ >= 1) piece.fade = {};
   CefRefPtr<CefImage> image = CefImage::CreateImage();
   image->AddBitmap(s, w, h, CEF_COLOR_TYPE_RGBA_8888, CEF_ALPHA_TYPE_POSTMULTIPLIED,
                    rgba.data(), rgba.size());

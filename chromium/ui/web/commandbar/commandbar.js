@@ -73,17 +73,16 @@
       if (!li.classList.contains("leaving")) existing.set(li.dataset.key, li);
     }
     const keep = new Set(list.map((r) => r.key));
+    const order = [...existing.keys()];
+    const moves = order.length !== list.length || list.some((r, i) => r.key !== order[i]);
+    const motion = moves ? BirchMotion.rows(results) : null;
     for (const [key, li] of existing) {
       if (!keep.has(key)) {
         existing.delete(key);
-        if (window.BirchMotion) {
-          // Going rows no longer count as rows (a key that comes back gets a new one).
-          li.classList.add("leaving");
-          li.removeAttribute("data-key");
-          BirchMotion.leave(li, () => li.remove());
-        } else {
-          li.remove();
-        }
+        // Going rows no longer count as rows (a key that comes back gets a new one).
+        li.classList.add("leaving");
+        li.removeAttribute("data-key");
+        motion.leave(li);
       }
     }
     let prev = null;
@@ -91,7 +90,7 @@
       let li = existing.get(r.key);
       if (!li) {
         li = renderRow(r);
-        if (window.BirchMotion) BirchMotion.enter(li);
+        BirchMotion.release(BirchMotion.enter(li, BirchMotion.timings.row, "out"), li);
       }
       fillRow(li, r);
       let before = li.previousElementSibling;
@@ -101,6 +100,7 @@
       }
       prev = li;
     }
+    motion?.play();
     rows = list;
     chosen = previousKey ? list.findIndex((r) => r.key === previousKey) : -1;
     // The Mac keeps the first row chosen (Return runs it) unless the person
@@ -149,6 +149,7 @@
     }
   });
   text.addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return; // the input method's key, not ours
     if (e.key === "ArrowDown") {
       e.preventDefault();
       move(1);
@@ -166,25 +167,51 @@
   });
 
   // ---- the Control+Tab switcher --------------------------------------------------------
+  function makeTile(id) {
+    const li = document.createElement("li");
+    li.className = "tile";
+    li.dataset.id = id;
+    li.id = "tile-" + id;
+    li.setAttribute("role", "option");
+    const name = document.createElement("span");
+    name.className = "name";
+    const host = document.createElement("span");
+    host.className = "host";
+    li.append(name, host);
+    li.addEventListener("click", () => Birch.send("switcher.pick", { id }));
+    return li;
+  }
+
+  function fillTile(li, t) {
+    const icon = siteIcons.get(t.host);
+    const look = JSON.stringify([t.host, t.title, icon || ""]);
+    if (li._look === look) return;
+    li._look = look;
+    li.querySelector(".avatar")?.remove();
+    const av = BirchIcons.siteIcon(icon, t.host, t.title);
+    av.classList.add("avatar");
+    av.setAttribute("aria-hidden", "true");
+    li.prepend(av);
+    li.querySelector(".name").textContent = t.title || t.host;
+    li.querySelector(".host").textContent = t.host;
+  }
+
+  // Tiles are kept by tab: a further press only moves the choice.
   function drawSwitcher() {
-    tiles.textContent = "";
-    for (const t of switcherTabs) {
-      const li = document.createElement("li");
-      li.className = "tile" + (t.id === selectedTab ? " chosen" : "");
-      li.dataset.id = t.id;
-      const av = BirchIcons.siteIcon(siteIcons.get(t.host), t.host, t.title);
-      av.classList.add("avatar");
-      const name = document.createElement("span");
-      name.className = "name";
-      name.textContent = t.title || t.host;
-      const host = document.createElement("span");
-      host.className = "host";
-      host.textContent = t.host;
-      li.append(av, name, host);
-      li.addEventListener("click", () => Birch.send("switcher.pick", { id: t.id }));
-      tiles.appendChild(li);
+    const old = new Map([...tiles.children].map((li) => [li.dataset.id, li]));
+    const list = switcherTabs.map((t) => {
+      const li = old.get(t.id) || makeTile(t.id);
+      fillTile(li, t);
+      li.classList.toggle("chosen", t.id === selectedTab);
+      li.setAttribute("aria-selected", String(t.id === selectedTab));
+      return li;
+    });
+    if (list.length !== tiles.children.length || list.some((li, i) => li !== tiles.children[i])) {
+      tiles.replaceChildren(...list);
     }
     const on = tiles.querySelector(".chosen");
+    if (on) tiles.setAttribute("aria-activedescendant", on.id);
+    else tiles.removeAttribute("aria-activedescendant");
     if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest", inline: "center" });
     // The Mac's caption: the chosen tab's title and its place in the order.
     const index = switcherTabs.findIndex((t) => t.id === selectedTab);
@@ -215,12 +242,15 @@
     document.documentElement.classList.toggle("floating", glass);
   });
   // The command bar over 300 ms, the switcher over 220 (TabSwitcher.swift).
+  let going = null;  // the closing fade under way
   function arrive(el) {
+    going?.cancel?.();
+    going = null;
     if (glass) {
-      BirchMotion.animate(el, [
+      BirchMotion.release(BirchMotion.animate(el, [
         { opacity: 0, transform: "translateY(-6px) scale(0.95)" },
         { opacity: 1, transform: "none" },
-      ], "settle", el === switcher ? BirchMotion.timings.switcher : 300);
+      ], "settle", el === switcher ? BirchMotion.timings.switcher : 300), el);
     } else {
       BirchMotion.fadeIn(el);
     }
@@ -265,27 +295,46 @@
       }
     }
   });
+  function clear() {
+    going = null;
+    bar.hidden = true;
+    switcher.hidden = true;
+    results.textContent = "";
+    text.value = "";
+  }
+  // Closed at once for the app and the keyboard; the picture leaves over the
+  // Mac's time (the app takes the overlay away after it).
   Birch.on("bar.hide", () => {
     mode = "none";
     haveFocus = false;
     text.blur();
-    bar.hidden = true;
-    switcher.hidden = true;
-    text.value = "";
-    results.textContent = "";
     rows = [];
+    chosen = -1;
+    const card = !bar.hidden ? bar : !switcher.hidden ? switcher : null;
+    if (!card) { clear(); return; }
+    const ms = card === switcher ? BirchMotion.timings.switcherClose : BirchMotion.timings.barClose;
+    const a = BirchMotion.animate(card, [
+      { opacity: 1, transform: "none" },
+      { opacity: 0, transform: glass ? "translateY(-4px) scale(0.97)" : "none" },
+    ], "leave", ms);
+    going = a;
+    // By the clock: the app hides this view as the fade ends, and a view out
+    // of sight draws no more frames to finish an animation with.
+    setTimeout(() => { if (going === a) { clear(); a.cancel?.(); } }, ms);
   });
   Birch.on("switcher.show", (msg) => {
+    const opening = mode !== "switch";  // a held Control sends this at every press
     mode = "switch";
     setColors(msg);
     bar.hidden = true;
     switcher.hidden = false;
-    if (window.BirchMotion) arrive(switcher);
+    if (opening) arrive(switcher);
     modifier = msg.modifier || "Control";
     switcherTabs = Array.isArray(msg.tabs) ? msg.tabs : [];
     selectedTab = msg.selected || "";
     drawSwitcher();
     window.focus();
+    tiles.focus({ preventScroll: true });
   });
   Birch.send("ui.ready", {});
 })();

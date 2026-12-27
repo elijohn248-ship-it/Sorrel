@@ -2,7 +2,7 @@
 // Talks to the app only through Birch.send / Birch.on:
 //   settings.bool {setting, enabled}, settings.number {setting, value},
 //   settings.search {name, template}, settings.blocked.remove {site},
-//   settings.list.add / .remove {list, site}, settings.zoom.resetall {},
+//   settings.list.add / .remove {list, site} (the site lists of Ad Blocking and Privacy), settings.zoom.resetall {},
 //   settings.close / .clear / .import / .ubol / .freememory / .history /
 //   .cache.empty / .defaultbrowser {}, settings.section {section},
 //   shortcut.set {command, stroke}, shortcut.reset {command}, shortcut.resetall {},
@@ -21,17 +21,17 @@
   const $ = (id) => document.getElementById(id);
   const card = $("card");
   const T = BirchMotion.timings;
-  const SECTIONS = ["general", "privacy", "websites", "tabs", "sidebar", "memory", "extensions", "shortcuts", "updates"];
+  const SECTIONS = ["general", "privacy", "blocking", "websites", "tabs", "sidebar", "memory", "extensions", "shortcuts", "updates"];
 
   let state = null;
   let section = "";
-  let hideAnimation = null;
   let recording = "";   // the command whose shortcut is being recorded
   let chosen = "";      // the selected row of the shortcuts table
   let shortcutsKey = "";
   let blockedKey = "";
   let excludedKey = "";
   let popupsKey = "";
+  let scriptsKey = "";
   let query = "";
 
   // The Mac's menus (spec/saved-data.md ▸ Settings UI choices).
@@ -300,6 +300,8 @@
     }
     const url = $("engine-url");
     if (document.activeElement !== url && index === ENGINES.length) url.value = String(values.searchEngineURL || "");
+    const fallback = $("fallback-browser");
+    if (document.activeElement !== fallback) fallback.value = String(values.fallbackBrowser || "");
     const mode = values.peekLinksFromAllTabs ? 0 : values.peekLinksFromPinnedTabs ? 1 : 2;
     fillSelect($("preview-mode"), PREVIEW.map((t, i) => [i, t]), mode);
     reveal($("excluded-row"), mode !== 2, false);
@@ -327,12 +329,19 @@
   }
 
   function renderBlocked(sites) {
-    $("blocked-empty").hidden = sites.length > 0;
     const key = JSON.stringify(sites);
     if (key === blockedKey) return;
     blockedKey = key;
     $("blocked").replaceChildren(...sites.map((s) => token(s, "Turn blocking back on for",
       (site) => Birch.send("settings.blocked.remove", { site }))));
+  }
+
+  function renderScripts(sites) {
+    const key = JSON.stringify(sites);
+    if (key === scriptsKey) return;
+    scriptsKey = key;
+    $("scripts-blocked").replaceChildren(...sites.map((s) => token(s, "Allow JavaScript again on",
+      (site) => Birch.send("settings.list.remove", { list: "scriptsBlockedSites", site }))));
   }
 
   function renderExcluded(sites) {
@@ -354,12 +363,14 @@
   function renderUpdate(update) {
     const u = update || {};
     const supported = Boolean(u.supported);
-    const version = u.version ? " " + String(u.version) : "";
+    // The title is the copy that is running; an offered update is named in the message.
+    const version = u.installedVersion ? " " + String(u.installedVersion) : "";
     $("version").textContent = "Aureo" + version;
     $("update-title").textContent = "Aureo" + version;
-    $("update-badge").textContent = u.build ? "build " + String(u.build) : supported ? "Linux test build" : "";
+    $("update-badge").textContent = supported ? "Linux test build" : "";
     $("update-message").textContent = !supported ? "This copy of Aureo doesn’t update itself."
-      : u.status === "idle" ? "Not checked yet." : String(u.message || "");
+      : u.status === "idle" ? "Not checked yet."
+      : String(u.message || "") + (u.status === "available" && u.version ? " Version " + String(u.version) + "." : "");
     $("update-group").hidden = !supported;
     $("update-auto").checked = Boolean(u.automatic);
     const check = $("update-check");
@@ -388,6 +399,15 @@
     if (msg.freed) $("freed").textContent = String(msg.freed);
     $("ubol-row").hidden = !msg.ubol;
     $("no-extensions").hidden = Boolean(msg.ubol);
+    $("blocking-more").hidden = !msg.ubol;
+  }
+
+  function renderDrm(info) {
+    const toggle = $("drm-toggle");
+    const status = $("drm-status");
+    if (!toggle || !status) return;
+    toggle.checked = Boolean(info && info.enabled);
+    status.textContent = info && info.status ? String(info.status) : "";
   }
 
   function renderDefaultBrowser(info) {
@@ -434,6 +454,7 @@
     for (const r of rows) {
       const li = el("li");
       li.setAttribute("role", "option");
+      li.id = "shortcut-" + r.id;
       li.dataset.command = r.id;
       li.dataset.custom = String(Boolean(r.custom));
       li.dataset.bound = String(r.strokes.length > 0);
@@ -447,12 +468,19 @@
     applyFilter();
   }
 
+  // The list keeps the keyboard; this says which of its rows it is on.
+  function setActive(list, row) {
+    if (row && !row.hidden) list.setAttribute("aria-activedescendant", row.id);
+    else list.removeAttribute("aria-activedescendant");
+  }
+
   function markChosen() {
     for (const li of $("shortcuts").children) {
       li.setAttribute("aria-selected", String(li.dataset.command === chosen));
       li.classList.toggle("recording", li.dataset.command === recording);
     }
     const li = chosenRow();
+    setActive($("shortcuts"), li);
     $("shortcut-record").disabled = !li;
     $("shortcut-remove").disabled = !li || li.dataset.bound !== "true";
     $("shortcut-reset").hidden = !li || li.dataset.custom !== "true";
@@ -472,6 +500,7 @@
     for (const li of $("shortcuts").children) {
       li.hidden = words.length > 0 && !matches(li.querySelector(".title").textContent, words);
     }
+    setActive($("shortcuts"), chosenRow());
   }
 
   function startRecording(command) {
@@ -593,8 +622,10 @@
     renderBlocked(msg.blocked || []);
     renderExcluded(msg.peekExcluded || []);
     renderPopups(msg.popupAllowed || []);
+    renderScripts(msg.scriptsBlocked || []);
     renderUpdate(msg.update);
     renderDefaultBrowser(msg.defaultBrowser);
+    renderDrm(msg.drm);
     renderStorage(msg);
     renderStatus(msg.message);
     renderShortcuts(msg.shortcuts || []);
@@ -604,10 +635,6 @@
 
   Birch.on("settings.state", (msg) => {
     if (!msg) return;
-    if (hideAnimation) {
-      hideAnimation.cancel();
-      hideAnimation = null;
-    }
     const opening = card.hidden;
     card.hidden = false;
     if (opening) {
@@ -618,7 +645,8 @@
     if (opening) {
       if (!section) select(msg.section || "general", false, false);
       if (query) searchChanged();
-      BirchMotion.enter(card);
+      // The card itself is there with its first frame (its ground is opaque);
+      // only the page's sections rise in.
       animateIn(paneFor(section));
       // Focus the window, not a control: the Mac shows no ring until the
       // keyboard moves (arrow keys go through the pages, Tab reaches the
@@ -631,9 +659,7 @@
     recording = "";
     if ($("wd-confirm").open) $("wd-confirm").close();
     if ($("website-data").open) $("website-data").close();
-    hideAnimation = BirchMotion.animate(card, [{ opacity: 1, transform: "none" },
-                                               { opacity: 0, transform: "scale(0.97)" }], "leave");
-    hideAnimation.finished.then(() => { if (hideAnimation) card.hidden = true; }, () => {});
+    card.hidden = true;  // the app takes the card away at once
   });
 
   // ---- Manage Website Data (WebsiteDataPanel) ------------------------------------------------------
@@ -653,6 +679,7 @@
     const rows = wdShown.map((entry, idx) => {
       const li = el("li");
       li.setAttribute("role", "option");
+      li.id = "wd-row-" + idx;
       li.dataset.site = entry.site;
       li.dataset.index = String(idx);
       li.setAttribute("aria-selected", wdSelected.has(entry.site) ? "true" : "false");
@@ -664,6 +691,7 @@
       return li;
     });
     ul.replaceChildren(...rows);
+    setActive(ul, rows[wdAnchor]);
   }
 
   function updateWebsiteButtons() {
@@ -703,7 +731,7 @@
       wdLoading = true;
       filterWebsiteData();
       wdDialog.showModal();
-      BirchMotion.enter(wdDialog);
+      BirchMotion.release(BirchMotion.enter(wdDialog), wdDialog);
       $("wd-search").focus();
     }
     Birch.send("websitedata.list", {});
@@ -712,10 +740,8 @@
   function closeWebsiteData() {
     if (wdConfirm.open) wdConfirm.close();
     if (!wdDialog.open) return;
-    BirchMotion.leave(wdDialog, () => {
-      if (wdDialog.open) wdDialog.close();
-      card.focus({ preventScroll: true });
-    });
+    wdDialog.close();  // fades out (motion.css)
+    card.focus({ preventScroll: true });
   }
 
   function removeSites(sites) {
@@ -786,7 +812,7 @@
       ? "Remove data stored by all websites?"
       : "Remove data stored by " + targets.length + " website" + (targets.length === 1 ? "" : "s") + "?";
     wdConfirm.showModal();
-    BirchMotion.enter(wdConfirm);
+    BirchMotion.release(BirchMotion.enter(wdConfirm), wdConfirm);
   });
 
   $("wd-confirm-cancel").addEventListener("click", () => {
@@ -874,8 +900,21 @@
     const host = t.slice(8).split(/[/?#:]/)[0].toLowerCase().slice(0, 48);
     Birch.send("settings.search", { name: host, template: t });
   }
-  $("engine-url").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveEngine(); } });
+  $("engine-url").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveEngine(); } });
   $("engine-url").addEventListener("change", saveEngine);
+
+  // Backup browser: a name, saved with Return or when the field loses focus.
+  function saveFallback() {
+    const name = $("fallback-browser").value.trim();
+    if (!name || (state && state.values && name === state.values.fallbackBrowser)) return;
+    if (/[\/\\:"<>|*?\u0000-\u001f]/.test(name)) {
+      renderStatus({ for: "fallback", text: "Use the browser's name, such as Firefox.", ok: false });
+      return;
+    }
+    Birch.send("settings.fallback", { name });
+  }
+  $("fallback-browser").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveFallback(); } });
+  $("fallback-browser").addEventListener("change", saveFallback);
 
   // Link Previews: the Mac's one menu is two settings.
   $("preview-mode").addEventListener("change", () => {
@@ -898,6 +937,7 @@
     }
   }
   $("excluded-add").addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return; // the input method's key, not ours
     if (e.key === "Enter" || e.key === "," || e.key === " ") {
       e.preventDefault();
       addExcluded();
@@ -908,31 +948,38 @@
   });
   $("excluded-add").addEventListener("change", addExcluded);
 
-  // Pop-ups allowed on: the same token field, the same list messages.
-  function addPopupSite() {
-    const input = $("popups-add");
-    const sites = input.value.split(/[\s,]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
-    input.value = "";
-    for (const site of sites) {
-      if (/^[a-z0-9-][a-z0-9.-]{0,252}$/.test(site) && !site.endsWith(".")) {
-        Birch.send("settings.list.add", { list: "popupAllowedSites", site });
-      } else {
-        renderStatus({ for: "popupAllowedSites", text: "“" + site + "” is not a site name.", ok: false });
+  // The other site lists: the same token field, the same list messages.
+  // |shown|: the list as the app last sent it.
+  function tokenField(id, list, shown) {
+    const input = $(id);
+    const add = () => {
+      const sites = input.value.split(/[\s,]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
+      input.value = "";
+      for (const site of sites) {
+        if (/^[a-z0-9-][a-z0-9.-]{0,252}$/.test(site) && !site.endsWith(".")) {
+          Birch.send("settings.list.add", { list, site });
+        } else {
+          renderStatus({ for: list, text: "“" + site + "” is not a site name.", ok: false });
+        }
       }
-    }
+    };
+    input.addEventListener("keydown", (e) => {
+      const sites = (state && state[shown]) || [];
+      if (e.key === "Enter" || e.key === "," || e.key === " ") {
+        e.preventDefault();
+        add();
+      } else if (e.key === "Backspace" && !input.value && sites.length) {
+        Birch.send("settings.list.remove", { list, site: sites[sites.length - 1] });
+      }
+    });
+    input.addEventListener("change", add);
   }
-  $("popups-add").addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === "," || e.key === " ") {
-      e.preventDefault();
-      addPopupSite();
-    } else if (e.key === "Backspace" && !$("popups-add").value && state && (state.popupAllowed || []).length) {
-      const list = state.popupAllowed;
-      Birch.send("settings.list.remove", { list: "popupAllowedSites", site: list[list.length - 1] });
-    }
-  });
-  $("popups-add").addEventListener("change", addPopupSite);
+  tokenField("popups-add", "popupAllowedSites", "popupAllowed");
+  tokenField("blocked-add", "blockingDisabledSites", "blocked");
+  tokenField("scripts-add", "scriptsBlockedSites", "scriptsBlocked");
 
   $("zoom-reset").addEventListener("click", () => Birch.send("settings.zoom.resetall", {}));
+  $("drm-toggle").addEventListener("change", (e) => Birch.send("settings.drm", { enabled: e.target.checked }));
   $("update-auto").addEventListener("change", (e) => Birch.send("update.automatic", { enabled: e.target.checked }));
   $("update-check").addEventListener("click", () => Birch.send("update.check", {}));
   $("update-install").addEventListener("click", () => Birch.send("update.install", {}));
@@ -943,6 +990,7 @@
   $("open-manage").addEventListener("click", openWebsiteData);
   $("open-manage-2").addEventListener("click", openWebsiteData);
   $("open-ubol").addEventListener("click", () => Birch.send("settings.ubol", {}));
+  $("open-ubol-2").addEventListener("click", () => Birch.send("settings.ubol", {}));
   $("open-history").addEventListener("click", () => Birch.send("settings.history", {}));
   $("empty-cache").addEventListener("click", () => Birch.send("settings.cache.empty", {}));
   $("free-memory").addEventListener("click", () => Birch.send("settings.freememory", {}));

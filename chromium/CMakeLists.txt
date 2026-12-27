@@ -98,6 +98,11 @@ add_executable(birch_import_tests tests/unit/import_tests.cc)
 birch_strict(birch_import_tests)
 target_link_libraries(birch_import_tests birch_core)
 
+# Zero-cost Widevine discovery, Linux hint file, and media preferences (no engine).
+add_executable(birch_media_tests tests/unit/media_tests.cc)
+birch_strict(birch_media_tests)
+target_link_libraries(birch_media_tests birch_core)
+
 if(NOT BIRCH_WITH_CEF)
   return()
 endif()
@@ -106,7 +111,7 @@ endif()
 SET_CEF_TARGET_OUT_DIR()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 # The spec runner beside the app, in out/Release on every generator.
-set_target_properties(birch_spec_tests birch_ui_channel_tests birch_sidebar_store_tests birch_commandbar_tests birch_import_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CEF_TARGET_OUT_DIR}")
+set_target_properties(birch_spec_tests birch_ui_channel_tests birch_sidebar_store_tests birch_commandbar_tests birch_import_tests birch_media_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CEF_TARGET_OUT_DIR}")
 
 # Test hooks (BIRCH_*) are compiled in only when BIRCH_TEST_HOOKS is ON.
 # Shipping release builds must pass -DBIRCH_TEST_HOOKS=OFF (spec S19).
@@ -224,6 +229,15 @@ add_custom_command(TARGET birch POST_BUILD
           "${CEF_TARGET_OUT_DIR}/extensions/ubol"
   VERBATIM)
 COPY_SINGLE_FILE(birch "${BIRCH_DEPS}/ubol/LICENSE.txt" "${CEF_TARGET_OUT_DIR}/licenses/uBlock-Origin-Lite-LICENSE.txt")
+# Chromium's US English spelling dictionary: copied into the profile at start
+# (engine/spelling.cc), so Chromium never downloads one.
+if(NOT EXISTS "${BIRCH_DEPS}/spelling/en-US-10-2.bdic")
+  message(FATAL_ERROR "Spelling dictionary missing: run tools/fetch_deps.py")
+endif()
+add_custom_command(TARGET birch POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E make_directory "${CEF_TARGET_OUT_DIR}/spelling" VERBATIM)
+COPY_SINGLE_FILE(birch "${BIRCH_DEPS}/spelling/en-US-10-2.bdic" "${CEF_TARGET_OUT_DIR}/spelling/en-US-10-2.bdic")
+COPY_SINGLE_FILE(birch "${BIRCH_DEPS}/spelling/README_en_US.txt" "${CEF_TARGET_OUT_DIR}/licenses/en-US-dictionary-LICENSE.txt")
 foreach(_lic LICENSE.txt CREDITS.html)
   if(EXISTS "${CEF_ROOT}/${_lic}")
     COPY_SINGLE_FILE(birch "${CEF_ROOT}/${_lic}" "${CEF_TARGET_OUT_DIR}/licenses/CEF-${_lic}")

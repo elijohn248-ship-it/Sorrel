@@ -4,6 +4,7 @@
 #include "app/site_controls.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <optional>
 #include <set>
 
@@ -18,6 +19,8 @@
 #include "core/state_file.h"
 #include "engine/engine.h"
 #include "engine/extensions/bundled.h"
+#include "engine/media/media.h"
+#include "engine/site_tweaks.h"
 #include "platform/platform.h"
 #ifdef BIRCH_TEST_HOOKS
 #include "tests/hooks/hooks.h"
@@ -108,6 +111,9 @@ void Shell::OnEngineReady() {
   platform::RegisterUrlHandler();
   engine::extensions::SetCookieNoticeBlocking(settings_.blockCookieNotices,
                                               /*startup=*/true);
+  ApplySiteTweaks();
+  site_controls::SetChangeListener([this] { NotifySettingsChanged(); });
+  site_controls::Exchange(/*delay_ms=*/4000);  // uBlock Origin Lite starts first
   // The engine is up, so this is the only Aureo on the profile, and no Space
   // has opened its storage yet.
   std::set<std::string> logins_in_use;
@@ -116,6 +122,12 @@ void Shell::OnEngineReady() {
   }
   core::DeleteRetiredLogins(profile_dir_, logins_in_use);
   std::vector<core::WindowSession> sessions = store_->RestoreWindows();
+  // The window that had the focus opens last, so it is in front with the
+  // focus again (Wayland gives a program no other way); then the list goes
+  // back to the saved order.
+  const size_t focused = std::min(store_->FocusedRestoredWindow(), sessions.size() - 1);
+  std::rotate(sessions.begin() + static_cast<std::ptrdiff_t>(focused),
+              sessions.begin() + static_cast<std::ptrdiff_t>(focused) + 1, sessions.end());
   for (const auto& session : sessions) {
     ui::WindowContext ctx;
     ctx.store = store_.get(); ctx.session = session;
@@ -123,6 +135,7 @@ void Shell::OnEngineReady() {
     CefRefPtr<ui::MainWindow> w = new ui::MainWindow(ctx);
     windows_.push_back(w); w->Open();
   }
+  std::rotate(windows_.begin() + static_cast<std::ptrdiff_t>(focused), windows_.end() - 1, windows_.end());
   // Links other apps hand Aureo: this launch's address arguments, and those
   // of later launches (forwarded here by CEF).
   engine::SetLinkHandler([this](const std::vector<std::string>& links) { OpenLinks(links); });
@@ -152,6 +165,8 @@ void Shell::OnEngineReady() {
 void Shell::OnRelaunch() {
   if (ui::MainWindow* w = main_window()) {
     w->Activate();
+  } else {
+    OpenNormal();  // only a private or mini window was left open
   }
 }
 
@@ -179,19 +194,16 @@ ui::MainWindow* Shell::OpenPrivate(const std::string& url) {
   core::Space space;
   space.id = core::NewUuid();
   space.name = "Private";
+  space.icon = "\U0001F575\uFE0F";  // the Mac's detective
   core::AppState state;
   state.current_space_id = space.id;
   state.spaces.push_back(space);
-  // Like the Mac's private window, the page fills the window under its strip;
-  // the sidebar (its tabs and site controls) still reveals from the edge.
-  state.sidebar_collapsed = true;
   private_stores_.push_back(std::make_unique<core::Store>(state));
   ui::WindowContext ctx;
   ctx.store = private_stores_.back().get();
   ctx.session.id = core::NewUuid();
   ctx.session.current_space_id = space.id;
   if (!url.empty()) {
-    // A link from another private window: its page is the new window's tab.
     ctx.session.SetSelected(space.id, private_stores_.back()->AddTab(space.id, url, ""));
   }
   ctx.profile = engine::Profile::NewPrivate();
@@ -222,18 +234,22 @@ void Shell::StoreChanged(ui::MainWindow* window) {
 
 void Shell::SnapshotOpenWindows(ui::MainWindow* closing) {
   std::vector<core::WindowSession> open;
-  const core::WindowSession* focused = nullptr;
+  size_t focused = 0;  // the window that had the keyboard focus last
+  uint64_t latest = 0;
   for (const auto& w : windows_) {
     if (w->is_private() || (w->destroyed() && w.get() != closing)) {
       continue;
+    }
+    if (w->last_activated() > latest) {
+      latest = w->last_activated();
+      focused = open.size();
     }
     open.push_back(w->session());
   }
   if (open.empty()) {
     return;  // keep the last snapshot (the window that closed last)
   }
-  focused = &open.front();
-  store_->SnapshotWindows(open, *focused);
+  store_->SnapshotWindows(open, open[focused]);
 }
 
 bool Shell::SaveNow() {
@@ -251,10 +267,18 @@ bool Shell::SaveNow() {
 void Shell::WindowClosing(ui::MainWindow* window) {
   if (window->is_private() || quitting_) return;
   std::vector<core::WindowSession> remaining;
-  for(const auto& other:windows_) if(other.get()!=window && !other->is_private() && !other->destroyed())
+  size_t focused = 0;
+  uint64_t latest = 0;
+  for (const auto& other : windows_) {
+    if (other.get() == window || other->is_private() || other->destroyed()) continue;
+    if (other->last_activated() > latest) {
+      latest = other->last_activated();
+      focused = remaining.size();
+    }
     remaining.push_back(other->session());
+  }
   if(remaining.empty()) SnapshotOpenWindows(window);
-  else store_->SnapshotWindows(remaining,remaining.front());
+  else store_->SnapshotWindows(remaining,remaining[focused]);
   core::SaveState(profile_dir_,store_->state());
 }
 
@@ -287,11 +311,79 @@ void Shell::WindowDestroyed(ui::MainWindow* window) {
   platform::Log(std::string("app: window closed private=") +
                 (was_private ? "yes" : "no") +
                 " open=" + std::to_string(windows_.size()));
-  if (!main_window() && !quitting_) {
+  if (!main_window()) {
     // The last normal window closed: Aureo quits (private windows too).
-    Quit("last window closed");
+    LastWindowClosed();
   }
   MaybeQuit();
+}
+
+void Shell::LastWindowClosed() {
+  if (quitting_ || quit_asking_ || main_window()) return;
+  if (quit_held_ && !(windows_.empty() && minis_.empty() && popups_.empty())) return;
+  quit_asking_ = true;
+  AskRemaining();
+}
+
+void Shell::AskRemaining() {
+  auto left = std::make_shared<int>(1);
+  auto agreed = std::make_shared<bool>(true);
+  const auto answer = [this, left, agreed](bool ok) {
+    if (!ok) *agreed = false;
+    if (--*left > 0) return;
+    quit_asking_ = false;
+    if (quitting_ || main_window()) return;  // a new window opened meanwhile
+    if (*agreed) {
+      Quit("last window closed");
+    } else {
+      quit_held_ = true;
+      platform::Log("app: quit cancelled; the remaining windows stay open");
+      LastWindowClosed();  // in case the last of them closed while this was asked
+    }
+  };
+  const auto windows = windows_;
+  const auto minis = minis_;
+  const auto popups = popups_;
+  *left += static_cast<int>(windows.size() + minis.size() + popups.size());
+  for (const auto& w : windows) w->ConfirmClose(answer, /*ask_downloads=*/false);
+  for (const auto& m : minis) m->ConfirmClose(answer);
+  for (const auto& p : popups) p->ConfirmClose(answer);
+  answer(true);
+}
+
+int Shell::DownloadsLostByClosing(ui::MainWindow* window) const {
+  bool normal = false, priv = false;  // is another such window open?
+  for (const auto& other : windows_) {
+    if (other.get() == window || other->destroyed()) continue;
+    (other->is_private() ? priv : normal) = true;
+  }
+  const core::DownloadList& list = library::Downloads();
+  const bool quits = !normal && (!window->is_private() || !(priv || !minis_.empty() || !popups_.empty()));
+  if (quits) return list.RunningCount(false) + list.RunningCount(true);
+  return window->is_private() && !priv ? list.RunningCount(true) : 0;
+}
+
+void Shell::FindUnsavedTabs(const std::vector<std::string>& ids,
+                            std::function<void(std::set<std::string>)> done) {
+  auto unsaved = std::make_shared<std::set<std::string>>();
+  auto left = std::make_shared<int>(1);
+  const auto one = [left, unsaved, done] {
+    if (--*left == 0) done(*unsaved);
+  };
+  for (const auto& window : std::vector<CefRefPtr<ui::MainWindow>>(windows_)) {
+    for (const std::string& id : ids) {
+      engine::Page* page = window->destroyed() ? nullptr : window->PageFor(id);
+      if (!page) continue;
+      ++*left;
+      page->ConfirmLeave(
+          [unsaved, id, one](bool ok) {
+            if (!ok) unsaved->insert(id);
+            one();
+          },
+          /*quiet=*/true);
+    }
+  }
+  one();
 }
 
 void Shell::Quit(const std::string& why) {
@@ -328,15 +420,15 @@ void Shell::Quit(const std::string& why) {
   platform::Log("app: shutdown (" + why + ")");
   std::vector<CefRefPtr<ui::MainWindow>> windows = windows_;
   for (auto& w : windows) {
-    w->Close();
+    w->CloseNow();
   }
   std::vector<CefRefPtr<ui::MiniWindow>> minis = minis_;
   for (auto& m : minis) {
-    m->Close();
+    m->CloseNow();
   }
   std::vector<CefRefPtr<ui::PopupWindow>> popups = popups_;
   for (auto& p : popups) {
-    p->Close();
+    p->CloseNow();
   }
   Post(
       [this] {
@@ -511,12 +603,17 @@ size_t Shell::SleepSpace(ui::MainWindow* origin, const std::string& id) {
 namespace birch::app {
 ui::MainWindow* Shell::OpenNormal() {
   if(quitting_) return nullptr;
+  quit_held_ = false;
   ui::WindowContext ctx;
   ctx.store=store_.get();ctx.session.id=core::NewUuid();
   ctx.session.current_space_id=store_->state().spaces.front().id;
   ctx.profile=engine::Profile::Normal();ctx.settings=&settings_;ctx.host=this;
   CefRefPtr<ui::MainWindow> window=new ui::MainWindow(ctx);
   windows_.push_back(window);window->Open();return window.get();
+}
+void Shell::ShowMainWindow() {
+  if (ui::MainWindow* w = main_window()) w->Activate();
+  else OpenNormal();
 }
 void Shell::UpdateSidebarSettings(double edge,double overshoot,double delay,double speed) {
   settings_.sidebarHoverEdgeWidth=edge;settings_.sidebarOvershootReach=overshoot;
@@ -534,7 +631,7 @@ void Shell::SetAutomaticUpdateChecks(bool enabled) {
 void Shell::ScheduleUpdateCheck(int64_t delay_ms) {
   Post([this] {
     if(quitting_) return;
-    if(settings_.checkForUpdates && updater_) updater_->Check();
+    if(settings_.checkForUpdates) CheckForUpdatesAutomatically();
     ScheduleUpdateCheck(1800000);
   },delay_ms);
 }
@@ -650,6 +747,7 @@ void Shell::PopupDestroyed(ui::PopupWindow* window) {
                                }),
                 popups_.end());
   platform::Log("popup: window closed open=" + std::to_string(popups_.size()));
+  if (quit_held_) LastWindowClosed();
   MaybeQuit();
 }
 
@@ -660,6 +758,7 @@ void Shell::MiniDestroyed(ui::MiniWindow* window) {
                               }),
                minis_.end());
   platform::Log("mini: window closed open=" + std::to_string(minis_.size()));
+  if (quit_held_) LastWindowClosed();
   MaybeQuit();
 }
 
@@ -684,6 +783,15 @@ std::string Shell::SaveSettingsChange() {
   return std::string();
 }
 
+void Shell::ApplySiteTweaks() {
+  engine::SiteTweaks tweaks;
+  tweaks.youtube_keep_playing = settings_.youtubeKeepPlaying;
+  tweaks.youtube_hide_shorts = settings_.youtubeHideShorts;
+  tweaks.youtube_hide_suggested = settings_.youtubeHideSuggested;
+  tweaks.scripts_off = settings_.scriptsBlockedSites;
+  engine::SetSiteTweaks(tweaks);
+}
+
 std::string Shell::ChangeSettingBool(const std::string& name, bool value) {
   if (!core::settings_edit::ApplyBool(&settings_, name, value)) return "That setting cannot be changed.";
   const std::string error = SaveSettingsChange();
@@ -696,7 +804,14 @@ std::string Shell::ChangeSettingBool(const std::string& name, bool value) {
     engine::extensions::SetCookieNoticeBlocking(settings_.blockCookieNotices,
                                                 /*startup=*/false);
   }
+  if (name.rfind("youtube", 0) == 0) ApplySiteTweaks();
   platform::Log("settings: " + name + (value ? " on" : " off"));
+  NotifySettingsChanged();
+  return error;
+}
+
+std::string Shell::ChangeSettingDrm(bool enabled) {
+  const std::string error = engine::media::SetDrmEnabled(profile_dir_, enabled);
   NotifySettingsChanged();
   return error;
 }
@@ -736,6 +851,18 @@ std::string Shell::ChangeSearchEngine(const std::string& name, const std::string
   return error;
 }
 
+std::string Shell::ChangeFallbackBrowser(const std::string& name) {
+  std::string trimmed = name;
+  trimmed.erase(0, trimmed.find_first_not_of(' '));
+  trimmed.erase(trimmed.find_last_not_of(' ') + 1);
+  if (!core::settings_edit::ValidBrowserName(trimmed)) return "That is not a browser name.";
+  settings_.fallbackBrowser = trimmed;
+  const std::string error = SaveSettingsChange();
+  platform::Log("settings: backup browser changed");
+  NotifySettingsChanged();
+  return error;
+}
+
 void Shell::UnblockSite(const std::string& site) {
   std::string key;
   if (!core::settings_edit::ValidSite(site) || !site_controls::SetOff(site, false, false, &key)) return;
@@ -743,10 +870,18 @@ void Shell::UnblockSite(const std::string& site) {
 }
 
 std::string Shell::ChangeSettingList(const std::string& list, const std::string& site, bool add) {
+  if (list == "blockingDisabledSites") {
+    // The exact name typed, as the Mac's Exceptions field (not its site).
+    if (!core::settings_edit::ValidSite(site)) return "That is not a site name.";
+    site_controls::EditSite(site, add);
+    NotifySettingsChanged();
+    return std::string();
+  }
   const bool changed = add ? core::settings_edit::ListAdd(&settings_, list, site)
                            : core::settings_edit::ListRemove(&settings_, list, site);
   if (!changed) return add ? "That is not a site name." : std::string();
   const std::string error = SaveSettingsChange();
+  if (list == "scriptsBlockedSites") ApplySiteTweaks();
   platform::Log("settings: " + list + (add ? " gained a site" : " lost a site"));
   NotifySettingsChanged();
   return error;

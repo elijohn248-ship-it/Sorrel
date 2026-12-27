@@ -209,7 +209,7 @@ void MainWindow::FxLook(std::vector<std::string>* colors, std::string* backgroun
 }
 
 bool MainWindow::CardRect(CefRect* out) const {
-  if (!content_ || !content_->IsValid()) return false;
+  if (!content_ || !content_->IsValid() || !fullscreen_tab_.empty()) return false;
   CefPoint origin(0, 0);
   const CefSize size = content_->GetSize();
   if (size.width <= 0 || size.height <= 0 || !content_->ConvertPointToWindow(origin)) return false;

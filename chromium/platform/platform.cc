@@ -55,7 +55,8 @@ bool Check(const std::string& area, const std::string& what,
   return ok;
 }
 
-std::string UniqueFilePath(const std::string& dir, const std::string& name) {
+std::string UniqueFilePath(const std::string& dir, const std::string& name,
+                           const std::function<bool(const std::string&)>& taken) {
   std::string base = name, ext;
   size_t dot = name.rfind('.');
   if (dot != std::string::npos && dot > 0) {
@@ -63,7 +64,7 @@ std::string UniqueFilePath(const std::string& dir, const std::string& name) {
     ext = name.substr(dot);
   }
   std::string path = core::JoinPath(dir, name);
-  for (int i = 1; core::FileExists(path) && i < 10000; ++i) {
+  for (int i = 1; (core::FileExists(path) || (taken && taken(path))) && i < 10000; ++i) {
     path = core::JoinPath(dir, base + " (" + std::to_string(i) + ")" + ext);
   }
   return path;

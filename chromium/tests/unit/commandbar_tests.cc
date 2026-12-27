@@ -1,13 +1,18 @@
 // The command bar's engine-free parts: the Windows/Linux shortcut table,
-// chords, suggestions and the JSON the page receives (no CEF).
+// chords, suggestions and the JSON the page receives, and the names downloads
+// are saved under (no CEF).
 //   birch_commandbar_tests   -> "commandbar: <what> expected=… got=… -> PASS|FAIL"
 #include <cstdio>
 #include <set>
 #include <string>
 
 #include "core/bangs.h"
+#include "core/client_certificate.h"
 #include "core/commands.h"
+#include "core/file_name.h"
 #include "core/keybindings.h"
+#include "core/link_label.h"
+#include "core/settings_edit.h"
 #include "core/suggest.h"
 #include "core/ui_channel.h"
 
@@ -33,7 +38,7 @@ int main() {
   // ---- the Windows/Linux defaults -------------------------------------------------
   {
     std::set<std::string> ids;
-    for (const CommandInfo& c : AllCommands()) ids.insert(c.id);
+    for (const CommandInfo& c : EditionCommands()) ids.insert(c.id);
     size_t unnormalized = 0, unknown = 0, clashes = 0;
     std::set<std::string> seen;
     for (const auto& d : Keybindings::PcDefaults()) {
@@ -55,6 +60,12 @@ int main() {
           kb.CommandOnStroke("ctrl+shift+tab").value_or("-"));
     Check("Ctrl+1 is the first favorite or pinned tab", "tab.select.1", kb.CommandOnStroke("ctrl+1").value_or("-"));
     Check("Alt+1 is the first space", "space.1", kb.CommandOnStroke("alt+1").value_or("-"));
+    for (const char* stroke : {"ctrl+=", "ctrl++", "ctrl+shift+="}) {
+      Check(std::string(stroke) + " zooms in", "view.zoomIn", kb.CommandOnStroke(stroke).value_or("-"));
+    }
+    Check("Split View keeps its own stroke", "Alt+=", kb.DisplayAll("split.add", StrokeStyle::kPc));
+    Check("the plus key's stroke can be recorded in Settings", "yes",
+          birch::core::settings_edit::ValidStrokeForm("ctrl++") ? "yes" : "no");
     Check("Windows/Super is never used by a default", "0", N([&] {
             size_t n = 0;
             for (const auto& d : Keybindings::PcDefaults()) n += d.first.find("cmd") != std::string::npos;
@@ -181,6 +192,76 @@ int main() {
     int bang_sugs = 0;
     for (const auto& x : sr) if (x.subtitle == "Suggestion") ++bang_sugs;
     Check("bang input shows no search suggestions", "0", N(bang_sugs));
+  }
+
+  // ---- page tools ------------------------------------------------------------------
+  {
+    Keybindings kb(Keybindings::PcDefaults());
+    Check("F11, F12 and Ctrl+Shift+I", "window.fullscreen page.devTools page.devTools",
+          kb.CommandOnStroke("f11").value_or("-") + " " + kb.CommandOnStroke("f12").value_or("-") + " " +
+              kb.CommandOnStroke("ctrl+shift+i").value_or("-"));
+    Check("Chromium's own commands stay out of the shared list", N(AllCommands().size() + 5),
+          N(EditionCommands().size()));
+    Check("a link", "https://example.org/a?b=1", LinkLabel("https://example.org/a?b=1", 90));
+    Check("a bare site has no slash", "https://example.org", LinkLabel("https://example.org/", 90));
+    Check("a sign-in name can't pose as the site", "https://evil.example/x",
+          LinkLabel("https://bank.example%2Flogin@evil.example/x", 90));
+    Check("a script link says only that", "javascript:", LinkLabel("javascript:alert(1)", 90));
+    Check("a data link says only that", "data:", LinkLabel("data:text/html,hello", 90));
+    Check("a control character shows nothing", "", LinkLabel("https://a.example/\nb", 90));
+    Check("a long address is cut at its end", "https://example.org/aaaaaaaaa\xE2\x80\xA6",
+          LinkLabel("https://example.org/" + std::string(200, 'a'), 30));
+    const std::string deep = LinkLabel("https://" + std::string(60, 'x') + ".evil.example/", 40);
+    Check("a very long host keeps its real end", ".evil.example",
+          deep.size() > 13 ? deep.substr(deep.size() - 13) : deep);
+    Check("translate a public page, without its fragment",
+          "https://translate.google.com/translate?sl=auto&tl=en&u=https%3A%2F%2Fexample.org%2Fa%3Fb%3D1%262",
+          TranslateUrl("https://example.org/a?b=1&2#part", "en"));
+    for (const char* no : {"https://user:pw@example.org/", "http://localhost/", "http://192.168.1.1/x",
+                           "http://printer/", "http://nas.local/", "http://[::1]/", "file:///etc/passwd",
+                           "aureo://welcome", "about:blank", ""}) {
+      Check(std::string("never translated: ") + no, "", TranslateUrl(no, "en"));
+    }
+    std::string needs;
+    for (int code : {-110, -117, -15, -100, -101, -102, -105, -202}) {
+      needs += NeedsClientCertificate(code, false) ? "1" : "0";
+      needs += NeedsClientCertificate(code, true) ? "1 " : "0 ";
+    }
+    Check("a certificate from the visitor was wanted (not asked, asked)", "11 11 01 01 01 00 00 00 ", needs);
+  }
+
+  // ---- file names of downloads (core/file_name) -------------------------------------
+  {
+    using birch::core::FileNameType;
+    using birch::core::SafeFileName;
+    using birch::core::ShortenFileName;
+    Check("a file's type", ".pdf", FileNameType("report.pdf"));
+    Check("a compressed tar's type is both parts", ".TAR.gz", FileNameType("a.b.TAR.gz"));
+    Check("no type", "|||", FileNameType("README") + "|" + FileNameType(".bashrc") + "|" +
+          FileNameType("end.") + "|" + FileNameType("Mr. Smith goes to town"));
+    Check("a short name is left alone", "report (1).tar.gz", SafeFileName("report (1).tar.gz"));
+    Check("a path can't get through", "_.._.._etc_passwd", SafeFileName("/../../etc/passwd"));
+    Check("a hidden file gets a name", "download.bashrc", SafeFileName(".bashrc"));
+    // U+202E, U+2066, U+200F and U+061C turn text round; U+0085 is a control.
+    Check("characters that disguise a type are dropped", "photogpj.exe",
+          SafeFileName("photo\xE2\x80\xAE" "gpj\xE2\x81\xA6\xE2\x80\x8F\xD8\x9C\xC2\x85.exe"));
+    Check("other scripts stay", "r\xC3\xA9sum\xC3\xA9 \xE6\x97\xA5.pdf",
+          SafeFileName("r\xC3\xA9sum\xC3\xA9 \xE6\x97\xA5.pdf"));
+    Check("a device name gets a prefix", "_CON.txt", SafeFileName("CON.txt"));
+    const std::string n(300, 'n');
+    Check("a long name keeps .pdf", std::string(196, 'n') + ".pdf", SafeFileName(n + ".pdf"));
+    Check("a long name keeps .tar.gz", std::string(193, 'n') + ".tar.gz", SafeFileName(n + ".tar.gz"));
+    Check("a long name without a type is cut", std::string(200, 'n'), SafeFileName(n));
+    Check("a long last part is no type", N(200), N(SafeFileName("a." + n).size()));
+    Check("the end that says what a program is stays", ".exe",
+          FileNameType(SafeFileName("invoice.pdf" + std::string(300, ' ') + ".exe")));
+    Check("shortening never makes a hidden file", "download.pdf", SafeFileName(std::string(300, ' ') + ".pdf"));
+    std::string snow;
+    for (int i = 0; i < 100; ++i) snow += "\xE2\x98\x83";  // 3 bytes each
+    std::string kept;
+    for (int i = 0; i < 65; ++i) kept += "\xE2\x98\x83";
+    Check("never cut inside a character", kept + ".pdf", SafeFileName(snow + ".pdf"));
+    Check("a type longer than the room gives way", "ab", ShortenFileName("abcdef.pdf", 2));
   }
 
   std::printf("commandbar: summary checks=%d failed=%d\n", g_checks, g_failed);

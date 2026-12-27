@@ -73,8 +73,12 @@ std::string LibraryGroup(int64_t when, int64_t now, int64_t utc_offset);
 
 // <profile>/history.json. A missing file is an empty history (true); a file
 // that does not decode strictly is also an empty history, as the spec says,
-// but returns false so the app can log it.
+// but returns false so the app can log it, and is copied to
+// history.unreadable-<unix seconds>.json first.
 bool LoadHistoryFile(const std::string& profile_dir, History* history);
+// Those copies hold browsing history too: deletes them all, or (|before| > 0)
+// only the ones made before then. Returns how many went.
+size_t ForgetUnreadableHistory(const std::string& profile_dir, int64_t before = 0);
 bool SaveHistoryFile(const std::string& profile_dir, History* history);
 
 }  // namespace birch::core

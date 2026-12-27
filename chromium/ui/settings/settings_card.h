@@ -47,7 +47,10 @@ class SettingsHost {
   virtual std::string SettingsSetBool(const std::string& name, bool value) = 0;
   virtual std::string SettingsSetNumber(const std::string& name, double value) = 0;
   virtual std::string SettingsSetSearch(const std::string& name, const std::string& tmpl) = 0;
+  virtual std::string SettingsSetFallback(const std::string& name) = 0;
   virtual void SettingsUnblock(const std::string& site) = 0;
+  // Ad Blocking is on screen: uBlock Origin Lite's own list may have changed.
+  virtual void SettingsBlockingShown() {}
   virtual void SettingsUpdateCheck() = 0;
   virtual void SettingsUpdateInstall() = 0;
   virtual void SettingsUpdateAutomatic(bool enabled) = 0;
@@ -75,6 +78,8 @@ class SettingsHost {
       ShortcutOp op, const std::string& command, const std::string& stroke) = 0;
   virtual platform::DefaultBrowserInfo SettingsDefaultBrowser() = 0;
   virtual std::string SettingsMakeDefaultBrowser() = 0;
+  virtual void SettingsDrmStatus(bool* enabled, bool* restart_required, std::string* status) = 0;
+  virtual std::string SettingsSetDrm(bool enabled) = 0;
   // The page starts/stops recording a key press: accelerators off/on.
   virtual void SettingsRecording(bool on) = 0;
   // The card closed from the keyboard: give the keyboard back to the page.
@@ -134,7 +139,6 @@ class SettingsCard : public engine::UiPageObserver {
   CefRefPtr<CefWindow> window_;
   CefRefPtr<CefOverlayController> overlay_;
   bool open_ = false, overlay_visible_ = false, closing_ = false, recording_ = false;
-  int generation_ = 0;
   std::string section_ = "general", freed_, message_, message_for_, cache_;
   bool message_ok_ = false;
   std::optional<size_t> site_count_;
