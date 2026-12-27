@@ -4,8 +4,12 @@
 //   BirchMotion.enter(el)            a row/card arriving (rise + fade in)
 //   BirchMotion.leave(el, done)      going (sink + fade out), then done()
 //   BirchMotion.fadeIn(el) / fadeOut(el)   opacity only (the fade durations)
+//     An arrival takes over from a going still under way and lets go of the
+//     element once it is there; a going does once done() has hidden it.
 //   BirchMotion.animate(el, frames, "settle"|"leave"|"glide"|"spring", ms, delay)
 //   BirchMotion.slide(outgoing, incoming, direction)  a page sliding to the next
+//   BirchMotion.rows(list)           rows added, removed or moved: neighbours glide
+//   BirchMotion.release(animation)   lets go of the element once it has arrived
 // With Reduce Motion, transforms are dropped and only opacity animates.
 "use strict";
 
@@ -22,6 +26,10 @@
   const durations = { settle: 220, leave: 140, glide: 180, spring: 560 };
   // The Mac's own timings for some interactions (motion.css, spec/visual/motion.md).
   const timings = { space: 300, library: 280, toast: 300, row: 200, switcher: 220,
+    barClose: 130, switcherClose: 140, swipeReturn: 560,
+    downloadIn: 360, downloadOut: 200, downloadFirst: 550, capsuleIn: 400,
+    // The import card: its ring and tick drawing themselves, a shake, rows one after another.
+    importRing: 420, importTick: 320, importShake: 260, importStagger: 40,
     // The Settings window (motion.css --*-settings-*).
     settingsRise: 340, settingsTitle: 300, settingsPill: 300, settingsRow: 260,
     settingsHeader: 180, settingsMatch: 220, settingsStagger: 40 };
@@ -59,10 +67,34 @@
     });
   }
 
+  // What is on its way out, so that an arrival can take over from it: that
+  // going never gets to its done().
+  const going = new WeakMap();
+  function arriving(el, a) {
+    const was = going.get(el);
+    going.delete(el);
+    was?.cancel?.();
+    return release(a, el);
+  }
+  function leaving(el, a, done) {
+    going.set(el, a);
+    const end = () => {
+      if (going.get(el) !== a) return;
+      done?.();
+      // Hidden: held, its last frame would keep the element out of sight the
+      // next time it shows. One still in place (the app takes its view away)
+      // keeps it.
+      if (el.hidden || !el.isConnected) a.cancel?.();
+      if (el.hidden) going.delete(el);
+    };
+    a.finished.then(end, end);
+    return a;
+  }
+
   // |ms|: a Mac timing from `timings` instead of the curve's own duration;
   // |curve|: another curve (rows use "out", as AppKit's table does).
   function enter(el, ms, curve = "settle") {
-    return animate(
+    return arriving(el, animate(
       el,
       [
         { opacity: 0, transform: "translateY(-4px) scale(0.98)" },
@@ -70,11 +102,11 @@
       ],
       curve,
       ms
-    );
+    ));
   }
 
   function leave(el, done, ms, curve = "leave") {
-    const a = animate(
+    return leaving(el, animate(
       el,
       [
         { opacity: 1, transform: "none" },
@@ -82,20 +114,17 @@
       ],
       curve,
       ms
-    );
-    a.finished.then(done, done);
-    return a;
+    ), done);
   }
 
   // Opacity only: movement never enters, so Reduce Motion changes nothing.
   function fadeIn(el) {
-    return animate(el, [{ opacity: 0 }, { opacity: 1 }], "settle", fades.in);
+    return arriving(el, animate(el, [{ opacity: 0 }, { opacity: 1 }], "settle", fades.in));
   }
 
-  function fadeOut(el, done) {
-    const a = animate(el, [{ opacity: 1 }, { opacity: 0 }], "leave", fades.out);
-    if (done) a.finished.then(done, done);
-    return a;
+  // |ms|: a Mac timing (the toast's) instead of the fade's own.
+  function fadeOut(el, done, ms) {
+    return leaving(el, animate(el, [{ opacity: 1 }, { opacity: 0 }], "leave", ms || fades.out), done);
   }
 
   // One page replaces another sideways (spaces): the old one leaves toward
@@ -124,7 +153,79 @@
     }, () => {});
   }
 
+  // Animations hold their last frame, which beats the element's own style (a
+  // press, a fade as it goes). For one that ends where the element rests:
+  // drop it as it ends, or when the dialog it brought in closes first.
+  function release(a, el) {
+    const drop = () => a.cancel?.();
+    a.finished.then(drop, () => {});
+    if (el instanceof HTMLDialogElement) el.addEventListener("close", drop, { once: true });
+    return a;
+  }
+
+  // Hides a `.fades-out` card at once for everything but the eye.
+  function hide(el) {
+    for (const a of el.getAnimations()) if (!(a instanceof CSSTransition)) a.cancel();
+    el.hidden = true;
+  }
+
+  // Rows of |list| (`.motion-rows`) about to be added, removed or moved, as
+  // AppKit's table animates them (200 ms, easeOut). Before the change:
+  //   const rows = BirchMotion.rows(list)
+  // then rows.leave(row) for each that goes (it fades where it stands, out of
+  // the flow, sliding up as the table's rows do) and, once the list is as it
+  // will be, rows.play(): every kept row glides from where it was seen.
+  const gliding = new WeakMap();
+  function rows(list) {
+    const box = list.getBoundingClientRect();
+    const was = new Map();
+    for (const el of list.children) {
+      if (!el.classList.contains("row-leaving")) was.set(el, el.getBoundingClientRect());
+    }
+    return {
+      leave(el, done) {
+        const r = was.get(el);
+        was.delete(el);
+        if (!r) { el.remove(); return; }
+        gliding.get(el)?.cancel?.();
+        for (const [name, value] of [["top", r.top - box.top - list.clientTop + list.scrollTop],
+          ["left", r.left - box.left - list.clientLeft + list.scrollLeft], ["width", r.width], ["height", r.height]]) {
+          el.style.setProperty(`--row-${name}`, `${value}px`);
+        }
+        el.classList.add("row-leaving");
+        el.inert = true;
+        const gone = () => { el.remove(); done?.(); };
+        animate(el, [
+          { opacity: 1, transform: "none" },
+          { opacity: 0, transform: `translateY(${-r.height}px)` },
+        ], "out", timings.row).finished.then(gone, gone);
+      },
+      play() {
+        if (reduced()) return;
+        for (const el of was.keys()) gliding.get(el)?.cancel?.();
+        const moves = [];
+        for (const [el, r] of was) {
+          if (!el.isConnected) continue;
+          const now = el.getBoundingClientRect();
+          const dx = r.left - now.left, dy = r.top - now.top;
+          if (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5) moves.push([el, dx, dy]);
+        }
+        for (const [el, dx, dy] of moves) {
+          const a = release(animate(el, [
+            { transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" },
+          ], "out", timings.row), el);
+          gliding.set(el, a);
+          const forget = () => { if (gliding.get(el) === a) gliding.delete(el); };
+          a.finished.then(forget, forget);
+        }
+      },
+    };
+  }
+
   window.BirchMotion = Object.freeze({
+    rows,
+    release,
+    hide,
     slide,
     curves: Object.freeze(curves),
     durations: Object.freeze(durations),

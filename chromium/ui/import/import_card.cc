@@ -26,7 +26,6 @@ class FnTask : public CefTask {
   IMPLEMENT_REFCOUNTING(FnTask);
 };
 
-constexpr int kLeaveMs = 160;  // how long the card's "leave" runs before the overlay hides
 constexpr int kCardWidth = 420;
 constexpr int kCardMaxHeight = 480;
 
@@ -125,11 +124,11 @@ void ImportCard::Reset() {
 void ImportCard::Show() {
   if (closing_ || !overlay_ || open_) return;
   open_ = true;
-  ++generation_;
   Reset();
-  SetOverlayVisible(true);
+  // Told before it shows, so its first frame has the content already.
   Place();
   Send();
+  SetOverlayVisible(true);
   page_->Focus();
   platform::Log("import: opened");
 }
@@ -137,7 +136,6 @@ void ImportCard::Show() {
 void ImportCard::Close(bool give_back) {
   if (!open_) return;
   open_ = false;
-  const int generation = ++generation_;
   // The files and plans are dropped with the card; nothing is kept.
   entries_.clear();
   plan_ = imp::Plan();
@@ -145,14 +143,9 @@ void ImportCard::Close(bool give_back) {
   pending_.clear();
   if (page_->ready()) page_->Send("import.hide", "{}");
   platform::Log("import: closed");
-  if (!closing_) {
-    CefPostDelayedTask(TID_UI,
-                       new FnTask([this, generation, alive = alive_] {
-                         if (!*alive || generation != generation_ || open_) return;
-                         SetOverlayVisible(false);
-                       }),
-                       kLeaveMs);
-  }
+  // At once: the page's ground is opaque, so a fade of the card would leave an
+  // empty box where it was.
+  if (!closing_) SetOverlayVisible(false);
   if (give_back) host_->ImportGiveBack();
 }
 
@@ -160,7 +153,6 @@ void ImportCard::BeginWindowClose() {
   if (closing_) return;
   closing_ = true;
   open_ = false;
-  ++generation_;
   if (overlay_) {
     overlay_->Destroy();
     overlay_ = nullptr;

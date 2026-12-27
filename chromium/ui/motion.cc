@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <fstream>
-#include <string>
 
 #include "include/cef_task.h"
 
@@ -63,28 +61,14 @@ double Ease(Curve curve, double t) {
 }
 
 int g_force_reduced = -1;  // test runs only
+bool g_page_reduced = false;
+
+void SetReducedMotion(bool reduced) { g_page_reduced = reduced; }
 
 bool ReducedMotion() {
   if (platform::IsTestRun() && g_force_reduced >= 0) return g_force_reduced == 1;
   if (platform::IsTestRun() && platform::EnvOn("BIRCH_REDUCE_MOTION")) return true;
-#if defined(__linux__)
-  // GTK's own switch (Settings > Appearance > animations), the same one
-  // Chromium maps to prefers-reduced-motion.
-  static const bool gtk_off = [] {
-    const std::string home = platform::Env("HOME");
-    if (home.empty()) return false;
-    std::ifstream in(home + "/.config/gtk-3.0/settings.ini");
-    std::string line;
-    while (std::getline(in, line)) {
-      line.erase(std::remove(line.begin(), line.end(), ' '), line.end());
-      if (line == "gtk-enable-animations=false" || line == "gtk-enable-animations=0") return true;
-    }
-    return false;
-  }();
-  return gtk_off;
-#else
-  return false;
-#endif
+  return g_page_reduced;
 }
 
 void ForceReducedForTest(int value) {
@@ -109,6 +93,8 @@ struct Tween::State {
   std::function<void(double)> step;
   std::function<void()> done;
   bool active = false;
+  double frame_base = -1;  // ms into the tween at the page's first frame
+  double frame_at = 0;     // when the last one came
 };
 
 Tween::Tween() : state_(std::make_shared<State>()) {}
@@ -124,6 +110,31 @@ void Tween::Cancel() {
 
 bool Tween::running() const { return state_->active; }
 
+void Tween::Step(const std::shared_ptr<State>& state, double elapsed_ms) {
+  const int generation = state->generation;
+  const bool held = g_hold >= 0;
+  const double t = held ? g_hold : elapsed_ms / state->ms;
+  if (t < 1 || held) {
+    state->step(Ease(state->curve, t));
+    return;
+  }
+  state->active = false;
+  state->step(Ease(state->curve, 1));
+  if (state->alive && state->generation == generation && state->done) {
+    auto done = state->done;
+    done();
+  }
+}
+
+void Tween::Frame(double at_ms) {
+  auto state = state_;
+  if (!state->active || !std::isfinite(at_ms) || at_ms < 0) return;
+  const double now = Now();
+  if (state->frame_base < 0) state->frame_base = (now - state->start) * 1000.0 - at_ms;
+  state->frame_at = now;
+  Step(state, state->frame_base + at_ms);
+}
+
 void Tween::Start(int ms, Curve curve, std::function<void(double)> step,
                   std::function<void()> done, int frame_ms) {
   Cancel();
@@ -133,6 +144,8 @@ void Tween::Start(int ms, Curve curve, std::function<void(double)> step,
   s.step = std::move(step);
   s.done = std::move(done);
   s.start = Now();
+  s.frame_base = -1;
+  s.frame_at = 0;
   s.active = true;
   s.step(Ease(curve, 0));
   auto state = state_;
@@ -142,20 +155,11 @@ void Tween::Start(int ms, Curve curve, std::function<void(double)> step,
     static void Go(std::shared_ptr<State> state, int generation, int interval) {
       PostFrame([state, generation, interval] {
         if (!state->alive || state->generation != generation || !state->active) return;
-        double t = (Now() - state->start) * 1000.0 / state->ms;
-        const bool held = g_hold >= 0;
-        if (held) t = g_hold;
-        if (t >= 1 && !held) {
-          state->active = false;
-          state->step(Ease(state->curve, 1));
-          if (state->alive && state->generation == generation && state->done) {
-            auto done = state->done;
-            done();
-          }
-          return;
-        }
-        state->step(Ease(state->curve, t));
-        Go(state, generation, interval);
+        const double now = Now();
+        // A page's frames drive it (Frame): only watch that they keep coming.
+        constexpr double kFramesLostS = 0.05;
+        if (now - state->frame_at > kFramesLostS) Step(state, (now - state->start) * 1000.0);
+        if (state->active && state->generation == generation) Go(state, generation, interval);
       }, interval);
     }
   };

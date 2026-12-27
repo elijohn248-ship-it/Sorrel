@@ -118,7 +118,7 @@ BIRCH_TEST_SCENARIO(shell) {
     // The page view's own width (the content panel's can lag on Linux).
     int content = std::max(number_after("content="), number_after("page="));
     Expect("layout", "sidebar keeps its width", std::to_string(
-               std::clamp(static_cast<int>(M()->store().state().sidebar_width), 180, 480)),
+               std::clamp(static_cast<int>(M()->store().state().sidebar_width), 190, 420)),
            std::to_string(sidebar));
     Expect("layout", "page area gets the rest (wider than 300)", "yes",
            YesNo(content > 300));
@@ -195,7 +195,14 @@ BIRCH_TEST_SCENARIO(shell) {
   });
   SidebarMatchesStep("shell", "punycode", M);
 
-  // A crashed renderer shows Aureo's error page and the tab recovers.
+  // A renderer that keeps crashing (the first two crashes within a minute
+  // reload the page) shows Aureo's error page and the tab recovers.
+  for (int n = 1; n <= 2; ++n) {
+    DevToolsStep("crash and reload", M, "crash", "Page.crash");
+    Do("reloaded after a crash", [] {},
+       [n] { return engine::Stats().crash_reloads >= n && Settled(SelectedPage(M())); }, 30000);
+    Sleep(1000);
+  }
   auto crash_start = std::make_shared<int64_t>(0);
   auto killed = std::make_shared<bool>(false);
   DevToolsStep("crash the renderer", M, "crash", "Page.crash");
@@ -214,7 +221,7 @@ BIRCH_TEST_SCENARIO(shell) {
   EvalStep("error page reason", M, "crashreason",
            "document.body.dataset.birchError");
   Then("crash handled", [] {
-    Expect("shell", "crash shows Aureo's error page", "Aureo",
+    Expect("shell", "the error page keeps the site's address", "xn--pple-43d.birch.test",
            M()->address_text());
     Expect("shell", "error page reason", "crash", Value("crashreason"));
   });
@@ -456,6 +463,18 @@ BIRCH_TEST_SCENARIO(private) {
     Expect("private", "private window title shows Private", "Private",
            P()->space_title());
   });
+  Sleep(600);
+  SidebarEvalStep("the private sidebar", P, "phead",
+                  "document.getElementById('space-title').textContent.trim()+'|'+innerWidth");
+  Then("a full window with its sidebar", [P] {
+    const CefRect b = P()->cef_window()->GetBounds();
+    Expect("private", "the private window is full size", "yes", YesNo(b.width >= 1000 && b.height >= 700));
+    Expect("private", "its sidebar is pinned and says nothing is saved", "yes|250",
+           YesNo(Value("phead").find("Private  ·  nothing saved") != std::string::npos) + "|" +
+               Value("phead").substr(Value("phead").rfind('|') + 1));
+    platform::Log("private: shot window");
+  });
+  Sleep(2500);
   EvalStep("private cookie", P, "pcookie",
            "document.cookie.indexOf('birchprivate_" + nonce +
                "')>=0?'yes':'no'");
@@ -499,6 +518,12 @@ BIRCH_TEST_SCENARIO(private) {
            YesNo(P()->RunCommand("tab.togglePin")));
     Expect("private", "tab.toggleFavorite refused in private window", "no",
            YesNo(P()->RunCommand("tab.toggleFavorite")));
+    for (const char* id : {"tab.openInFallback", "config.open", "cache.empty", "extensions.manage", "updates.check",
+                           "data.clear", "history.clear"}) {
+      Expect("private", std::string(id) + " refused in private window", "no",
+             YesNo(P()->RunCommand(id)));
+    }
+    Expect("private", "tab.print runs in a private window", "yes", YesNo(P()->RunCommand("tab.print")));
   });
   SidebarEvalStep("private row menu hides persisting actions", P, "priv-menu",
                   "(() => {"
@@ -668,7 +693,7 @@ BIRCH_TEST_SCENARIO(tls) {
            YesNo(engine::Stats().certificate_errors > 0));
     Expect("tls", "Aureo's error page, not the site", "cert|no-content",
            Value("tls"));
-    Expect("tls", "address box", "Aureo", M()->address_text());
+    Expect("tls", "address box keeps the site", "bad.birch.test", M()->address_text());
   });
 }
 

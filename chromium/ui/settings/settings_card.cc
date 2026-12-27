@@ -2,8 +2,6 @@
 
 #include <algorithm>
 
-#include "include/cef_task.h"
-
 #include "platform/platform.h"
 
 namespace birch::ui {
@@ -13,17 +11,6 @@ namespace se = core::settings_edit;
 
 namespace {
 
-class FnTask : public CefTask {
- public:
-  explicit FnTask(std::function<void()> fn) : fn_(std::move(fn)) {}
-  void Execute() override { fn_(); }
-
- private:
-  std::function<void()> fn_;
-  IMPLEMENT_REFCOUNTING(FnTask);
-};
-
-constexpr int kLeaveMs = 160;  // how long the card's "leave" runs before the overlay hides
 // The Mac's Settings window: 820 x 600 pt, never smaller than 720 x 480
 // (spec/visual look-settings.*); a smaller Aureo window gets a smaller card.
 constexpr int kCardWidth = 820;
@@ -63,16 +50,18 @@ void SettingsCard::Show(const std::string& section) {
   if (open_) {
     Refresh();
     if (section_ == "memory") LoadWebsiteData(false);
+    if (section_ == "blocking") host_->SettingsBlockingShown();
     return;
   }
   open_ = true;
-  ++generation_;
   message_.clear();
   message_for_.clear();
-  SetOverlayVisible(true);
+  // Told before it shows, so its first frame has the content already.
   Place();
   Send();
+  SetOverlayVisible(true);
   if (section_ == "memory") LoadWebsiteData(false);
+  if (section_ == "blocking") host_->SettingsBlockingShown();
   page_->Focus();
   platform::Log("settings: opened");
 }
@@ -88,18 +77,12 @@ void SettingsCard::Close(bool give_back) {
   if (!open_) return;
   StopRecording();
   open_ = false;
-  const int generation = ++generation_;
   pending_.clear();
   if (page_->ready()) page_->Send("settings.hide", "{}");
   platform::Log("settings: closed");
-  if (!closing_) {
-    CefPostDelayedTask(TID_UI,
-                       new FnTask([this, generation, alive = alive_] {
-                         if (!*alive || generation != generation_ || open_) return;
-                         SetOverlayVisible(false);
-                       }),
-                       kLeaveMs);
-  }
+  // At once: the page's ground is opaque, so a fade of the card would leave an
+  // empty box where it was.
+  if (!closing_) SetOverlayVisible(false);
   if (give_back) host_->SettingsGiveBack();
 }
 
@@ -108,7 +91,6 @@ void SettingsCard::BeginWindowClose() {
   closing_ = true;
   open_ = false;
   recording_ = false;
-  ++generation_;
   if (overlay_) {
     overlay_->Destroy();
     overlay_ = nullptr;
@@ -178,6 +160,7 @@ void SettingsCard::Send() {
   view.default_browser_supported = def.supported;
   view.is_default_browser = def.is_default;
   view.default_browser_name = def.current;
+  host_->SettingsDrmStatus(&view.drm_enabled, &view.drm_restart_required, &view.drm_status);
   Deliver("settings.state", se::SettingsStateJson(view));
 }
 
@@ -254,6 +237,12 @@ void SettingsCard::OnUiMessage(const uc::Message& m) {
       Send();
       break;
     }
+    case uc::Kind::kSettingsFallback: {
+      const std::string error = host_->SettingsSetFallback(m.text);
+      Say("fallback", error.empty() ? "Saved." : error, error.empty());
+      Send();
+      break;
+    }
     case uc::Kind::kSettingsUnblock:
       host_->SettingsUnblock(m.text);
       Send();
@@ -262,6 +251,7 @@ void SettingsCard::OnUiMessage(const uc::Message& m) {
       section_ = m.text;
       StopRecording();
       if (section_ == "memory") LoadWebsiteData(false);
+      if (section_ == "blocking") host_->SettingsBlockingShown();
       break;
     case uc::Kind::kSettingsClose:
       Close(true);
@@ -332,6 +322,12 @@ void SettingsCard::OnUiMessage(const uc::Message& m) {
       host_->SettingsUpdateAutomatic(m.enabled);
       Send();
       break;
+    case uc::Kind::kSettingsDrm: {
+      const std::string error = host_->SettingsSetDrm(m.enabled);
+      Say("drm", error, false);
+      Send();
+      break;
+    }
     case uc::Kind::kShortcutRecord:
       if (m.enabled != recording_) {
         recording_ = m.enabled;

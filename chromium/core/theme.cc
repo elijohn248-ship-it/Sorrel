@@ -123,4 +123,27 @@ void PaintFloatShadow(double box_x, double box_y, double box_w, double box_h, do
     }
   }
 }
+bool ThemeIsDark(bool is_private, std::vector<std::string> stops, const std::string& surround) {
+  if (is_private) return true;
+  if (stops.empty()) stops.push_back(surround);
+  double sum = 0;
+  int n = 0;
+  for (const std::string& hex : stops) {
+    if (hex.size() != 7 || hex[0] != '#') continue;
+    unsigned v = 0;
+    bool ok = true;
+    for (size_t i = 1; i < 7; ++i) {
+      const char c = hex[i];
+      const int d = (c >= '0' && c <= '9') ? c - '0' : (c >= 'A' && c <= 'F') ? c - 'A' + 10
+                  : (c >= 'a' && c <= 'f') ? c - 'a' + 10 : -1;
+      if (d < 0) ok = false;
+      v = v * 16 + static_cast<unsigned>(d < 0 ? 0 : d);
+    }
+    if (!ok) continue;
+    sum += (0.2126 * ((v >> 16) & 0xFF) + 0.7152 * ((v >> 8) & 0xFF) + 0.0722 * (v & 0xFF)) / 255.0;
+    ++n;
+  }
+  return n > 0 && sum / n < 0.55;
+}
+
 }

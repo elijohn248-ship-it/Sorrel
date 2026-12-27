@@ -71,9 +71,10 @@ html, body { background: transparent !important; overflow: hidden; }
 .bar-fill {
   height: 100%; width: calc(var(--p, 0) * 1%); border-radius: var(--radius-xs);
   background: linear-gradient(90deg, var(--fx-a, var(--accent)), var(--fx-b, var(--accent)));
-  transition: width var(--move-glide) var(--ease-glide);
+  transition: width var(--move-bar) var(--ease-glide);
 }
-.bar.unknown .bar-fill { width: 35%; animation: fx-slide 1.2s var(--ease-glide) infinite alternate; }
+.strip-row.fresh .bar-fill { transition-duration: var(--move-bar-first); }
+.bar.unknown .bar-fill { width: 35%; animation: fx-slide var(--loop-bar) var(--ease-glide) infinite alternate; }
 .strip-row.finished .bar-fill { background: var(--text-soft); }
 @keyframes fx-slide { from { margin-left: 0; } to { margin-left: 65%; } }
 @media (prefers-reduced-motion: reduce) { .bar.unknown .bar-fill { animation: none; width: 100%; opacity: .5; } }

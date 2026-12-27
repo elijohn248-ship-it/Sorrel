@@ -37,7 +37,7 @@
   ext.title = "uBlock Origin Lite";
   ext.setAttribute("aria-label", "uBlock Origin Lite: open its settings");
   ext.append(BirchIcons.icon("puzzle"));
-  const menu = el("div", "menu site-menu");
+  const menu = el("div", "menu site-menu fades-out");
   menu.id = "site-menu";
   menu.setAttribute("role", "menu");
   menu.hidden = true;
@@ -63,10 +63,11 @@
   }
   function setOpen(open, focus) {
     if (open === !menu.hidden) return;
-    menu.hidden = !open;
+    if (open) menu.hidden = false;
+    else BirchMotion.hide(menu);
     shield.setAttribute("aria-expanded", String(open));
     if (open) {
-      if (window.BirchMotion) BirchMotion.enter(menu);
+      if (window.BirchMotion) BirchMotion.release(BirchMotion.enter(menu), menu);
       if (focus) items()[0]?.focus();
     } else if (focus) {
       shield.focus();
@@ -102,7 +103,7 @@
     } else if (state.off && state.builtIn) {
       text = "Off for this site only. Aureo’s built-in list skips it; every other site stays blocked.";
     } else if (state.off) {
-      text = "Saved for this site only. It turns off Aureo’s built-in list, which this window doesn’t use: uBlock Origin Lite keeps blocking here. To stop it, open its settings and add this site to its trusted sites.";
+      text = "Off for this site only. Every other site stays blocked.";
     }
     note.textContent = text;
     note.hidden = !text;

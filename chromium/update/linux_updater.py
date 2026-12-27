@@ -11,6 +11,7 @@ import ast
 import base64
 import fcntl
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -290,12 +291,34 @@ def validate_package(fd, data, config):
     os.lseek(fd, 0, os.SEEK_SET)
 
 
+def preflight(fd, runner=subprocess.run):
+    # dpkg's own dry run, without privileges: a missing Pre-Depends (all of this
+    # package's dependencies are) is reported before anyone is asked for a password.
+    result = runner(["/usr/bin/dpkg", "--no-act", "--refuse-downgrade", "--install",
+                     f"/proc/{os.getpid()}/fd/{fd}"], stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120, check=False)
+    if result.returncode != 0:
+        raise UpdateError("This update can't be installed here yet: it may need newer system packages. "
+                          "Install your system's updates, or download the .deb and open it with Software")
+
+
 def install_sealed(fd, runner=subprocess.run):
     # No shell; the only elevated executable/operation is dpkg --install.
     # Keep the immutable descriptor alive until the package manager exits.
-    return runner(["/usr/bin/pkexec", "--disable-internal-agent", "/usr/bin/dpkg", "--refuse-downgrade", "--install",
-                   f"/proc/{os.getpid()}/fd/{fd}"], stdout=subprocess.DEVNULL,
+    # There is no terminal for dpkg's configuration-file question: an edited
+    # AppArmor profile is kept, as apt does when it cannot ask.
+    return runner(["/usr/bin/pkexec", "--disable-internal-agent", "/usr/bin/dpkg", "--refuse-downgrade",
+                   "--force-confdef", "--force-confold", "--install",
+                   f"/proc/{os.getpid()}/fd/{fd}"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                   stderr=subprocess.DEVNULL, check=False).returncode
+
+
+def package_state():
+    """(status, version) in dpkg's database; empty strings when it can't be read."""
+    result = subprocess.run(["/usr/bin/dpkg-query", "--show", "--showformat=${db:Status-Status} ${Version}",
+                             IDENTITY["package"]], stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+    words = result.stdout.decode(errors="replace").split() if result.returncode == 0 else []
+    return (words[0], words[1]) if len(words) == 2 else ("", "")
 
 
 def state(status, message, data=None, ready=False):
@@ -306,20 +329,29 @@ def state(status, message, data=None, ready=False):
 
 def perform(operation, config):
     data = fetch_manifest(config)
-    if data["build"] <= config["build"]:
+    # An installation that broke off after unpacking left the new files here:
+    # offer the same build again, so that dpkg can finish it.
+    unfinished = data["build"] == config["build"] and package_state()[0] in ("unpacked", "half-configured", "half-installed")
+    if data["build"] <= config["build"] and not unfinished:
         return state("current", "This test build is up to date.")
     if operation == "check":
-        return state("available", "A newer Linux test build is available.", data, True)
+        return state("available", "The last update did not finish installing. Install it again." if unfinished
+                     else "A newer Linux test build is available.", data, True)
     fd = sealed_package(data)
     try:
         validate_package(fd, data, config)
+        preflight(fd)
         result = install_sealed(fd)
     finally:
         os.close(fd)
-    if result == 0:
+    # dpkg also exits 0 when it skips a package, so ask what is installed now.
+    if result == 0 and package_state() == ("installed", data["version"]):
         return state("installed", "Update installed. Quit and reopen Aureo to use it.", data)
     if result in (126, 127):
         return state("available", "Installation was not approved. You can try again.", data, True)
+    if result == 2:
+        return state("error", "The system package installer could not start. If other software is being installed, "
+                     "let it finish, then try again.", data, True)
     return state("error", "The system package installer reported a failure. Your browser remains open.", data, True)
 
 
@@ -347,8 +379,11 @@ def main():
         finally:
             os.close(fd)
     except urllib.error.HTTPError as error:
-        output = state("idle" if error.code == 404 else "error",
-                       "No Linux test update has been published yet." if error.code == 404 else "Could not retrieve the test update.")
+        missing = error.code == 404 and args.operation == "check"
+        output = state("unpublished" if missing else "error",
+                       "No Linux test update has been published yet." if missing else "Could not retrieve the test update.")
+    except (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError):
+        output = state("error", "Could not reach the update server. Check your internet connection and try again.")
     except (UpdateError, OSError, ValueError, subprocess.SubprocessError, tarfile.TarError) as error:
         output = state("error", str(error) if isinstance(error, UpdateError) else "The update operation could not finish.")
     print(json.dumps(output, separators=(",", ":")))

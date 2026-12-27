@@ -154,16 +154,70 @@ final class Page: NSObject {
         webView.page = self
         observations = [
             webView.observe(\.title) { [weak self] _, _ in self?.changed() },
-            webView.observe(\.url) { [weak self] _, _ in self?.changed() },
-            webView.observe(\.isLoading) { [weak self] _, _ in self?.changed() },
+            webView.observe(\.url) { [weak self] _, _ in self?.addressReported() },
+            webView.observe(\.isLoading) { [weak self] _, _ in self?.addressReported() },
             webView.observe(\.canGoBack) { [weak self] _, _ in self?.changed() },
             webView.observe(\.canGoForward) { [weak self] _, _ in self?.changed() },
         ]
     }
 
-    /// The address to show and save. Bundled pages keep their aureo:// name.
+    /// A load the person started, which the address box may name while it loads.
+    private(set) var personsLoad = PersonsLoad()
+    /// Used only when WebKit can't say which page is on screen (`WKWebView.committedURL`).
+    private(set) var settledURL: URL?
+
+    /// Loads an address the person chose (typed, a favorite, history) or Aureo opened a tab for.
+    func load(_ url: URL) {
+        personsLoad.starts(url)
+        webView.load(URLRequest(url: url))
+        changed()
+    }
+
+    /// Shows one of the pages bundled with Aureo.
+    func loadBundled(_ file: URL) {
+        personsLoad.starts(file)
+        webView.loadFileURL(file, allowingReadAccessTo: file.deletingLastPathComponent())
+        changed()
+    }
+
+    /// Starts the load WebKit just asked about again, changed by Aureo (https, no tracking, Chrome's identity).
+    func restart(_ request: URLRequest) {
+        if let url = request.url { personsLoad.restarts(at: url) }
+        webView.load(request)
+    }
+
+    /// The main frame asked to go to `url`.
+    func navigates(to url: URL, isRedirect: Bool) {
+        // A window a page opened can be written into by that page before anything has loaded in it.
+        personsLoad.navigates(to: url, isRedirect: isRedirect, hasPage: openedByPage || webView.committedURL != nil)
+        changed()
+    }
+
+    /// A new page took over the main frame.
+    func committed() {
+        personsLoad.ends()
+        // The two differ when another load is already being asked for. Then no address is certain, and the last page's
+        // must not stay either: a blank page's name says nothing.
+        let url = webView.url
+        settledURL = url == webView.backForwardList.currentItem?.url ? url : URL(string: "about:blank")
+        changed()
+    }
+
+    /// WebKit's address or loading state changed. With nothing loading, its address is the page's.
+    private func addressReported() {
+        if !webView.isLoading {
+            personsLoad.ends()
+            settledURL = webView.url
+            // A load that never arrived may have switched blocking off for its own site: this page gets it back.
+            if let host = webView.committedURL?.host { Blocker.shared.willNavigate(toHost: host, webView: webView) }
+        }
+        changed()
+    }
+
+    /// The address to show and save: the page on screen, or the person's own load on its way.
+    /// Bundled pages keep their aureo:// name.
     var displayURL: String? {
-        guard let u = webView.url else { return nil }
+        guard let u = personsLoad.url ?? webView.committedURL else { return nil }
         if u.isFileURL, let res = Bundle.main.resourceURL, u.path.hasPrefix(res.path) {
             return BundledPage.prefix + u.deletingPathExtension().lastPathComponent
         }
@@ -174,7 +228,12 @@ final class Page: NSObject {
     func changed() {
         webView.bindScreenTimeIdentity()
         if let item {
-            if let u = displayURL { item.url = u }
+            if let u = displayURL {
+                item.url = u
+            } else if webView.committedURL?.absoluteString == "about:blank", item.url?.isEmpty == false {
+                // Sent back to a blank page, which its opener can fill in: the last site's name must not stay.
+                item.url = "about:blank"
+            }
             if let t = webView.title, !t.isEmpty { item.title = t }
             Store.owning(item).itemChanged(item)
             Extensions.shared.tabChanged(item)
@@ -367,7 +426,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     /// Web view -> the http:// address currently being tried over https://.
     private var upgrades: [ObjectIdentifier: URL] = [:]
     /// Web view -> the http:// address offered by the "not secure" warning showing in it.
-    private var insecureOffers: [ObjectIdentifier: URL] = [:]
+    private var insecureOffers: [ObjectIdentifier: (url: URL, key: String)] = [:]
     /// Web view -> the host that asked for a certificate (often from a smartcard) while its page was opening.
     private var certificateAsks: [ObjectIdentifier: String] = [:]
     /// Sites the person chose to open without encryption, until Sorrel quits.
@@ -515,7 +574,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         let views = stores.flatMap(\.allTabs).compactMap { $0.item.page?.webView } + MiniWindowController.all.map { $0.page.webView }
         for wv in views {
             wv.configuration.preferences.minimumFontSize = CGFloat(Settings.current.minimumFontSize)
-            let zoom = ZoomStore.shared.level(forHost: wv.url?.host)
+            let zoom = ZoomStore.shared.level(forHost: wv.committedURL?.host)
             if abs(wv.pageZoom - zoom) > 0.001 { wv.pageZoom = zoom }
         }
     }
@@ -573,12 +632,12 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             // A plain name only: Bundle.url(forResource:) follows "../", which would reach files outside the app.
             if name.range(of: "^[a-z0-9-]+$", options: .regularExpression) != nil,
                let file = Bundle.main.url(forResource: name, withExtension: "html") {
-                page.webView.loadFileURL(file, allowingReadAccessTo: file.deletingLastPathComponent())
+                page.loadBundled(file)
             }
             return
         }
         guard let url = URL(string: urlString) else { return }
-        page.webView.load(URLRequest(url: url))
+        page.load(url)
     }
 
     private func page(_ webView: WKWebView) -> Page? { (webView as? SorrelWebView)?.page }
@@ -594,11 +653,11 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         // Search results open in the tab: every result leads to another site, so previews there only get in the way.
         var excluded = s.peekExcludedSites
         if let engine = URL(string: s.searchEngineURL.replacingOccurrences(of: "%s", with: "x"))?.host { excluded.append(engine) }
-        if Site.host(page.webView.url?.host, isIn: excluded) { return false }
+        if Site.host(page.webView.committedURL?.host, isIn: excluded) { return false }
         let home = Store.owning(item)
         let pinned = home.isPinned(item) || home.isFavorite(item)
         guard s.peekLinksFromAllTabs || (s.peekLinksFromPinnedTabs && pinned) else { return false }
-        let here = page.webView.url?.host ?? item.pinnedURL.flatMap { URL(string: $0)?.host }
+        let here = page.webView.committedURL?.host ?? item.pinnedURL.flatMap { URL(string: $0)?.host }
         guard here != nil, url.host != nil else { return false }
         return !Site.same(here, url.host)
     }
@@ -625,25 +684,29 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         let loadsHere = isMain && navigationAction.targetFrame != nil
         let id = ObjectIdentifier(webView)
 
-        if isMain, let ownPage = internalLoads[id], ownPage == url {
-            // Sorrel's own error or warning page, shown under the failed site's address.
+        if isMain, let mark = internalLoads[id], navigationAction.request.value(forHTTPHeaderField: Self.internalMark) == mark {
+            // Sorrel's own error or warning page, shown under the failed site's address. Known by its mark, not by its
+            // address: a page can ask for the same address, but can't put a header on a navigation.
             internalLoads[id] = nil
             decisionHandler(.allow)
             return
         }
         if scheme == Self.insecureContinueScheme {
-            // "Continue to site" on Sorrel's own not-secure warning. Honoured only from that warning, while it is
-            // the page showing (its address is the offered one); a page loaded after it can't use a leftover offer.
+            // "Continue to site" on Sorrel's own not-secure warning. Honoured only with the key written into that
+            // warning, which no other page can read (`loadInternalPage`), while it is the page showing (its address is
+            // the offered one); a page loaded after it can't use a leftover offer.
             decisionHandler(.cancel)
             if isMain, navigationAction.sourceFrame.isMainFrame, let offer = insecureOffers[id],
-               webView.url?.absoluteString == offer.absoluteString,
-               let target = insecureOffers.removeValue(forKey: id), let host = target.host?.lowercased() {
+               url.absoluteString == Self.continueLink(offer.key),
+               webView.committedURL?.absoluteString == offer.url.absoluteString,
+               let target = insecureOffers.removeValue(forKey: id)?.url, let host = target.host?.lowercased() {
                 allowInsecure(host, in: webView)
                 upgrades[id] = nil
-                webView.load(URLRequest(url: target))
+                page(webView)?.load(target)
             }
             return
         }
+        if loadsHere { page(webView)?.navigates(to: url, isRedirect: Self.isRedirect(navigationAction)) }
         if !["http", "https", "about", "blob", "data", "file", "javascript"].contains(scheme),
            !Extensions.shared.isExtensionURL(url) {
             // mailto:, zoommtg:, facetime: and friends belong to other apps. Pages must ask first.
@@ -675,7 +738,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
                 // Restart this load so the very first request already carries the right identity.
                 if (navigationAction.request.httpMethod ?? "GET") == "GET" {
                     decisionHandler(.cancel)
-                    webView.load(navigationAction.request)
+                    page(webView)?.restart(navigationAction.request)
                     return
                 }
             }
@@ -695,7 +758,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         }
         if loadsHere, scheme == "http", Settings.current.httpsFirst,
            (navigationAction.request.httpMethod ?? "GET") == "GET",
-           let host = url.host?.lowercased(), Self.canUpgrade(url), !isInsecureAllowed(host, in: webView) {
+           let host = url.host?.lowercased(), Self.canUpgrade(url) || Self.testUpgrades(host), !isInsecureAllowed(host, in: webView) {
             decisionHandler(.cancel)
             if upgrades[id]?.host?.lowercased() == host {
                 // The https:// version sent us straight back to http://: the site has no working secure version.
@@ -707,7 +770,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
                 if comps?.port == 80 { comps?.port = nil }
                 var req = navigationAction.request
                 req.url = comps?.url ?? url
-                webView.load(req)
+                page(webView)?.restart(req)
             }
             return
         }
@@ -718,7 +781,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             decisionHandler(.cancel)
             var req = navigationAction.request
             req.url = cleaned
-            webView.load(req)
+            page(webView)?.restart(req)
             return
         }
         decisionHandler(.allow)
@@ -770,8 +833,12 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         let id = ObjectIdentifier(webView)
         internalLoads[id] = nil
         certificateAsks[id] = nil
+        page(webView)?.committed()
+        let here = webView.committedURL
+        // Blocking goes by the page that is here, whatever was asked for on the way.
+        if let host = here?.host { Blocker.shared.willNavigate(toHost: host, webView: webView) }
         // Anything other than the not-secure warning itself ends its offer to continue.
-        if let offer = insecureOffers[id], webView.url?.absoluteString != offer.absoluteString { insecureOffers[id] = nil }
+        if let offer = insecureOffers[id], here?.absoluteString != offer.url.absoluteString { insecureOffers[id] = nil }
         YouTube.pageCommitted(webView)
         // A new page starts with a clean slate for dialogs and blocked pop-ups.
         dialogCounts[id] = nil
@@ -782,16 +849,16 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             p.changed()
         }
         silencedPages.remove(id)
-        if let tried = upgrades[id], webView.url?.scheme == "https", webView.url?.host == tried.host { upgrades[id] = nil }
+        if let tried = upgrades[id], here?.scheme == "https", here?.host == tried.host { upgrades[id] = nil }
         // Each site remembers its own zoom level.
-        let zoom = ZoomStore.shared.level(forHost: webView.url?.host)
+        let zoom = ZoomStore.shared.level(forHost: here?.host)
         if abs(webView.pageZoom - zoom) > 0.001 { webView.pageZoom = zoom }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard let page = page(webView) else { return }
         if !page.isPrivate {
-            if let url = webView.url { History.shared.record(url: url, title: webView.title) }
+            if let url = webView.committedURL { History.shared.record(url: url, title: webView.title) }
             FaviconStore.shared.fetch(for: webView) { [weak page] image in
                 guard let page, let image else { return }
                 page.favicon = image
@@ -815,7 +882,9 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             completionHandler(.performDefaultHandling, nil)
             return
         }
-        // Block cross-origin subresource HTTP auth prompts to prevent credential phishing.
+        // Block cross-origin subresource HTTP auth prompts to prevent credential phishing. `url`, not `committedURL`:
+        // a site being opened asks before its page is there. The question names the site that asks and only it gets
+        // the answer, so a page holding another address here gains nothing.
         if let pageHost = webView.url?.host?.lowercased(), !pageHost.isEmpty,
            challenge.protectionSpace.host.lowercased() != pageHost {
             completionHandler(.cancelAuthenticationChallenge, nil)
@@ -864,7 +933,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         let e = error as NSError
         if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
         if e.domain == "WebKitErrorDomain" && (e.code == 102 || e.code == 204) { return }
-        let failing = (e.userInfo[NSURLErrorFailingURLErrorKey] as? URL) ?? webView.url
+        let failing = (e.userInfo[NSURLErrorFailingURLErrorKey] as? URL) ?? webView.committedURL
         let id = ObjectIdentifier(webView)
         let askedForCertificate = certificateAsks.removeValue(forKey: id)
         if Self.needsCertificate(e, failingHost: failing?.host, askedBy: askedForCertificate) {
@@ -936,6 +1005,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     // MARK: HTTPS-first
 
     static let insecureContinueScheme = "sorrel-insecure"
+    private static func continueLink(_ key: String) -> String { "\(insecureContinueScheme):\(key)" }
 
     /// Ordinary websites only. Local names, IP addresses and unusual ports (routers, printers,
     /// development servers) are left on http://, as other browsers do.
@@ -948,12 +1018,32 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         return true
     }
 
-    /// Sorrel's own pages shown in place of a site (errors, warnings). Their load is let through untouched.
-    private var internalLoads: [ObjectIdentifier: URL] = [:]
+    /// Test runs: hosts under SORREL_UPGRADEHOST are tried over https although they are local (AddressTest.swift).
+    private static func testUpgrades(_ host: String) -> Bool {
+        guard isQuietTest, let suffix = ProcessInfo.processInfo.environment["SORREL_UPGRADEHOST"] else { return false }
+        return host.hasSuffix("." + suffix)
+    }
 
+    /// Sorrel's own pages shown in place of a site (errors, warnings). Their load is let through untouched.
+    /// Web view -> the mark its request carries. Nothing is sent: the page comes with the request.
+    private var internalLoads: [ObjectIdentifier: String] = [:]
+    private static let internalMark = "Aureo-Page"
+
+    /// The page gets the failed address but not that site's origin (`sandbox`): otherwise a frame of the site, or the
+    /// page that opened this window, could rewrite the warning or press its buttons.
     private func loadInternalPage(_ html: String, baseURL: URL?, in webView: WKWebView) {
-        if let baseURL { internalLoads[ObjectIdentifier(webView)] = baseURL }
-        webView.loadHTMLString(html, baseURL: baseURL)
+        guard let baseURL, let response = HTTPURLResponse(url: baseURL, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [
+            "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
+            "Content-Security-Policy": "sandbox allow-scripts; default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'",
+        ]) else {
+            webView.loadHTMLString(html, baseURL: nil)
+            return
+        }
+        let mark = UUID().uuidString
+        internalLoads[ObjectIdentifier(webView)] = mark
+        var request = URLRequest(url: baseURL)
+        request.setValue(mark, forHTTPHeaderField: Self.internalMark)
+        webView.loadSimulatedRequest(request, response: response, responseData: Data(html.utf8))
     }
 
     private static func escapeHTML(_ s: String) -> String {
@@ -977,7 +1067,8 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
 
     /// The site has no working https:// version. Say so, and let the person choose.
     private func showInsecureWarning(for httpURL: URL, in webView: WKWebView) {
-        insecureOffers[ObjectIdentifier(webView)] = httpURL
+        let key = UUID().uuidString
+        insecureOffers[ObjectIdentifier(webView)] = (httpURL, key)
         let host = Self.escapeHTML(httpURL.host ?? "This site")
         let html = """
         <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
@@ -987,7 +1078,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         network (café or campus Wi-Fi, for example) could see or change what you send and receive.</p>
         <p>Don’t type passwords or personal details on it.</p>
         <button class="main" onclick="history.length > 1 ? history.back() : window.close()">Go Back</button>
-        <button onclick="location.href='\(Self.insecureContinueScheme):continue'">Continue to \(host)</button></main>
+        <button onclick="location.href='\(Self.continueLink(key))'">Continue to \(host)</button></main>
         """
         loadInternalPage(html, baseURL: httpURL, in: webView)
     }
@@ -1005,7 +1096,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             if clicked { onToast?("No app on this Mac opens \(scheme): links") }
             return
         }
-        let site = webView.url?.host?.lowercased() ?? ""
+        let site = webView.committedURL?.host?.lowercased() ?? ""
         let key = site + "|" + scheme
         if hasExternalGrant(key, in: webView) || (clicked && Self.quietExternalSchemes.contains(scheme)) {
             NSWorkspace.shared.open(url)
@@ -1079,8 +1170,13 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
 
     /// WebKit's own answer to "did a click (or key press) allow this window?": true within its gesture rules
     /// (the click itself, short timers, a quick fetch), false once that has run out (measured: 1.5 s later).
-    static func clickOpenedWindow(_ action: WKNavigationAction) -> Bool {
-        let sel = NSSelectorFromString("_isUserInitiated")
+    static func clickOpenedWindow(_ action: WKNavigationAction) -> Bool { flag("_isUserInitiated", of: action) }
+
+    /// Whether a server sent this load on. False if WebKit can't say: then a redirect counts as the page's own load.
+    static func isRedirect(_ action: WKNavigationAction) -> Bool { flag("_isRedirect", of: action) }
+
+    private static func flag(_ name: String, of action: WKNavigationAction) -> Bool {
+        let sel = NSSelectorFromString(name)
         guard action.responds(to: sel) else { return false }
         typealias Getter = @convention(c) (AnyObject, Selector) -> Bool
         return unsafeBitCast(action.method(for: sel), to: Getter.self)(action, sel)
@@ -1248,14 +1344,14 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         // Keyed by who asks and which site they are embedded in, so a grant to a video-call site
         // doesn't carry over to another site that embeds it. Private windows always ask.
         let isPrivate = page(webView)?.isPrivate ?? true
-        let key = "\(origin.protocol)://\(origin.host):\(origin.port)|\(webView.url?.host ?? "")|\(what)"
+        let key = "\(origin.protocol)://\(origin.host):\(origin.port)|\(webView.committedURL?.host ?? "")|\(what)"
         if !isPrivate, let granted = mediaGrants[key] {
             decisionHandler(granted ? .grant : .deny)
             return
         }
         guard webView.window != nil else { decisionHandler(.deny); return }   // hidden tabs can't ask
         let alert = NSAlert()
-        let top = webView.url?.host ?? origin.host
+        let top = webView.committedURL?.host ?? origin.host
         alert.messageText = "Allow \(origin.host) to use your \(what)?"
         alert.informativeText = (top == origin.host ? "" : "It is part of \(top). ")
             + (isPrivate ? "In a private window Aureo asks every time." : "Aureo remembers this choice until you quit.")
@@ -1301,7 +1397,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         if locationAsks[id] != nil { locationAsks[id]?.append(decisionHandler); return }
         guard webView.window != nil else { decisionHandler(false); return }   // hidden tabs can't ask
         let site = asker.isEmpty ? "This page" : asker
-        let top = webView.url?.host ?? asker
+        let top = webView.committedURL?.host ?? asker
         let message = "Allow \(site) to use your location?"
         if isQuietTest {
             debugLocationAsks += 1
@@ -1376,7 +1472,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         downloadViews.removeObject(forKey: download)
         // The page that asked; a tab with nothing in it yet (opened just for this file) has no address, so then
         // the address the file comes from.
-        let site = [download.webView?.url?.host, download.originatingFrame.securityOrigin.host, response.url?.host]
+        let site = [download.webView?.committedURL?.host, download.originatingFrame.securityOrigin.host, response.url?.host]
             .compactMap { $0?.lowercased() }.first { !$0.isEmpty } ?? ""
         if started || download.isUserInitiated || hasDownloadGrant(site, in: webView) {
             chooseDestination(for: download, in: webView, response: response, suggestedFilename: suggestedFilename, completionHandler: finish)
@@ -1490,7 +1586,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         guard let dest = downloadDestinations.removeValue(forKey: ObjectIdentifier(download)) else { return }
         let isPrivate = privateDownloads.remove(ObjectIdentifier(download)) != nil
         let source = download.originalRequest?.url
-        let origin = download.webView?.url
+        let origin = download.webView?.committedURL
         // The row stays "downloading" until the file has its final marking, so it can't be opened half-way.
         DispatchQueue.global(qos: .utility).async {
             Self.requarantine(dest, source: source, origin: origin, isPrivate: isPrivate)

@@ -39,6 +39,8 @@ class SplitView::Divider : public engine::UiPageObserver {
       if (!state_.empty()) page_->Send("split.show", state_);
     } else if (m.kind == uc::Kind::kSplitDrag) {
       owner_->actions_->SplitDragged(index_, m.text, m.value);
+    } else if (m.kind == uc::Kind::kAddressCancel) {
+      owner_->actions_->SplitResizeDone();
     }
   }
   void OnUiClosed() override {
@@ -288,7 +290,8 @@ void SplitView::Show(const std::vector<CefRefPtr<CefView>>& panes, bool stacked,
   state.stacked = stacked;
   state.is_private = is_private_;
   state.background = surround;
-  const std::string json = uc::SplitStateJson(state);
+  const double usable = UsableLength();
+  const double least = std::min(0.3, std::max(0.05, kSplitMinPane / usable)) * usable;
   for (size_t i = 0; i < dividers_.size(); ++i) {
     const bool used = i + 1 < panes.size();
     Divider& d = *dividers_[i];
@@ -300,7 +303,12 @@ void SplitView::Show(const std::vector<CefRefPtr<CefView>>& panes, bool stacked,
         gap = CefRect(rects_[i].x + rects_[i].width, 0, kSplitGap, size.height);
       }
       d.view()->SetBounds(gap);
-      d.Push(json);
+      const double first = stacked ? rects_[i].height : rects_[i].width;
+      const double pair = std::max(1.0, first + (stacked ? rects_[i + 1].height : rects_[i + 1].width));
+      state.value = 100 * first / pair;
+      state.min = std::min(50.0, 100 * least / pair);
+      state.max = 100 - state.min;
+      d.Push(uc::SplitStateJson(state));
     }
     d.view()->SetVisible(used);
     d.visible = used;
@@ -332,6 +340,13 @@ void SplitView::Hide() {
   if (decor_) decor_->SetVisible(false);
   if (ring_) ring_->Hide();
   if (outer_) outer_->SetEnabled(true);
+}
+
+bool SplitView::FocusDivider(size_t index) {
+  if (!shown_ || !divider_visible(index) || !dividers_[index]->page()->ready()) return false;
+  dividers_[index]->page()->Focus();
+  dividers_[index]->page()->Send("split.focus", "{}");
+  return true;
 }
 
 void SplitView::BeginClose() {

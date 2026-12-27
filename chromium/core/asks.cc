@@ -64,6 +64,8 @@ std::string RequestJson(const Request& r) {
   const char* kind = r.kind == Kind::kOpenApp     ? "app"
                      : r.kind == Kind::kDownload  ? "download"
                      : r.kind == Kind::kPermission ? "permission"
+                     : r.kind == Kind::kSignIn     ? "signin"
+                     : r.kind == Kind::kClose      ? "close"
                                                   : "dialog";
   Json j = {{"id", r.id},
             {"kind", kind},
@@ -76,7 +78,8 @@ std::string RequestJson(const Request& r) {
             {"canSilence", r.can_silence},
             {"remembers", r.remembers},
             {"what", r.what},
-            {"top", r.top}};
+            {"top", r.top},
+            {"count", r.count}};
   return j.dump(-1, ' ', false, Json::error_handler_t::replace);
 }
 

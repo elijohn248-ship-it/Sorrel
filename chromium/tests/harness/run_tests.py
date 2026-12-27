@@ -17,6 +17,7 @@ sandbox-disabling switches stripped), zip (the CI artifact unpacked fresh).
 """
 import argparse
 import json
+import math
 import os
 import re
 import secrets
@@ -82,12 +83,26 @@ def start_server(work):
                     "-addext", "subjectAltName=DNS:bad.birch.test",
                     "-keyout", key, "-out", cert], check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    PORTS["http"], PORTS["https"] = free_port(), free_port()
+    PORTS["http"], PORTS["https"], PORTS["card"] = free_port(), free_port(), free_port()
+    # Its own authority and a site certificate from it (test_clientcert).
+    ca, leaf = os.path.join(work, "ca"), os.path.join(work, "card")
+    quiet = {"check": True, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    subprocess.run([openssl(), "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2",
+                    "-subj", "/CN=Aureo test authority", "-keyout", ca + ".key", "-out", ca + ".crt"], **quiet)
+    subprocess.run([openssl(), "x509", "-in", ca + ".crt", "-outform", "DER", "-out", ca + ".der"], **quiet)
+    subprocess.run([openssl(), "req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=card.birch.test",
+                    "-keyout", leaf + ".key", "-out", leaf + ".csr"], **quiet)
+    with open(leaf + ".ext", "w", encoding="ascii") as f:
+        f.write("subjectAltName=DNS:card.birch.test\nbasicConstraints=CA:FALSE\n")
+    subprocess.run([openssl(), "x509", "-req", "-in", leaf + ".csr", "-CA", ca + ".crt", "-CAkey", ca + ".key",
+                    "-CAcreateserial", "-days", "2", "-extfile", leaf + ".ext", "-out", leaf + ".crt"], **quiet)
     SERVER_LOG = os.path.join(work, "server-requests.jsonl")
     proc = subprocess.Popen([sys.executable, "-I", os.path.join(FIXTURES, "server.py"),
                              "--http-port", str(PORTS["http"]),
                              "--https-port", str(PORTS["https"]),
-                             "--cert", cert, "--key", key, "--log", SERVER_LOG],
+                             "--cert", cert, "--key", key, "--log", SERVER_LOG,
+                             "--client-port", str(PORTS["card"]), "--client-cert", leaf + ".crt",
+                             "--client-key", leaf + ".key", "--client-ca", ca + ".crt"],
                             stdout=subprocess.PIPE, text=True)
     assert "ready" in proc.stdout.readline()
     return proc
@@ -302,6 +317,54 @@ def test_updateui():
            "PASS" if passed(run) else "FAIL", check_lines(run))
 
 
+UPDATE_HELPER = r"""
+import json, sys, time
+from pathlib import Path
+here = Path(__file__).parent
+steps = here / "steps"
+n = int(steps.read_text()) if steps.exists() else 0
+steps.write_text(str(n + 1))
+new = "0.0.0+test.12"
+def say(status, message, version="", build=0, ready=False):
+    print(json.dumps({"supported": True, "status": status, "message": message,
+                      "version": version, "build": build, "canInstall": ready}))
+expected = ["check", "check", "check", "install", "check"][n]
+if sys.argv[1] != expected:
+    say("error", "unexpected " + sys.argv[1])
+elif n == 0:
+    say("unpublished", "No Linux test update has been published yet.")
+elif n == 1:
+    say("available", "A newer Linux test build is available.", new, 12, True)
+elif n == 2:
+    say("error", "Could not reach the update server.")
+elif n == 3:
+    time.sleep(3)
+    (here / "update-config.json").write_text(json.dumps({"build": 12, "version": new}))
+    say("installed", "Update installed. Quit and reopen Aureo to use it.", new, 12)
+else:
+    say("current", "This test build is up to date.")
+"""
+
+
+def test_updatehost():
+    """The app's side of the updater, with a scripted helper: no network, no package tools."""
+    if A.platform != "linux":
+        return
+    folder = tempfile.mkdtemp(prefix="birch-updatehost-")
+    try:
+        with open(os.path.join(folder, "linux-updater.py"), "w", encoding="utf-8") as f:
+            f.write(UPDATE_HELPER)
+        with open(os.path.join(folder, "update-config.json"), "w", encoding="utf-8") as f:
+            f.write('{"build": 11, "version": "0.0.0+test.11"}')
+        shot = os.path.abspath(os.path.join(A.out, "linux-updater-settings.png"))
+        run = run_app("updatehost", {"BIRCH_TEST": "updatehost", "BIRCH_UPDATER_DIR": folder}, 90,
+                      marker="updatehost: hold", during=lambda _p: screenshot(shot))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    record("Linux updater: check, failure, install and restart notice in Settings and the sidebar",
+           "PASS" if passed(run) else "FAIL", check_lines(run))
+
+
 def test_sidebar():
     """Spaces, favorites, folders, separate logins, sleep, archive; then a relaunch."""
     shot = os.path.abspath(os.path.join(A.out, f"spaces-sidebar-{A.platform}.png"))
@@ -413,6 +476,11 @@ def test_sidebar_resize():
                 if not wait_marker(proc, proc.birch_log, f"sidebarresize: width {current}", timeout=8):
                     raise ValueError(f"width {current} did not settle")
                 drag(x + current - 3, y, dx)
+            for marker, keys in (("keys", ("Right", "Right", "shift+Right")),
+                                 ("width 260", ("End",)), ("keyed 420", ("Home", "Escape"))):
+                if not wait_marker(proc, proc.birch_log, f"sidebarresize: {marker}", timeout=12):
+                    raise ValueError(f"no {marker}")
+                pointer("key", "--delay", 120, *keys)
             x, y, w, h = bounds("sidebarresize: window edge")
             drag(x + w - 2, y + h // 2, -60)
             x, y, _, h = bounds("sidebarresize: hover edge")
@@ -500,8 +568,10 @@ def test_corrupt():
 def test_private():
     nonce = secrets.token_hex(6)
     t0 = time.time()
+    shot = os.path.abspath(os.path.join(A.out, f"private-window-{A.platform}.png"))
     run = run_app("private", {"BIRCH_TEST": "private", "BIRCH_PERSIST": "1",
-                              "BIRCH_NONCE": nonce}, 180)
+                              "BIRCH_NONCE": nonce}, 180,
+                  marker="private: shot window", during=lambda _p: screenshot(shot))
     priv = ["private.birch.test", f"birchprivate_{nonce}", f"birchprivshared_{nonce}"]
     priv_hits, files = scan(run["home"], priv)
     norm_hits, _ = scan(run["home"], ["normal.birch.test", f"birchnormal_{nonce}"])
@@ -623,6 +693,76 @@ def test_tls():
     record("bad certificate never loads", "PASS" if ok else "FAIL",
            check_lines(run) + grep(run, "tls:") + grep(run, "load:") +
            [f"HTTPS fixture requests for the page: {len(secret)}"])
+
+
+def test_clientcert():
+    """A site that insists on a certificate from the visitor (a smartcard):
+    Aureo says so instead of "can't open this page" (pagetools_hooks.cc). The
+    test authority is trusted in this run's scratch home only."""
+    if A.platform != "linux":
+        return
+    scratch, home = new_home()
+    fake_home = os.path.join(scratch, "home")
+    trust = subprocess.run([sys.executable, "-I", os.path.join(HERE, "nss_trust.py"), fake_home,
+                            os.path.join(WORK, "ca.der")], capture_output=True, text=True, timeout=30)
+    shot = os.path.abspath(os.path.join(A.out, "clientcert-linux.png"))
+    run = run_app("clientcert", {"BIRCH_TEST": "clientcert", "HOME": fake_home,
+                                 "BIRCH_CARD_PORT": str(PORTS["card"])}, 90, home=home, scratch=scratch,
+                  marker="clientcert: hold", during=lambda _p: screenshot(shot))
+    record("a site that needs a smartcard or certificate says so",
+           "PASS" if passed(run) and trust.returncode == 0 else "FAIL",
+           check_lines(run) + grep(run, "tls:") + grep(run, "load:") + [f"trust: {trust.stderr.strip() or 'ok'}"])
+
+
+def test_pagetools():
+    """F11, F12, the link address pill, New Folder and Edit Space Theme from
+    the keyboard, Translate Page, spell check, sites with JavaScript off and
+    the YouTube choices (pagetools_hooks.cc). Google Translate and YouTube are
+    mapped to this computer: nothing reaches them. From outside: the private
+    window's address is nowhere on disk; the shipped dictionary is in place."""
+    shots = {}
+
+    def write(proc, box):
+        """Real keys into the page's text box, once the app says where it is."""
+        if not wait_marker(proc, proc.birch_log, f"pagetools: type {box} at", timeout=60):
+            return
+        time.sleep(0.3)
+        with open(proc.birch_log, encoding="utf-8") as f:
+            x, y = re.search(rf"pagetools: type {box} at (\d+),(\d+)", f.read()).groups()
+        for args in (["mousemove", x, y, "click", "1"],
+                     ["type", "--delay", "40", "This sentence has a speling mistaek in it. "]):
+            subprocess.run(["xdotool", *args], check=True, timeout=15)
+
+    def capture(proc):
+        for name in ("link", "spelling", "devtools"):
+            if name == "spelling":
+                write(proc, "box")
+            elif name == "devtools":
+                write(proc, "private box")
+            if wait_marker(proc, proc.birch_log, f"pagetools: shot {name}", timeout=120):
+                time.sleep(0.5)
+                shots[name] = screenshot(os.path.abspath(os.path.join(A.out, f"pagetools-{name}-{A.platform}.png")))
+        return shots
+
+    run = run_app("pagetools", {
+        "BIRCH_TEST": "pagetools", "BIRCH_PERSIST": "1",
+        "BIRCH_HOSTMAP": "translate.google.com,www.youtube-nocookie.com,public-site.com,jsbare.example,jspriv.example"},
+        240, marker="pagetools: shot link", during=capture)
+    hits, files = scan(run["home"], ["jspriv.example"])
+    seen = [r for r in server_requests() if r["host"] == "jspriv.example"]
+    # Quit with developer tools open: the setting that spares session cookies
+    # while they are (page.cc DevToolsOpened) must not outlive them.
+    startup = []
+    for d, _, names in os.walk(run["home"]):
+        if "Preferences" in names:
+            with open(os.path.join(d, "Preferences"), encoding="utf-8") as f:
+                startup.append(json.load(f).get("session", {}).get("restore_on_startup"))
+    ok = passed(run) and not hits and seen and len(shots) == 3 and startup and 1 not in startup
+    record("page tools: full screen, developer tools, link address, folder and theme, translation, "
+           "spell check, scripts off, YouTube", "PASS" if ok else "FAIL",
+           check_lines(run) + [f"profile files: {files}; naming the private page: {hits}",
+                               f"private page requests seen by the server: {len(seen)}", f"screenshots: {shots}",
+                               f"saved start-up setting, 1 would keep session cookies after a quit: {startup}"])
 
 
 def test_privacy():
@@ -811,6 +951,24 @@ def test_library():
           and all(f in files for f in expected) and not any("cancel" in f for f in files))
     record("history, downloads list and Library (visits, sections, progress, private, clear by range)",
            "PASS" if ok else "FAIL", ev)
+
+
+def test_everyday():
+    """Background tabs, the row menu, the download ring, notices, long file
+    names, zoom keys, a page's dialogs by keyboard and Ctrl+N in a private
+    window (everyday_hooks.cc), with real key presses. The saved file is also
+    looked at from outside."""
+    scratch, home = new_home()
+    downloads = os.path.join(scratch, "Downloads")
+    run = run_app("everyday", {"BIRCH_TEST": "everyday", "BIRCH_DOWNLOADS": downloads},
+                  200, home=home, scratch=scratch, marker="everyday: press ctrl+KP_0",
+                  during=lambda _p: subprocess.run(["xdotool", "key", "ctrl+KP_0"], timeout=5).returncode)
+    files = sorted(os.listdir(downloads)) if os.path.isdir(downloads) else []
+    ok = passed(run) and len(files) == 1 and files[0].endswith(".tar.gz") and len(files[0]) == 200
+    record("everyday: background tabs, menus, notices, file names, zoom and dialog keys, Ctrl+N",
+           "PASS" if ok else "FAIL",
+           check_lines(run) + [f"files in the scratch Downloads folder: {[(f[:8], f[-10:], len(f)) for f in files]}",
+                               f"exit={run['exit']} clean={run['clean_exit']}"])
 
 
 def test_downloadfx():
@@ -1078,7 +1236,7 @@ def test_settings():
     shot = os.path.join(A.out, f"settings-{A.platform}.png")
     shot2 = os.path.join(A.out, f"settings-shortcuts-{A.platform}.png")
     log = os.path.join(scratch, "app.log")
-    pages = ["general", "privacy", "websites", "tabs", "sidebar", "memory", "extensions", "shortcuts", "updates", "search"]
+    pages = ["general", "blocking", "privacy", "websites", "tabs", "sidebar", "memory", "extensions", "shortcuts", "updates", "search"]
     wanted = ["websitedata"] + [f"{p}-{look}" for look in ("light", "dark") for p in pages]
 
     def take_shots():
@@ -1154,7 +1312,7 @@ def test_settings():
     ev.append(f"page screenshots: {len(shots)}/{len(wanted)}")
     ok = (passed(run) and passed(run2) and values_ok and same_fields and keys_ok and zooms_ok and plain == ["/page2.html"]
           and cache1 and cache2 and run["clean_exit"] and run2["clean_exit"])
-    record("Settings window (the Mac's nine pages and search driven through the page; default zoom, Ctrl+0, "
+    record("Settings window (the Mac's ten pages and search driven through the page; default zoom, Ctrl+0, "
            "Reset All, minimum font size; remap, conflicts, reset; invalid values; private window; saved and "
            "applied again after a relaunch)", "PASS" if ok else "FAIL", ev)
 
@@ -1165,8 +1323,6 @@ def motion_lint():
     stops with Reduce Motion, and every card goes through BirchMotion.
     Returns (problems, files)."""
     web = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ui", "web")
-    loops = {("peek/peek.css", "800ms"), ("sidebar/library.css", "1.2s"), ("sidebar/library.css", "1.1s"),
-             ("downloadfx/downloadfx.css", "1.2s")}
     problems, files = [], 0
     for folder, _, names in os.walk(web):
         for name in sorted(names):
@@ -1179,8 +1335,7 @@ def motion_lint():
             if name.endswith(".css"):
                 for m in re.finditer(r"(transition|animation)[a-z-]*\s*:([^;]*);", text):
                     for d in re.findall(r"(?<![\w.-])(\d*\.?\d+m?s)\b", m.group(2)):
-                        if (rel, d) not in loops:
-                            problems.append(f"{rel}: ad-hoc duration {d} in '{m.group(0)[:60]}'")
+                        problems.append(f"{rel}: ad-hoc duration {d} in '{m.group(0)[:60]}'")
                     if re.search(r"cubic-bezier|\bease\b|ease-in|ease-out|linear", re.sub(r"var\([^)]*\)", "", m.group(2))) and \
                             "infinite" not in m.group(2):
                         problems.append(f"{rel}: own easing in '{m.group(0)[:60]}'")
@@ -1195,10 +1350,11 @@ def motion_lint():
     must = {"sidebar/asks.js": ["BirchMotion.enter", "BirchMotion.leave"],
             "sidebar/cleardata.js": ["BirchMotion.enter", "BirchMotion.leave"],
             "sidebar/sitecontrols.js": ["BirchMotion.enter"], "sidebar/update.js": ["BirchMotion.enter"],
-            "sidebar/library.js": ["BirchMotion.enter", "BirchMotion.leave"],
-            "sidebar/split.js": ["BirchMotion.enter", "BirchMotion.leave"],
-            "commandbar/commandbar.js": ["BirchMotion.enter", "BirchMotion.leave", "BirchMotion.fadeIn"],
-            "find/find.js": ["BirchMotion.animate"], "import/import.js": ["BirchMotion.enter", "BirchMotion.animate"],
+            "sidebar/library.js": ["BirchMotion.enter", "BirchMotion.leave", "BirchMotion.rows"],
+            "sidebar/sidebar.js": ["BirchMotion.rows", "BirchMotion.release"],
+            "sidebar/split.js": ["BirchMotion.enter", "BirchMotion.fadeOut"],
+            "commandbar/commandbar.js": ["BirchMotion.enter", "BirchMotion.rows", "BirchMotion.fadeIn"],
+            "find/find.js": ["BirchMotion.animate"], "import/import.js": ["BirchMotion.animate"],
             "settings/settings.js": ["BirchMotion.enter", "BirchMotion.animate"], "peek/peek.js": ["BirchMotion.enter", "BirchMotion.leave"]}
     for rel, needles in must.items():
         text = open(os.path.join(web, rel), encoding="utf-8").read()
@@ -1267,6 +1423,139 @@ def ui_lint():
     return problems, files
 
 
+def contrast_lint():
+    """Text contrast (WCAG AA, 4.5:1) of the shared/base.css label tokens: the
+    sidebar's on every preset theme's gradient (the maths of core/theme.cc,
+    without grain), the overlays' on their surface, plain, hovered and chosen.
+    Returns (problems, checks)."""
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    css = open(os.path.join(root, "ui", "web", "shared", "base.css"), encoding="utf-8").read()
+    model = open(os.path.join(root, "core", "model.cc"), encoding="utf-8").read()
+    light_css, dark_css = css.split(":root.dark,", 1)
+
+    def token(name, dark):
+        found = re.search(rf"{name}: ([^;]+);", dark_css if dark else light_css).group(1)
+        if found.startswith("#"):
+            return [int(found[i:i + 2], 16) / 255 for i in (1, 3, 5)], 1.0
+        r, g, b, a = (float(v) for v in re.findall(r"[\d.]+", found))
+        return [r / 255, g / 255, b / 255], a
+
+    def linear(v):
+        return v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4
+
+    def encode(v):
+        v = min(1, max(0, v))
+        return 12.92 * v if v <= .0031308 else 1.055 * v ** (1 / 2.4) - .055
+
+    def over(colour, under):
+        rgb, a = colour
+        return [c * a + u * (1 - a) for c, u in zip(rgb, under)]
+
+    def ratio(a, b):
+        la, lb = (.2126 * linear(c[0]) + .7152 * linear(c[1]) + .0722 * linear(c[2]) for c in (a, b))
+        return (max(la, lb) + .05) / (min(la, lb) + .05)
+
+    def lab(c):
+        r, g, b = map(linear, c)
+        l, m, s = (x ** (1 / 3) for x in (.4122214708 * r + .5363325363 * g + .0514459929 * b,
+                                          .2119034982 * r + .6806995451 * g + .1073969566 * b,
+                                          .0883024619 * r + .2817188376 * g + .6299787005 * b))
+        return [.2104542553 * l + .7936177850 * m - .0040720468 * s,
+                1.9779984951 * l - 2.4285922050 * m + .4505937099 * s,
+                .0259040371 * l + .7827717662 * m - .8086757660 * s]
+
+    def rgb(v):
+        bright, a, b = min(1, max(0, v[0])), v[1], v[2]
+        for _ in range(25):
+            l, m, s = ((bright + p * a + q * b) ** 3 for p, q in (
+                (.3963377774, .2158037573), (-.1055613458, -.0638541728), (-.0894841775, -1.2914855480)))
+            c = [4.0767416621 * l - 3.3077115913 * m + .2309699292 * s,
+                 -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s,
+                 -.0041960863 * l - .7034186147 * m + 1.7076147010 * s]
+            if all(-.0005 <= x <= 1.0005 for x in c):
+                break
+            a, b = a * .92, b * .92
+        return [encode(x) for x in c]
+
+    def mix(p, q, t):
+        return [x + (y - x) * t for x, y in zip(p, q)]
+
+    def stops(colours, intensity, dark):
+        base, labs = lab([.12, .12, .14]) if dark else [1, 0, 0], []
+        for colour in colours:
+            v = lab([int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)])
+            chroma = math.hypot(v[1], v[2])
+            soft = .15 * math.tanh(chroma / .15) * .9 / chroma if chroma > .0001 else 1
+            v = [min(v[0], .3 + .2 * v[0]) if dark else v[0], v[1] * soft, v[2] * soft]
+            labs.append(mix(base, v, intensity))
+        if len(labs) == 1:
+            (bright, a, b), = labs
+            labs = [[min(1, bright + .025), a, b], [max(0, bright - .025), a, b]]
+        return [rgb(mix(labs[0], labs[1], .5 * f + .5 * f * f * (3 - 2 * f))) for f in (k / 15 for k in range(16))]
+
+    problems, checks = [], 0
+
+    def need(what, text, under):
+        nonlocal checks
+        checks += 1
+        got = ratio(over(text, under), under)
+        if got < 4.5:
+            problems.append(f"{what}: {got:.2f}:1")
+
+    presets = re.findall(r"t\(\{([^}]+)\}, \d+, ([\d.]+)", model.split("Theme::Presets()", 1)[1].split("return kPresets", 1)[0])
+    if len(presets) != 10:
+        problems.append(f"read {len(presets)} preset themes, not 10")
+    for number, (colours, intensity) in enumerate(presets):
+        for system_dark in (False, True):
+            ground = stops(re.findall(r"#\w{6}", colours), float(intensity), system_dark)
+            mean = sum(.2126 * c[0] + .7152 * c[1] + .0722 * c[2] for c in ground) / 16
+            dark = mean < .55  # sidebar.js applyColours
+            for name in ("--side-soft", "--side-faint"):
+                for c in ground:
+                    need(f"{name} on preset {number} {'dark' if system_dark else 'light'}", token(name, dark), c)
+    for dark in (False, True):
+        surface = token("--surface", dark)[0]
+        for name in ("--text-soft", "--text-faint"):
+            for state in (None, "--hover", "--chosen"):
+                need(f"{name} on --surface {state or ''} dark={dark}", token(name, dark),
+                     over(token(state, dark), surface) if state else surface)
+        need(f"--warning-text dark={dark}", token("--warning-text", dark), token("--warning-fill", dark)[0])
+        # The site panel (its blocked card is the accent at 12 %) and the toast.
+        # The sidebar page's --text-soft is --side-soft.
+        accent, control = token("--accent", dark)[0], token("--control", dark)
+        card = over((accent, .12), surface)
+        for name in ("--text", "--side-soft"):
+            for where, ground in (("panel", surface), ("blocked card", card)):
+                need(f"{name} on the site {where} dark={dark}", token(name, dark), ground)
+        face = over(control, card)
+        need(f"--text on a site panel button dark={dark}", token("--text", dark), face)
+        need(f"--text on a hovered site panel button dark={dark}", token("--text", dark), over(token("--hover", dark), face))
+        # The accent as a word, and under words.
+        need(f"--accent-ink on --surface dark={dark}", token("--accent-ink", dark), surface)
+        need(f"--accent-text on --accent-strong dark={dark}", token("--accent-text", dark), token("--accent-strong", dark)[0])
+        need(f"--set-faint dark={dark}", token("--set-faint", dark), token("--set-sidebar", dark)[0])
+    # Those pairs hold only while the pages use them.
+    web = os.path.join(root, "ui", "web")
+    for rel, selector, wanted in (("sidebar/sitepanel.css", ".site-panel", "background: var(--surface);"),
+                                  ("sidebar/sidebar.css", "#toast", "background: var(--surface);"),
+                                  ("sidebar/sitepanel.css", ".sp-btn", "background: var(--control);")):
+        rules = re.findall(rf"^{re.escape(selector)} \{{(.*?)\}}", open(os.path.join(web, rel), encoding="utf-8").read(), re.S | re.M)
+        checks += 1
+        if not any(wanted in rule for rule in rules):
+            problems.append(f"{rel}: {selector} is not {wanted}")
+    for folder, _, names in os.walk(web):
+        for name in names:
+            if not name.endswith(".css") or name == "base.css":
+                continue
+            css = open(os.path.join(folder, name), encoding="utf-8").read()
+            for selector, rule in re.findall(r"([^{}]+)\{([^{}]*)\}", re.sub(r"/\*.*?\*/", "", css, flags=re.S)):
+                checks += 1
+                if re.search(r"(?<![\w-])color: var\(--accent\)", rule) or (
+                        "color: var(--accent-text)" in rule and "background: var(--accent);" in rule):
+                    problems.append(f"{name}: {selector.strip()} puts text on or in --accent (use --accent-strong / --accent-ink)")
+    return problems, checks
+
+
 def test_motion():
     """Motion (motion_hooks.cc, cx-peek-split-library): every animated piece
     uses the shared curves and durations (computed transition and animation
@@ -1275,10 +1564,11 @@ def test_motion():
     the command bar's top edge stays put while its height glides, typing
     during an animation lands, Peek opens rounded and scales in; plus a
     static lint of every page. Screenshots of the bar, the find bar, Peek
-    and the split are taken while the animations are held mid-way."""
+    and the split, of Ctrl+S, a closing tab and a space's colours are taken
+    while the animations are held mid-way."""
     scratch, home = new_home()
     log = os.path.join(scratch, "app.log")
-    shots = {m: os.path.join(A.out, f"motion-{m}-{A.platform}.png") for m in ("bar", "find", "peek", "settled", "split")}
+    shots = {m: os.path.join(A.out, f"motion-{m}-{A.platform}.png") for m in ("glide", "rows", "colours", "bar", "find", "peek", "settled", "split")}
 
     def take_shots():
         import threading  # noqa: F401
@@ -1298,9 +1588,10 @@ def test_motion():
                   home=home, scratch=scratch)
     problems, files = motion_lint()
     design, design_files = ui_lint()
-    problems += design
+    contrast, contrast_checks = contrast_lint()
+    problems += design + contrast
     ev = check_lines(run) + grep(run, "motion:", 14)
-    ev.append(f"lint: {files} motion + {design_files} design UI files, {len(problems)} problems {problems[:6]}")
+    ev.append(f"lint: {files} motion + {design_files} design UI files, {contrast_checks} contrast checks, {len(problems)} problems {problems[:6]}")
     ev.append(f"screenshots: {[os.path.basename(p) for p in shots.values() if os.path.exists(p)]}")
     ev.append(f"exit={run['exit']} clean={run['clean_exit']}")
     record("motion (shared curves and durations, Reduce Motion, command bar spring, typing during animation, "
@@ -1374,11 +1665,11 @@ def test_sitecontrols():
     """The sidebar's per-site blocking toggle and the Clear Browsing Data card
     with Forget This Site (sitecontrols_hooks.cc), clicked through the page's
     own buttons. Two launches: a private window, the normal window (uBlock
-    Origin Lite stays on) and the card; then a separate-login space, where the
+    Origin Lite follows the same choice) and the card; then a separate-login space, where the
     saved setting reaches Aureo's built-in list. From the server's side: the ad
     host was reached only while blocking was off for the page's own site (
-    in the private window twice, once in the space); never from another site, after turning it back on, or
-    from the normal window."""
+    in the private window twice, the normal window once, the space once); never
+    from another site or after turning it back on."""
     before = len(server_requests())
     hosts = ("ad.doubleclick.net", "www.google-analytics.com")
     mapped = ",".join(hosts) + ",siteb.example"
@@ -1391,14 +1682,14 @@ def test_sitecontrols():
     reqs = [r for r in server_requests()[before:] if r["host"] in hosts]
     first = [r for r in server_requests()[before:mid] if r["host"] in hosts]
     second = [r for r in server_requests()[mid:] if r["host"] in hosts]
-    ok = (passed(run) and passed(lab) and passed(ubol) and len(first) == 2 and len(second) == 1
-          and len(reqs) == 3 and all(r["host"] == hosts[0] for r in reqs))
+    ok = (passed(run) and passed(lab) and passed(ubol) and len(first) == 3 and len(second) == 1
+          and len(reqs) == 4 and all(r["host"] == hosts[0] for r in reqs))
     record("site controls: per-site blocking toggle, Clear Browsing Data card, Forget This Site",
            "PASS" if ok else "FAIL",
            check_lines(run) + check_lines(lab) + check_lines(ubol) + grep(run, "site controls:") +
            grep(lab, "site controls:") +
            [f"ad/tracker requests that reached the server: {len(first)} in the private/normal/card "
-            f"launch, {len(second)} in the separate-login launch (expected 2 and 1, ad host only)"])
+            f"launch, {len(second)} in the separate-login launch (expected 3 and 1, ad host only)"])
 
 
 def test_asks():
@@ -1415,6 +1706,81 @@ def test_asks():
            "PASS" if passed(run) else "FAIL",
            check_lines(run) + grep(run, "asks:", 80) +
            [f"files in the scratch Downloads folder at exit: {files}"])
+
+
+def test_leave():
+    """Closing without losing anything (leave_hooks.cc): unsaved changes,
+    running downloads, pinned tabs, and the window left whole by Cancel."""
+    scratch, home = new_home()
+    run = run_app("leave", {"BIRCH_TEST": "leave", "BIRCH_DOWNLOADS": os.path.join(scratch, "Downloads")},
+                  300, home=home, scratch=scratch)
+    last = run_app("leave-last", {"BIRCH_TEST": "leave_last"}, 120)
+    record("closing: unsaved changes and running downloads are asked about, Cancel leaves all as it was",
+           "PASS" if passed(run) and passed(last) else "FAIL",
+           check_lines(run) + check_lines(last) + grep(run, "window:", 20) + grep(last, "app:", 20))
+
+    if (A.platform == "linux" and os.environ.get("BIRCH_TEST_WAYLAND") != "1"
+            and shutil.which("xdotool")):
+        test_leave_mini()
+
+
+def test_leave_mini():
+    """A mini window has no card: Chromium's own dialog, answered by keys."""
+    def answer(proc):
+        for marker, key in (("hold: mini cancel", "Escape"), ("hold: mini leave", "Return")):
+            if not wait_marker(proc, proc.birch_log, marker, timeout=60):
+                return {"ok": False, "error": f"missing {marker}"}
+            time.sleep(1.5)
+            subprocess.run(["xdotool", "key", key], check=True, timeout=3)
+        return {"ok": True}
+
+    run = run_app("leave_mini", {"BIRCH_TEST": "leave_mini", "BIRCH_HOLD": "4"}, 120,
+                  marker="hold: mini fullscreen", during=answer)
+    record("a mini window asks before losing changes, and can be asked again after Cancel",
+           "PASS" if passed(run) and (run["during"] or {}).get("ok") else "FAIL",
+           check_lines(run) + [f"xdotool: {run['during']}"])
+
+
+def test_pagefull():
+    run = run_app("pagefull", {"BIRCH_TEST": "pagefull"}, 180)
+    record("page fullscreen fills the screen and gives it back", "PASS" if passed(run) else "FAIL",
+           check_lines(run) + grep(run, "page: fullscreen", 20))
+
+
+def test_errorpage():
+    run = run_app("errorpage", {"BIRCH_TEST": "errorpage"}, 180)
+    record("error pages: address kept, Reload and Try Again, readable codes", "PASS" if passed(run) else "FAIL",
+           check_lines(run) + grep(run, "load:", 20))
+
+
+def test_pagemenu():
+    scratch, home = new_home()
+    run = run_app("pagemenu", {"BIRCH_TEST": "pagemenu",
+                               "BIRCH_DOWNLOADS": os.path.join(scratch, "Downloads")},
+                  180, home=home, scratch=scratch)
+    record("right-click menu: link, image and search rows", "PASS" if passed(run) else "FAIL",
+           check_lines(run))
+
+
+def test_signin():
+    """HTTP Basic sign-in on the card. The fixture's password must appear in
+    no log and in no file of the profile."""
+    run = run_app("signin", {"BIRCH_TEST": "signin", "BIRCH_PERSIST": "1"}, 180)
+    found = []
+    for root, _, names in os.walk(run["scratch"]):
+        for name in names:
+            with open(os.path.join(root, name), "rb") as f:
+                if b"nest-fixture" in f.read():
+                    found.append(os.path.relpath(os.path.join(root, name), run["scratch"]))
+    record("website sign-in (HTTP Basic) on the card; the password is kept nowhere",
+           "PASS" if passed(run) and not found else "FAIL",
+           check_lines(run) + grep(run, "signin:", 20) + [f"files holding the password: {found}"])
+
+
+def test_ime():
+    run = run_app("ime", {"BIRCH_TEST": "ime"}, 120)
+    record("Enter that belongs to an input method acts on nothing", "PASS" if passed(run) else "FAIL",
+           check_lines(run))
 
 
 def test_netlog():
@@ -1691,6 +2057,33 @@ def test_zip():
            "PASS" if ok else "FAIL", ev)
 
 
+def test_regress():
+    """The seven bugs fixed on cx-seven-fixes (regress_hooks.cc)."""
+    scratch, home = new_home()
+    downloads = os.path.join(scratch, "Downloads")
+    run = run_app("regress", {"BIRCH_TEST": "regress", "BIRCH_DOWNLOADS": downloads},
+                  240, home=home, scratch=scratch)
+    files = {f: os.path.getsize(os.path.join(downloads, f))
+             for f in (sorted(os.listdir(downloads)) if os.path.isdir(downloads) else [])}
+    pairs = {f: size for f, size in files.items() if f.startswith(("same", "slow"))}
+    wanted = {"same.bin": 1280, "same (1).bin": 1280, "slow.bin": 200000, "slow (1).bin": 200000}
+    record("media sleep, crash reload, same-name downloads, last unpinned tab, focused window saved",
+           "PASS" if passed(run) and pairs == wanted else "FAIL",
+           check_lines(run) + grep(run, "regress: note") + grep(run, "crash:") + grep(run, "download: start")
+           + [f"files: {files}", f"exit={run['exit']} clean={run['clean_exit']}"])
+    os.remove(os.path.join(scratch, "app.log"))  # the next launch appends to it
+    again = run_app("regressrestore", {"BIRCH_TEST": "regressrestore"}, 90, home=home, scratch=scratch)
+    record("a relaunch gives the focus back to the window that had it",
+           "PASS" if passed(again) else "FAIL", check_lines(again))
+
+    scratch, home = new_home()
+    with open(os.path.join(home, "history.json"), "w") as f:
+        f.write('{"broken history": ')
+    run = run_app("regresshistory", {"BIRCH_TEST": "regresshistory"}, 90, home=home, scratch=scratch)
+    record("an unreadable history.json is kept aside until history is cleared",
+           "PASS" if passed(run) else "FAIL", check_lines(run) + grep(run, "library:"))
+
+
 def main():
     global A, WORK
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -1724,6 +2117,8 @@ def main():
             test_channel()
         if want("updateui"):
             test_updateui()
+        if want("updatehost"):
+            test_updatehost()
         if want("sidebar") or want("sidebarrestore"):
             test_sidebar()
         if want("sidebarlayout"):
@@ -1740,6 +2135,10 @@ def main():
             test_perm()
         if want("tls"):
             test_tls()
+        if want("clientcert"):
+            test_clientcert()
+        if want("pagetools"):
+            test_pagetools()
         if want("privacy"):
             test_privacy()
         if want("blocking"):
@@ -1750,6 +2149,8 @@ def main():
             test_clear()
         if want("library"):
             test_library()
+        if want("everyday"):
+            test_everyday()
         if want("downloadfx"):
             test_downloadfx()
         if want("peek"):
@@ -1778,12 +2179,26 @@ def main():
             test_sitecontrols()
         if want("asks"):
             test_asks()
+        if want("leave"):
+            test_leave()
+        if want("pagefull"):
+            test_pagefull()
+        if want("errorpage"):
+            test_errorpage()
+        if want("pagemenu"):
+            test_pagemenu()
+        if want("signin"):
+            test_signin()
+        if want("ime"):
+            test_ime()
         if want("netlog"):
             test_netlog()
         if want("sandbox"):
             test_sandbox()
         if want("zip"):
             test_zip()
+        if want("regress"):
+            test_regress()
     finally:
         server.terminate()
     with open(os.path.join(A.out, "results.json"), "w") as f:

@@ -1,17 +1,21 @@
 """Offline tests for the Linux test-channel updater. No privileged commands."""
 import base64
+import contextlib
 import errno
 import hashlib
+import http.client
 import io
 import json
 import os
 from pathlib import Path
 import platform
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
 from unittest import mock
+import urllib.error
 import urllib.request
 
 import linux_updater as updater
@@ -173,7 +177,9 @@ class SignedFixture(OfflineTest):
     def feed(self, data):
         return self.sign(json.dumps(data).encode())
 
-    def run_operation(self, operation, data, package=None):
+    def run_operation(self, operation, data, package=None, database=None, build=11):
+        # Never the real dpkg database: |database| is what it would answer.
+        database = database or ("installed", data["version"])
         bodies = {updater.FEED: self.feed(data)}
         if package is not None:
             bodies[data["url"]] = package
@@ -183,8 +189,10 @@ class SignedFixture(OfflineTest):
         with mock.patch.object(updater, "fetch_manifest",
                                side_effect=lambda config: read_manifest(config, opener=self.urls)), \
              mock.patch.object(updater, "sealed_package",
-                               side_effect=lambda data: download_package(data, opener=self.urls)):
-            return updater.perform(operation, self.installed_config())
+                               side_effect=lambda data: download_package(data, opener=self.urls)), \
+             mock.patch.object(updater, "preflight") as self.preflight, \
+             mock.patch.object(updater, "package_state", return_value=database):
+            return updater.perform(operation, updater.validate_config(config_for(build, self.public_key)))
 
 class DesktopProxyTests(OfflineTest):
     def test_manual_https_proxy_is_used(self):
@@ -258,6 +266,50 @@ class SignedTests(SignedFixture):
                 install.assert_not_called()
 
 
+    def test_unfinished_installation_is_offered_again(self):
+        same = manifest_for(b"fixture", build=11)
+        for status, expected in (("half-configured", "available"), ("unpacked", "available"),
+                                 ("installed", "current"), ("", "current")):
+            with self.subTest(status=status):
+                result = self.run_operation("check", same, database=(status, same["version"]))
+                self.assertEqual(result["status"], expected)
+                self.assertEqual(result["canInstall"], expected == "available")
+
+
+@unittest.skipUnless(platform.system() == "Linux", "The command line is Linux only")
+class CommandLineTests(OfflineTest):
+    def run_main(self, operation, error):
+        with tempfile.TemporaryDirectory(prefix="birch-updater-main.") as folder:
+            Path(folder, "update-config.json").write_text(json.dumps(config_for()))
+            output = io.StringIO()
+            with mock.patch.object(updater, "__file__", str(Path(folder, "linux-updater.py"))), \
+                 mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": folder}), \
+                 mock.patch.object(sys, "argv", ["linux-updater.py", operation]), \
+                 mock.patch.object(updater, "perform", side_effect=error), \
+                 contextlib.redirect_stdout(output):
+                updater.main()
+        return json.loads(output.getvalue())
+
+    def test_connection_failures_and_missing_files_are_explained(self):
+        def answer(code):
+            return urllib.error.HTTPError(updater.FEED, code, "", None, None)
+        for operation, error, status, message in (
+            ("check", answer(404), "unpublished", "published yet"),
+            ("install", answer(404), "error", "Could not retrieve"),
+            ("check", answer(503), "error", "Could not retrieve"),
+            ("check", urllib.error.URLError("offline"), "error", "Could not reach"),
+            ("install", TimeoutError(), "error", "Could not reach"),
+        ):
+            with self.subTest(operation=operation, error=error):
+                result = self.run_main(operation, error)
+                self.assertEqual((result["status"], result["canInstall"]), (status, False))
+                self.assertIn(message, result["message"])
+
+    def test_broken_transfer_is_reported(self):
+        result = self.run_main("install", http.client.IncompleteRead(b""))
+        self.assertIn("Could not reach", result["message"])
+
+
 @unittest.skipUnless(platform.system() == "Linux", "Linux memfd support is required")
 class SealingTests(OfflineTest):
     def test_rejects_wrong_size_or_checksum(self):
@@ -275,7 +327,8 @@ class SealingTests(OfflineTest):
 
         def fake_install(command, **kwargs):
             self.assertEqual(command, [
-                "/usr/bin/pkexec", "--disable-internal-agent", "/usr/bin/dpkg", "--refuse-downgrade", "--install",
+                "/usr/bin/pkexec", "--disable-internal-agent", "/usr/bin/dpkg", "--refuse-downgrade",
+                "--force-confdef", "--force-confold", "--install",
                 f"/proc/{os.getpid()}/fd/{fd}",
             ])
             self.assertFalse(kwargs.get("shell", False))
@@ -315,14 +368,14 @@ class SignedPackageTests(SignedFixture):
         self.addCleanup(scratch.cleanup)
         self.package_root = Path(scratch.name)
 
-    def build_deb(self, descriptor, package=None, version=None, architecture="amd64"):
+    def build_deb(self, descriptor, package=None, version=None, architecture="amd64", extra=""):
         tree = self.package_root / "package"
         control = tree / "DEBIAN" / "control"
         control.parent.mkdir(parents=True, exist_ok=True)
         package = package or updater.IDENTITY["package"]
         version = version or descriptor["version"]
         control.write_text(
-            f"Package: {package}\nVersion: {version}\nArchitecture: {architecture}\n"
+            f"Package: {package}\nVersion: {version}\nArchitecture: {architecture}\n{extra}"
             "Maintainer: Aureo Test <test@example.org>\nDescription: Offline updater fixture\n"
         )
         metadata = tree / "opt" / "birch-chromium-test" / "update-config.json"
@@ -350,7 +403,8 @@ class SignedPackageTests(SignedFixture):
         for exit_code, status, retry, message in (
             (126, "available", True, "not approved"),
             (127, "available", True, "not approved"),
-            (2, "error", True, "reported a failure"),
+            (1, "error", True, "reported a failure"),
+            (2, "error", True, "could not start"),
             (0, "installed", False, "Quit and reopen"),
         ):
             handed_off = []
@@ -372,12 +426,44 @@ class SignedPackageTests(SignedFixture):
                 self.assertEqual(result["canInstall"], retry)
                 self.assertIn(message, result["message"])
                 install.assert_called_once()
+                self.preflight.assert_called_once()
                 self.assertEqual(self.urls.call_args_list, [mock.call(updater.FEED), mock.call(data["url"])])
                 self.assertEqual(app.read_bytes(), b"installed code")
                 self.assertEqual(profile.read_bytes(), b"saved tabs")
                 with self.assertRaises(OSError) as closed:
                     os.fstat(handed_off[0])
                 self.assertEqual(closed.exception.errno, errno.EBADF)
+
+    def test_a_package_dpkg_skipped_is_not_reported_as_installed(self):
+        package = self.build_deb(self.next_descriptor())
+        for database in (("installed", "0.0.0+test.13"), ("half-configured", "0.0.0+test.12"), ("", "")):
+            with self.subTest(database=database), mock.patch.object(updater, "install_sealed", return_value=0):
+                result = self.run_operation("install", manifest_for(package), package, database=database)
+                self.assertEqual((result["status"], result["canInstall"]), ("error", True))
+
+    def test_missing_pre_dependency_is_found_without_privileges(self):
+        database = self.package_root / "database"
+        (database / "info").mkdir(parents=True)
+        (database / "updates").mkdir()
+        (database / "status").write_text("")
+
+        def dry_run(command, **kwargs):
+            self.assertEqual(command[:2], ["/usr/bin/dpkg", "--no-act"])
+            return subprocess.run([command[0], f"--admindir={database}", *command[1:]], **kwargs)
+
+        for depends, installable in (("", True), ("Pre-Depends: birch-no-such-package\n", False)):
+            package = self.build_deb(self.next_descriptor(), extra=depends)
+            data = manifest_for(package)
+            fd = updater.sealed_package(data, opener=self.local_opener({data["url"]: package}))
+            try:
+                with self.subTest(depends=depends):
+                    if installable:
+                        updater.preflight(fd, runner=dry_run)
+                    else:
+                        with self.assertRaisesRegex(updater.UpdateError, "newer system packages"):
+                            updater.preflight(fd, runner=dry_run)
+            finally:
+                os.close(fd)
 
     def test_malformed_signed_data_archive_never_reaches_installer(self):
         package = self.build_deb(self.next_descriptor())

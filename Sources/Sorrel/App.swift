@@ -403,7 +403,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let sel = self.store.selected { self.store.toggleFavorite(sel) }
         }
         c.register("tab.copyURL", "Copy Link") { [unowned self] in
-            guard let u = self.activeWebView?.url?.absoluteString else { return }
+            guard let u = self.activeWebView?.committedURL?.absoluteString else { return }
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(u, forType: .string)
             self.main.showToast("Link copied")
@@ -480,7 +480,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 wv.pageZoom = max(0.3, min(3, change(wv.pageZoom)))
                 // Remembered per site, except in private windows.
                 if (wv as? SorrelWebView)?.page?.isPrivate != true {
-                    ZoomStore.shared.set(Double(wv.pageZoom), forHost: wv.url?.host)
+                    ZoomStore.shared.set(Double(wv.pageZoom), forHost: wv.committedURL?.host)
                 }
             }
         }
@@ -550,7 +550,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         c.register("data.clearRecent", "Clear Browsing Data…") { ClearDataPanel.present() }
         c.register("data.manage", "Manage Website Data…") { WebsiteDataPanel.present() }
         c.register("site.forget", "Forget This Site…") { [unowned self] in
-            guard let site = Site.key(self.activeWebView?.url?.host) else { self.main.showToast("Open a website first"); return }
+            guard let site = Site.key(self.activeWebView?.committedURL?.host) else { self.main.showToast("Open a website first"); return }
             LibraryView.confirmForget(site: site)
         }
         c.register("cache.empty", "Empty Cache") { [unowned self] in
@@ -625,7 +625,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func toggleBlockingForSite() {
-        guard let page = (activeWebView as? SorrelWebView)?.page, let url = page.webView.url,
+        guard let page = (activeWebView as? SorrelWebView)?.page, let url = page.webView.committedURL,
               url.scheme?.hasPrefix("http") == true, let site = Site.display(url.host) else { return }
         guard Settings.current.blockAds else { main.showToast("Ad blocking is off in Settings"); return }
         let off = !SiteRules.applies(.blockingOff, to: page)
@@ -689,7 +689,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func openInFallbackBrowser() {
-        guard let url = activeWebView?.url, url.scheme?.hasPrefix("http") == true else { return }
+        guard let url = activeWebView?.committedURL, url.scheme?.hasPrefix("http") == true else { return }
         let name = Settings.current.fallbackBrowser
         let candidates = ["/Applications/\(name).app", Sandbox.realHome.path + "/Applications/\(name).app"]
         guard let path = candidates.first(where: { FileManager.default.fileExists(atPath: $0) }) else {
@@ -1404,6 +1404,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         if let urls = env["SORREL_ADPROBE"] { debugAdProbe(urls, env: env, log: log) }
         if let base = env["SORREL_SHIELDTEST"] { debugBlockingTest(base, log: log) }
+        if let base = env["SORREL_SPOOFTEST"] { debugAddressTest(base, part: env["SORREL_SPOOFPART"], log: log) }
         if let part = env["SORREL_YOUTUBETEST"] { debugYouTubeTest(part, log: log) }
         if let asks = env["SORREL_BLOCKERASK"] { debugBlockerAsk(asks, at: Double(env["SORREL_ASKAT"] ?? "") ?? 12, log: log) }
 
@@ -2472,12 +2473,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 js(hidden.page?.webView, "alert('hi'); String(confirm('sure?')) + '|' + String(prompt('password?'))") { r in
                     log("sec2: hidden tab dialogs answered=\(r) after \(String(format: "%.1f", Date().timeIntervalSince(started))) s")
                 }
-                js(stale.page?.webView, "document.title") { title in
-                    log("sec2: warning showing=\(title)")
+                js(stale.page?.webView, "document.title + '\\n' + document.querySelectorAll('button')[1].getAttribute('onclick')") { found in
+                    let parts = found.components(separatedBy: "\n")
+                    let press = parts.last ?? ""   // the warning's own link, key and all
+                    log("sec2: warning showing=\(parts[0])")
                     // Leave the warning, then try its Continue link from the next page.
                     if let p = stale.page { Engine.shared.load("https://example.com/", in: p) }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-                        js(stale.page?.webView, "location.href='sorrel-insecure:continue'; 'sent'") { _ in }
+                        js(stale.page?.webView, press + "; 'sent'") { log("sec2: leftover Continue \($0)") }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
                             log("sec2: after leftover Continue url=\(stale.page?.webView.url?.absoluteString ?? "nil") (must stay https://example.com/)")
                             NSApp.terminate(nil)
@@ -2498,7 +2501,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 log("sec: upgrade url=\(up.page?.webView.url?.absoluteString ?? "nil")")
                 js(plain.page?.webView, "document.title + ' | ' + location.href") { r in
                     log("sec: no-https site shows=\(r)")
-                    plain.page?.webView.evaluateJavaScript("location.href='sorrel-insecure:continue'")
+                    plain.page?.webView.evaluateJavaScript("document.querySelectorAll('button')[1].click()")
                 }
                 // A page sending the tab to data: and to another app without a click.
                 self.store.select(up)

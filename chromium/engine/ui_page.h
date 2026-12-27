@@ -78,6 +78,8 @@ class UiPage {
   // The see-through request was honoured (patched CEF). False on stock CEF:
   // the view is opaque exactly as without the request.
   bool transparent() const;
+  // Whether this engine can honour that at all (the patched CEF).
+  static bool CanBeTransparent();
   const std::string& page() const;
   // The page said ui.ready and has not crashed since.
   bool ready() const;
@@ -85,6 +87,7 @@ class UiPage {
   // while the page isn't ready; the observer re-sends state on ui.ready.
   void Send(const std::string& name, const std::string& json);
   void Focus();
+  bool HasFocus() const;
   // Browser-initiated copy of this page's current DOM selection (used with an
   // off-screen readonly field so JS clipboard access stays disabled).
   void Copy();

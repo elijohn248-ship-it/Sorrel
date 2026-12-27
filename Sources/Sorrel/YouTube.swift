@@ -78,7 +78,7 @@ enum YouTube {
 
     /// Called as each page starts showing.
     static func pageCommitted(_ webView: WKWebView) {
-        guard Settings.current.youtubeKeepPlaying, isYouTube(webView.url?.host) else { return }
+        guard Settings.current.youtubeKeepPlaying, isYouTube(webView.committedURL?.host) else { return }
         webView.callAsyncJavaScript(keepPlayingSource, arguments: [:], in: nil, in: .page)
     }
 

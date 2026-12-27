@@ -91,6 +91,9 @@ class Store {
   // selections of missing tabs or tabs in another space (favorites excepted)
   // dropped; a tab shown in an earlier window loses its later selection.
   std::vector<WindowSession> RestoreWindows() const;
+  // Which of RestoreWindows() had the focus. The file marks it by giving
+  // |currentSpaceID| and the spaces' |selectedID| that window's values.
+  size_t FocusedRestoredWindow() const;
   // Records |open| (normal windows, |focused| first) for saving.
   void SnapshotWindows(const std::vector<WindowSession>& open,
                        const WindowSession& focused);

@@ -1,5 +1,8 @@
 #include "engine/privacy/privacy.h"
 
+#include "engine/media/media.h"
+#include "engine/spelling.h"
+
 #include "include/cef_preference.h"
 #include "include/cef_values.h"
 #include "platform/platform.h"
@@ -25,7 +28,6 @@ const char* const kRemoteDebugging[] = {
 
 const char* const kPrivacySwitches[] = {
     "disable-background-networking",         // variations, network time, …
-    "disable-component-update",              // CRLSet, CT lists, CDMs, …
     "disable-default-apps",
     "disable-sync",
     "disable-domain-reliability",
@@ -34,7 +36,6 @@ const char* const kPrivacySwitches[] = {
     "no-pings",                              // <a ping>
     "no-first-run",
     "no-default-browser-check",
-    "disable-spell-checking",                // no dictionary downloads
 };
 
 // Chromium features that reach Google or other servers in the background.
@@ -120,6 +121,9 @@ void ApplySwitches(CefRefPtr<CefCommandLine> cl) {
   for (const char* sw : kPrivacySwitches) {
     cl->AppendSwitch(sw);
   }
+  if (!media::DrmEnabledAtStartup()) {
+    cl->AppendSwitch("disable-component-update");
+  }
   MergeList(cl, "disable-features", kDisabledFeatures);
 #if defined(_WIN32)
   MergeList(cl, "enable-features", kEnabledFeatures);
@@ -139,13 +143,28 @@ void ApplyProfilePrefs(CefRefPtr<CefRequestContext> context,
   Set(context, label, "safebrowsing.enabled", Bool(false));
   Set(context, label, "search.suggest_enabled", Bool(false));
   Set(context, label, "alternate_error_pages.enabled", Bool(false));
-  Set(context, label, "browser.enable_spellchecking", Bool(false));
-  Set(context, label, "spellcheck.use_spelling_service", Bool(false));
+  // Spelling is checked on this computer with the dictionary Aureo ships
+  // (engine/spelling.h), in web pages only. English is named before checking
+  // is turned on, so Chromium never looks for (and downloads) another
+  // language's dictionary; Google's spelling service stays off.
+  {
+    const bool check = std::string(label) != "ui" && SpellingReady();
+    CefRefPtr<CefListValue> languages = CefListValue::Create();
+    if (check) languages->SetString(0, "en-US");
+    CefRefPtr<CefValue> list = CefValue::Create();
+    list->SetList(languages);
+    Set(context, label, "spellcheck.use_spelling_service", Bool(false));
+    Set(context, label, "spellcheck.dictionaries", list);
+    Set(context, label, "browser.enable_spellchecking", Bool(check));
+  }
   Set(context, label, "translate.enabled", Bool(false));
   Set(context, label, "url_keyed_anonymized_data_collection.enabled",
       Bool(false));
   Set(context, label, "credentials_enable_service", Bool(false));
   Set(context, label, "omnibox.ai_mode_settings", Int(1));
+  // Session cookies end with the quit. On only while developer tools are open
+  // (page.cc DevToolsOpened).
+  Set(context, label, "session.restore_on_startup", Int(5));
   // Chromium's own HTTPS-Upgrades and HTTPS-First modes: Aureo's HTTPS-first
   // replaces them (engine.h ▸ navigation policy; the Mac's behaviour).
   // Chromium's version retries every plain http load over https by itself,
@@ -175,6 +194,7 @@ void ApplyProfilePrefs(CefRefPtr<CefRequestContext> context,
   // tab only for a click or a site the person allowed; every other pop-up is
   // cancelled there and kept as a blocked target for the site panel.
   Set(context, label, "profile.default_content_setting_values.popups", Int(1));
+  media::ApplyMediaProfilePrefs(context, label);
 }
 
 void ApplyLocalStatePrefs() {
@@ -183,8 +203,7 @@ void ApplyLocalStatePrefs() {
   Set(local, "local-state", "dns_over_https.mode", Str("off"));
   Set(local, "local-state", "user_experience_metrics.reporting_enabled",
       Bool(false));
-  Set(local, "local-state", "component_updates.component_updates_enabled",
-      Bool(false));
+  media::ApplyMediaLocalStatePrefs();
 }
 
 }  // namespace birch::engine::privacy

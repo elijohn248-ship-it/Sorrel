@@ -13,6 +13,8 @@
   let activeSub = null;
   let activeSubTrigger = null;
   let menuAnchor = null;
+  let menuRow = null;    // the row the open menu is for, if it is a row's menu
+  let menuPlace = "";    // the spaces and the current one when it opened
 
   function action(name, id, target = "", value = 0) {
     Birch.send("sidebar.action", {
@@ -35,18 +37,40 @@
   }
 
   function closeMenu(restoreFocus = false) {
-    closeSubmenu();
-    if (menu.hidden) return;
-    menu.hidden = true;
-    menu.replaceChildren();
+    if (menu.hidden) { closeSubmenu(); return; }
+    // Its rows stay for the fade; the next menu replaces them. An open
+    // submenu fades with it, then goes.
+    if (activeSub) {
+      const sub = activeSub;
+      BirchMotion.hide(sub);
+      const gone = () => sub.remove();
+      Promise.all(sub.getAnimations().map((a) => a.finished)).then(gone, gone);
+    }
+    if (activeSubTrigger) activeSubTrigger.setAttribute("aria-expanded", "false");
+    activeSub = null;
+    activeSubTrigger = null;
+    BirchMotion.hide(menu);
     if (restoreFocus) menuAnchor?.focus({ preventScroll: true });
     menuAnchor = null;
+    menuRow = null;
+  }
+
+  // The open submenu is part of the menu, though it stands beside it in the page.
+  function inMenu(node) {
+    return menu.contains(node) || Boolean(activeSub && activeSub.contains(node));
   }
 
   function clampPosition(x, y, box) {
     const left = Math.max(4, Math.min(x, window.innerWidth - box.width - 4));
     const top = Math.max(4, Math.min(y, window.innerHeight - box.height - 4));
     return { left, top };
+  }
+
+  // Where a row of the menu stands once the menu's entrance is over.
+  function restingBox(button) {
+    const left = menu.offsetLeft + menu.clientLeft + button.offsetLeft;
+    const top = menu.offsetTop + menu.clientTop + button.offsetTop - menu.scrollTop;
+    return { left, top, right: left + button.offsetWidth };
   }
 
   function enabledButtons(container) {
@@ -108,12 +132,15 @@
           }
           closeSubmenu();
           const sub = document.createElement("div");
-          sub.className = "menu row-menu row-submenu";
+          sub.className = "menu row-menu row-submenu fades-out";
           sub.setAttribute("role", "menu");
+          sub.setAttribute("aria-label", item.label);
           populateContainer(sub, item.submenu, true);
-          menu.append(sub);
+          // Beside the menu, not in it: while the menu's entrance runs, its
+          // transform would be what `position: fixed` is measured from.
+          document.body.append(sub);
           sub.hidden = false;
-          const parentBox = button.getBoundingClientRect();
+          const parentBox = restingBox(button);
           const subBox = sub.getBoundingClientRect();
           let x = parentBox.right - 2;
           if (x + subBox.width > window.innerWidth - 4) {
@@ -125,7 +152,7 @@
           button.setAttribute("aria-expanded", "true");
           activeSub = sub;
           activeSubTrigger = button;
-          if (window.BirchMotion) BirchMotion.enter(sub);
+          BirchMotion.enter(sub);
           if (focusFirst) enabledButtons(sub)[0]?.focus();
         };
         button.addEventListener("mouseenter", () => openSub(false));
@@ -146,37 +173,48 @@
     }
   }
 
-  function openMenu(x, y, items, anchor = null) {
+  // What every menu here is about: the space on screen, and which spaces exist.
+  function placeOf(state) {
+    return JSON.stringify([
+      state?.currentSpace || "",
+      (state?.spaces || []).map((space) => space.id),
+    ]);
+  }
+
+  function openMenu(x, y, items, anchor = null, row = null) {
     closeSubmenu();
     populateContainer(menu, items, false);
     if (!menu.children.length) return;
     menuAnchor = anchor;
+    menuRow = row;
+    menuPlace = placeOf(latestState);
     menu.hidden = false;
     menu.tabIndex = -1;
     const box = menu.getBoundingClientRect();
     const pos = clampPosition(x, y, box);
     menu.style.left = `${pos.left}px`;
     menu.style.top = `${pos.top}px`;
-    if (window.BirchMotion) BirchMotion.enter(menu);
+    BirchMotion.enter(menu);
     menu.focus({ preventScroll: true });
   }
 
   window.BirchSidebarMenu = {
-    openAt: openMenu,
+    openAt: (x, y, items, anchor = null) => openMenu(x, y, items, anchor),
     openFrom(anchor, items, above = false) {
       const box = anchor.getBoundingClientRect();
       openMenu(box.left, above ? window.innerHeight : box.bottom + 4, items, anchor);
     },
   };
 
-  function findRowForElement(li) {
+  function findRow(kind, id, target) {
     if (!latestState || !Array.isArray(latestState.rows)) return null;
-    const kind = li.dataset.kind || "";
-    const id = li.dataset.item || "";
-    const target = li.dataset.target || "";
     return latestState.rows.find(
       (r) => r.kind === kind && (r.id || "") === id && (r.target || "") === target
     ) || null;
+  }
+
+  function findRowForElement(li) {
+    return findRow(li.dataset.kind || "", li.dataset.item || "", li.dataset.target || "");
   }
 
   function splitSubmenuForTab(row) {
@@ -385,9 +423,15 @@
     return items;
   }
 
+  // State arrives for any change to any tab (a title, a spinner). An open menu
+  // stays, as a native one does, unless what it is about is gone: its row
+  // closed or moved to another section, or the spaces changed under it.
   Birch.on("state", (state) => {
     latestState = state;
-    closeMenu();
+    if (menu.hidden) return;
+    const rowGone = menuRow &&
+      !findRow(menuRow.kind, menuRow.id || "", menuRow.target || "");
+    if (rowGone || placeOf(state) !== menuPlace) closeMenu();
   });
 
   tabsEl.addEventListener("contextmenu", (event) => {
@@ -405,11 +449,11 @@
         : [];
     if (!items.length) return;
     event.preventDefault();
-    openMenu(event.clientX, event.clientY, items);
+    openMenu(event.clientX, event.clientY, items, null, row);
   });
 
   document.addEventListener("pointerdown", (event) => {
-    if (!menu.contains(event.target)) closeMenu();
+    if (!inMenu(event.target)) closeMenu();
   });
 
   document.addEventListener("keydown", (event) => {
@@ -459,15 +503,18 @@
   window.addEventListener("blur", () => closeMenu());
 
   // toast: {text}
+  let toastCount = 0;
   Birch.on("toast", (msg) => {
+    const shown = ++toastCount;
+    // Only the notice that is leaving may hide the banner: one that arrived
+    // while it faded out has taken its place.
+    const gone = () => { if (shown === toastCount) toast.hidden = true; };
     toast.textContent = String((msg && msg.text) || "");
     toast.hidden = false;
-    // The Mac's toast: 300 ms in and out, gone by itself after 2.6 s.
-    if (window.BirchMotion) BirchMotion.enter(toast, BirchMotion.timings.toast);
+    // The Mac's toast: 300 ms in and out (it only fades out), gone by itself
+    // after 2.6 s.
+    BirchMotion.enter(toast, BirchMotion.timings.toast);
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      if (window.BirchMotion) BirchMotion.leave(toast, () => { toast.hidden = true; }, BirchMotion.timings.toast);
-      else toast.hidden = true;
-    }, 2600);
+    toastTimer = setTimeout(() => BirchMotion.fadeOut(toast, gone, BirchMotion.timings.toast), 2600);
   });
 })();

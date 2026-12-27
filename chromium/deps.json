@@ -33,6 +33,22 @@
       }
     }
   },
+  "spelling": {
+    "version": "en-US 10-2 (SCOWL en_US 2020.12.07)",
+    "source": "https://chromium.googlesource.com/chromium/deps/hunspell_dictionaries at 7829d0c2864eb4a17d3d28e09160621ed1f76728",
+    "files": {
+      "en-US-10-2.bdic": {
+        "url": "https://chromium.googlesource.com/chromium/deps/hunspell_dictionaries/+/7829d0c2864eb4a17d3d28e09160621ed1f76728/en-US-10-2.bdic?format=TEXT",
+        "size": 451982,
+        "sha256": "b0d80e6b6c5491879365e176ecbd98074602a663429bcfcfb0a5a8375c051f13"
+      },
+      "README_en_US.txt": {
+        "url": "https://chromium.googlesource.com/chromium/deps/hunspell_dictionaries/+/7829d0c2864eb4a17d3d28e09160621ed1f76728/README_en_US.txt?format=TEXT",
+        "size": 15732,
+        "sha256": "168b4c01cb841f766a72f310b065c04d09cff46376c37a81d799593ce751c371"
+      }
+    }
+  },
   "ubol": {
     "version": "2026.1122.1948",
     "source": "https://github.com/uBlockOrigin/uBOL-home/releases (official Chromium build, unmodified)",

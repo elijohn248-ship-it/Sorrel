@@ -13,6 +13,8 @@
   const darkMode = matchMedia("(prefers-color-scheme: dark)");
   const input = $("address");
   const pill = $("address-pill");
+  const addressText = $("address-text");
+  const addressHost = $("address-host");
   const copyButton = $("copy-link");
   const copyField = $("clipboard-copy");
   const notSecure = $("not-secure");
@@ -213,8 +215,11 @@
 
   function showAddress() {
     if (editing || !state) return;
-    const text = state.address.text;
-    input.value = typeof text === "string" ? text : "";
+    const text = typeof state.address.text === "string" ? state.address.text : "";
+    input.value = text;
+    // What shows at rest (CSS): the same host, cut at the front.
+    addressHost.textContent = text;
+    addressText.title = text;
   }
 
   input.addEventListener("focus", () => {
@@ -225,6 +230,7 @@
     input.select();
   });
   input.addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return; // the input method's key, not ours
     if (e.key === "Enter") {
       e.preventDefault();
       const text = input.value.trim();
@@ -650,16 +656,24 @@
   function renderRows(rows, selected) {
     renderingRows = true;
     try {
-    // Favorites: icon tiles, as many columns as there are, up to four.
-    const favorites = rows.filter((row) => row.kind === "favorite").length;
-    tabsEl.style.setProperty("--cols", String(Math.max(1, Math.min(4, favorites))));
+    const shown = displayRows(rows);
     const existing = new Map();
     for (const li of tabsEl.children) {
       if (!li.classList.contains("leaving")) existing.set(li.dataset.key, li);
     }
+    // Rows added, removed or moved: the others glide to their new places. A
+    // title or an icon changing moves nothing, so nothing is measured then.
+    const current = [...existing.values()];
+    const moves = current.length !== shown.length || shown.some((row, i) =>
+      current[i].dataset.key !== rowKey(row) ||
+      current[i].classList.contains("empty-section") !== Boolean(row.empty));
+    const motion = state && moves && !spaceDirection ? BirchMotion.rows(tabsEl) : null;
+    // Favorites: icon tiles, as many columns as there are, up to four.
+    const favorites = rows.filter((row) => row.kind === "favorite").length;
+    tabsEl.style.setProperty("--cols", String(Math.max(1, Math.min(4, favorites))));
     const keep = new Set();
     let before = tabsEl.firstChild;
-    for (const row of displayRows(rows)) {
+    for (const row of shown) {
       const key = rowKey(row);
       let li = existing.get(key);
       const fresh = !li;
@@ -699,8 +713,7 @@
       if (li !== before) tabsEl.insertBefore(li, before);
       else before = before.nextSibling;
       if (fresh && state && !spaceDirection) {
-        const animation = BirchMotion.enter(li, BirchMotion.timings.row, "out");
-        animation.finished.then(() => animation.cancel?.(), () => {});
+        BirchMotion.release(BirchMotion.enter(li, BirchMotion.timings.row, "out"), li);
       }
     }
     for (const [key, li] of existing) {
@@ -708,14 +721,14 @@
       if (activeRename && activeRename.li === li) {
         finishRename(false, false);
       }
-      if (spaceDirection) {
+      if (!motion) {
         li.remove();
         continue;
       }
       li.classList.add("leaving");
-      li.inert = true;
-      BirchMotion.leave(li, () => li.remove(), BirchMotion.timings.row, "out");
+      motion.leave(li);
     }
+    motion?.play();
     if (activeRename && activeRename.li.isConnected && document.activeElement !== activeRename.input) {
       activeRename.input.focus();
     }
@@ -807,7 +820,7 @@
     tabsEl.classList.add("swipe-return");
     tabsEl.style.removeProperty("--swipe-offset");
     clearTimeout(swipeReturn);
-    swipeReturn = setTimeout(() => tabsEl.classList.remove("swipe-return"), BirchMotion.durations.settle);
+    swipeReturn = setTimeout(() => tabsEl.classList.remove("swipe-return"), BirchMotion.timings.swipeReturn);
   }
 
   tabsEl.addEventListener("wheel", (event) => {
@@ -1092,12 +1105,13 @@
     showMoreEmoji();
   }
   function setEmojiBrowser(open) {
-    emojiBrowser.hidden = !open;
+    if (open) emojiBrowser.hidden = false;
+    else BirchMotion.hide(emojiBrowser);
     allEmoji.setAttribute("aria-expanded", String(open));
     iconWell.setAttribute("aria-expanded", String(open));
     if (open) {
       filterEmoji();
-      BirchMotion.enter(emojiBrowser);
+      BirchMotion.release(BirchMotion.enter(emojiBrowser), emojiBrowser);
       emojiSearch.focus();
     }
   }
@@ -1215,7 +1229,24 @@
       ctx.arc(p.x, p.y, size / 2 - 2.5, 0, 2 * Math.PI);
       ctx.fill();
     }
-    wheel.setAttribute("aria-valuetext", draft.colors.join(", "));
+    // The slider is the first colour's hue, in degrees round the wheel.
+    const first = Look.hexToHsv(draft.colors[0]);
+    wheel.setAttribute("aria-valuenow", String(Math.round(first.h * 360) % 360));
+    wheel.setAttribute("aria-valuetext", draft.colors.map(colourName).join(", "));
+  }
+  // A colour in words, for a screen reader: "Pale blue", "Dark orange", "Grey".
+  const HUES = [[15, "red"], [45, "orange"], [70, "yellow"], [165, "green"], [195, "cyan"], [255, "blue"],
+    [290, "purple"], [345, "pink"], [361, "red"]];
+  function colourName(hex) {
+    const { h, s, v } = Look.hexToHsv(hex);
+    let name;
+    if (v < 0.12) name = "black";
+    else if (s < 0.08) name = v > 0.92 ? "white" : v < 0.4 ? "dark grey" : "grey";
+    else {
+      const hue = HUES.find(([end]) => h * 360 < end)[1];
+      name = (v < 0.5 ? "dark " : s < 0.4 ? "pale " : s > 0.8 && v > 0.8 ? "vivid " : "") + hue;
+    }
+    return name[0].toUpperCase() + name.slice(1);
   }
   function wheelPoint(event) {
     const box = wheel.getBoundingClientRect();
@@ -1366,7 +1397,7 @@
       $("space-name").focus();
       $("space-name").select();
     }
-    BirchMotion.enter(spaceEditor);
+    BirchMotion.release(BirchMotion.enter(spaceEditor), spaceEditor);
   }
 
   // Done: the changes are already applied; send any that are still waiting.
@@ -1406,13 +1437,20 @@
     leavingSidebar = null;
   }
 
+  // Something open in a floating sidebar keeps it out: a dialog, a drag, a
+  // menu, a name being typed, the Clear Browsing Data card.
+  function heldOut() {
+    return Boolean(drag) || menu.open || !$("row-menu").hidden || !$("clear-card").hidden ||
+      Boolean(tabsEl.querySelector("li.renaming")) || editors.some((editor) => editor.open);
+  }
+
   function scheduleHide() {
     cancelHide();
     if(state?.settings?.nativeHover) return;
-    if (state?.sidebarMode !== "peeking" || editors.some((editor) => editor.open) || drag) return;
+    if (state?.sidebarMode !== "peeking" || heldOut()) return;
     const delay = clamp(state.settings?.sidebarHideDelay ?? 0.12, 0, 3) * 1000;
     hideTimer = setTimeout(() => {
-      if (pointerInside || editors.some(editor => editor.open) || drag) return;
+      if (pointerInside || heldOut()) return;
       // The app slides the view away itself (its width animates), then hides it.
       requestMode("hidden");
     }, delay);
@@ -1426,7 +1464,7 @@
     if (state?.sidebarMode === "peeking" && mode === "hidden") hiddenAt = performance.now();
     if (mode !== "peeking") endSlide();
     document.body.dataset.mode = mode;
-    document.documentElement.style.setProperty("--sidebar-w", `${clamp(next.settings?.sidebarWidth ?? 250, 180, 480)}px`);
+    document.documentElement.style.setProperty("--sidebar-w", `${clamp(next.settings?.sidebarWidth ?? 250, 190, 420)}px`);
     sidebar.inert = hidden;
     const title = mode === "peeking" ? "Pin Sidebar (Ctrl+S)" : "Enable Sidebar Auto-hide (Ctrl+S)";
     $("sidebar-mode").title = title;
@@ -1452,7 +1490,7 @@
     $("delete-space-info").textContent = count === 0 ? "This space has no tabs." :
       `Its ${count} tab${count === 1 ? "" : "s"} and folders will be removed. This can’t be undone.`;
     deleteSpaceDialog.showModal();
-    BirchMotion.enter(deleteSpaceDialog);
+    BirchMotion.release(BirchMotion.enter(deleteSpaceDialog), deleteSpaceDialog);
   }
 
   const separator = { type: "separator" };
@@ -1518,7 +1556,7 @@
     folderSpace = state.currentSpace;
     $("folder-name").value = "";
     folderEditor.showModal();
-    BirchMotion.enter(folderEditor);
+    BirchMotion.release(BirchMotion.enter(folderEditor), folderEditor);
   });
   $("import-browser").addEventListener("click", () => { menu.open = false; action("import.open"); });
   $("archive-now").addEventListener("click", () => { menu.open = false; action("archive.now"); });
@@ -1551,6 +1589,24 @@
   Birch.on("sidebar.motion", (msg) => {
     slide.compositor = msg?.compositor === true;
     document.body.classList.toggle("compositor", slide.compositor);
+  });
+  // The app slides the sidebar natively and has no word from the display of
+  // its own: while it asks (run > 0), one message per frame drawn here, with
+  // the time since the first. Nothing else travels, and nothing runs at rest.
+  let frameRun = 0;
+  Birch.on("motion.frames", (msg) => {
+    const run = Number(msg?.run) || 0;
+    frameRun = run;
+    if (run <= 0) return;
+    let first = null;
+    const tick = (now) => {
+      if (frameRun !== run) return;
+      first ??= now;
+      const at = now - first;
+      Birch.send("motion.frame", { run, at });
+      if (at < 3000) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
   });
   Birch.on("sidebar.slide", (msg) => {
     if (!slide.compositor || !msg || typeof msg !== "object") return;
@@ -1641,6 +1697,12 @@
   Birch.on("archive.restored", () => archive.close());
   Birch.on("archive.list", ({ rows, generation, message }) => {
     const list = $("archive-rows");
+    // A removed row had the keyboard: the one that takes its place gets it,
+    // on the same button.
+    const had = list.contains(document.activeElement) ? document.activeElement : null;
+    const at = had ? [...list.children].indexOf(had.closest("li")) : -1;
+    const column = had ? [...had.parentElement.children].indexOf(had) : 0;
+    const scrolled = list.scrollTop;
     list.replaceChildren();
     $("archive-message").textContent = message || (rows.length ? "" : "No archived tabs");
     for (const [index, tab] of rows.entries()) {
@@ -1666,6 +1728,12 @@
     }
     if (window.BirchLibrary) window.BirchLibrary.show("archive");
     else if (!archive.open) archive.showModal();
+    list.scrollTop = scrolled;
+    if (had) {
+      const row = list.children[Math.min(at, list.children.length - 1)];
+      const button = row?.children[column];
+      (button && !button.disabled ? button : row?.lastElementChild || $("close-archive")).focus();
+    }
   });
 
   // Bit 1: a dialog or drag holds the sidebar out. Bit 2: the pointer is over
@@ -1673,16 +1741,21 @@
   // Sent on every pointer crossing: the app may learn the pointer left by
   // another way (its exit strip), so a repeated value is not stale.
   function updateHoverHold() {
-    const menuOpen = !document.getElementById("row-menu")?.hidden;
-    const renaming = Boolean(tabsEl.querySelector("li.renaming"));
-    const value = Number(Boolean(drag) || menuOpen || renaming || editors.some((editor) => editor.open)) |
-      (pointerInside || overMoveArea ? 2 : 0);
+    const value = Number(heldOut()) | (pointerInside || overMoveArea ? 2 : 0);
     action("sidebar.hold", { value });
   }
-  const editorObserver = new MutationObserver(updateHoverHold);
+  const editorObserver = new MutationObserver(() => {
+    updateHoverHold();
+    if (!pointerInside && !heldOut()) scheduleHide();
+  });
   for (const editor of editors) editorObserver.observe(editor, { attributes: true, attributeFilter: ["open"] });
   const rowMenuEl = document.getElementById("row-menu");
   if (rowMenuEl) editorObserver.observe(rowMenuEl, { attributes: true, attributeFilter: ["hidden"] });
+  editorObserver.observe(menu, { attributes: true, attributeFilter: ["open"] });
+  editorObserver.observe($("clear-card"), { attributes: true, attributeFilter: ["hidden"] });
+  // A click on the page closes the Sidebar Actions menu, as a row's menu, so
+  // it does not hold a floating sidebar out for good.
+  window.addEventListener("blur", () => { menu.open = false; });
 
   // ---- space switching -------------------------------------------------------------------
 
@@ -1709,6 +1782,28 @@
   // two themes while the page moves.
   function themeGhost() {
     const surface = $("sidebar-surface");
+    if (document.body.dataset.backdrop === "window") {
+      // Pinned (or hidden to its strip): the colours are the canvas's, so the
+      // still picture is a copy of it, with what an earlier fade still shows.
+      if (!backdrop.width || !backdrop.height) return;
+      const still = document.createElement("canvas");
+      still.className = "backdrop-ghost";
+      still.setAttribute("aria-hidden", "true");
+      still.width = backdrop.width;
+      still.height = backdrop.height;
+      const context = still.getContext("2d");
+      if (!context) return;
+      context.drawImage(backdrop, 0, 0);
+      for (const old of document.querySelectorAll(".backdrop-ghost")) {
+        context.globalAlpha = Number(getComputedStyle(old).opacity);
+        context.drawImage(old, 0, 0, still.width, still.height);
+        old.remove();
+      }
+      backdrop.after(still);
+      BirchMotion.animate(still, [{ opacity: 1 }, { opacity: 0 }], "glide", BirchMotion.fades.theme)
+        .finished.then(() => still.remove(), () => still.remove());
+      return;
+    }
     const veil = document.createElement("div");
     veil.className = "theme-ghost";
     veil.setAttribute("aria-hidden", "true");
@@ -1743,8 +1838,8 @@
     else emoji.append(BirchIcons.icon("birch"));
     const name = document.createElement("span");
     name.className = "space-name";
-    name.textContent = current?.name || next.space?.title || "";
-    $("space-title").replaceChildren(...(next.space?.private ? [name] : [emoji, name]));
+    name.textContent = next.space?.private ? "Private  ·  nothing saved" : current?.name || next.space?.title || "";
+    $("space-title").replaceChildren(emoji, name);
     $("space-title").disabled = !next.currentSpace;
     const addLabel = next.space?.private ? "New Tab" : "New space or folder";
     $("new-space").title = addLabel;
@@ -1806,4 +1901,11 @@
   $("reload").addEventListener("click", () => Birch.send("nav.reload", {}));
 
   Birch.send("ui.ready", {});
+
+  // The native pieces (the sidebar's slide, Peek, the command bar's height)
+  // follow the same Reduce Motion setting as the pages.
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const reportMotion = () => action("motion.reduced", { value: Number(reduceMotion.matches) });
+  reduceMotion.addEventListener("change", reportMotion);
+  reportMotion();
 })();

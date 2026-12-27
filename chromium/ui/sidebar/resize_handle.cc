@@ -69,7 +69,8 @@ void MainWindow::SidebarResizeHandle::PushStyle(bool force) {
   painted_scale_ = scale;
   std::string json = std::string("{\"sidebar\":true,\"glass\":") +
       (page_->transparent() ? "true" : "false") + ",\"background\":" +
-      core::ui_channel::JsonQuote(color_);
+      core::ui_channel::JsonQuote(color_) + ",\"value\":" + std::to_string(window_->SidebarWidth()) +
+      ",\"min\":" + std::to_string(kMacMinWidth) + ",\"max\":" + std::to_string(kMacMaxWidth);
   // Stock CEF's overlay is opaque. Fill its narrow surface with the same
   // window-relative backdrop as the surrounding native pieces.
   if (!page_->transparent() && !strip.IsEmpty()) {
@@ -96,7 +97,16 @@ void MainWindow::SidebarResizeHandle::OnUiMessage(const core::ui_channel::Messag
   } else if (message.kind == core::ui_channel::Kind::kSplitDrag &&
              (message.text != "start" || !bounds().IsEmpty())) {
     window_->ResizeSidebar(message.text, message.value);
+  } else if (message.kind == core::ui_channel::Kind::kAddressCancel) {
+    window_->SplitResizeDone();
   }
+}
+
+bool MainWindow::SidebarResizeHandle::Focus() {
+  if (bounds().IsEmpty() || !page_->ready()) return false;
+  page_->Focus();
+  page_->Send("split.focus", "{}");
+  return true;
 }
 
 void MainWindow::SidebarResizeHandle::OnUiCrashed() {
@@ -119,9 +129,15 @@ void MainWindow::SidebarResizeHandle::OnUiClosed() {
   window_->SidebarClosed();
 }
 
+// A state file from elsewhere may hold any width; what shows is what the
+// handle can reach (sidebar.js applyMode has the same limits).
+static int StoredSidebarWidth(double width) {
+  return static_cast<int>(std::clamp(width, double{kMacMinWidth}, double{kMacMaxWidth}));
+}
+
 int MainWindow::SidebarWidth() const {
   return sidebar_resize_width_.value_or(
-      static_cast<int>(std::clamp(ctx_.store->state().sidebar_width, 180.0, 480.0)));
+      StoredSidebarWidth(ctx_.store->state().sidebar_width));
 }
 
 void MainWindow::CreateSidebarResizeHandle() {
@@ -138,7 +154,8 @@ void MainWindow::PlaceSidebarResizeHandle(const CefRect& sidebar) {
   const int x = right - kHandleWidth;
   const int y = std::max(sidebar.y, kLinuxBorder);
   const int height = std::max(0, client.height - y - kLinuxBorder);
-  const bool show = sidebar_mode_ == "pinned" && !sidebar_sliding_ && x >= kLinuxBorder;
+  const bool show = fullscreen_tab_.empty() && sidebar_mode_ == "pinned" && !sidebar_sliding_ && x >= kLinuxBorder &&
+                    !(backdrop_ && backdrop_->fading());
   sidebar_resize_handle_->Place(show ? CefRect(x, y, kHandleWidth, height) : CefRect());
 }
 
@@ -161,13 +178,14 @@ void MainWindow::ResizeSidebar(const std::string& phase, double delta) {
     if (!moved) {
       // A click or a cancelled drag should also respect a width that another
       // window sharing this Store saved in the meantime.
-      sidebar_resize_target_ = static_cast<int>(std::clamp(ctx_.store->state().sidebar_width, 180.0, 480.0));
+      sidebar_resize_target_ = StoredSidebarWidth(ctx_.store->state().sidebar_width);
     }
     ApplySidebarResizeFrame();
     const bool changed = moved && ctx_.store->SetSidebarWidth(sidebar_resize_target_);
     sidebar_resize_start_.reset();
     sidebar_resize_width_.reset();
     if (changed) {
+      sidebar_resize_handle_->PushStyle(true);  // the width it reports
       ScheduleSidebarRebuild();
       ctx_.host->StoreChanged(this);
     }

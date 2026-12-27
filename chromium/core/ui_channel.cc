@@ -16,9 +16,9 @@ namespace birch::core::ui_channel {
 
 namespace {
 
-enum class Type { kUuid, kText, kBool, kShortText, kSection, kNumber, kPhase, kImportSource,
-                  kSettingBool, kSettingNumber, kSearchName, kSearchTemplate, kSite, kCommand, kStroke,
-                  kSettingsSection, kSettingList };
+enum class Type { kUuid, kText, kBool, kShortText, kSection, kNumber, kCount, kPhase, kImportSource,
+                  kSettingBool, kSettingNumber, kSearchName, kBrowserName, kSearchTemplate, kSite, kCommand, kStroke,
+                  kSettingsSection, kSettingList, kPassword };
 
 struct Field {
   const char* key;
@@ -48,6 +48,9 @@ const std::vector<Schema>& Schemas() {
       {"address.cancel", Kind::kAddressCancel, {}},
       {"address.blur", Kind::kAddressBlur, {}},
       {"ask.answer", Kind::kAskAnswer, {{"id", Type::kUuid}, {"allow", Type::kBool}, {"silence", Type::kBool}, {"text", Type::kText}}},
+      // A website's sign-in: the name (text) and password go straight to the
+      // page's engine callback; never logged, kept or sent back.
+      {"ask.signin", Kind::kAskSignIn, {{"id", Type::kUuid}, {"text", Type::kText}, {"password", Type::kPassword}}},
       {"siteblock.set", Kind::kSiteBlockSet, {{"id", Type::kUuid}, {"enabled", Type::kBool}}},
       {"clear.run", Kind::kClearRun, {{"range", Type::kText}, {"history", Type::kBool}, {"siteData", Type::kBool}, {"cache", Type::kBool}}},
       {"clear.forget", Kind::kClearForget, {{"id", Type::kUuid}}},
@@ -87,6 +90,9 @@ const std::vector<Schema>& Schemas() {
       // the pointer's travel in screen pixels since the press. The window
       // knows which divider and which split it is; nothing else travels.
       {"split.drag", Kind::kSplitDrag, {{"phase", Type::kPhase}, {"delta", Type::kNumber}}},
+      // One display frame during a native sidebar slide: which slide, and the
+      // milliseconds since its first frame. The window drops any other slide's.
+      {"motion.frame", Kind::kMotionFrame, {{"run", Type::kCount}, {"at", Type::kNumber}}},
       // Find on page: the query is typed text (short, no control characters);
       // the others carry nothing. The window searches its own focused page.
       {"find.query", Kind::kFindQuery, {{"text", Type::kShortText}}},
@@ -105,6 +111,7 @@ const std::vector<Schema>& Schemas() {
       {"settings.bool", Kind::kSettingsBool, {{"setting", Type::kSettingBool}, {"enabled", Type::kBool}}},
       {"settings.number", Kind::kSettingsNumber, {{"setting", Type::kSettingNumber}, {"value", Type::kNumber}}},
       {"settings.search", Kind::kSettingsSearch, {{"name", Type::kSearchName}, {"template", Type::kSearchTemplate}}},
+      {"settings.fallback", Kind::kSettingsFallback, {{"name", Type::kBrowserName}}},
       {"settings.blocked.remove", Kind::kSettingsUnblock, {{"site", Type::kSite}}},
       {"settings.close", Kind::kSettingsClose, {}},
       {"settings.clear", Kind::kSettingsClear, {}},
@@ -128,6 +135,7 @@ const std::vector<Schema>& Schemas() {
       {"settings.history", Kind::kSettingsHistory, {}},
       {"settings.cache.empty", Kind::kSettingsEmptyCache, {}},
       {"settings.defaultbrowser", Kind::kSettingsDefaultBrowser, {}},
+      {"settings.drm", Kind::kSettingsDrm, {{"enabled", Type::kBool}}},
   };
   return schemas;
 }
@@ -241,7 +249,7 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
 #if defined(__linux__)
       "window.minimize", "window.maximize", "window.close",
 #endif
-      "space.move", "space.delete", "space.sleep", "space.logins", "folder.create", "folder.createInside", "folder.toggle", "folder.ungroup", "item.move", "item.rename", "sidebar.mode", "sidebar.settings", "sidebar.hold", "archive.now", "archive.show", "archive.restore", "archive.remove", "tabs.sleepNow",
+      "space.move", "space.delete", "space.sleep", "space.logins", "folder.create", "folder.createInside", "folder.toggle", "folder.ungroup", "item.move", "item.rename", "sidebar.mode", "sidebar.settings", "sidebar.hold", "motion.reduced", "archive.now", "archive.show", "archive.restore", "archive.remove", "tabs.sleepNow",
       "tab.pin", "tab.favorite", "tab.duplicate", "tab.copyURL", "tab.moveToSpace", "tab.sleep", "tab.sleepOthers", "tab.closeUnpin", "tab.backToPinned", "tab.pinHere",
       "split.open", "split.separate", "split.stacked", "split.swap", "split.rotate", "split.removeTab", "split.pin", "split.moveToSpace",
       "import.open", "settings.open"};
@@ -253,6 +261,8 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
       }
     }
     const std::string& act = a["action"].get_ref<const std::string&>();
+    if (act == "motion.reduced" && a["value"].get<double>() != 0 && a["value"].get<double>() != 1)
+      return Refuse("motion.reduced is 0 or 1");
     if (act == "space.delete" || act == "space.sleep" || act == "space.logins") {
       std::string upper;
       const std::string id = a["id"].get<std::string>();
@@ -367,6 +377,13 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
       m.value = it->get<double>();
       continue;
     }
+    if (f.type == Type::kCount) {
+      if (it == args.end() || !it->is_number_integer() || it->get<double>() < 0 || it->get<double>() > 1000000) {
+        return Refuse("missing or bad count");
+      }
+      m.index = static_cast<size_t>(it->get<int64_t>());
+      continue;
+    }
     if(f.type==Type::kBool) {
       if(it==args.end() || !it->is_boolean()) return Refuse("missing or non-boolean setting");
       const std::string key=f.key; const bool on=it->get<bool>();
@@ -379,7 +396,7 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
     }
     const std::string& v = it->get_ref<const std::string&>();
     switch (f.type) {
-      case Type::kBool: case Type::kNumber: break;
+      case Type::kBool: case Type::kNumber: case Type::kCount: break;
       case Type::kSettingBool:
         if (!settings_edit::IsBoolSetting(v)) return Refuse("unknown on/off setting");
         m.text = v;
@@ -391,6 +408,10 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
       case Type::kSearchName:
         if (!settings_edit::ValidSearchName(v)) return Refuse("bad search engine name");
         m.target = v;
+        break;
+      case Type::kBrowserName:
+        if (!settings_edit::ValidBrowserName(v)) return Refuse("bad browser name");
+        m.text = v;
         break;
       case Type::kSearchTemplate:
         if (!settings_edit::ValidSearchTemplate(v)) return Refuse("bad search engine address");
@@ -412,7 +433,7 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
         break;
       }
       case Type::kSettingsSection:
-        if (v != "general" && v != "privacy" && v != "websites" && v != "tabs" && v != "sidebar" &&
+        if (v != "general" && v != "blocking" && v != "privacy" && v != "websites" && v != "tabs" && v != "sidebar" &&
             v != "memory" && v != "extensions" && v != "shortcuts" && v != "updates") {
           return Refuse("not a settings section");
         }
@@ -441,6 +462,10 @@ ParseResult Parse(const std::string& name, const std::string& args_json) {
           return Refuse(std::string("'") + f.key + "' too long or has control characters");
         }
         m.text = v;
+        break;
+      case Type::kPassword:
+        if (v.size() > kMaxShortTextBytes || !TextOk(v)) return Refuse("bad password field");
+        m.extra = v;
         break;
       case Type::kShortText:
         if (v.size() > kMaxShortTextBytes || !TextOk(v)) {
@@ -631,7 +656,8 @@ std::string FindCountText(bool query_empty, int active, int total) {
 }
 
 std::string SplitStateJson(const SplitState& s) {
-  return Dump({{"stacked", s.stacked}, {"private", s.is_private}, {"background", s.background}});
+  return Dump({{"stacked", s.stacked}, {"private", s.is_private}, {"background", s.background},
+               {"value", s.value}, {"min", s.min}, {"max", s.max}});
 }
 
 namespace {
@@ -676,8 +702,8 @@ std::string MediaStateJson(const MediaPlayerState& s) {
 }
 
 std::string PeekStateJson(const PeekState& s) {
-  const std::string mode = s.mode == "mini" || s.mode == "popup" || s.mode == "private" ? s.mode : "peek";
-  return Dump({{"mode", mode}, {"windowControls", s.mode == "private" && s.window_controls},
+  const std::string mode = s.mode == "mini" || s.mode == "popup" ? s.mode : "peek";
+  return Dump({{"mode", mode},
                {"host", s.host},
                {"title", s.title}, {"secure", s.secure}, {"loading", s.loading},
                {"split", s.split}, {"private", s.is_private},

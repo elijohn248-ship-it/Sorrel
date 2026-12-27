@@ -1,6 +1,7 @@
 #include "core/history.h"
 
 #include <algorithm>
+#include <charconv>
 
 #include "core/clear_data.h"
 #include "core/codec.h"
@@ -202,6 +203,8 @@ std::string LibraryGroup(int64_t when, int64_t now, int64_t utc_offset) {
   return "Earlier";
 }
 
+constexpr char kUnreadablePrefix[] = "history.unreadable-";
+
 bool LoadHistoryFile(const std::string& profile_dir, History* history) {
   const std::string path = JoinPath(profile_dir, "history.json");
   history->Load({});
@@ -209,10 +212,25 @@ bool LoadHistoryFile(const std::string& profile_dir, History* history) {
   std::string text, error;
   std::vector<HistoryEntry> list;
   if (!ReadFileUtf8Path(path, &text) || !DecodeHistory(text, &list, &error)) {
+    CopyFileUtf8Path(path, JoinPath(profile_dir, kUnreadablePrefix + std::to_string(NowSeconds()) + ".json"));
     return false;
   }
   history->Load(list);
   return true;
+}
+
+size_t ForgetUnreadableHistory(const std::string& profile_dir, int64_t before) {
+  const std::string prefix = kUnreadablePrefix, suffix = ".json";
+  size_t removed = 0;
+  for (const std::string& name : ListDirectory(profile_dir)) {
+    if (name.size() <= prefix.size() + suffix.size() || !name.starts_with(prefix) || !name.ends_with(suffix)) continue;
+    int64_t made = 0;
+    const char* end = name.data() + name.size() - suffix.size();
+    const auto parsed = std::from_chars(name.data() + prefix.size(), end, made);
+    if (parsed.ec != std::errc() || parsed.ptr != end || (before > 0 && made >= before)) continue;
+    if (RemoveFileUtf8Path(JoinPath(profile_dir, name))) ++removed;
+  }
+  return removed;
 }
 
 bool SaveHistoryFile(const std::string& profile_dir, History* history) {

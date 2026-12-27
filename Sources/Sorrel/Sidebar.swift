@@ -1688,6 +1688,8 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
     }
 
     /// For tests: whether the site button shows for blocked pop-ups, its tooltip, and its state.
+    /// What the address box says, for tests.
+    var debugAddressText: String { pill.label.stringValue }
     var popupIconShown: Bool { if case .blocked = pill.siteState { return !pill.siteButton.isHidden }; return false }
     var popupIconTip: String? { pill.siteButton.toolTip }
     var siteButtonState: SiteButtonState { pill.siteState }

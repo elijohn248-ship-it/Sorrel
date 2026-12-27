@@ -6,10 +6,9 @@
 // requests are exempt when the page's own top-level host is on the list that
 // matches its context; every other site stays blocked.
 //
-// This covers only Aureo's built-in list (private windows and separate-login
-// spaces). uBlock Origin Lite, which runs in the normal profile, has no way
-// to be told to skip a site from outside its own package and pop-up, so it
-// keeps blocking there (CLAUDE.md ▸ Chromium edition ▸ Navigation policy).
+// This covers Aureo's built-in list (private windows and separate-login
+// spaces). uBlock Origin Lite, which runs in the normal profile, keeps the
+// same list itself (ubol_rulesets.cc, app/site_controls.h).
 #ifndef BIRCH_ENGINE_EXTENSIONS_SITE_BLOCKING_H_
 #define BIRCH_ENGINE_EXTENSIONS_SITE_BLOCKING_H_
 

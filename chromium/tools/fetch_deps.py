@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Downloads and verifies the Chromium edition's pinned dependencies
-(chromium/deps.json): CEF's minimal binary distribution, nlohmann/json and
-uBlock Origin Lite (official Chromium build, unpacked unmodified).
+(chromium/deps.json): CEF's minimal binary distribution, nlohmann/json,
+uBlock Origin Lite (official Chromium build, unpacked unmodified) and
+Chromium's own US English spelling dictionary.
 A file whose size or checksum differs from the pin is deleted and the script
 fails. Nothing here is committed to git (chromium/deps/ is ignored).
 
@@ -9,9 +10,11 @@ fails. Nothing here is committed to git (chromium/deps/ is ignored).
 
 Writes <dir>/cef (the unpacked CEF distribution) and
 <dir>/nlohmann/include/nlohmann/json.hpp (+ LICENSE.MIT) and <dir>/ubol
-(the unpacked extension; <dir>/ubol/birch-pin.txt holds its checksum).
+(the unpacked extension; <dir>/ubol/birch-pin.txt holds its checksum) and
+<dir>/spelling (the dictionary and its licence text).
 """
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -134,6 +137,28 @@ def fetch_ubol(deps, dest):
     print(f"fetch: ubol {deps['ubol']['version']} unpacked")
 
 
+def fetch_spelling(deps, dest):
+    pin = deps["spelling"]
+    root = os.path.join(dest, "spelling")
+    os.makedirs(root, exist_ok=True)
+    for name, f in pin["files"].items():
+        target = os.path.join(root, name)
+        if os.path.isfile(target):
+            verify(target, f["size"], sha256=f["sha256"])  # cache: re-check
+            continue
+        # The repository's web view serves one file as base64 text; the pin is
+        # of the file itself.
+        tmp = target + ".download"
+        download(f["url"], tmp)
+        with open(tmp, "rb") as r:
+            data = base64.b64decode(r.read(), validate=False)
+        with open(tmp, "wb") as w:
+            w.write(data)
+        verify(tmp, f["size"], sha256=f["sha256"])
+        os.replace(tmp, target)
+    print(f"fetch: spelling {pin['version']} ready")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--dest", required=True)
@@ -148,6 +173,7 @@ def main():
             sys.exit("fetch: --platform is required for CEF")
         fetch_cef(deps, a.dest, a.platform)
         fetch_ubol(deps, a.dest)
+        fetch_spelling(deps, a.dest)
 
 
 if __name__ == "__main__":

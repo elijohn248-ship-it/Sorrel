@@ -12,6 +12,14 @@ bool AsksHost::Show(const core::asks::Request& request) {
   return true;
 }
 
+void AsksHost::Focus() {
+  if (id_.empty()) {
+    return;
+  }
+  page_->Focus();
+  page_->Send("asks.focus", "{}");
+}
+
 void AsksHost::Clear(const std::string& id) {
   if (id_.empty() || id != id_) {
     return;
