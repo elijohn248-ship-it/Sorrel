@@ -8,8 +8,8 @@ Snapshot from supplied documentation (latest recorded publication 2026-11-26). V
 - **Linux, `main` as it was:** builds with 0 warnings; unit and spec checks pass; app harness 54 of 56 results pass (`clientcert` and `leave` failed on timing, both fixed here).
 - **Linux, this branch:** builds with 0 warnings; unit and spec checks pass; app harness 56 of 56 results pass (70 app launches, 1,801 checks). Repeated alone:
   `clientcert` 16 of 16 (5 of them met error -117), `leave` 4 of 4.
-- **CI run 52048107297 (95fa30f):** Linux passes completely. Windows builds with no Aureo warnings and passes 65 of 66 app launches. Only `memory` fails: its memory-pressure steps test a feature Aureo has only on Linux (BUGS.md ▸ Open, first entry).
-- **Next:** the owner decides whether Windows gets that feature or the steps run on Linux only, and when this branch is merged.
+- **CI run 52048107297 (95fa30f):** Linux passes completely. Windows builds with no Aureo warnings and passes 65 of 66 app launches. Only `memory` failed: its memory-pressure steps test a feature Aureo has only on Linux. The owner chose to run them on Linux only; done since, not yet run on Windows (BUGS.md ▸ Open, first entry).
+- **Next:** a CI run to confirm Windows is green, and the owner's word on merging. `main` 5e6431b conflicts only in this file.
 - Branches ahead of `main` on 2026-12-26: `cx-site-icons` (finished, conflicts with nothing), `cx-ext-manage` (unfinished: never run in the app), `cx-ui-audit` (report only; its 25 findings are fixed on `main`), `cx-ext-spike` (throwaway probes and a report), `site-permissions` (superseded by `cx-permission-prompts`). `cx-bug-fixes` was merged into `main` that day. Remote only: `origin/claude/funny-cannon-3add03` still has fixes for numeric and IPv6 addresses that `main` lacks.
 
 ## Chromium: UI audit fixes (2026-12-26, `cx-ui-findings`)

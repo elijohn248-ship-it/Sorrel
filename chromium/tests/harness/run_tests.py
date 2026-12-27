@@ -1673,14 +1673,16 @@ def test_memory():
     sidebar's Free Up Memory sleeps every tab not on screen (visible split
     panes, a media page, Peek stay; another window is covered) and says how
     many; the pressure-stall file (here a scratch file the scenario rewrites)
-    drives the warning and critical sleep policies."""
+    drives the warning and critical sleep policies, on Linux only: Aureo has
+    no pressure source on Windows (BUGS.md)."""
     scratch, home = new_home()
     pressure = os.path.join(scratch, "pressure.txt")
     with open(pressure, "w") as f:
         f.write("some avg10=0.00 avg60=0.00 avg300=0.00 total=0\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n")
     run = run_app("memory", {"BIRCH_TEST": "memory", "BIRCH_PRESSURE_FILE": pressure}, 360,
                   home=home, scratch=scratch)
-    record("Free Up Memory (background tabs sleep, visible/media/Peek stay, toast) and Linux memory pressure",
+    record("Free Up Memory (background tabs sleep, visible/media/Peek stay, toast)"
+           + (" and Linux memory pressure" if A.platform == "linux" else "; memory pressure is Linux only, not run"),
            "PASS" if passed(run) else "FAIL",
            check_lines(run) + grep(run, "memory:", 12) + [f"exit={run['exit']} clean={run['clean_exit']}"])
 
