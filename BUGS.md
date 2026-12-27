@@ -22,6 +22,13 @@ From the branches merged into `cx-baseline` (2026-11-30); full entries and every
 
 ## Recent Mac WebKit fixes
 
+### Media from one space showed in the sidebar of every space (fixed 2026-12-27, branch `media-space`, owner check pending)
+
+- **Repro:** play something in a tab, switch to another space (`SORREL_MEDIATEST=spaces`).
+- **Expected:** the media card shows only in the space its tab is in. **Actual:** it stayed in every space, playing or paused.
+- **Cause and fix:** `SidebarMediaPlayer` took its source from every tab, by design until now. It now uses the current space's tabs and the favorites, changes with the space at once, and remembers each space's source. Media in other spaces keeps playing and its tab stays awake.
+- **Editions:** Mac. Chromium: PARITY.md. iOS has no media card.
+
 ### Two downloads with the same name at the same moment: one was lost (fixed 2026-12-24, branch `download-names`)
 
 - **Repro:** `SORREL_SAMENAMETEST` with `tools/same-name-server.py`: six downloads named Report.pdf / report.pdf, answered together.
