@@ -982,7 +982,12 @@ BIRCH_TEST_SCENARIO(sidebar) {
       app::Shell::Get().settings().sidebarHideDelay==.24);
   });
   SidebarEvalStep("read where the sidebar paints the space's colours", Main,
-                  "theme-blend", R"js((() => {
+                  "theme-blend", R"js((async () => {
+    // The app's word that the page is pinned again travels apart from this
+    // script: give it 5 s to arrive. |told| below still has to be true.
+    for (let i = 0; i < 100 && document.body.dataset.backdrop !== 'window'; i++) {
+      await new Promise((next) => setTimeout(next, 50));
+    }
     const mode = document.body.dataset.mode;
     const space = document.body.dataset.backdrop;
     const surface = document.getElementById('sidebar-surface');
