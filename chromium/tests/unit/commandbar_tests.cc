@@ -252,6 +252,12 @@ int main() {
     Check("a long name keeps .pdf", std::string(196, 'n') + ".pdf", SafeFileName(n + ".pdf"));
     Check("a long name keeps .tar.gz", std::string(193, 'n') + ".tar.gz", SafeFileName(n + ".tar.gz"));
     Check("a long name without a type is cut", std::string(200, 'n'), SafeFileName(n));
+    using birch::core::WindowsFileNameRoom;
+    Check("Windows: an ordinary Downloads folder leaves the full 200", N(200), N(WindowsFileNameRoom(26)));
+    Check("Windows: the last folder length that does", N(200) + "|" + N(199),
+          N(WindowsFileNameRoom(35)) + "|" + N(WindowsFileNameRoom(36)));
+    Check("Windows: a deep folder shortens the name", N(169), N(WindowsFileNameRoom(66)));
+    Check("Windows: a folder with no room left keeps a short name", N(32), N(WindowsFileNameRoom(4000)));
     Check("a long last part is no type", N(200), N(SafeFileName("a." + n).size()));
     Check("the end that says what a program is stays", ".exe",
           FileNameType(SafeFileName("invoice.pdf" + std::string(300, ' ') + ".exe")));

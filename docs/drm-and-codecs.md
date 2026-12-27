@@ -16,7 +16,7 @@ Aureo is a dual-engine browser:
 
 - **No patented H.264 source or binaries are bundled** in the repository.
 - **Host OS Media Backends** (`chromium/engine/media/media.cc`):
-  - **Windows**: Enables `MediaFoundationClearPlayback` and `OpenH264SoftwareEncoder`.
+  - **Windows**: Enables `MediaFoundationClearPlayback` (only when the computer has a sound output at start; without one Media Foundation fails on media with sound) and `OpenH264SoftwareEncoder`.
   - **Linux**: Enables `AcceleratedVideoDecodeLinuxGL`, `AcceleratedVideoDecodeLinuxZeroCopyGL`, and `OpenH264SoftwareEncoder`, and probes standard system library paths for host-installed `libavcodec.so.{58..62}`. Software H.264/AAC decoding via host `libavcodec` is staged in `chromium/cef-patches/system-codecs-wip/` for custom CEF builds.
   - **macOS**: `WKWebView` delegates media decoding directly to macOS VideoToolbox.
 - **Cisco OpenH264 (WebRTC / Fallback)**:

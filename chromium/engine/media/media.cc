@@ -7,6 +7,12 @@
 #include "include/cef_values.h"
 #include "platform/platform.h"
 
+#if defined(_WIN32)
+#include <windows.h>
+#include <mmsystem.h>
+#pragma comment(lib, "winmm.lib")
+#endif
+
 namespace birch::engine::media {
 
 namespace {
@@ -130,8 +136,15 @@ void ApplyMediaSwitches(CefRefPtr<CefCommandLine> command_line) {
   // Cisco OpenH264 software encoder for WebRTC (BSD-licensed / Cisco royalty-
   // covered at $0 cost) plus host OS hardware/platform media backends.
 #if defined(_WIN32)
-  MergeFeatureList(command_line, "enable-features",
-                   "OpenH264SoftwareEncoder,MediaFoundationClearPlayback");
+  std::string features = "OpenH264SoftwareEncoder";
+  // Media Foundation gives up on media with sound on a computer that has no
+  // sound output (0xC00D36FA). Chromium's own player copes. Read once, at start.
+  if (waveOutGetNumDevs() > 0) {
+    features += ",MediaFoundationClearPlayback";
+  } else {
+    platform::Log("media: no sound output; Media Foundation playback left off");
+  }
+  MergeFeatureList(command_line, "enable-features", features);
 #elif defined(__linux__)
   MergeFeatureList(command_line, "enable-features",
                    "OpenH264SoftwareEncoder,AcceleratedVideoDecodeLinuxGL,"

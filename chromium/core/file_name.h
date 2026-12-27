@@ -29,6 +29,13 @@ std::string ShortenFileName(const std::string& name, size_t max_bytes);
 // kMaxFileNameBytes long.
 std::string SafeFileName(const std::string& suggested);
 
+// Longest name, in bytes, that still opens in a folder whose path is
+// |folder_bytes| long on Windows, where a whole path holds 259 characters:
+// less the separator, a " (9999)" and ":Zone.Identifier" (longer than
+// ".crdownload"). At most kMaxFileNameBytes; a folder too deep for any useful
+// name gets a short one, and the download fails as it would for any name.
+size_t WindowsFileNameRoom(size_t folder_bytes);
+
 }  // namespace birch::core
 
 #endif  // BIRCH_CORE_FILE_NAME_H_

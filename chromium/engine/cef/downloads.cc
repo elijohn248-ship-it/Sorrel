@@ -91,8 +91,11 @@ void ContinueDownload(bool is_private, uint32_t id,
                       CefRefPtr<CefBeforeDownloadCallback> callback) {
   std::string dir = platform::DownloadsDir();
   core::MakeDirectories(dir);
-  std::string path =
-      platform::UniqueFilePath(dir, core::SafeFileName(suggested_name), IsPromised);
+  std::string name = core::SafeFileName(suggested_name);
+#if defined(_WIN32)
+  name = core::ShortenFileName(name, core::WindowsFileNameRoom(dir.size()));
+#endif
+  std::string path = platform::UniqueFilePath(dir, name, IsPromised);
   Promised()[id] = core::ToLowerAscii(path);
   platform::Log("download: start id=" + std::to_string(id) +
                 (is_private ? " private" : " normal") +

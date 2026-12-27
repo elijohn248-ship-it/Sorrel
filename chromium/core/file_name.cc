@@ -1,5 +1,6 @@
 #include "core/file_name.h"
 
+#include <algorithm>
 #include <cstdint>
 
 #include "core/codec.h"
@@ -112,6 +113,12 @@ std::string SafeFileName(const std::string& suggested) {
   out = ShortenFileName(out, kMaxFileNameBytes);
   // Shortening a name of spaces can leave its type alone, a hidden file.
   return out[0] == '.' ? "download" + out : out;
+}
+
+size_t WindowsFileNameRoom(size_t folder_bytes) {
+  constexpr size_t kPath = 259, kExtra = 1 + 7 + 16, kLeast = 32;
+  if (folder_bytes + kExtra + kLeast >= kPath) return kLeast;
+  return std::min(kMaxFileNameBytes, kPath - kExtra - folder_bytes);
 }
 
 }  // namespace birch::core

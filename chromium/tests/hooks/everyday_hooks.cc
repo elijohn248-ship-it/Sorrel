@@ -220,7 +220,13 @@ BIRCH_TEST_SCENARIO(everyday) {
      [saved] { return !saved->empty(); }, 20000);
   Then("check the name", [saved] {
     const std::string name = saved->substr(saved->find_last_of("/\\") + 1);
-    Expect("everyday", "a long file name keeps its type", std::string(193, 'n') + ".tar.gz", name);
+#if defined(_WIN32)
+    // The whole path has to fit there: 259, less " (9999)" and ":Zone.Identifier".
+    const size_t length = 259 - 7 - 16 - (platform::DownloadsDir().size() + 1);
+#else
+    const size_t length = 200;
+#endif
+    Expect("everyday", "a long file name keeps its type", std::string(length - 7, 'n') + ".tar.gz", name);
     Expect("everyday", "...and the file is there", "yes", YesNo(core::FileExists(*saved)));
     engine::SetDownloadListener(nullptr);
   });

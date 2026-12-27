@@ -1031,7 +1031,9 @@ def test_everyday():
                   200, home=home, scratch=scratch, marker="everyday: press ctrl+KP_0",
                   during=lambda _p: real_input("key", "ctrl+KP_0"))
     files = sorted(os.listdir(downloads)) if os.path.isdir(downloads) else []
-    ok = passed(run) and len(files) == 1 and files[0].endswith(".tar.gz") and len(files[0]) == 200
+    ok = passed(run) and len(files) == 1 and files[0].endswith(".tar.gz") and (
+        # Windows: the whole path is what has a limit (core/file_name.h).
+        len(os.path.join(downloads, files[0])) == 236 if A.platform == "windows" else len(files[0]) == 200)
     record("everyday: background tabs, menus, notices, file names, zoom and dialog keys, Ctrl+N",
            "PASS" if ok else "FAIL",
            check_lines(run) + [f"files in the scratch Downloads folder: {[(f[:8], f[-10:], len(f)) for f in files]}",

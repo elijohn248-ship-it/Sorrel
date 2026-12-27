@@ -8,8 +8,8 @@ Snapshot from supplied documentation (latest recorded publication 2026-11-26). V
 - **Linux, `main` as it was:** builds with 0 warnings; unit and spec checks pass; app harness 54 of 56 results pass (`clientcert` and `leave` failed on timing, both fixed here).
 - **Linux, this branch:** builds with 0 warnings; unit and spec checks pass; app harness 56 of 56 results pass (70 app launches, 1,801 checks). Repeated alone:
   `clientcert` 16 of 16 (5 of them met error -117), `leave` 4 of 4.
-- **CI run 52029687342 (daa4e35):** Linux passes completely. Windows builds with no Aureo warnings and passes 60 of 66 app launches. Failing: `motion`, `downloadfx`, `sidebarlayout` (system animations off), `memory` (Linux-only feature), `everyday` (long path), `mediaplayer` (unknown): BUGS.md ▸ Open, first entry.
-- **Next:** read the app logs in `results-windows` for `everyday` and `mediaplayer`; owner decides about the animation setting and the `memory` steps on Windows.
+- **CI run 52029687342 (daa4e35):** Linux passes completely. Windows builds with no Aureo warnings and passes 60 of 66 app launches. Failing: `motion`, `downloadfx`, `sidebarlayout` (system animations off), `memory` (Linux-only feature), `everyday` (path too long) and `mediaplayer` (no sound output); the last two are app bugs, fixed here since and not yet run on Windows: BUGS.md ▸ Open, first entry.
+- **Next:** another CI run to confirm those two fixes on Windows (owner approval); owner decides about the animation setting and the `memory` steps on Windows.
 - Branches ahead of `main` on 2026-12-26: `cx-site-icons` (finished, conflicts with nothing), `cx-ext-manage` (unfinished: never run in the app), `cx-ui-audit` (report only; its 25 findings are fixed on `main`), `cx-ext-spike` (throwaway probes and a report), `site-permissions` (superseded by `cx-permission-prompts`). `cx-bug-fixes` was merged into `main` that day. Remote only: `origin/claude/funny-cannon-3add03` still has fixes for numeric and IPv6 addresses that `main` lacks.
 
 ## Chromium: UI audit fixes (2026-12-26, `cx-ui-findings`)
