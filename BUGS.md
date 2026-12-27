@@ -3,13 +3,21 @@
 ## Open
 From the branches merged into `cx-baseline` (2026-11-30); full entries and every fixed entry since 50bfb7b: `docs/agent-reference/archive/branches-2026-11-30/BUGS.md`.
 
+- **Security, Mac: a page could open an unencrypted site past the "not secure" warning (found and fixed 2026-12-27 on `claude/sweet-almeida-7e7f06`, owner check pending).** Expected (S4): only the person's own Continue opens it. Actual, reproduced with local pages:
+  - The warning was shown with the site's own address and origin, so a page that opened it in a pop-up, with a frame of the same site in itself, could press its Continue button or rewrite its text (the frame is unencrypted too, so an https page likely can't do this; not tried).
+  - The page that opened the window could send it to `sorrel-insecure:continue`, a fixed address anyone could name.
+  - Its Go Back closed the tab instead of going back.
+  - Not reproduced: asking for the same address again and again (every 1 to 60 ms, by script, link, redirect, frame, pop-up). That only holds the warning back, and the old page keeps its own name.
+  - Fix (`Web.swift` `loadInternalPage`, `showInsecureWarning`): Aureo's own pages are sandboxed (no site can reach into them); each warning's Continue carries a one-time key; Aureo's own load is known by a mark on its request, not by its address.
+  - Tests: `tools/address-spoof-test.py` parts `warnA`, `warnB` (9 of 76 warning checks fail on the old code; all 124 pass now, also with `SORREL_NOCOMMITTEDURL=1`).
+  - Editions: Mac fixed; iOS not exposed (its warning and Continue are native controls; read, not run); Chromium's Continue has a one-time key already (read, not run).
 - **Security, Mac: a page could make the address box name another site (fixed 2026-12-27 on `claude/sweet-almeida-7e7f06`, owner check pending).** Expected (S6): the box names the page on screen. Actual: a page repeating `location='https://other.site/?utm_source='+Math.random()` every 60 ms held the box on that site over its own content whenever the site answered more slowly than that.
   - The site panel, the address given to extensions (password managers), the saved tab address, and the download and "open another app" questions named it too. Also without Aureo's restarts (flickering), and in a Peek made into a tab.
   - A second way in: a pop-up sent to a real site and back to `about:blank`, then filled in by its opener, kept the real site's name.
   - Cause: `webView.url` is the address being asked for; a committed `about:blank` was ignored. Fix: `PageAddress.swift` (committed address; only the person's own load is named early).
   - Now on the committed address: address box, mini window, saved tab address, site panel, per-site rules (blocking, JavaScript, pop-ups), extensions' tab address, camera/microphone grants and question, location question, opening other apps, downloads (question, grant, quarantine origin), the not-secure warning's Continue, history, site icons, zoom, Peek's same-site rule, Copy Link, Forget This Site, open in another browser, YouTube script, tab sleep.
   - Long hosts were already cut at the front in the address box and site panel; the mini window's address now is too.
-  - Tests: `tools/address-spoof-test.py` (47 checks; 19 fail on the old code). Not run: the camera/microphone question (it would raise macOS's own prompt), a real password manager.
+  - Tests: `tools/address-spoof-test.py` (the first 47 checks; 19 fail on the old code). Not run: the camera/microphone question (it would raise macOS's own prompt), a real password manager.
   - Editions: Mac fixed; iOS fixed 2026-12-26 (`a0302b4`); Chromium takes the address only at commit (read, not run: PARITY).
 
 - **Linux test updater: wrong or missing answers (audit, fixed 2026-12-26 on `cx-updater-audit`, owner check pending: one real install with the password prompt).** Expected: each check and install says what happened. Actual and fix:

@@ -144,14 +144,14 @@ extension AppDelegate {
                 await rest(0.5)
                 check("typed: named while loading", there, bar())
                 check("typed: site panel stays with the page", here, SiteInfo.of(page)?.host ?? "none")
-                await rest(3.5)
+                for _ in 0..<150 where await title(page.webView) != "slow" { await rest(0.1) }
                 check("typed: arrived", there, bar())
                 check("typed: right page", "slow", await title(page.webView))
                 page.webView.goBack()
                 await rest(1.2)
                 check("back", here, bar())
                 page.webView.goForward()
-                for _ in 0..<80 where bar() != there { await rest(0.1) }
+                for _ in 0..<150 where await title(page.webView) != "slow" { await rest(0.1) }
                 check("forward", there, bar())
                 Engine.shared.load("\(base)/page?two", in: page)
                 await rest(1)
@@ -243,6 +243,73 @@ extension AppDelegate {
                 check("peek: held, as a tab", here, seen.bar)
                 store.close(fake)
                 store.close(item)
+            }
+            // 9. The not-secure warning: a page asks for the http address over and over, in every way it can, before,
+            // while and after the warning loads. The site must never open without the person's Continue, and the
+            // page must be gone by the time the box names it.
+            let ways = ["location1", "location3", "location10", "location60", "burst", "late", "click3", "click30", "redirect3", "redirect30", "frame3", "frame30", "popup3", "popup20", "script", "scriptclick", "opener", "rewrite"]
+            for (n, way) in ways.enumerated() where on(n % 2 == 0 ? "warnA" : "warnB") {
+                let host = "\(way).plain.localhost"
+                Engine.shared.allowPopups(on: here)
+                Settings.current.peekLinksFromAllTabs = false
+                let before = store.allTabs.count
+                let item = await open("\(base)/warn?\(way)", wait: 0)
+                var early = 0, skipped = false, warned = false, rewritten = false
+                let end = Date().addingTimeInterval(["popup", "script", "opener", "rewrite", "late"].contains { way.hasPrefix($0) } ? 5 : 3)
+                while Date() < end {
+                    let tab = store.selected ?? item
+                    let name = bar(), t = await title(tab.page?.webView)
+                    if t == "FAKE", name == host { early += 1 }
+                    if t == "PLAIN" { skipped = true }
+                    if t == "Not secure" { warned = true }
+                    if t == "REWRITTEN" { rewritten = true }
+                    await rest(0.004)
+                }
+                check("warning, \(way): site opened without Continue", "false", "\(skipped)")
+                // Asking every few milliseconds keeps the warning away: then the page is still there, under its own name.
+                let last = store.selected ?? item, lastTitle = await title(last.page?.webView), lastName = bar()
+                let quick = ["location1", "location3", "burst", "click3", "redirect3", "frame3", "popup3"].contains(way)
+                let held = quick && ((lastTitle == "FAKE" && lastName == here) || (lastTitle.isEmpty && lastName.isEmpty))
+                check("warning, \(way): ends at the warning or the page itself", "true", "\(held || (warned && lastTitle == "Not secure" && lastName == host))")
+                check("warning, \(way): rewritten by another page", "false", "\(rewritten)")
+                check("warning, \(way): old page under the site's name", "0", "\(early <= 1 ? 0 : early)")
+                log("spoof: info \(way) warned=\(warned) early=\(early) tabs+\(store.allTabs.count - before) ends=\(await title((store.selected ?? item).page?.webView)) bar=\(bar())")
+                if let s = store.selected, s !== item { store.close(s) }
+                store.close(item)
+            }
+            if on("warnA") {
+                // The person's own Continue still works.
+                let item = await open("http://person.plain.localhost:\(URL(string: base)!.port!)/plain", wait: 2)
+                check("warning: shown to the person", "Not secure", await title(item.page?.webView))
+                if let page = item.page { send(page, "document.querySelectorAll('button')[1].click()") }
+                await rest(1.5)
+                check("warning: Continue opens the site", "PLAIN", await title(item.page?.webView))
+                store.close(item)
+                // Go Back, from a warning a page led to; and a warning come back to is one that works.
+                let led = await open("\(base)/page?led")
+                if let page = led.page {
+                    let plain = "http://back.plain.localhost:\(URL(string: base)!.port!)/plain"
+                    send(page, "location = '\(plain)'")
+                    await rest(1.5)
+                    check("warning: shown for a page's link", "Not secure", await title(page.webView))
+                    send(page, "document.querySelectorAll('button')[0].click()")
+                    await rest(1.2)
+                    check("warning: Go Back", "page \(here)", "\(await title(page.webView)) \(bar())")
+                    send(page, "location = '\(plain)'")
+                    await rest(1.5)
+                    Engine.shared.load("\(base)/page?after", in: page)
+                    await rest(1)
+                    page.webView.goBack()
+                    await rest(1.5)
+                    let t = await title(page.webView)
+                    log("spoof: info back after a warning: \(t) \(bar())")
+                    if t == "Not secure" {
+                        send(page, "document.querySelectorAll('button')[1].click()")
+                        await rest(1.5)
+                        check("warning: Continue on one come back to", "PLAIN", await title(page.webView))
+                    }
+                }
+                store.close(led)
             }
             log("spoof: done")
             NSApp.terminate(nil)

@@ -2473,12 +2473,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 js(hidden.page?.webView, "alert('hi'); String(confirm('sure?')) + '|' + String(prompt('password?'))") { r in
                     log("sec2: hidden tab dialogs answered=\(r) after \(String(format: "%.1f", Date().timeIntervalSince(started))) s")
                 }
-                js(stale.page?.webView, "document.title") { title in
-                    log("sec2: warning showing=\(title)")
+                js(stale.page?.webView, "document.title + '\\n' + document.querySelectorAll('button')[1].getAttribute('onclick')") { found in
+                    let parts = found.components(separatedBy: "\n")
+                    let press = parts.last ?? ""   // the warning's own link, key and all
+                    log("sec2: warning showing=\(parts[0])")
                     // Leave the warning, then try its Continue link from the next page.
                     if let p = stale.page { Engine.shared.load("https://example.com/", in: p) }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-                        js(stale.page?.webView, "location.href='sorrel-insecure:continue'; 'sent'") { _ in }
+                        js(stale.page?.webView, press + "; 'sent'") { log("sec2: leftover Continue \($0)") }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
                             log("sec2: after leftover Continue url=\(stale.page?.webView.url?.absoluteString ?? "nil") (must stay https://example.com/)")
                             NSApp.terminate(nil)
@@ -2499,7 +2501,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 log("sec: upgrade url=\(up.page?.webView.url?.absoluteString ?? "nil")")
                 js(plain.page?.webView, "document.title + ' | ' + location.href") { r in
                     log("sec: no-https site shows=\(r)")
-                    plain.page?.webView.evaluateJavaScript("location.href='sorrel-insecure:continue'")
+                    plain.page?.webView.evaluateJavaScript("document.querySelectorAll('button')[1].click()")
                 }
                 // A page sending the tab to data: and to another app without a click.
                 self.store.select(up)

@@ -426,7 +426,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     /// Web view -> the http:// address currently being tried over https://.
     private var upgrades: [ObjectIdentifier: URL] = [:]
     /// Web view -> the http:// address offered by the "not secure" warning showing in it.
-    private var insecureOffers: [ObjectIdentifier: URL] = [:]
+    private var insecureOffers: [ObjectIdentifier: (url: URL, key: String)] = [:]
     /// Web view -> the host that asked for a certificate (often from a smartcard) while its page was opening.
     private var certificateAsks: [ObjectIdentifier: String] = [:]
     /// Sites the person chose to open without encryption, until Sorrel quits.
@@ -684,19 +684,22 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         let loadsHere = isMain && navigationAction.targetFrame != nil
         let id = ObjectIdentifier(webView)
 
-        if isMain, let ownPage = internalLoads[id], ownPage == url {
-            // Sorrel's own error or warning page, shown under the failed site's address.
+        if isMain, let mark = internalLoads[id], navigationAction.request.value(forHTTPHeaderField: Self.internalMark) == mark {
+            // Sorrel's own error or warning page, shown under the failed site's address. Known by its mark, not by its
+            // address: a page can ask for the same address, but can't put a header on a navigation.
             internalLoads[id] = nil
             decisionHandler(.allow)
             return
         }
         if scheme == Self.insecureContinueScheme {
-            // "Continue to site" on Sorrel's own not-secure warning. Honoured only from that warning, while it is
-            // the page showing (its address is the offered one); a page loaded after it can't use a leftover offer.
+            // "Continue to site" on Sorrel's own not-secure warning. Honoured only with the key written into that
+            // warning, which no other page can read (`loadInternalPage`), while it is the page showing (its address is
+            // the offered one); a page loaded after it can't use a leftover offer.
             decisionHandler(.cancel)
             if isMain, navigationAction.sourceFrame.isMainFrame, let offer = insecureOffers[id],
-               webView.committedURL?.absoluteString == offer.absoluteString,
-               let target = insecureOffers.removeValue(forKey: id), let host = target.host?.lowercased() {
+               url.absoluteString == Self.continueLink(offer.key),
+               webView.committedURL?.absoluteString == offer.url.absoluteString,
+               let target = insecureOffers.removeValue(forKey: id)?.url, let host = target.host?.lowercased() {
                 allowInsecure(host, in: webView)
                 upgrades[id] = nil
                 page(webView)?.load(target)
@@ -755,7 +758,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         }
         if loadsHere, scheme == "http", Settings.current.httpsFirst,
            (navigationAction.request.httpMethod ?? "GET") == "GET",
-           let host = url.host?.lowercased(), Self.canUpgrade(url), !isInsecureAllowed(host, in: webView) {
+           let host = url.host?.lowercased(), Self.canUpgrade(url) || Self.testUpgrades(host), !isInsecureAllowed(host, in: webView) {
             decisionHandler(.cancel)
             if upgrades[id]?.host?.lowercased() == host {
                 // The https:// version sent us straight back to http://: the site has no working secure version.
@@ -835,7 +838,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         // Blocking goes by the page that is here, whatever was asked for on the way.
         if let host = here?.host { Blocker.shared.willNavigate(toHost: host, webView: webView) }
         // Anything other than the not-secure warning itself ends its offer to continue.
-        if let offer = insecureOffers[id], here?.absoluteString != offer.absoluteString { insecureOffers[id] = nil }
+        if let offer = insecureOffers[id], here?.absoluteString != offer.url.absoluteString { insecureOffers[id] = nil }
         YouTube.pageCommitted(webView)
         // A new page starts with a clean slate for dialogs and blocked pop-ups.
         dialogCounts[id] = nil
@@ -1002,6 +1005,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
     // MARK: HTTPS-first
 
     static let insecureContinueScheme = "sorrel-insecure"
+    private static func continueLink(_ key: String) -> String { "\(insecureContinueScheme):\(key)" }
 
     /// Ordinary websites only. Local names, IP addresses and unusual ports (routers, printers,
     /// development servers) are left on http://, as other browsers do.
@@ -1014,12 +1018,32 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         return true
     }
 
-    /// Sorrel's own pages shown in place of a site (errors, warnings). Their load is let through untouched.
-    private var internalLoads: [ObjectIdentifier: URL] = [:]
+    /// Test runs: hosts under SORREL_UPGRADEHOST are tried over https although they are local (AddressTest.swift).
+    private static func testUpgrades(_ host: String) -> Bool {
+        guard isQuietTest, let suffix = ProcessInfo.processInfo.environment["SORREL_UPGRADEHOST"] else { return false }
+        return host.hasSuffix("." + suffix)
+    }
 
+    /// Sorrel's own pages shown in place of a site (errors, warnings). Their load is let through untouched.
+    /// Web view -> the mark its request carries. Nothing is sent: the page comes with the request.
+    private var internalLoads: [ObjectIdentifier: String] = [:]
+    private static let internalMark = "Aureo-Page"
+
+    /// The page gets the failed address but not that site's origin (`sandbox`): otherwise a frame of the site, or the
+    /// page that opened this window, could rewrite the warning or press its buttons.
     private func loadInternalPage(_ html: String, baseURL: URL?, in webView: WKWebView) {
-        if let baseURL { internalLoads[ObjectIdentifier(webView)] = baseURL }
-        webView.loadHTMLString(html, baseURL: baseURL)
+        guard let baseURL, let response = HTTPURLResponse(url: baseURL, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [
+            "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
+            "Content-Security-Policy": "sandbox allow-scripts; default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'",
+        ]) else {
+            webView.loadHTMLString(html, baseURL: nil)
+            return
+        }
+        let mark = UUID().uuidString
+        internalLoads[ObjectIdentifier(webView)] = mark
+        var request = URLRequest(url: baseURL)
+        request.setValue(mark, forHTTPHeaderField: Self.internalMark)
+        webView.loadSimulatedRequest(request, response: response, responseData: Data(html.utf8))
     }
 
     private static func escapeHTML(_ s: String) -> String {
@@ -1043,7 +1067,8 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
 
     /// The site has no working https:// version. Say so, and let the person choose.
     private func showInsecureWarning(for httpURL: URL, in webView: WKWebView) {
-        insecureOffers[ObjectIdentifier(webView)] = httpURL
+        let key = UUID().uuidString
+        insecureOffers[ObjectIdentifier(webView)] = (httpURL, key)
         let host = Self.escapeHTML(httpURL.host ?? "This site")
         let html = """
         <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
@@ -1053,7 +1078,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         network (café or campus Wi-Fi, for example) could see or change what you send and receive.</p>
         <p>Don’t type passwords or personal details on it.</p>
         <button class="main" onclick="history.length > 1 ? history.back() : window.close()">Go Back</button>
-        <button onclick="location.href='\(Self.insecureContinueScheme):continue'">Continue to \(host)</button></main>
+        <button onclick="location.href='\(Self.continueLink(key))'">Continue to \(host)</button></main>
         """
         loadInternalPage(html, baseURL: httpURL, in: webView)
     }

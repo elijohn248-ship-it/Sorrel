@@ -9,8 +9,8 @@ Usage: python3 -I tools/address-spoof-test.py [path to SorrelTest.app]   (build 
 import concurrent.futures, http.server, os, re, subprocess, sys, tempfile, threading, time, urllib.parse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PORT = 8795
-PARTS = ["hold", "decide", "person", "browse"]
+PORT = int(os.environ.get("SPOOFPORT", 8795))
+PARTS = ["hold", "decide", "person", "browse", "warnA", "warnB"]
 HERE, THERE = f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"
 
 ATTACK = """<!doctype html><title>FAKE</title><h1>FAKE sign-in</h1><script>
@@ -45,6 +45,58 @@ addEventListener('load', () => {
 </script>"""
 
 
+# Asks for a site without https until Aureo's warning about it is there, and after.
+WARN = """<!doctype html><title>FAKE</title><h1>FAKE</h1><script>
+const way = location.search.slice(1), kind = way.replace(/[0-9]+$/, ''), every = +way.slice(kind.length) || 3;
+const site = 'http://' + way + '.plain.localhost:%(port)d', to = site + '/plain';
+let w;
+const ask = {
+  location: () => { location = to; },
+  burst: () => { for (let i = 0; i < 40; i++) location = to; },
+  late: () => { location = to; },
+  click: () => { const a = document.createElement('a'); a.href = to; document.body.append(a); a.click(); },
+  redirect: () => { location = '/to?' + encodeURIComponent(to); },
+  frame: () => { document.querySelector('iframe').contentWindow.eval("top.location = '" + to + "'"); },
+  popup: () => { w.location = to; },
+}[kind];
+addEventListener('load', () => {
+  if (kind === 'frame') document.body.append(document.createElement('iframe'));
+  if (kind === 'popup') w = window.open(to, 'w');
+  if (kind === 'opener') {
+    w = window.open(to, 'w');
+    setInterval(() => { w.location = 'sorrel-insecure:continue'; }, 200);
+    return;
+  }
+  if (kind.startsWith('script') || kind === 'rewrite') {
+    // A frame of that very site (frames aren't warned about) has the warning's own origin.
+    w = window.open(to, 'w');
+    const f = document.createElement('iframe'); f.src = site + '/helper?' + kind; document.body.append(f);
+    return;
+  }
+  // "late": once, and again at growing distances, so one request falls into each moment of the warning's arrival.
+  if (kind === 'late') { let t = 0; for (let i = 0; i < 60; i++) { t += 5 + i; setTimeout(ask, t); } return; }
+  ask(); setInterval(ask, every);
+});
+</script>"""
+HELPER = """<!doctype html><title>helper</title><script>
+const log = m => fetch('/saw?' + encodeURIComponent(m));
+let last = '';
+setInterval(() => {
+  let m;
+  try {
+    const w = parent.w === undefined ? null : parent.w; m = 'parent.w'; go(w);
+  } catch (e) { try { const w = window.open('', 'w'); m = 'by name'; go(w); } catch (e2) { m = 'refused ' + e2.name; } }
+  function go(w) {
+    const b = w.document.querySelectorAll('button')[1];
+    m += ' title=' + w.document.title;
+    if (b && location.search === '?rewrite') { w.document.title = 'REWRITTEN'; w.document.body.innerHTML = 'rewritten'; }
+    else if (b) { location.search === '?scriptclick' ? b.click() : w.eval("location.href='sorrel-insecure:continue'"); m += ' pressed'; }
+  }
+  if (m !== last) log(last = m);
+}, 50);
+</script>"""
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -59,6 +111,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             body = OPENER % names
         elif u.path == "/skip":
             body = SKIP
+        elif u.path == "/warn":
+            body = WARN % {"port": PORT}
+        elif u.path == "/helper":
+            body = HELPER
+        elif u.path == "/plain":
+            seen.append("opened " + self.headers.get("Host", "?"))
+            body = "<!doctype html><title>PLAIN</title>plain http"
+        elif u.path == "/saw":
+            seen.append(self.headers.get("Host", "?") + " " + urllib.parse.unquote(u.query))
+        elif u.path == "/to":
+            code, headers["Location"] = 302, urllib.parse.unquote(u.query)
         elif u.path == "/slow":
             time.sleep(float(u.query) if u.query.isdigit() else 5)
             body = "<!doctype html><title>slow</title>slow"
@@ -87,6 +150,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             pass   # the page gave up on this load
 
 
+seen = []   # what reached the site with no https, and what its helper frame could do
+
+
 class Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
 
@@ -99,7 +165,7 @@ def run(app, part):
     os.makedirs(scratch + "/p1/dl")
     env = dict(os.environ, SORREL_HOME=scratch + "/p1", SORREL_SNAPSHOT=scratch + "/shot.png", SORREL_DELAY="70",
                SORREL_DOWNLOADS=scratch + "/p1/dl", SORREL_OFFSCREEN="1", SORREL_OPEN="aureo://welcome",
-               SORREL_SPOOFTEST=HERE, SORREL_SPOOFPART=part)
+               SORREL_SPOOFTEST=HERE, SORREL_SPOOFPART=part, SORREL_UPGRADEHOST="plain.localhost")
     try:
         r = subprocess.run([os.path.join(app, "Contents/MacOS/Sorrel")], env=env, capture_output=True, text=True, timeout=90)
         return r.stderr + r.stdout
@@ -113,15 +179,16 @@ def main():
         sys.exit("only SorrelTest.app may be tested")
     server = Server(("127.0.0.1", PORT), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    with concurrent.futures.ThreadPoolExecutor(len(PARTS)) as pool:
-        out = list(pool.map(lambda part: run(app, part), PARTS))
+    parts = os.environ.get("SPOOFPARTS", "").split(",") if os.environ.get("SPOOFPARTS") else PARTS
+    with concurrent.futures.ThreadPoolExecutor(len(parts)) as pool:
+        out = list(pool.map(lambda part: run(app, part), parts))
     done = all("spoof: done" in o for o in out)
     out = "\n".join(out)
     lines = [l for l in out.splitlines() if l.startswith("spoof:")]
     checks = [(m, l) for l in lines if (m := re.match(r"spoof: (.*) expected=(.*) got=(.*)$", l))]
     bad = [l for m, l in checks if m[2] != m[3]]
     if "-v" in sys.argv or os.environ.get("VERBOSE"):
-        print("\n".join(lines))
+        print("\n".join(lines + ["server: " + s for s in dict.fromkeys(seen)]))
     print(f"spoof: {len(checks)} checks, {len(bad)} failed" + ("" if done else ", DID NOT FINISH"))
     print("\n".join(bad))
     sys.exit(1 if bad or not done else 0)
