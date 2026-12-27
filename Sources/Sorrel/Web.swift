@@ -127,6 +127,8 @@ final class Page: NSObject {
     /// Such a tab that only delivers a file is closed afterwards, as Safari does (`closeAfterDownload`).
     var openedByPage = false
     weak var item: Item?
+    /// How extensions see this page while it is in a preview or a mini window. A tab's is on its `Item`.
+    var extensionTab: ExtensionTab?
     /// Used by mini windows, which show a page that is not a tab yet.
     var onChange: ((Page) -> Void)?
     /// Native playback state, including media whose tab is muted. Keeps background music awake.
@@ -237,6 +239,8 @@ final class Page: NSObject {
             if let t = webView.title, !t.isEmpty { item.title = t }
             Store.owning(item).itemChanged(item)
             Extensions.shared.tabChanged(item)
+        } else if let extensionTab {
+            Extensions.shared.previewChanged(extensionTab)
         }
         onChange?(self)
         SitePanel.pageChanged(self)

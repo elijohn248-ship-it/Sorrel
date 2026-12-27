@@ -577,6 +577,12 @@ final class Store {
         item.browserWindowID = windowID
         item.privateData = privateData
         if let page {
+            // Expanded from a preview or a mini window: to extensions it stays the same tab.
+            if let known = page.extensionTab {
+                known.becomes(item)
+                item.extensionTab = known
+                page.extensionTab = nil
+            }
             item.page = page
             page.item = item
         }

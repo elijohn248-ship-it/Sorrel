@@ -3,6 +3,11 @@
 ## Open
 From the branches merged into `cx-baseline` (2026-11-30); full entries and every fixed entry since 50bfb7b: `docs/agent-reference/archive/branches-2026-11-30/BUGS.md`.
 
+- **Mac: extensions didn't work in previews (Peek) and mini windows; Zotero's connector wouldn't come up (found by the owner, fixed 2026-12-27 on `ext-preview-tabs`, owner check pending).** Expected: an extension works on the page in front. Actual: "Invalid call to runtime.sendMessage(). Tab not found." (`zotero.js:311`, `inject/inject.js:72`), and the extension's button acted on the tab under the preview.
+  - Cause: extensions' scripts run in those pages, but only `Item` tabs were announced to WebKit, which refuses messages from a page of no known tab. With "previews from all tabs" on, most links to another site open that way.
+  - Fix: `Page.extensionTab` (`ExtensionTab(preview:)`), announced when a preview or mini window opens and closed with it; expanding hands the same tab to the new `Item`. An open preview is the active tab, for the button too. A mini window is a pop-up window of its own. Private previews stay unknown to extensions.
+  - Tests: `tools/preview-tabs-test.py` (59 checks; its `basic` part fails 6 of 9 on the old code). The real Zotero connector 5.0.216 shows both errors on the old build and none now. Not run: saving to a Zotero library, and the split view button of a preview.
+  - Editions: Mac only (WebKit's tab lookup). Chromium not checked: PARITY.
 - **Security, Mac: a page could open an unencrypted site past the "not secure" warning (found and fixed 2026-12-27 on `claude/sweet-almeida-7e7f06`, owner check pending).** Expected (S4): only the person's own Continue opens it. Actual, reproduced with local pages:
   - The warning was shown with the site's own address and origin, so a page that opened it in a pop-up, with a frame of the same site in itself, could press its Continue button or rewrite its text (the frame is unencrypted too, so an https page likely can't do this; not tried).
   - The page that opened the window could send it to `sorrel-insecure:continue`, a fixed address anyone could name.

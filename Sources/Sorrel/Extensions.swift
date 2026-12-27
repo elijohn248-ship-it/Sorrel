@@ -58,30 +58,48 @@ final class ExtensionEntry {
 // MARK: - How extensions see Sorrel's tabs and window
 
 /// A tab, as extensions see it. One per Item, kept for the Item's lifetime so WebKit can track it.
+/// A page in a preview (Peek) or a mini window has one too (`Page.extensionTab`): extensions' scripts run in it, and
+/// WebKit refuses their messages ("Tab not found") from a page that belongs to no tab it was told about. When the
+/// page is expanded into a real tab, that tab takes this object over, so extensions see one tab all along.
 final class ExtensionTab: NSObject {
-    weak var item: Item?
+    private(set) weak var item: Item?
+    private weak var preview: Page?
     init(item: Item) { self.item = item }
+    init(preview: Page) { self.preview = preview }
+
+    var page: Page? { item?.page ?? preview }
+
+    func becomes(_ item: Item) {
+        self.item = item
+        preview = nil
+    }
 }
 
 extension ExtensionTab: WKWebExtensionTab {
     func window(for context: WKWebExtensionContext) -> (any WKWebExtensionWindow)? {
-        owner?.extensionWindow
+        owner?.extensionWindow ?? mini?.extensionWindow
+    }
+
+    /// The mini window showing this page, while it is not a tab yet.
+    private var mini: MiniWindowController? {
+        preview.flatMap { page in MiniWindowController.all.first { $0.page === page } }
     }
 
     var owner: MainWindowController? {
-        guard let item, !item.isPrivate else { return nil }
         let windows = AppDelegate.shared.windows
+        if let preview { return windows.first { $0.peek?.page === preview } }
+        guard let item, !item.isPrivate else { return nil }
         return windows.first { $0.store.displays(item) }
             ?? windows.first { $0.store.windowID == item.browserWindowID }
             ?? windows.first
     }
 
     func indexInWindow(for context: WKWebExtensionContext) -> Int {
-        owner?.extensionWindow.items.firstIndex { $0 === item } ?? NSNotFound
+        (owner?.extensionWindow ?? mini?.extensionWindow)?.tabs.firstIndex { $0 === self } ?? NSNotFound
     }
 
-    func webView(for context: WKWebExtensionContext) -> WKWebView? { item?.page?.webView }
-    func title(for context: WKWebExtensionContext) -> String? { item?.displayTitle }
+    func webView(for context: WKWebExtensionContext) -> WKWebView? { page?.webView }
+    func title(for context: WKWebExtensionContext) -> String? { item?.displayTitle ?? preview?.webView.title }
 
     func isPinned(for context: WKWebExtensionContext) -> Bool {
         guard let item else { return false }
@@ -91,74 +109,88 @@ extension ExtensionTab: WKWebExtensionTab {
     func url(for context: WKWebExtensionContext) -> URL? { pageURL }
     /// The page on screen: password managers fill by this address.
     var pageURL: URL? {
-        item?.page?.webView.committedURL ?? item?.url.flatMap { URL(string: $0) }
+        page?.webView.committedURL ?? item?.url.flatMap { URL(string: $0) }
     }
 
     func isLoadingComplete(for context: WKWebExtensionContext) -> Bool {
-        !(item?.page?.webView.isLoading ?? false)
+        !(page?.webView.isLoading ?? false)
     }
 
-    func isSelected(for context: WKWebExtensionContext) -> Bool { item != nil && owner?.store.selected === item }
-    func size(for context: WKWebExtensionContext) -> CGSize { item?.page?.webView.bounds.size ?? .zero }
-    func zoomFactor(for context: WKWebExtensionContext) -> Double { Double(item?.page?.webView.pageZoom ?? 1) }
+    func isSelected(for context: WKWebExtensionContext) -> Bool { owner.map { $0.frontExtensionTab === self } ?? (mini != nil) }
+    func size(for context: WKWebExtensionContext) -> CGSize { page?.webView.bounds.size ?? .zero }
+    func zoomFactor(for context: WKWebExtensionContext) -> Double { Double(page?.webView.pageZoom ?? 1) }
     func shouldGrantPermissionsOnUserGesture(for context: WKWebExtensionContext) -> Bool { true }
 
     func loadURL(_ url: URL, for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {
         if let item {
             item.url = url.absoluteString
             Engine.shared.load(url.absoluteString, in: Engine.shared.ensurePage(for: item))
+        } else if let preview {
+            Engine.shared.load(url.absoluteString, in: preview)
         }
         completionHandler(nil)
     }
 
     func reload(fromOrigin: Bool, for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {
-        if fromOrigin { item?.page?.webView.reloadFromOrigin() } else { item?.page?.webView.reload() }
+        if fromOrigin { page?.webView.reloadFromOrigin() } else { page?.webView.reload() }
         completionHandler(nil)
     }
 
     func goBack(for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {
-        item?.page?.webView.goBack()
+        page?.webView.goBack()
         completionHandler(nil)
     }
 
     func goForward(for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {
-        item?.page?.webView.goForward()
+        page?.webView.goForward()
         completionHandler(nil)
     }
 
     func activate(for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {
         if let item, let owner { AppDelegate.shared.focus(owner); owner.store.select(item) }
+        else if let owner { AppDelegate.shared.focus(owner) }
+        else { mini?.window?.makeKeyAndOrderFront(nil) }
         completionHandler(nil)
     }
 
     func close(for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {
         if let item { Store.normal.close(item) }
+        else if let owner { owner.dismissPeek() }
+        else { mini?.close() }
         completionHandler(nil)
     }
 }
 
 /// One normal browser window, with its own active tab. The sidebar remains shared across windows.
+/// A mini window is one as well, of the pop-up kind, with its page as the only tab.
 final class ExtensionWindow: NSObject {
     weak var controller: MainWindowController?
+    private weak var mini: MiniWindowController?
     init(controller: MainWindowController) { self.controller = controller }
+    init(mini: MiniWindowController) { self.mini = mini }
 
     var items: [Item] {
-        Store.profile.allTabs.map { $0.item }.filter { $0.extensionTab.owner === controller }
+        guard let controller else { return [] }
+        return Store.profile.allTabs.map { $0.item }.filter { $0.extensionTab.owner === controller }
+    }
+
+    /// The window's tabs, with an open preview last.
+    var tabs: [ExtensionTab] {
+        if let mini { return [mini.page.extensionTab].compactMap { $0 } }
+        return items.map { $0.extensionTab } + [controller?.peek?.page.extensionTab].compactMap { $0 }
     }
 }
 
 extension ExtensionWindow: WKWebExtensionWindow {
-    private var window: NSWindow? { controller?.window }
+    private var window: NSWindow? { controller?.window ?? mini?.window }
 
-    func tabs(for context: WKWebExtensionContext) -> [any WKWebExtensionTab] {
-        items.map { $0.extensionTab }
-    }
+    func tabs(for context: WKWebExtensionContext) -> [any WKWebExtensionTab] { tabs }
 
     func activeTab(for context: WKWebExtensionContext) -> (any WKWebExtensionTab)? {
-        controller?.store.selected?.extensionTab
+        controller?.frontExtensionTab ?? mini?.page.extensionTab
     }
 
-    func windowType(for context: WKWebExtensionContext) -> WKWebExtension.WindowType { .normal }
+    func windowType(for context: WKWebExtensionContext) -> WKWebExtension.WindowType { mini == nil ? .normal : .popup }
 
     func windowState(for context: WKWebExtensionContext) -> WKWebExtension.WindowState {
         guard let window else { return .normal }
@@ -171,7 +203,7 @@ extension ExtensionWindow: WKWebExtensionWindow {
     func frame(for context: WKWebExtensionContext) -> CGRect { window?.frame ?? .zero }
 
     func focus(for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {
-        if let controller { AppDelegate.shared.focus(controller) }
+        if let controller { AppDelegate.shared.focus(controller) } else { mini?.window?.makeKeyAndOrderFront(nil) }
         completionHandler(nil)
     }
 }
@@ -923,6 +955,37 @@ final class Extensions: NSObject {
         controller.didChangeTabProperties([.URL, .title, .loading], for: item.extensionTab)
     }
 
+    /// A page is shown in a preview or a mini window. Call it once the page is in place there, before it loads.
+    /// `previous`: the tab it covers.
+    func previewOpened(_ page: Page, over previous: Item? = nil) {
+        guard !page.isPrivate, page.item == nil, page.extensionTab == nil else { return }
+        let tab = ExtensionTab(preview: page)
+        page.extensionTab = tab
+        controller.didOpenTab(tab)
+        controller.didActivateTab(tab, previousActiveTab: previous?.extensionTab)
+        frontTabChanged()
+    }
+
+    /// The preview or mini window is closing. Nothing to do if its page became a tab.
+    func previewClosed(_ page: Page) {
+        guard let tab = page.extensionTab else { return }
+        controller.didCloseTab(tab, windowIsClosing: false)
+        page.extensionTab = nil
+    }
+
+    func previewChanged(_ tab: ExtensionTab) {
+        controller.didChangeTabProperties([.URL, .title, .loading], for: tab)
+    }
+
+    /// The preview was closed: the tab under it is in front again.
+    func tabUncovered(_ item: Item?) {
+        if let item, !item.isPrivate { controller.didActivateTab(item.extensionTab, previousActiveTab: nil) }
+        frontTabChanged()
+    }
+
+    /// Toolbar buttons differ per tab: show those of the page now in front.
+    private func frontTabChanged() { NotificationCenter.default.post(name: .sorrelExtensionAction, object: nil) }
+
     func windowReady(_ main: MainWindowController) {
         controller.didOpenWindow(main.extensionWindow)
         controller.didFocusWindow(main.extensionWindow)
@@ -933,7 +996,7 @@ final class Extensions: NSObject {
     /// Runs an extension's toolbar button: opens its pop-up, or sends it a click.
     func performAction(_ entry: ExtensionEntry) {
         guard let context = entry.context else { return }
-        let tab = Store.normal.selected?.extensionTab
+        let tab = AppDelegate.shared.normalMain?.frontExtensionTab
         wakeBackground(of: entry, context: context) { context.performAction(for: tab) }
     }
 
@@ -975,10 +1038,10 @@ final class Extensions: NSObject {
         }
     }
 
-    /// The extension's toolbar button as it stands for a tab (the selected one unless told otherwise):
+    /// The extension's toolbar button as it stands for a tab (the one in front unless told otherwise):
     /// its current icon, badge, label and enabled state. Extensions change these per site.
-    func action(for entry: ExtensionEntry, in item: Item? = Store.normal.selected) -> WKWebExtension.Action? {
-        entry.context?.action(for: item?.extensionTab)
+    func action(for entry: ExtensionEntry, in tab: ExtensionTab? = AppDelegate.shared.normalMain?.frontExtensionTab) -> WKWebExtension.Action? {
+        entry.context?.action(for: tab)
     }
 
     /// Keyboard shortcuts the extension declares (its manifest `commands`), for menus and Settings.
@@ -1132,11 +1195,12 @@ final class Extensions: NSObject {
 
 extension Extensions: WKWebExtensionControllerDelegate {
     func webExtensionController(_ controller: WKWebExtensionController, openWindowsFor extensionContext: WKWebExtensionContext) -> [any WKWebExtensionWindow] {
-        AppDelegate.shared.windows.map { $0.extensionWindow }
+        AppDelegate.shared.windows.map { $0.extensionWindow } + MiniWindowController.all.filter { !$0.page.isPrivate }.map { $0.extensionWindow }
     }
 
     func webExtensionController(_ controller: WKWebExtensionController, focusedWindowFor extensionContext: WKWebExtensionContext) -> (any WKWebExtensionWindow)? {
-        AppDelegate.shared.main.flatMap { $0.store.isPrivate ? nil : $0.extensionWindow }
+        if let mini = NSApp.keyWindow?.windowController as? MiniWindowController, !mini.page.isPrivate { return mini.extensionWindow }
+        return AppDelegate.shared.main.flatMap { $0.store.isPrivate ? nil : $0.extensionWindow }
     }
 
     func webExtensionController(_ controller: WKWebExtensionController, openNewTabUsing configuration: WKWebExtension.TabConfiguration,
@@ -1209,8 +1273,8 @@ extension Extensions: WKWebExtensionControllerDelegate {
 
     func webExtensionController(_ controller: WKWebExtensionController, didUpdate action: WKWebExtension.Action,
                                 forExtensionContext context: WKWebExtensionContext) {
-        // Only the selected tab's button is on screen; a change for another tab shows when that tab is selected.
-        if let tab = action.associatedTab as? ExtensionTab, let item = tab.item, tab.owner?.store.selected !== item { return }
+        // Only the front tab's button is on screen; a change for another tab shows when that tab comes to the front.
+        if let tab = action.associatedTab as? ExtensionTab, tab.owner?.frontExtensionTab !== tab { return }
         NotificationCenter.default.post(name: .sorrelExtensionAction, object: entry(for: context))
     }
 

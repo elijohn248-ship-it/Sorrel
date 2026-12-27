@@ -1412,6 +1412,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.debugPrivateTest(shot: env["SORREL_SNAPSHOT_PRIVATE"], log: log) }
         }
 
+        if let part = env["SORREL_PREVIEWTEST"], let base = env["SORREL_PREVIEWBASE"] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.debugPreviewTest(part, base: base, log: log) }
+        }
+
         if let mode = env["SORREL_WINDOWTEST"] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                 func check(_ label: String, _ value: Bool) { log("windows: \(label) expected=true got=\(value)") }

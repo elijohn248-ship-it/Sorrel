@@ -460,7 +460,7 @@ private final class ExtensionIconButton: NSButton {
 
     /// Reads the button's current state from the extension.
     func refresh() {
-        let live = Extensions.shared.action(for: entry, in: (window?.windowController as? MainWindowController)?.store.selected)
+        let live = Extensions.shared.action(for: entry, in: (window?.windowController as? MainWindowController)?.frontExtensionTab)
         let icon = (live?.icon(for: NSSize(width: 16, height: 16)) ?? entry.icon?.copy() as? NSImage)
             ?? symbol("puzzlepiece.extension", size: 12) ?? NSImage()
         icon.size = NSSize(width: 16, height: 16)
@@ -2274,7 +2274,7 @@ final class SidebarView: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
             m.addItem(none)
         }
         for entry in loaded {
-            let live = Extensions.shared.action(for: entry, in: (window?.windowController as? MainWindowController)?.store.selected)
+            let live = Extensions.shared.action(for: entry, in: (window?.windowController as? MainWindowController)?.frontExtensionTab)
             let badge = live?.badgeText ?? ""
             let item = ActionMenuItem(entry.name + (badge.isEmpty ? "" : "  (\(badge))")) { Extensions.shared.performAction(entry) }
             if let icon = live?.icon(for: NSSize(width: 16, height: 16)) ?? entry.icon?.copy() as? NSImage {

@@ -7,6 +7,7 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSTextFi
     private(set) static var all: [MiniWindowController] = []
 
     let page: Page
+    lazy var extensionWindow = ExtensionWindow(mini: self)
     private var targetSpace: Space
     private let background = ThemeBackgroundView()
     private let card = NSView()
@@ -25,6 +26,10 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         let page = existing ?? Engine.shared.makePage(profileID: space.profileID)
         let c = MiniWindowController(page: page, space: space)
         all.append(c)
+        if !page.isPrivate {
+            Extensions.shared.controller.didOpenWindow(c.extensionWindow)
+            Extensions.shared.previewOpened(page)
+        }
         if let url { Engine.shared.load(url.absoluteString, in: page) }
         c.showWindow(nil)
         bringAppForward()
@@ -225,7 +230,8 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         page.webView.appearance = nil
         AppDelegate.shared.showNormalWindow()
         let space = Store.normal.space(id: targetSpace.id) ?? Store.normal.currentSpace
-        Store.normal.newTab(url: page.displayURL ?? "", title: page.webView.title ?? "", in: space, page: page)
+        let tab = Store.normal.newTab(url: page.displayURL ?? "", title: page.webView.title ?? "", in: space, page: page)
+        if !page.isPrivate { Extensions.shared.controller.didMoveTab(tab.extensionTab, from: 0, in: extensionWindow) }
         close()
     }
 
@@ -234,9 +240,17 @@ final class MiniWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         proposedOptions.union([.fullScreen, .autoHideMenuBar, .autoHideToolbar])
     }
 
+    func windowDidBecomeKey(_ notification: Notification) {
+        Extensions.shared.controller.didFocusWindow(page.isPrivate ? nil : extensionWindow)
+    }
+
     func windowWillClose(_ notification: Notification) {
         findBar.close(refocus: false)
-        if !expanded { page.teardown() }
+        if !expanded {
+            Extensions.shared.previewClosed(page)
+            page.teardown()
+        }
+        if !page.isPrivate { Extensions.shared.controller.didCloseWindow(extensionWindow) }
         Self.all.removeAll { $0 === self }
     }
 }

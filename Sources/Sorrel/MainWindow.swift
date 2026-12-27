@@ -412,6 +412,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     let store: Store
     lazy var extensionWindow = ExtensionWindow(controller: self)
+    /// The tab extensions' buttons act on: an open preview, else the selected tab.
+    var frontExtensionTab: ExtensionTab? { peek?.page.extensionTab ?? store.selected?.extensionTab }
     private var width: CGFloat { CGFloat(store.sidebarWidth) }
 
     init(store: Store) {
@@ -700,7 +702,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     func showPeek(_ url: URL, profileID: UUID?) {
         dismissPeek(refocus: false, animated: false)
         let page = Engine.shared.makePage(profileID: profileID, isPrivate: store.isPrivate, privateData: store.privateData)
-        Engine.shared.load(url.absoluteString, in: page)
         let overlay = PeekOverlay(page: page, cornerRadius: card.layer?.cornerRadius ?? 8)
         overlay.onClose = { [weak self] in self?.dismissPeek() }
         overlay.onExpand = { [weak self] in self?.expandPeek() }
@@ -715,6 +716,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             overlay.trailingAnchor.constraint(equalTo: card.trailingAnchor),
         ])
         peek = overlay
+        Extensions.shared.previewOpened(page, over: store.selected)
+        Engine.shared.load(url.absoluteString, in: page)
         root.layoutSubtreeIfNeeded()
         overlay.animateIn()
         window?.makeFirstResponder(page.webView)
@@ -722,7 +725,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     func dismissPeek(refocus: Bool = true, animated: Bool = true) {
         guard let overlay = peek else { return }
+        Extensions.shared.previewClosed(overlay.page)
         peek = nil
+        // Otherwise another tab or preview is coming to the front, or the window is closing.
+        if refocus { Extensions.shared.tabUncovered(store.selected) }
         let finish = {
             overlay.page.teardown()
             overlay.removeFromSuperview()
