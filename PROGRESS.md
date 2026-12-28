@@ -12,6 +12,7 @@ Snapshot from supplied documentation (latest recorded publication 2026-11-26). V
 
 ## Mac WebKit
 
+- **Address spoof leftovers (2026-12-27, branch `address-commit`, worktree `~/sorrel-address-commit`, merged with `main` 8749c14, not pushed):** `main`'s address fix kept; three small gaps closed, a second test and the S6 case added (BUGS.md). Chromium test written, not built or run. Owner check pending.
 - **Address box spoof fixed (2026-12-27, branch `claude/sweet-almeida-7e7f06` from `origin/main` 1e15b6e, local, not pushed or merged):** the committed address is the only source for the address box and per-site decisions (BUGS.md). The same branch closes two ways past the not-secure warning. Mac suites run; Chromium not run. Owner check pending.
 - **Media card keeps to its space (2026-12-27, branch `media-space` from `main` 6135c86, worktree `~/sorrel-media-space`, local, not pushed or merged):** BUGS.md. Media tests run; Chromium owed (PARITY.md). Owner check pending.
 

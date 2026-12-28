@@ -40,11 +40,6 @@ struct PersonsLoad {
         }
     }
 
-    /// Aureo cancelled the load it was just asked about and starts it again at `target`. It stays whoever's it was.
-    mutating func restarts(at target: URL) {
-        if url != nil { awaited = target }
-    }
-
     mutating func ends() {
         url = nil
         awaited = nil

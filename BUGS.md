@@ -110,6 +110,15 @@ From the branches merged into `cx-baseline` (2026-11-30); full entries and every
 
 ## Recent Mac WebKit fixes
 
+### Three leftovers of the address spoof fix (fixed 2026-12-27, branch `address-commit`, owner check pending)
+
+Two sessions fixed the same bug ("A page could hold another site's name in the address box"); `main` keeps the `claude/sweet-almeida-7e7f06` code (`PageAddress.swift`), and `tools/address-test.py` from this branch runs against it too. It found:
+
+- **A page could borrow a site's ad-blocking exception** by keeping a load to that site pending. Blocking now follows the page on screen until the other site answers, unless the person is going there.
+- **An extension's load was named before it arrived.** Only the person's own load is (`Engine.load(byPerson:)`).
+- **A typed address with tracking parameters wasn't named while it loaded:** cancelling the first load ended the person's claim before the restart. `Page.restart(_:persons:)` is told whose load it was.
+- **Editions:** Mac fixed. iOS fixed separately (`~/birch-mobile` a0302b4). Chromium: not affected from reading the code; `BIRCH_TEST=address` written, not run (PARITY.md).
+
 ### Media from one space showed in the sidebar of every space (fixed 2026-12-27, branch `media-space`, owner check pending)
 
 - **Repro:** play something in a tab, switch to another space (`SORREL_MEDIATEST=spaces`).

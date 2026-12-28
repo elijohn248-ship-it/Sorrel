@@ -122,13 +122,17 @@ extension ExtensionTab: WKWebExtensionTab {
     func shouldGrantPermissionsOnUserGesture(for context: WKWebExtensionContext) -> Bool { true }
 
     func loadURL(_ url: URL, for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {
-        if let item {
-            item.url = url.absoluteString
-            Engine.shared.load(url.absoluteString, in: Engine.shared.ensurePage(for: item))
-        } else if let preview {
-            Engine.shared.load(url.absoluteString, in: preview)
-        }
+        load(url)
         completionHandler(nil)
+    }
+    func load(_ url: URL) {
+        guard let item else {
+            if let preview { Engine.shared.load(url.absoluteString, in: preview, byPerson: false) }
+            return
+        }
+        // A tab with a page on screen keeps that page's address until the new one arrives.
+        if item.page == nil { item.url = url.absoluteString }
+        Engine.shared.load(url.absoluteString, in: Engine.shared.ensurePage(for: item), byPerson: false)
     }
 
     func reload(fromOrigin: Bool, for context: WKWebExtensionContext, completionHandler: @escaping ((any Error)?) -> Void) {

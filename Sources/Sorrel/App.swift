@@ -1405,6 +1405,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let urls = env["SORREL_ADPROBE"] { debugAdProbe(urls, env: env, log: log) }
         if let base = env["SORREL_SHIELDTEST"] { debugBlockingTest(base, log: log) }
         if let base = env["SORREL_SPOOFTEST"] { debugAddressTest(base, part: env["SORREL_SPOOFPART"], log: log) }
+        if let part = env["SORREL_ADDRTEST"] { debugPendingAddressTest(part, port: env["SORREL_ADDRPORT"] ?? "0", log: log) }
         if let part = env["SORREL_YOUTUBETEST"] { debugYouTubeTest(part, log: log) }
         if let asks = env["SORREL_BLOCKERASK"] { debugBlockerAsk(asks, at: Double(env["SORREL_ASKAT"] ?? "") ?? 12, log: log) }
 

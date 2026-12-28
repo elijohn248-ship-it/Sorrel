@@ -406,13 +406,23 @@ final class Blocker {
     /// Called as a tab starts loading a page, so blocking can be off for sites the user exempted.
     func willNavigate(toHost host: String?, webView: WKWebView) {
         let controller = webView.configuration.userContentController
-        let privateStore = SiteRules.privateStore(of: webView, isPrivate: privateControllers.contains(controller))
-        let want = SiteRules.applies(.blockingOff, to: host, privateStore: privateStore)
+        let want = isExempt(host, in: webView)
         let have = controllers.object(forKey: controller)?.boolValue
         if have == nil || have != want {
             controllers.setObject(NSNumber(value: want), forKey: controller)
             apply(to: controller, disabled: want)
         }
+    }
+
+    /// Whether the person let ads and trackers through on `host`.
+    func isExempt(_ host: String?, in webView: WKWebView) -> Bool {
+        let isPrivate = privateControllers.contains(webView.configuration.userContentController)
+        return SiteRules.applies(.blockingOff, to: host, privateStore: SiteRules.privateStore(of: webView, isPrivate: isPrivate))
+    }
+
+    /// For tests: whether blocking is off in this web view right now.
+    func debugIsOff(in webView: WKWebView) -> Bool {
+        controllers.object(forKey: webView.configuration.userContentController)?.boolValue ?? false
     }
 
     /// The blocking switch or the exempt-site list changed.

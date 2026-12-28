@@ -169,8 +169,9 @@ final class Page: NSObject {
     private(set) var settledURL: URL?
 
     /// Loads an address the person chose (typed, a favorite, history) or Aureo opened a tab for.
-    func load(_ url: URL) {
-        personsLoad.starts(url)
+    /// `byPerson`: false for a load an extension asked for, which isn't named until it arrives.
+    func load(_ url: URL, byPerson: Bool = true) {
+        if byPerson { personsLoad.starts(url) }
         webView.load(URLRequest(url: url))
         changed()
     }
@@ -183,8 +184,9 @@ final class Page: NSObject {
     }
 
     /// Starts the load WebKit just asked about again, changed by Aureo (https, no tracking, Chrome's identity).
-    func restart(_ request: URLRequest) {
-        if let url = request.url { personsLoad.restarts(at: url) }
+    /// It stays whoever's it was. `persons` is read before the first load is cancelled, because cancelling ends it.
+    func restart(_ request: URLRequest, persons: Bool) {
+        if persons, let url = request.url { personsLoad.starts(url) }
         webView.load(request)
     }
 
@@ -628,7 +630,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
         return p
     }
 
-    func load(_ urlString: String, in page: Page) {
+    func load(_ urlString: String, in page: Page, byPerson: Bool = true) {
         // Tabs saved before the renames still say birch://, sorrel:// or drift://.
         let urlString = BundledPage.current(urlString)
         if urlString.hasPrefix(BundledPage.prefix) {
@@ -641,7 +643,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             return
         }
         guard let url = URL(string: urlString) else { return }
-        page.load(url)
+        page.load(url, byPerson: byPerson)
     }
 
     private func page(_ webView: WKWebView) -> Page? { (webView as? SorrelWebView)?.page }
@@ -711,6 +713,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             return
         }
         if loadsHere { page(webView)?.navigates(to: url, isRedirect: Self.isRedirect(navigationAction)) }
+        let persons = page(webView)?.personsLoad.url != nil
         if !["http", "https", "about", "blob", "data", "file", "javascript"].contains(scheme),
            !Extensions.shared.isExtensionURL(url) {
             // mailto:, zoommtg:, facetime: and friends belong to other apps. Pages must ask first.
@@ -733,7 +736,10 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             return
         }
         if loadsHere, scheme.hasPrefix("http") {
-            Blocker.shared.willNavigate(toHost: url.host, webView: webView)
+            // A site's blocking exception applies before its page loads if the person is going there. If the page sends
+            // itself there, blocking follows the page on screen until the site answers (decidePolicyFor navigationResponse).
+            let early = persons || Self.clickOpenedWindow(navigationAction) || !Blocker.shared.isExempt(url.host, in: webView)
+            Blocker.shared.willNavigate(toHost: early ? url.host : webView.committedURL?.host, webView: webView)
             // A Chrome extension's own website expects Chrome. Everywhere else Sorrel stays Safari.
             let wantsChrome = Extensions.shared.isChromeCompanionSite(url)
             let isChrome = webView.customUserAgent == Self.chromeUserAgent
@@ -742,7 +748,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
                 // Restart this load so the very first request already carries the right identity.
                 if (navigationAction.request.httpMethod ?? "GET") == "GET" {
                     decisionHandler(.cancel)
-                    page(webView)?.restart(navigationAction.request)
+                    page(webView)?.restart(navigationAction.request, persons: persons)
                     return
                 }
             }
@@ -774,7 +780,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
                 if comps?.port == 80 { comps?.port = nil }
                 var req = navigationAction.request
                 req.url = comps?.url ?? url
-                page(webView)?.restart(req)
+                page(webView)?.restart(req, persons: persons)
             }
             return
         }
@@ -785,7 +791,7 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
             decisionHandler(.cancel)
             var req = navigationAction.request
             req.url = cleaned
-            page(webView)?.restart(req)
+            page(webView)?.restart(req, persons: persons)
             return
         }
         decisionHandler(.allow)
@@ -793,6 +799,9 @@ final class Engine: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDele
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if navigationResponse.isForMainFrame, let url = navigationResponse.response.url, url.scheme?.hasPrefix("http") == true {
+            Blocker.shared.willNavigate(toHost: url.host, webView: webView)
+        }
         if let http = navigationResponse.response as? HTTPURLResponse,
            let disposition = http.value(forHTTPHeaderField: "Content-Disposition"),
            disposition.lowercased().hasPrefix("attachment") {

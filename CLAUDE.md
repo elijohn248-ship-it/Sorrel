@@ -29,7 +29,7 @@ Prefer Sonnet for bounded implementation and integration; escalate genuine archi
 
 ## Mac WebKit page address
 
-`webView.url` names a load as soon as it is asked for, with the old page still on screen and running. Everything that names or judges the page reads `webView.committedURL` (`PageAddress.swift`: WebKit's `_committedURL`, or `Page.settledURL` without it). Only a load the person started may be named while it loads: start those with `Page.load`; restart one from the navigation policy with `Page.restart`, never `webView.load`. The sign-in prompt alone keeps `webView.url`, on purpose. Test: `python3 -I tools/address-spoof-test.py` (also with `SORREL_NOCOMMITTEDURL=1`).
+`webView.url` names a load as soon as it is asked for, with the old page still on screen and running. Everything that names or judges the page reads `webView.committedURL` (`PageAddress.swift`: WebKit's `_committedURL`, or `Page.settledURL` without it). Only a load the person started may be named while it loads: start those with `Page.load`; restart one from the navigation policy with `Page.restart` (told whose load it was, read before cancelling), never `webView.load`. The sign-in prompt alone keeps `webView.url`, on purpose. Test: `python3 -I tools/address-spoof-test.py` (also with `SORREL_NOCOMMITTEDURL=1`) and `tools/address-test.py`.
 
 ## Mac WebKit downloads
 

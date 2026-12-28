@@ -785,6 +785,19 @@ def test_privacy():
             "(expected ['/page2.html', '/page1.html'], both after Continue)"])
 
 
+def test_address():
+    """Only a loaded page's address is shown or used (spec S6): a page that
+    keeps sending itself to a site that never answers, by loads Aureo
+    re-issues and by plain ones, and a camera question asked meanwhile
+    (address_hooks.cc)."""
+    before = len(server_requests())
+    run = run_app("address", {"BIRCH_TEST": "address", "BIRCH_FAKE_MEDIA": "1"}, 120)
+    hung = [r for r in server_requests()[before:] if r["path"] == "/hang"]
+    record("address: a pending address is never shown or used",
+           "PASS" if passed(run) and hung else "FAIL",
+           check_lines(run) + [f"loads that reached the site that never answers: {len(hung)}"])
+
+
 def test_blocking():
     """Bundled uBlock Origin Lite (privacy_hooks.cc ▸ blocking): the ad and
     tracker hosts are never requested; ordinary requests are. The shipped
@@ -2141,6 +2154,8 @@ def main():
             test_pagetools()
         if want("privacy"):
             test_privacy()
+        if want("address"):
+            test_address()
         if want("blocking"):
             test_blocking()
         if want("identity"):
