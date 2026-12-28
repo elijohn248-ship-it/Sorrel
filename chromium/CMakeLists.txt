@@ -216,7 +216,7 @@ COPY_SINGLE_FILE(birch "${BIRCH_ICON_DIR}/birch.png" "${CEF_TARGET_OUT_DIR}/birc
 # The bundled bang list: the Mac app's own file (spec/address-and-search.md).
 COPY_SINGLE_FILE(birch "${BIRCH_REPO}/Resources/bangs.json" "${CEF_TARGET_OUT_DIR}/bangs.json")
 COPY_SINGLE_FILE(birch "${BIRCH_ICON_DIR}/birch.ico" "${CEF_TARGET_OUT_DIR}/birch.ico")
-COPY_SINGLE_FILE(birch "${BIRCH_REPO}/LICENSE" "${CEF_TARGET_OUT_DIR}/licenses/Birch-LICENSE.txt")
+COPY_SINGLE_FILE(birch "${BIRCH_REPO}/LICENSE" "${CEF_TARGET_OUT_DIR}/licenses/Aureo-LICENSE.txt")
 COPY_SINGLE_FILE(birch "${BIRCH_DEPS}/nlohmann/LICENSE.MIT" "${CEF_TARGET_OUT_DIR}/licenses/nlohmann-json-LICENSE.txt")
 # uBlock Origin Lite, unpacked unmodified by tools/fetch_deps.py: loaded
 # from extensions/ubol beside the executable (engine/extensions/bundled.cc).

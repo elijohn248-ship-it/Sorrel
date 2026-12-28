@@ -10,11 +10,12 @@
 
 namespace birch::ui {
 
-// Fixed constants only. "birch" names the desktop entry birch.desktop.
+// Fixed constants only. "birch" names the desktop entry birch.desktop; "Aureo"
+// is what the desktop shows for a window it has no entry for.
 inline bool FillLinuxWindowIdentity(CefLinuxWindowProperties& properties) {
   CefString(&properties.wayland_app_id) = "birch";
   CefString(&properties.wm_class_name) = "birch";
-  CefString(&properties.wm_class_class) = "Birch";
+  CefString(&properties.wm_class_class) = "Aureo";
   return true;
 }
 
